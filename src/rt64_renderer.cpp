@@ -34,6 +34,7 @@
 #include "lambo_sky_panorama.h"
 #include "lambo_render_aspect.h"
 #include "lambo_rt_shadows.h"
+#include "lambo_night.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
 #include "lambo_stall_report.h"
@@ -456,7 +457,27 @@ public:
         if (RT64::GetRenderEvidenceObserver()) evidence.remember(next_workload, probe);
         shadows.remember(probe, rt_shadows, rt_shadows ? lambo::rt::production_shadow_settings(
             lambo::config::rt_shadow_rays(), lambo::config::rt_shadow_softness()) : lambo::rt::ShadowSettings{});
+        const auto night = lambo::night::take(task->t.data_ptr);
+        auto& lights = app->state->sceneLights;
+        lights = {};
+        if (night.active) {
+            lights.enabled = 1;
+            lights.ambient = {0.11f, 0.13f, 0.20f};
+            lights.color = {0.90f, 0.84f, 0.71f};
+            lights.gain = 0.65f;
+            static_assert(std::size(lights.positionRange) == 2 * std::tuple_size_v<decltype(night.cars)>);
+            for (unsigned i=0; i<night.count; ++i) {
+                const auto& car = night.cars[i];
+                for (float side : {-0.70f, 0.70f}) {
+                    unsigned lamp = lights.count++;
+                    lights.positionRange[lamp] = {car.x + 2.15f*car.forward_x + side*car.forward_z,
+                        car.y + 0.55f, car.z + 2.15f*car.forward_z - side*car.forward_x, 75.0f};
+                    lights.direction[lamp] = {car.forward_x, -0.045f, car.forward_z, 0.91f};
+                }
+            }
+        }
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
+        lights = {};
         shadows.finish_task();
         if (RT64::GetRenderEvidenceObserver()) evidence.processed(next_workload, app->state->workloadId);
         // Same sustained-pipeline heartbeat as the headless context, so RT64 runs are

@@ -47,3 +47,14 @@ extern "C" unsigned lambo_rain_settings(uint8_t* rdram) {
     if ((value & ~0x17F03u) || (value & 3u) > 2 || ((value >> 8) & 127u) > 100) return 0;
     return value;
 }
+
+// The weather loader publishes one exact tagged value for Night. Old packages
+// published zero for both dry and night, but set the full JP fog tuple at night.
+extern "C" unsigned lambo_night_active(uint8_t* rdram) {
+    if (!rdram || !rain_address || MEM_H(0, int32_t(0x800CE6AC)) != 8 ||
+        MEM_H(0, int32_t(0x800CE6B4)) == 4) return 0;
+    const auto value = MEM_W(0, int32_t(rain_address));
+    return value == (1 << 17) || (value == 0 &&
+        MEM_H(0, int32_t(0x800A39C0)) == 850 && MEM_H(0, int32_t(0x800A39C2)) == 999 &&
+        (uint32_t(MEM_W(0, int32_t(0x800A39C4))) >> 8) == 0x07070B);
+}

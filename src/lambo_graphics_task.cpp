@@ -52,7 +52,7 @@ extern "C" void lambo_graphics_task_prepare(uint8_t* ram, uint32_t task_address)
     auto fog = lambo::fog_policy(ram);
     // The multiplayer matching preset carries the stock dry fog constants.
     // A Wet race already supplied its own fog; do not replace it with dry art.
-    if (lambo_rain_wet(ram)) fog.match_1p = false;
+    if (lambo_weather_fog_active(ram)) fog.match_1p = false;
     fog_rewriter.begin(ram);
     const auto result = lambo::f3dex::walk(ram, root | 0x80000000u,
         [&](uint32_t offset, uint32_t w0, uint32_t w1) {
