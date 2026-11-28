@@ -15,7 +15,7 @@
 extern "C" void lambo_graphics_task_prepare(uint8_t*, uint32_t);
 extern "C" void lambo_rain_publish(uint8_t*,uint32_t,uint32_t) {}
 static bool wet_race = false;
-extern "C" unsigned lambo_rain_wet(uint8_t*) { return wet_race; }
+extern "C" unsigned lambo_weather_fog_active(uint8_t*) { return wet_race; }
 namespace {
 bool match_fog = false;
 double fog_scale = 1.0;

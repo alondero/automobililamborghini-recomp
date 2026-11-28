@@ -174,6 +174,7 @@ int main(void) {
     start_race();
     expect_ai(290, 240, 40, 25);
     expect_fog(850, 999, 7, 7, 11);
+    assert(*registered_rain == (1u << 17));
 
     config_mode = 0;
     stock_fog();
@@ -223,6 +224,7 @@ int main(void) {
     config_rounds[0] = JP_WEATHER_NIGHT;
     start_race();
     expect_fog(850, 999, 7, 7, 11);
+    assert(*registered_rain == (1u << 17));
     assert(halves[3].value == 1);
     halves[3].value = 12;
     config_rounds[11] = JP_WEATHER_WET;

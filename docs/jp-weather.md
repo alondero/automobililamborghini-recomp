@@ -7,6 +7,29 @@ branch. Full visual/physics parity remains unfinished. The measurements below di
 cartridge's behavior from the issue's proposed per-circuit and AI-vision model.
 The supported port remains USA only.
 
+## Night rendering
+
+Night keeps the JP fog settings and replaces the daytime sky and flare with a
+2048 by 256 panorama. Each circuit gets its own stars, haze and distant ridge.
+The USA port supplies the art and beam profile. The JP cartridge skips the
+ordinary panorama at 0x800064F0 and 0x80006994 and uses ambient intensity 16
+in the night track-light setup at 0x8000C4F0.
+
+The producer snapshots active cars immediately before submitting each USA
+graphics task. Position at vehicle +0x14 is in centimetres. The constructor
+at 0x800128CC..0x80012928 stores heading sine and cosine at +0x40 and +0x44.
+The renderer places two lights ahead of each bumper and reconstructs world
+positions using the presented projection and viewport. HUD and panorama draws
+keep their own colours. With D3D12 ray-traced shadows enabled, each admitted
+receiver traces to the lamps inside its beam range. Occlusion reduces only
+the contribution of those lamps. Raster lighting also runs on a frame where
+the shadow pass falls back.
+
+Starting-grid captures on Windows D3D12 covered all six circuits in a
+single-player race with ray tracing off and on. Each capture showed the
+night sky, illuminated pavement and readable HUD. The shadow pass reported
+ready on all six circuits with ray tracing enabled.
+
 ## Inputs and method
 
 Both cartridge identities are recorded in [Japanese cartridge](japanese-rom.md).

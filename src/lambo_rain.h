@@ -118,5 +118,5 @@ extern "C" void lambo_rain_camera(uint8_t* ram);
 extern "C" void lambo_rain_invalidate(void);
 extern "C" unsigned lambo_rain_active(uint8_t* ram);
 // Weather selection is independent of style Off and diagnostic rendering.
-extern "C" unsigned lambo_rain_wet(uint8_t* ram);
+extern "C" unsigned lambo_weather_fog_active(uint8_t* ram);
 extern "C" uint32_t lambo_rain_sky(uint8_t* ram, int tile, int row, uint32_t original);

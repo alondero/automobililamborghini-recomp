@@ -1,4 +1,5 @@
 #include "lambo_rain.h"
+#include "lambo_night.h"
 #include "lambo_render_aspect.h"
 #include "lambo_mod_gameplay.h"
 #include "recomp.h"
@@ -737,7 +738,7 @@ int main() {
     require(copies[0]!=copies[1],"in-flight task slots have independent root storage");
     auto before=memory;
     w(0x80000100)=70<<8;
-    require(lambo_rain_wet(rdram) && !lambo_rain_active(rdram),"Wet + visual Off preserves the weather fog policy");
+    require(lambo_weather_fog_active(rdram) && !lambo_rain_active(rdram),"Wet + visual Off preserves the weather fog policy");
     w(0x80000100)=0;
     lambo_rain_frame(rdram);lambo_rain_road(rdram,0x80200000);lambo_rain_camera(rdram);
     lambo_rain_publish(rdram,0x800C6E50,64);
@@ -783,6 +784,19 @@ int main() {
     }
     require(aspect_reads<=1,"wet rain hooks sample aspect at most once per task");
     h(0x800CE794)=0;
+    w(0x80000100)=1<<17;
+    require(lambo_night_active(rdram) && !lambo_rain_settings(rdram),"night selects its own effects");
+    w(0x800A2BFC)=0x800BF240;
+    h(LAMBO_VEHICLE_BASE)=8;
+    h(LAMBO_VEHICLE_BASE+14)=1;
+    w(LAMBO_VEHICLE_BASE+0x40)=0x3f800000;
+    lambo_rain_publish(rdram,0xbf400,64);
+    w(0x80000100)=0;
+    require(!lambo::night::take(0xc6e50).active,"night stays with the producing task");
+    auto lamps=lambo::night::take(0xbf400);
+    require(lamps.active && lamps.count==1 && lamps.cars[0].forward_x==1,"copied pose survives a weather change");
+    require(!lambo::night::take(0xbf400).active,"task pose is consumed once");
+    h(LAMBO_VEHICLE_BASE)=0;
     cache::run(rdram);
     camera::run(rdram);
 }

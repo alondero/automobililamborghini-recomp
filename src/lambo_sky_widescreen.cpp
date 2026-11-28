@@ -13,6 +13,8 @@
 #include "lambo_config.h"
 #include "lambo_sky_panorama.h"
 #include "lambo_rain.h"
+#include "lambo_night.h"
+#include "lambo_mod_gameplay.h"
 #include "librecomp/addresses.hpp"
 #include "recomp.h"
 #include "rt64_extended_gbi.h"
@@ -109,10 +111,14 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
 
     // Less than 180 degrees is visible: at most five tiles, subdivided so
     // affine N64 UV interpolation approximates the angular mapping closely.
-    constexpr int max_quads = 4 * 5 * kSkySlicesPerTile;
-    constexpr uint32_t buffer_size = max_quads * (64 + 9 * 8) + 32;
+    const bool night = lambo_night_active(rdram) != 0;
+    const int divisions = night ? 4 : 1;
+    const int columns_per_tile = night ? 8 : 1;
+    const int image_rows = 2 * divisions;
+    const int max_quads = (image_rows + 2) * 5 * kSkySlicesPerTile;
+    const uint32_t buffer_size = max_quads * (64 + 9 * 8) + 96;
     static std::map<std::pair<uint32_t, int>, uint32_t> buffers;
-    auto& buffer = buffers[{task, player}];
+    auto& buffer = buffers[{task, night ? player + 5 : player}];
     if (buffer == 0) {
         auto* allocation = static_cast<uint8_t*>(recomp::alloc(rdram, buffer_size));
         if (allocation == nullptr) {
@@ -145,9 +151,10 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
     const double left = lambo_sky_panorama_at_x(-radius * 128.0, phase);
     const double right = lambo_sky_panorama_at_x((radius + 1) * 128.0, phase);
     int quads = 0;
-    for (int band = 0; band < 4; ++band) {
-        const bool cap = band >= 2;
-        const int row = band % 2;
+    for (int band = 0; band < image_rows + 2; ++band) {
+        const bool cap = band >= image_rows;
+        const int image_row = cap ? (band == image_rows ? 0 : image_rows-1) : band;
+        const int row = image_row / divisions;
         const uint16_t mirrored = static_cast<uint16_t>(half(0x80089054u + track * 4 + row * 2));
         for (int slice = static_cast<int>(std::floor(left / kSkySliceWidth));
              slice < static_cast<int>(std::ceil(right / kSkySliceWidth)); ++slice) {
@@ -162,7 +169,11 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
             const double u1 = std::min(right, (slice + 1) * kSkySliceWidth);
             const int tile = lambo_sky_tile_index(center, column);
             const uint32_t original_image = word(textures + 0x254 + row * 32 + tile * 4);
-            const uint32_t tile_image = lambo_rain_sky(rdram, tile, row, original_image);
+            const int subtile = (slice-column*kSkySlicesPerTile)*columns_per_tile/kSkySlicesPerTile;
+            const uint32_t tile_image = night
+                ? lambo::night::sky_tile(rdram,tile*columns_per_tile+subtile,image_row,track)
+                : lambo_rain_sky(rdram,tile,row,original_image);
+            if (!tile_image) return;
             // The two ROM vertex banks differ only in horizontal texture
             // orientation. Copy the middle quad, including colour and UVs.
             const uint32_t source = ((mirrored & (1u << tile)) ? 0x8011F5D0u : 0x8011F450u)
@@ -187,19 +198,28 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
                 half(vertex + v * 16 + 8) = static_cast<int16_t>(std::lround(uv_left + fraction * (uv_right - uv_left)));
                 if (tile_image != original_image)
                     half(vertex + v * 16 + 10) = source_vertex < 2 ? 31 * 32 : 0;
+                if (night) {
+                    half(vertex + v*16 + 8) = int16_t(std::lround((fraction*columns_per_tile-subtile)*31*32));
+                    if (!cap) {
+                        const int top=half(source+2), bottom=half(source+2*16+2);
+                        const int step=image_row%divisions+(v>=2 ? 1 : 0);
+                        half(vertex+v*16+2)=int16_t(top+(bottom-top)*step/divisions);
+                    }
+                }
                 if (cap && ((row == 0 && v < 2) || (row == 1 && v >= 2))) {
                     half(vertex + v * 16 + 2) = row == 0 ? kSkyEdgeExtent : -kSkyEdgeExtent;
                 }
             }
-            // Same RGBA16 tile load and two F3DEX triangles as the original
+            // The night panorama uses 32x32 RGBA32 tiles for fine dark gradients.
+            // Both formats use 4 KiB of TMEM and the same triangles as the original
             // emitter (0x8000FA48..0x8000FCDC), using vertex-cache slots 0..3.
-            command(0xFD100000u, tile_image);
-            command(0xF5100000u, 0x07094060u);
+            command(night ? 0xFD180000u : 0xFD100000u, tile_image);
+            command(night ? 0xF5180000u : 0xF5100000u, night ? 0x07094050u : 0x07094060u);
             command(0xE6000000u, 0);
-            command(0xF3000000u, 0x077FF080u);
+            command(0xF3000000u, night ? 0x073FF080u : 0x077FF080u);
             command(0xE7000000u, 0);
-            command(0xF5102000u, 0x00094060u);
-            command(0xF2000000u, 0x000FC07Cu);
+            command(night ? 0xF5181000u : 0xF5102000u, night ? 0x00094050u : 0x00094060u);
+            command(0xF2000000u, night ? 0x0007C07Cu : 0x000FC07Cu);
             command(0x0400103Fu, vertex);
             command(0xB1000204u, 0x00040600u);
             vertex += 64;

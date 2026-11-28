@@ -101,6 +101,8 @@ void jp_weather_race_start(unsigned a0, unsigned a1, unsigned a2, unsigned a3) {
         unsigned drops = recomp_get_config_u32("rain.camera");
         rain_settings = weather == JP_WEATHER_WET && style <= 2 && intensity <= 2 && drops <= 1
             ? style | ((40 + intensity * 30) << 8) | (drops << 16) : 0;
+        /* Standalone night tag. Older hosts reject reserved bits. */
+        if (weather == JP_WEATHER_NIGHT) rain_settings = 1u << 17;
         if (!lambo_register_rain_v1(&rain_settings))
             lambo_log_v1("[jp-weather] rain registration failed");
     }

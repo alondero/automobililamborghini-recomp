@@ -7,6 +7,7 @@
 #include "lambo_sky_panorama.h"
 #include "lambo_log.h"
 #include "lambo_vehicle.h"
+#include "lambo_night.h"
 #include "librecomp/addresses.hpp"
 #include "rt64_extended_gbi.h"
 #include <algorithm>
@@ -379,14 +380,16 @@ extern "C" void lambo_rain_frame(uint8_t* ram) {
     seconds=float(std::fmod(race_time,double(cycle_seconds)));
 }
 
-extern "C" unsigned lambo_rain_active(uint8_t* ram) { return settings(ram)!=0; }
-extern "C" unsigned lambo_rain_wet(uint8_t* ram) {
-    return ram && half(ram,0x800CE6AC)==8 && half(ram,0x800CE6B4)!=4 && lambo_rain_settings(ram)!=0;
+extern "C" unsigned lambo_rain_active(uint8_t* ram) { return settings(ram)!=0 || (lambo_night_active(ram) && lambo_sky_target_aspect()>0); }
+extern "C" unsigned lambo_weather_fog_active(uint8_t* ram) {
+    return ram && half(ram,0x800CE6AC)==8 && half(ram,0x800CE6B4)!=4 && (lambo_rain_settings(ram)!=0 || lambo_night_active(ram));
 }
 
 extern "C" void lambo_rain_publish(uint8_t* ram,uint32_t root,uint32_t bytes) {
     int index=slot(ram);
     if (index<0) return;
+    if ((root&0x1fffffffu)==(uint32_t(word(ram,0x800A2BFC))&0x1fffffffu)+0x1c0)
+        lambo::night::publish(ram,index);
     auto& task=tasks[index];
     static unsigned sampled=0;
     if (half(ram,0x800CE6AC)==8 && (++sampled<=4 || sampled%1800==0))
@@ -476,8 +479,7 @@ extern "C" uint32_t lambo_rain_sky(uint8_t* ram,int tile,int row,uint32_t origin
     if (!(sky.generated&bit)) {
         bool mirror=(uint16_t(half(ram,0x80089054+track*4+row*2))&(1u<<tile))!=0;
         for (int y=0;y<32;++y) for (int x=0;x<64;++x)
-            half(ram,sky.buffer.address+(row*8+tile)*4096+(y*64+x)*2)=int16_t(cloud_pixel(
-                tile*64+(mirror?63-x:x),row*32+31-y,(s&3)==2));
+            half(ram,sky.buffer.address+(row*8+tile)*4096+(y*64+x)*2)=int16_t(cloud_pixel(tile*64+(mirror?63-x:x),row*32+31-y,(s&3)==2));
         sky.generated|=bit; // publish only a fully written tile
     }
     return sky.buffer.address+(row*8+tile)*4096;

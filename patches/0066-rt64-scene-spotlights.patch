@@ -1,0 +1,277 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ed7a91f..526fce3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,13 +19,19 @@ endif()
+ 
+ function(native_material_dependencies INFILE OUTVAR)
+     cmake_path(GET INFILE FILENAME shader_filename)
++    if(shader_filename MATCHES "^(Raster|NativeAlpha|SunShadowReceiver|RenderParams)")
++        set(common_material_dependencies
++            "${PROJECT_SOURCE_DIR}/src/shaders/FbRendererCommon.hlsli"
++            "${PROJECT_SOURCE_DIR}/src/shared/rt64_render_indices.h"
++            "${PROJECT_SOURCE_DIR}/src/shared/rt64_framebuffer_params.h")
++    endif()
+     if(shader_filename MATCHES "^RasterPS.*\\.hlsl$")
+         # All native raster variants include this evaluator, including owner
+         # diagnostics and dynamically compiled library text. Keep incremental
+         # builds from retaining an earlier material/coverage implementation.
+-        set(${OUTVAR} "${PROJECT_SOURCE_DIR}/src/shaders/NativeMaterial.hlsli" PARENT_SCOPE)
++        set(${OUTVAR} ${common_material_dependencies} "${PROJECT_SOURCE_DIR}/src/shaders/NativeMaterial.hlsli" PARENT_SCOPE)
+     elseif(shader_filename MATCHES "^NativeAlpha(EvidenceCS|EvidenceDoubleCS|InputPS|VerticesGS)\\.hlsl$")
+-        set(${OUTVAR} "${PROJECT_SOURCE_DIR}/src/shaders/NativeMaterial.hlsli"
++        set(${OUTVAR} ${common_material_dependencies} "${PROJECT_SOURCE_DIR}/src/shaders/NativeMaterial.hlsli"
+             "${PROJECT_SOURCE_DIR}/src/shaders/NativeRayHit.hlsli"
+             "${PROJECT_SOURCE_DIR}/src/shaders/NativeAlphaEvidenceCS.hlsl"
+             "${PROJECT_SOURCE_DIR}/src/shaders/TextureSampler.hlsli"
+@@ -33,13 +39,13 @@ function(native_material_dependencies INFILE OUTVAR)
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_native_alpha_evidence.h" PARENT_SCOPE)
+     elseif(shader_filename MATCHES "^SunShadowReceiver(PS|PSMS|VS)\.hlsl$")
+         # The receiver reuses RasterVS positions and the shared ray-query kernel.
+-        set(${OUTVAR} "${PROJECT_SOURCE_DIR}/src/shaders/RasterVS.hlsl"
++        set(${OUTVAR} ${common_material_dependencies} "${PROJECT_SOURCE_DIR}/src/shaders/RasterVS.hlsl"
+             "${PROJECT_SOURCE_DIR}/src/shaders/SunShadow.hlsli"
+             "${PROJECT_SOURCE_DIR}/src/shaders/Depth.hlsli"
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_sun_shadow.h"
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_sun_shadow_receiver.h" PARENT_SCOPE)
+     else()
+-        set(${OUTVAR} "" PARENT_SCOPE)
++        set(${OUTVAR} ${common_material_dependencies} PARENT_SCOPE)
+     endif()
+ endfunction()
+ 
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index 4da36e2..a409bb3 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -2629,6 +2629,7 @@ namespace RT64 {
+     }
+ 
+     void State::advanceWorkload(Workload &workload, bool paused) {
++        workload.sceneLights = sceneLights;
+         workload.workloadId = ++workloadId;
+         // A paused re-submission repeats an old Workload; no new task owns it.
+         SunShadowProvider *shadowProvider = paused ? nullptr : GetSunShadowProvider();
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+index 7a8c13b..597499b 100644
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -116,6 +116,7 @@ namespace RT64 {
+         ProfilingTimer viChangedProfiler = ProfilingTimer(120);
+         std::filesystem::path dumpingTexturesDirectory;
+         bool configurationSaveQueued = false;
++        interop::SceneSpotLights sceneLights{};
+         uint64_t workloadId = 0;
+         uint64_t presentId = 0;
+         uint32_t ditherRandomSeed = 0;
+diff --git a/src/hle/rt64_workload.h b/src/hle/rt64_workload.h
+index c4a1899..503f820 100644
+--- a/src/hle/rt64_workload.h
++++ b/src/hle/rt64_workload.h
+@@ -6,6 +6,7 @@
+ 
+ #include "render/rt64_buffer_uploader.h"
+ #include "shared/rt64_extra_params.h"
++#include "shared/rt64_framebuffer_params.h"
+ #include "shared/rt64_gpu_tile.h"
+ #include "shared/rt64_rdp_params.h"
+ #include "shared/rt64_render_params.h"
+@@ -223,6 +224,7 @@ namespace RT64 {
+         std::vector<CommandWarning> commandWarnings;
+         std::vector<SpriteCommand> spriteCommands;
+         std::vector<interop::PointLight> pointLights;
++        interop::SceneSpotLights sceneLights{};
+         std::shared_ptr<const SunShadowWorkload> sunShadow;
+         uint32_t fbPairCount;
+         uint32_t fbPairSubmitted;
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index d1072da..7533aae 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -1504,7 +1504,8 @@ namespace RT64 {
+         
+         // Setup framebuffer pair data and descriptor set.
+         const FramebufferPair &fbPair = p.curWorkload->fbPairs[p.fbPairIndex];
+-        interop::FramebufferParams fbParams;
++        interop::FramebufferParams fbParams{};
++        fbParams.spot = p.curWorkload->sceneLights;
+         fbParams.resolution = { p.targetWidth / p.resolutionScale.x, p.targetHeight / p.resolutionScale.y };
+         fbParams.resolutionScale = p.resolutionScale;
+         fbParams.horizontalMisalignment = p.horizontalMisalignment;
+@@ -1512,7 +1513,7 @@ namespace RT64 {
+ 
+         while (framebufferCount > framebufferVector.size()) {
+             framebufferVector.emplace_back();
+-            framebufferVector.back().paramsBuffer = p.worker->device->createBuffer(RenderBufferDesc::UploadBuffer(256, RenderBufferFlag::CONSTANT));
++            framebufferVector.back().paramsBuffer = p.worker->device->createBuffer(RenderBufferDesc::UploadBuffer((sizeof(interop::FramebufferParams) + 255) & ~255U, RenderBufferFlag::CONSTANT));
+             framebufferVector.back().descRealFbSet = std::make_unique<FramebufferRendererDescriptorFramebufferSet>(p.worker->device);
+             framebufferVector.back().descDummyFbSet = std::make_unique<FramebufferRendererDescriptorFramebufferSet>(p.worker->device);
+         }
+@@ -1681,7 +1682,7 @@ namespace RT64 {
+         const bool adjustRatio = (abs((scissorRatio / p.aspectRatioSource) - 1.0f) < SimilarityPercentage);
+         const float aspectRatioScale = adjustRatio ? (p.aspectRatioTarget / p.aspectRatioSource) : 1.0f;
+         InstanceDrawCall instanceDrawCall;
+-        interop::RenderIndices renderIndices;
++        interop::RenderIndices renderIndices{};
+         uint32_t globalCallIndex = 0;
+         const float wideWidth = p.fbWidth * p.resolutionScale.x;
+         const float originalWidth = p.fbWidth * p.resolutionScale.y;
+@@ -1729,6 +1730,7 @@ namespace RT64 {
+             float projInvRatioScale = 1.0f / aspectRatioScale;
+             const int16_t *viewportClipRatios = &drawData.viewportClipRatios[proj.transformsIndex * 4];
+             const uint16_t viewportOrigin = drawData.viewportOrigins[proj.transformsIndex];
++            renderIndices.spotSurface = 0;
+             if (proj.usesViewport()) {
+                 // The call's scissor spans the whole width of the framebuffer pair scissor. Custom origin must not be in use to be able to use the stretched viewport.
+                 const auto &viewport = drawData.rspViewports[proj.transformsIndex];
+@@ -1762,6 +1764,23 @@ namespace RT64 {
+                     }
+                 }
+ 
++                if (fbParams.spot.enabled && proj.type == Projection::Type::Perspective &&
++                    projGroup.aspectMode != G_EX_ASPECT_BACKDROP && viewport.scale.x != 0 &&
++                    viewport.scale.y != 0 && viewport.scale.z != 0 &&
++                    proj.transformsIndex < drawData.modViewProjTransforms.size()) {
++                    // Invert RSPProcessCS's viewport and this draw's raster viewport.
++                    const float sx = fbParams.resolution.x / (wideWidth * triangles.screenScale.x);
++                    const float sy = fbParams.resolution.y / (commonHeight * triangles.screenScale.y);
++                    const float tx = fbParams.resolution.x * 0.5f * (1 - (1 + triangles.screenOffset.x) / triangles.screenScale.x);
++                    const float ty = fbParams.resolution.y * 0.5f * (1 - (1 - triangles.screenOffset.y) / triangles.screenScale.y);
++                    hlslpp::float4x4 toClip(sx/viewport.scale.x,0,0,0,
++                        0,-sy/viewport.scale.y,0,0, 0,0,1/viewport.scale.z,0,
++                        (tx-viewport.translate.x)/viewport.scale.x,(viewport.translate.y-ty)/viewport.scale.y,
++                        -viewport.translate.z/viewport.scale.z,1);
++                    renderIndices.screenToWorld = hlslpp::mul(toClip,
++                        hlslpp::inverse(drawData.modViewProjTransforms[proj.transformsIndex]));
++                    renderIndices.spotSurface = 1;
++                }
+                 viewportClip = convertViewportRect(viewport.rect(viewportClipRatios), p.resolutionScale, p.fbWidth, projInvRatioScale, extOriginPercentage, 0.0f, viewportOrigin, viewportOrigin);
+             }
+ 
+diff --git a/src/shaders/FbRendererCommon.hlsli b/src/shaders/FbRendererCommon.hlsli
+index bc250a2..a07d104 100644
+--- a/src/shaders/FbRendererCommon.hlsli
++++ b/src/shaders/FbRendererCommon.hlsli
+@@ -47,3 +47,14 @@ Texture1D<uint> gTMEM[8192] : register(t0, space2);
+ 
+ // Set 3 - Framebuffer.
+ ConstantBuffer<FramebufferParams> FbParams : register(b0, space3);
++
++// Smooth axial and range falloff, including a near-field lens aperture.
++float SpotContribution(uint i, float3 position) {
++    float3 delta = position - FbParams.spot.positionRange[i].xyz;
++    float distance = length(delta);
++    float axial = dot(delta, normalize(FbParams.spot.direction[i].xyz));
++    if (axial <= 0.0f) return 0.0f;
++    float edge = FbParams.spot.direction[i].w;
++    float cone = smoothstep(edge, lerp(edge, 1.0f, 0.75f), (axial+0.18f)/(distance+0.18f));
++    return cone * (1.0f - smoothstep(3.0f, FbParams.spot.positionRange[i].w, distance));
++}
+diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
+index 2318291..b24077c 100644
+--- a/src/shaders/RasterPS.hlsl
++++ b/src/shaders/RasterPS.hlsl
+@@ -150,6 +150,15 @@ LIBRARY_EXPORT bool RasterPS(const RenderParams rp, float4 vertexPosition, float
+         resultColor.a = resultCvg;
+     }
+     
++    if (FbParams.spot.enabled && instanceRenderIndices[gConstants.renderIndex].spotSurface) {
++        float4 world = mul(instanceRenderIndices[gConstants.renderIndex].screenToWorld, float4(vertexPosition.xyz, 1));
++        float beam = 0;
++        if (abs(world.w) > 1e-8f) {
++            for (uint i=0; i<FbParams.spot.count; i++) beam += SpotContribution(i, world.xyz/world.w);
++        }
++        resultColor.rgb *= FbParams.spot.ambient + FbParams.spot.color*saturate(beam*FbParams.spot.gain);
++    }
++
+     // Add highlight color to the last step.
+     uint highlightColorUint = instanceRenderIndices[gConstants.renderIndex].highlightColor;
+     if (highlightColorUint > 0) {
+diff --git a/src/shaders/SunShadowCompositePS.hlsl b/src/shaders/SunShadowCompositePS.hlsl
+index d702ad8..cefdbb7 100644
+--- a/src/shaders/SunShadowCompositePS.hlsl
++++ b/src/shaders/SunShadowCompositePS.hlsl
+@@ -23,6 +23,7 @@ float4 PSMain(in float4 position : SV_POSITION) : SV_TARGET0 {
+ #endif
+     const float4 shadow = gShadow.Load(int3(floor(position.xy), 0));
+     // Receiver debug views (negative alpha) replace the colour outright.
++    if (shadow.a < -1.5f) return float4(native.rgb * shadow.rgb, native.a);
+     if (shadow.a < 0.0f) return float4(shadow.rgb, native.a);
+     const float3 shadowed = native.rgb * shadow.a + shadow.rgb * (1.0f - shadow.a);
+     return float4(min(native.rgb, shadowed), native.a);
+diff --git a/src/shaders/SunShadowReceiverPS.hlsl b/src/shaders/SunShadowReceiverPS.hlsl
+index f49d5f3..9556399 100644
+--- a/src/shaders/SunShadowReceiverPS.hlsl
++++ b/src/shaders/SunShadowReceiverPS.hlsl
+@@ -106,6 +106,30 @@ float4 PSMain(
+     if (dot(normal, gReceiver.camera.xyz - vertexWorld) < 0) normal = -normal;
+     const float3 origin = vertexWorld + normal * gSunParams.originBias;
+ 
++    if (FbParams.spot.enabled) {
++        float total = 0, visible = 0;
++        for (uint i=0; i<FbParams.spot.count; i++) {
++            float energy = SpotContribution(i, vertexWorld);
++            if (energy <= 0) continue;
++            float3 toLight = FbParams.spot.positionRange[i].xyz - vertexWorld;
++            SunShadowParams lamp = gSunParams;
++            lamp.rayMax = length(toLight) - lamp.originBias;
++            if (lamp.rayMax <= lamp.rayMin) continue;
++            lamp.direction = normalize(toLight);
++            lamp.angularRadius = min(lamp.angularRadius, 0.08f / lamp.rayMax);
++            bool valid;
++            float visibility = SunShadowVisibilityMasked(gShadowScene, gShadowGeometry, vertexWorld,
++                geometric, gReceiver.draw, face, lamp, 0xff, valid);
++            total += energy;
++            visible += energy * (valid ? visibility : 1.0f);
++        }
++        // The native raster already applied unobstructed local illumination.
++        // Remove only the blocked share. Ambient stays visible in shadow.
++        float3 lit = FbParams.spot.ambient + FbParams.spot.color * saturate(total*FbParams.spot.gain);
++        float3 shadowed = FbParams.spot.ambient + FbParams.spot.color * saturate(visible*FbParams.spot.gain);
++        return float4(shadowed / max(lit,1e-5f), -2.0f);
++    }
++
+     // Moving casters also block ambient light right next to them, which keeps
+     // a car grounded where the sun cannot reach.
+     float contact = 0.0f;
+diff --git a/src/shared/rt64_framebuffer_params.h b/src/shared/rt64_framebuffer_params.h
+index f5ef627..51f974f 100644
+--- a/src/shared/rt64_framebuffer_params.h
++++ b/src/shared/rt64_framebuffer_params.h
+@@ -9,10 +9,22 @@
+ #ifdef HLSL_CPU
+ namespace interop {
+ #endif
++    struct SceneSpotLights {
++        float3 ambient;
++        uint enabled;
++        float3 color;
++        float gain;
++        float4 positionRange[32];
++        float4 direction[32]; // xyz beam axis, w cosine of outer cone
++        uint count;
++        uint pad0, pad1, pad2;
++    };
+     struct FramebufferParams {
+         float2 resolution;
+         float2 resolutionScale;
+         float horizontalMisalignment;
++        float pad0, pad1, pad2;
++        SceneSpotLights spot;
+     };
+ #ifdef HLSL_CPU
+ };
+diff --git a/src/shared/rt64_render_indices.h b/src/shared/rt64_render_indices.h
+index 7719939..14ae7f0 100644
+--- a/src/shared/rt64_render_indices.h
++++ b/src/shared/rt64_render_indices.h
+@@ -15,6 +15,9 @@ namespace interop {
+         uint rdpTileIndex;
+         uint rdpTileCount;
+         uint highlightColor;
++        uint spotSurface;
++        uint pad0, pad1;
++        float4x4 screenToWorld;
+     };
+ #ifdef HLSL_CPU
+ };

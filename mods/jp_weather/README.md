@@ -2,8 +2,8 @@
 
 This development package applies measured JP race-slot selection, fog settings,
 AI speed parameters, wet-weather countdown operation and low-speed maneuver
-throttle cap to the USA game. Lights, grass traction and perspective-distance
-changes remain separate work. It is not full JP parity.
+throttle cap to the USA game. The port also supplies night skies and headlights.
+Grass traction and perspective distance remain separate research topics.
 See [the investigation](../../docs/jp-weather.md).
 
 Wet races now offer Retro and Modern rain styles, with puddles, storm clouds
@@ -26,6 +26,11 @@ fresh run. Dry, Wet and Night enable the package. Single races and time trials
 use that selection. Championship races use twelve independent round settings,
 all initially Dry; these are race slots, not circuit IDs. Changes apply when
 the next race loads. The mod settings persist through the standard Mods tab.
+
+Night uses a starry panorama and paired headlights on each race car. On this
+build, the beams follow the cars and light the road even with ray tracing off.
+Enabling ray-traced shadows in a supported single-player D3D12 race lets cars
+and scenery block each lamp separately.
 
 Time challenge stays Dry. Single races with three or four players stay Dry.
 The JP loader has no equivalent player-count gate in its championship branch.
@@ -64,7 +69,7 @@ The builder can use Clang in WSL while keeping the linker and packager native:
 python scripts/build_jp_weather_mod.py --wsl-distro Ubuntu --clang /usr/bin/clang --linker PATH_TO_LD_LLD_EXE --mod-tool PATH_TO_RECOMP_MOD_TOOL_EXE
 ~~~
 
-Package version 0.3.0 requires port v0.11.0 or newer, built with both
+Package version 0.4.0 requires port v0.11.0 or newer, built with both
 `lambo_register_ai_maneuver_cap_v1` and `lambo_register_rain_v1` exports.
 Older builds lack these exports and reject the package before gameplay.
 Install `build/jp-weather/lambo_jp_weather.nrm` through the Mods tab and restart.
