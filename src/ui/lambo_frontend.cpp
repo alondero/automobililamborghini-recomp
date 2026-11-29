@@ -194,7 +194,7 @@ void install_render_hooks() {
     recompinput::players::set_single_player_mode(false);
     configure_frontend_input_defaults();
     recompui::update_game_mod_id(lambo::mods::game_id);
-    create_frontend_settings();
+    create_frontend_settings(create_frontend_mods_tab);
     const bool new_profiles = !std::filesystem::exists(lambo::config::app_config_dir() / "controls-framework.json");
     recompui::config::finalize();
     if (new_profiles) import_frontend_profiles();
@@ -232,7 +232,6 @@ void install_render_hooks() {
     recompui::register_launcher_init_callback([](recompui::LauncherMenu* menu) {
         LauncherActions actions;
         actions.request_play = [] { return startup && !wdc_setup_busy() && startup->request_play(); };
-        actions.open_wdc = open_wdc_setup;
         actions.hide_launcher = [] { recompui::hide_all_contexts(); };
         actions.open_settings = [](LauncherSettingsPage page) {
             recompui::config::open();
@@ -254,7 +253,7 @@ void install_render_hooks() {
             quit.type = SDL_QUIT;
             SDL_PushEvent(&quit);
         };
-        initialize_wdc_setup(build_paddock_launcher(menu, actions));
+        build_paddock_launcher(menu, actions);
     });
     RT64::SetRenderHooks(initialize, render, deinitialize);
 }

@@ -237,6 +237,7 @@ Unverified: Linux and Android execution, arbitrary gameplay hook targets,
 rendered custom mod UI, and visual texture replacement with real artwork.
 The fixtures do not certify every mod or ABI combination.
 
-The built-in [World Driver Championship tracks](wdc-tracks.md) option prepares
-the extra courses from the launcher. [Standalone package authoring](../mods/wdc_tracks/README.md)
-remains available for developers who want to select a custom subset.
+Prepare the built-in [World Driver Championship tracks](wdc-tracks.md) in
+**Settings > Mods** on desktop or in the Android launcher.
+[Standalone package authoring](../mods/wdc_tracks/README.md) lets developers
+select a custom subset.
