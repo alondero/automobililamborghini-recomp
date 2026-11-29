@@ -7,7 +7,7 @@ import unittest
 import zlib
 
 from tools import track_bundle, wdc_courses
-from test_track_bundle import source_document
+from tests.test_track_bundle import source_document
 
 
 class WdcCourseTests(unittest.TestCase):
