@@ -1,8 +1,8 @@
 """Same-layout Track Lab bundles. Named buffers are resolved by the native loader.
 
-The initial authoring lane uses the USA Circuit 1 table capacities. It keeps
+The road generator uses the USA Circuit 1 table capacities. It keeps
 stock event/range records and textures, but generates road/collision/route/grid
-data from a new circular route. No guest pointers are supplied by the package.
+data from a generated or imported route. No guest pointers are supplied by the package.
 """
 import copy
 import math
@@ -181,9 +181,18 @@ def elevation_edit(document, segment_index, delta, radius=8000):
 
 
 def new_oval(document, radius=20000, half_width=1200):
+    return _road_bundle(document, radius, half_width, None, 'New oval')
+
+
+def new_course(document, route, title, half_width=600):
+    return _road_bundle(document, 0, half_width, route, title)
+
+
+def _road_bundle(document, radius, half_width, route, title):
     if document['target']['circuit'] != 0:
-        raise ValueError('The generated oval currently uses Circuit 1 table capacities')
-    if type(radius) is not int or not 12000 <= radius <= 28000 or type(half_width) is not int or not 800 <= half_width <= 2000:
+        raise ValueError('Generated roads require Circuit 1 table capacities')
+    if route is None and (type(radius) is not int or not 12000 <= radius <= 28000 or
+                          type(half_width) is not int or not 800 <= half_width <= 2000):
         raise ValueError('Oval radius must be 12000..28000; half-width 800..2000')
     source = copy.deepcopy(document['track_source'])
     blocks = {(b['kind'], b['index']): b for b in source['blocks']}
@@ -200,15 +209,19 @@ def new_oval(document, radius=20000, half_width=1200):
     segments = bytearray.fromhex(blocks[4, 0]['before_hex'])
 
     def point(fraction, r=radius):
+        if route is not None:
+            x, _, z = route.sample(fraction, r - radius)
+            return round(x), round(z)
         angle = 2 * math.pi * fraction
         return round(r * math.sin(angle)), round(r * math.cos(angle))
 
     for i in range(stations + 1):
         for side, r in enumerate((radius - half_width, radius + half_width)):
             x, z = point((i % stations) / stations, r)
-            # Flat road, no lighting: alternating edge shade makes movement visible.
+            height = round(route.sample((i % stations) / stations)[1]) if route else 0
+            # Alternating pavement shades make movement visible.
             color = (85, 90, 98, 255) if i % 2 else (110, 115, 123, 255)
-            struct.pack_into('>hhhHhh4B', vertices, (2 * i + side) * 16, x, 0, z, 0, 0, 0, *color)
+            struct.pack_into('>hhhHhh4B', vertices, (2 * i + side) * 16, x, height, z, 0, 0, 0, *color)
     bounds = [round(i * stations / rows) for i in range(rows + 1)]
     owners = [next(row for row in range(rows) if bounds[row] <= i < bounds[row + 1]) for i in range(stations)]
     # Up-facing triangles (negative signed area in X/Z): edge neighbors use
@@ -217,6 +230,11 @@ def new_oval(document, radius=20000, half_width=1200):
     for i in range(stations):
         a, b, c, d = 2 * i, 2 * i + 1, 2 * ((i + 1) % stations), 2 * ((i + 1) % stations) + 1
         faces.extend([(a, b, c), (b, d, c)])
+    if route:
+        for face in faces:
+            a, b, c = [struct.unpack_from('>h2xh', vertices, index * 16) for index in face]
+            if (b[0] - a[0]) * (c[1] - a[1]) >= (b[1] - a[1]) * (c[0] - a[0]):
+                raise ValueError(f'{title} has a folded road triangle')
     edges = {}
     for ordinal, face in enumerate(faces):
         for edge in range(3):
@@ -267,13 +285,34 @@ def new_oval(document, radius=20000, half_width=1200):
         x, z = point(position / 250, radius - pit_offset)
         struct.pack_into('>ff', waypoints, i * 16, x / 100, z / 100)
     grid = bytearray.fromhex(blocks[8, 0]['before_hex'])
+    length = route.length if route else 2 * math.pi * radius
     for i in range(16):
         reverse = i >= 8
         slot = i % 8
-        fraction = (1 / 250 + (slot // 2) * 900 / (2 * math.pi * radius)) if reverse else (248 / 250 - (slot // 2) * 900 / (2 * math.pi * radius))
+        fraction = (1 / 250 + (slot // 2) * 900 / length) if reverse else (248 / 250 - (slot // 2) * 900 / length)
         x, z = point(fraction, radius + (-350 if slot % 2 else 350))
         heading = round((90 + fraction * 360 + (180 if reverse else 0)) % 360)
-        station = int((fraction % 1) * stations)
+        height = 0
+        if route:
+            ax, _, az = route.sample(fraction - 0.0001)
+            bx, _, bz = route.sample(fraction + 0.0001)
+            heading = round(math.degrees(math.atan2(bx - ax, bz - az)) + 180 * reverse) % 360
+        progress = (fraction % 1) * stations
+        station = int(progress)
+        if route:
+            # Place each wheelbase center on the triangulated surface, including
+            # height and the locally tapered width on a tight starting bend.
+            along = progress - station
+            across = 0.5 + (-350 if slot % 2 else 350) / (2 * half_width)
+            if along + across <= 1:
+                face = faces[2 * station]
+                weights = (1 - across - along, across, along)
+            else:
+                face = faces[2 * station + 1]
+                weights = (1 - along, across + along - 1, 1 - across)
+            corners = [struct.unpack_from('>hhh', vertices, index * 16) for index in face]
+            x, height, z = [round(sum(w * v for w, v in zip(weights, axis)))
+                            for axis in zip(*corners)]
         seed = None
         for ordinal in (station * 2, station * 2 + 1):
             face = faces[ordinal]
@@ -287,7 +326,7 @@ def new_oval(document, radius=20000, half_width=1200):
             raise ValueError('Generated spawn is outside the road triangles')
         waypoint = round((fraction % 1) * 250) % 250
         region = 36 if waypoint <= 17 else 37 if waypoint <= 215 else 38
-        struct.pack_into('>7i', grid, i * 28, x, 0, z, heading, seed, region, waypoint)
+        struct.pack_into('>7i', grid, i * 28, x, height, z, heading, seed, region, waypoint)
     for kind, data in [(1, vertices), (2, collision), (3, waypoints), (4, segments), (8, grid)]:
         blocks[kind, 0]['after_hex'] = data.hex()
     if (9, 0) not in blocks:
@@ -296,15 +335,27 @@ def new_oval(document, radius=20000, half_width=1200):
     # quad maps texture coordinates0..78 over80 units. Both share camera rotation.
     image = bytearray(3200)
     pixel_radius = radius / 100 * 0.061 * 78 / 80
+    if route:
+        scale = 0.061 * 78 / 8000
+        # Only pixels within 1.5 texels of a sample can receive coverage.
+        distances = [[2.0] * 80 for _ in range(80)]
+        for i in range(stations):
+            x, _, z = route.sample(i / stations)
+            u, v = 39 + x * scale, 39 - z * scale
+            for py in range(max(0, math.ceil(v - 1.5)), min(80, int(v + 1.5) + 1)):
+                for px in range(max(0, math.ceil(u - 1.5)), min(80, int(u + 1.5) + 1)):
+                    distances[py][px] = min(distances[py][px], math.hypot(px - u, py - v))
     for y in range(80):
         for x in range(80):
-            distance = abs(math.hypot(x - 39, y - 39) - pixel_radius)
+            distance = distances[y][x] if route else abs(math.hypot(x - 39, y - 39) - pixel_radius)
             coverage = min(1, max(0, 1.5 - distance))
             nibble = ((round(7 * coverage) << 1) | 1) if coverage > 0 else 0
             offset = y * 80 + x
             image[offset // 2] |= nibble << (4 if offset % 2 == 0 else 0)
     blocks[9, 0]['after_hex'] = image.hex()
-    doc = updated_document(document, source, 'New oval')
-    doc['authoring'].update(radius=radius, half_width=half_width)
+    doc = updated_document(document, source, title)
+    doc['authoring']['half_width'] = half_width
+    if route is None:
+        doc['authoring']['radius'] = radius
     doc['visibility']['rows'] = [[(row + step) % rows for step in (1, 2, 3, 4, -1, -2, -3, -4)] + [None, None] for row in range(rows)]
     return doc
