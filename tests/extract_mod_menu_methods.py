@@ -1,7 +1,7 @@
 """Compile the patched ModMenu entry points against the host test's UI fakes.
 
-The full widget needs a renderer. Keep the real refresh and update bodies so
-the host test exercises their control flow without creating an RmlUi context.
+The full widget needs a renderer. Keep the real refresh, selection and update
+bodies so the host test exercises them without creating an RmlUi context.
 """
 
 import re
@@ -34,6 +34,6 @@ if __name__ == "__main__":
     source = Path(sys.argv[1]).read_text(encoding="utf-8-sig")
     Path(sys.argv[2]).write_text(
         "\n".join(extract_method(source, name)
-                  for name in ("refresh_mods", "process_event")),
+                  for name in ("refresh_mods", "mod_selected", "process_event")),
         encoding="utf-8",
     )

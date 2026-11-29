@@ -1,0 +1,297 @@
+diff --git a/recompui/src/composites/ui_mod_details_panel.cpp b/recompui/src/composites/ui_mod_details_panel.cpp
+--- a/recompui/src/composites/ui_mod_details_panel.cpp
++++ b/recompui/src/composites/ui_mod_details_panel.cpp
+@@ -84,6 +84,15 @@
+ }
+ 
+ void ModDetailsPanel::set_mod_details(const recomp::mods::ModDetails& details, const std::string &thumbnail, bool toggle_checked, bool toggle_enabled, bool toggle_label_visible, bool configure_enabled, recomp::mods::DeprecationStatus deprecation_status) {
++    if (builtin_controls) {
++        builtin_controls->clear_children();
++        builtin_controls->set_display(Display::None);
++        thumbnail_container->set_display(Display::Flex);
++        version_label->set_display(Display::Block);
++        authors_label->set_display(Display::Block);
++        enable_container->set_display(Display::Flex);
++        configure_button->set_display(Display::Flex);
++    }
+     cur_details = details;
+ 
+     thumbnail_image->set_src(thumbnail);
+@@ -113,6 +122,24 @@
+     }
+ }
+ 
++void ModDetailsPanel::set_builtin_mod_details(const recomp::mods::ModDetails& details, const std::function<void(ContextId, Element*)>& create_controls) {
++    auto context = get_current_context();
++    if (!builtin_controls) {
++        builtin_controls = context.create_element<Container>(buttons_container, FlexDirection::Row, JustifyContent::FlexStart);
++        builtin_controls->set_width(100.0f, Unit::Percent);
++    }
++    builtin_controls->clear_children();
++    builtin_controls->set_display(Display::Flex);
++    thumbnail_container->set_display(Display::None);
++    version_label->set_display(Display::None);
++    authors_label->set_display(Display::None);
++    enable_container->set_display(Display::None);
++    configure_button->set_display(Display::None);
++    title_label->set_text(details.display_name);
++    description_label->set_text(details.description);
++    create_controls(context, builtin_controls);
++}
++
+ void ModDetailsPanel::set_mod_toggled_callback(std::function<void(bool)> callback) {
+     mod_toggled_callback = callback;
+ }
+diff --git a/recompui/src/composites/ui_mod_details_panel.h b/recompui/src/composites/ui_mod_details_panel.h
+--- a/recompui/src/composites/ui_mod_details_panel.h
++++ b/recompui/src/composites/ui_mod_details_panel.h
+@@ -16,6 +16,7 @@
+     ModDetailsPanel(ResourceId rid, Element *parent);
+     virtual ~ModDetailsPanel();
+     void set_mod_details(const recomp::mods::ModDetails& details, const std::string &thumbnail, bool toggle_checked, bool toggle_enabled, bool toggle_label_visible, bool configure_enabled, recomp::mods::DeprecationStatus deprecation_status);
++    void set_builtin_mod_details(const recomp::mods::ModDetails& details, const std::function<void(ContextId, Element*)>& create_controls);
+     void set_mod_toggled_callback(std::function<void(bool)> callback);
+     void set_mod_configure_pressed_callback(std::function<void()> callback);
+     Toggle* get_enable_toggle() { return enable_toggle; }
+@@ -35,6 +36,7 @@
+     Label *description_label = nullptr;
+     Label *authors_label = nullptr;
+     Container *buttons_container = nullptr;
++    Container *builtin_controls = nullptr;
+     Container *enable_container = nullptr;
+     Toggle *enable_toggle = nullptr;
+     Label *enable_label = nullptr;
+diff --git a/recompui/src/composites/ui_mod_menu.cpp b/recompui/src/composites/ui_mod_menu.cpp
+--- a/recompui/src/composites/ui_mod_menu.cpp
++++ b/recompui/src/composites/ui_mod_menu.cpp
+@@ -106,6 +106,7 @@
+ }
+ 
+ void ModEntryView::set_mod_thumbnail(const std::string &thumbnail) {
++    thumbnail_image->set_visibility(thumbnail.empty() ? Visibility::Hidden : Visibility::Visible);
+     thumbnail_image->set_src(thumbnail);
+ }
+ 
+@@ -141,7 +142,6 @@
+ ModEntryButton::ModEntryButton(ResourceId rid, Element *parent, uint32_t mod_index) : Element(rid, parent, Events(EventType::Click, EventType::Hover, EventType::Focus, EventType::Drag)) {
+     this->mod_index = mod_index;
+ 
+-    set_drag(Drag::Drag);
+     enable_focus();
+ 
+     ContextId context = get_current_context();
+@@ -157,7 +157,8 @@
+ }
+ 
+ void ModEntryButton::set_mod_drag_callback(std::function<void(uint32_t, EventDrag)> callback) {
+-    drag_callback = callback;
++    drag_callback = std::move(callback);
++    set_drag(drag_callback ? Drag::Drag : Drag::None);
+ }
+ 
+ void ModEntryButton::set_mod_details(const recomp::mods::ModDetails &details) {
+@@ -195,7 +196,9 @@
+         view->set_style_enabled(hover_state, std::get<EventHover>(e.variant).active);
+         break;
+     case EventType::Drag:
+-        drag_callback(mod_index, std::get<EventDrag>(e.variant));
++        if (drag_callback) {
++            drag_callback(mod_index, std::get<EventDrag>(e.variant));
++        }
+         break;
+     default:
+         break;
+@@ -318,22 +321,33 @@
+ }
+ 
+ void ModMenu::mod_toggled(bool enabled) {
+-    if (active_mod_index >= 0) {
++    if (active_mod_index >= 0 && static_cast<size_t>(active_mod_index) < mod_details.size()) {
+         recomp::mods::enable_mod(mod_details[active_mod_index].mod_id, enabled);
+         
+         // Refresh enabled status for all mods in case one of them got auto-enabled due to being a dependency.
+-        for (size_t i = 0; i < mod_entry_buttons.size(); i++) {
++        for (size_t i = 0; i < mod_details.size(); i++) {
+             mod_entry_buttons[i]->set_mod_enabled(is_mod_enabled_or_auto(mod_details[i].mod_id));
+         }
+     }
+ }
+ 
+ void ModMenu::mod_selected(uint32_t mod_index) {
++    const bool builtin = mod_index >= mod_details.size();
++    if (builtin && active_mod_index == static_cast<int32_t>(mod_index)) {
++        return;
++    }
+     if (active_mod_index >= 0) {
+         mod_entry_buttons[active_mod_index]->set_selected(false);
+     }
+ 
+     active_mod_index = mod_index;
++
++    if (builtin) {
++        const auto &mod = builtin_mods[mod_index - mod_details.size()];
++        mod_details_panel->set_builtin_mod_details(mod.details, mod.create_controls);
++        mod_entry_buttons[mod_index]->set_selected(true);
++        return;
++    }
+ 
+     if (active_mod_index >= 0) {
+         std::string thumbnail_src = generate_thumbnail_src_for_mod(mod_details[mod_index].mod_id);
+@@ -356,7 +370,7 @@
+     case DragPhase::Start: {
+         float this_top = get_absolute_top();
+         float this_left = get_absolute_left();
+-        for (size_t i = 0; i < mod_entry_buttons.size(); i++) {
++        for (size_t i = 0; i < mod_details.size(); i++) {
+             mod_entry_middles[i] = mod_entry_buttons[i]->get_offset_top();
+         }
+ 
+@@ -442,14 +456,14 @@
+         // Re-order the mods and update all the details on the menu.
+         recomp::mods::set_mod_index(game_mod_id, mod_details[mod_index].mod_id, mod_drag_target_index);
+         mod_details = recomp::mods::get_all_mod_details(game_mod_id);
+-        for (size_t i = 0; i < mod_entry_buttons.size(); i++) {
++        for (size_t i = 0; i < mod_details.size(); i++) {
+             mod_entry_buttons[i]->set_mod_details(mod_details[i]);
+             mod_entry_buttons[i]->set_mod_thumbnail(generate_thumbnail_src_for_mod(mod_details[i].mod_id));
+             mod_entry_buttons[i]->set_mod_enabled(is_mod_enabled_or_auto(mod_details[i].mod_id));
+         }
+ 
+         mod_selected(mod_drag_target_index);
+-        if (mod_drag_target_index < mod_entry_buttons.size() - 1) {
++        if (mod_drag_target_index < mod_details.size() - 1) {
+             mod_entry_buttons[mod_drag_target_index]->scroll_into_view(true);
+         } else {
+             // Make sure if placed last it will be visible after the drag ends.
+@@ -595,6 +609,16 @@
+     mod_entry_buttons.clear();
+     mod_entry_spacers.clear();
+ 
++    auto create_entry = [&](const recomp::mods::ModDetails& details, const std::string& thumbnail, bool enabled) {
++        auto *entry = context.create_element<ModEntryButton>(list_scroll_container, mod_entry_buttons.size());
++        entry->set_mod_selected_callback([this](uint32_t index) { mod_selected(index); });
++        entry->set_mod_details(details);
++        entry->set_mod_thumbnail(thumbnail);
++        entry->set_mod_enabled(enabled);
++        mod_entry_buttons.push_back(entry);
++        return entry;
++    };
++
+     // Create the child elements for the list scroll.
+     for (size_t mod_index = 0; mod_index < mod_details.size(); mod_index++) {
+         const std::vector<char> &thumbnail = recomp::mods::get_mod_thumbnail(mod_details[mod_index].mod_id);
+@@ -607,13 +631,8 @@
+         ModEntrySpacer *spacer = context.create_element<ModEntrySpacer>(list_scroll_container);
+         mod_entry_spacers.emplace_back(spacer);
+ 
+-        ModEntryButton *mod_entry = context.create_element<ModEntryButton>(list_scroll_container, mod_index);
+-        mod_entry->set_mod_selected_callback([this](uint32_t mod_index){ mod_selected(mod_index); });
++        auto *mod_entry = create_entry(mod_details[mod_index], thumbnail_name, is_mod_enabled_or_auto(mod_details[mod_index].mod_id));
+         mod_entry->set_mod_drag_callback([this](uint32_t mod_index, recompui::EventDrag drag){ mod_dragged(mod_index, drag); });
+-        mod_entry->set_mod_details(mod_details[mod_index]);
+-        mod_entry->set_mod_thumbnail(thumbnail_name);
+-        mod_entry->set_mod_enabled(is_mod_enabled_or_auto(mod_details[mod_index].mod_id));
+-        mod_entry_buttons.emplace_back(mod_entry);
+     }
+ 
+     // Add two extra spacers at the bottom.
+@@ -622,9 +641,13 @@
+     ModEntrySpacer *spacer2 = context.create_element<ModEntrySpacer>(list_scroll_container);
+     mod_entry_spacers.emplace_back(spacer2);
+ 
+-    mod_entry_middles.resize(mod_entry_buttons.size());
+-
+-    bool mods_available = !mod_details.empty();
++    // Built-in rows follow the installed packages and stay outside their load order.
++    for (const auto &mod : builtin_mods) {
++        create_entry(mod.details, "", mod.is_enabled());
++    }
++    mod_entry_middles.resize(mod_details.size());
++
++    bool mods_available = !mod_entry_buttons.empty();
+     body_container->set_display(mods_available ? Display::Flex : Display::None);
+     body_empty_container->set_display(mods_available ? Display::None : Display::Flex);
+     if (mods_available) {
+@@ -642,7 +665,7 @@
+         // A failed mod load returns to the launcher; restore its controls too.
+         install_mods_button->set_enabled(!ultramodern::is_game_started());
+         refresh_button->set_enabled(true);
+-        if (active_mod_index != -1) {        
++        if (active_mod_index >= 0 && static_cast<size_t>(active_mod_index) < mod_details.size()) {
+             bool auto_enabled = recomp::mods::is_mod_auto_enabled(mod_details[active_mod_index].mod_id);
+             bool deprecated = recomp::mods::is_mod_deprecated(mod_details[active_mod_index].mod_id, mod_details[active_mod_index].version);
+             bool toggle_enabled = !auto_enabled && !deprecated && (mod_details[active_mod_index].runtime_toggleable || !ultramodern::is_game_started());
+@@ -651,7 +674,8 @@
+     }
+ }
+ 
+-ModMenu::ModMenu(ResourceId rid, Element *parent) : Element(rid, parent) {
++ModMenu::ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builtin_mods)
++    : Element(rid, parent), builtin_mods(std::move(builtin_mods)) {
+     if (current_game_mod_id.empty()) {
+         throw std::runtime_error("ModMenu created before game mod ID was set. call update_game_mod_id() first.");
+     }
+@@ -747,6 +771,20 @@
+     mod_menu = nullptr;
+ }
+ 
++void refresh_builtin_mod_states() {
++    if (mod_menu && !mod_menu->builtin_mods.empty()) {
++        ContextId context = config::get_config_context_id();
++        const bool opened = context.open_if_not_already();
++        for (size_t i = 0; i < mod_menu->builtin_mods.size(); ++i) {
++            auto *entry = mod_menu->mod_entry_buttons[mod_menu->mod_details.size() + i];
++            entry->set_mod_enabled(mod_menu->builtin_mods[i].is_enabled());
++        }
++        if (opened) {
++            context.close();
++        }
++    }
++}
++
+ 
+ void update_mod_list(bool scan_mods) {
+     if (mod_menu) {
+diff --git a/recompui/src/composites/ui_mod_menu.h b/recompui/src/composites/ui_mod_menu.h
+--- a/recompui/src/composites/ui_mod_menu.h
++++ b/recompui/src/composites/ui_mod_menu.h
+@@ -9,6 +9,14 @@
+ namespace recompui {
+ 
+ class ModMenu;
++
++struct BuiltinMod {
++    recomp::mods::ModDetails details;
++    std::function<bool()> is_enabled;
++    std::function<void(ContextId, Element*)> create_controls;
++};
++
++void refresh_builtin_mod_states();
+ 
+ class ModEntryView : public Element {
+ public:
+@@ -73,7 +81,7 @@
+ 
+ class ModMenu : public Element {
+ public:
+-    ModMenu(ResourceId rid, Element *parent);
++    ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builtin_mods = {});
+     virtual ~ModMenu();
+     void set_mods_dirty(bool scan_mods) { mods_dirty = true; mod_scan_queued = scan_mods; }
+     void set_game_mod_id(const std::string &mod_game_id) { game_mod_id = mod_game_id; set_mods_dirty(true); }
+@@ -82,6 +90,7 @@
+ protected:
+     std::string_view get_type_name() override { return "ModMenu"; }
+ private:
++    friend void refresh_builtin_mod_states();
+     void refresh_mods(bool scan_mods);
+     void open_mods_folder();
+     void open_install_dialog();
+@@ -115,6 +124,7 @@
+     float mod_drag_view_coordinates[2] = {};
+     uint32_t mod_drag_target_index = 0;
+     std::vector<recomp::mods::ModDetails> mod_details{};
++    std::vector<BuiltinMod> builtin_mods;
+     std::unordered_set<std::string> loaded_thumbnails;
+     std::string game_mod_id;
+     bool mods_dirty = false;

@@ -9,6 +9,7 @@
 #include "lambo_reset.h"
 #include "lambo_wdc_setup.h"
 #include "lambo_wdc_track.h"
+#include "composites/ui_mod_menu.h"
 #include "elements/ui_icon_button.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
@@ -39,6 +40,19 @@ OverlayCaptureGate overlay;
 lambo::StartupController* startup = nullptr;
 recompui::IconButton* reset_button = nullptr;
 recompui::IconButton* quit_button = nullptr;
+
+void create_frontend_mods_tab() {
+    using namespace recompui;
+#if defined(__ANDROID__)
+    // The native launcher owns Android's ROM picker.
+    recompui::config::create_mods_tab();
+#else
+    recompui::config::create_tab(recompui::config::mods::tab_name, recompui::config::mods::id,
+        [](ContextId context, Element* parent) {
+            context.create_element<ModMenu>(parent, std::vector<BuiltinMod>{create_wdc_mod_entry()});
+        });
+#endif
+}
 
 void create_settings_header() {
     using namespace recompui;
