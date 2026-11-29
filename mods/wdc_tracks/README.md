@@ -4,7 +4,7 @@ This experimental mod adds the USA World Driver Championship catalog to the Time
 
 ## Playing a standalone package
 
-For the full catalog, use the [built-in launcher setup](../../docs/wdc-tracks.md).
+For the full catalog, use the [built-in course setup](../../docs/wdc-tracks.md).
 For a custom standalone package, enable it in **Mods & texture packs** before
 starting the game. In **Time Trials** or **Single Race**, use the circuit arrows.
 The original Lamborghini circuits come first. The mod’s **Initial course**
@@ -34,11 +34,11 @@ On the guest game thread, the circuit arrow hooks extend the selector while keep
 
 ## Built-in version
 
-The launcher’s native importer caches the prepared data in `wdc-courses.bin`
-in the current profile. Windows and Linux ship the importer in the executable.
-Android packages a small native importer for its system file picker and removes
-the temporary ROM copy when preparation finishes. The standard release build
-needs no WDC assets, stock snapshot or separate setup tools.
+On Windows and Linux, the Mods tab uses the importer in the executable.
+The importer stores prepared data at `mod_config/wdc/wdc-courses.bin` in the
+current profile. Android uses the same storage path and prepares courses through
+its launcher. It removes the temporary ROM copy when preparation finishes.
+The standard release build needs no WDC assets, stock snapshot or separate setup tools.
 
 On the game thread, the USA track loader publishes the Circuit 1 context
 before the native hook runs. The hook checks the context and map pointers and

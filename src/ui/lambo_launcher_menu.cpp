@@ -59,7 +59,7 @@ public:
 
 } // namespace
 
-recompui::Label* build_paddock_launcher(recompui::LauncherMenu* menu, const LauncherActions& actions) {
+void build_paddock_launcher(recompui::LauncherMenu* menu, const LauncherActions& actions) {
     using namespace recompui;
     menu->remove_default_title();
     // The framework's corner version inherits this color. The rail supplies
@@ -155,13 +155,9 @@ recompui::Label* build_paddock_launcher(recompui::LauncherMenu* menu, const Laun
     heading->set_margin_bottom(24.0f);
     heading->set_color(kMuted);
 
-    Label* wdc_status = nullptr;
     const auto rows = paddock_rows();
     for (size_t i = 0; i < rows.size(); ++i) {
         const PaddockRow& row = rows[i];
-#if defined(__ANDROID__)
-        if (row.target == PaddockTarget::Wdc) continue;
-#endif
         Button* entry = context.create_element<LauncherRowButton>(list);
         // Button clamps its own height to one line; rows carry a title plus a
         // description, so lift the clamp instead of overflowing the next row.
@@ -215,7 +211,6 @@ recompui::Label* build_paddock_launcher(recompui::LauncherMenu* menu, const Laun
         title->set_line_height(32.0f);
         title->set_color(kInk);
         Label* description = context.create_element<Label>(body, row.description, LabelStyle::Small);
-        if (row.target == PaddockTarget::Wdc) wdc_status = description;
         description->set_font_size(17.0f);
         description->set_line_height(24.0f);
         description->set_color(kMuted);
@@ -232,7 +227,6 @@ recompui::Label* build_paddock_launcher(recompui::LauncherMenu* menu, const Laun
         " / USA ROM verified", LabelStyle::Small);
     compact_label->set_color(kMuted);
     compact_label->set_margin_top(20.0f);
-    return wdc_status;
 }
 
 } // namespace lambo::ui

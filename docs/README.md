@@ -25,8 +25,8 @@ Developers need evidence, ownership, and exact boundaries.
   notes.
 - [Texture packs](TEXTURES.md) describes the supported texture replacement
   format.
-- [World Driver Championship tracks](wdc-tracks.md) explains how to prepare
-  and play the extra courses.
+- [World Driver Championship tracks](wdc-tracks.md) covers setup in the desktop
+  Mods tab and the Android launcher.
 - [Track Lab](TRACK_LAB.md) describes experimental visibility corrections and
   geometry bundles, including elevation edits and generated oval replacements.
 

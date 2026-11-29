@@ -198,7 +198,7 @@ bool refresh_frontend_settings(bool force) {
     return true;
 }
 
-void create_frontend_settings() {
+void create_frontend_settings(void (*create_mods_tab)()) {
     namespace settings = recompui::config;
     namespace port = lambo::config;
     // The player name is a staged text edit: player.json is written once when
@@ -341,7 +341,7 @@ void create_frontend_settings() {
         cheats.update_option_description(entry.id, entry.description);
     }
 
-    settings::create_mods_tab();
+    create_mods_tab();
 
     // Diagnostic options, kept out of the player-facing Graphics page. The port
     // still owns the graphics.json key, so the tab borrows the schema only.

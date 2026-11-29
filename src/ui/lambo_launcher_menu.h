@@ -4,14 +4,14 @@
 #include <array>
 #include <functional>
 
-namespace recompui { class LauncherMenu; class Label; }
+namespace recompui { class LauncherMenu; }
 
 namespace lambo::ui {
 
 // Menu rows on the Paddock-split launcher: a brand rail carries
 // identity and system state, numbered rows carry the actions. The row model and action policy
 // compile without the RmlUi stack so host tests cover the native buttons.
-enum class PaddockTarget { Play, Settings, Mods, Wdc, Controls, Quit };
+enum class PaddockTarget { Play, Settings, Mods, Controls, Quit };
 
 struct PaddockRow {
     const char* number;
@@ -22,14 +22,13 @@ struct PaddockRow {
 
 // Ordered row model for the Paddock menu. Kept inline in the header so the
 // host test and the native builder share one table that cannot drift.
-inline constexpr std::array<PaddockRow, 6> paddock_rows() {
+inline constexpr std::array<PaddockRow, 5> paddock_rows() {
     return {{
         {"01", "Start Engine", "Jump straight into the game", PaddockTarget::Play},
         {"02", "Settings", "Tune graphics and driving", PaddockTarget::Settings},
         {"03", "Mods & texture packs", "Install, enable and order mods and texture packs", PaddockTarget::Mods},
-        {"04", "World Driver Championship tracks", "Set up 58 extra course variants", PaddockTarget::Wdc},
-        {"05", "Controls & players", "Remap inputs and assign up to four players", PaddockTarget::Controls},
-        {"06", "Quit", "Exit the game", PaddockTarget::Quit},
+        {"04", "Controls & players", "Remap inputs and assign up to four players", PaddockTarget::Controls},
+        {"05", "Quit", "Exit the game", PaddockTarget::Quit},
     }};
 }
 
@@ -43,7 +42,6 @@ struct LauncherActions {
     std::function<bool()> request_play;
     std::function<void()> hide_launcher;
     std::function<void(LauncherSettingsPage)> open_settings;
-    std::function<void()> open_wdc;
     std::function<void()> request_quit;
 };
 
@@ -58,9 +56,6 @@ inline void activate_launcher(PaddockTarget target, const LauncherActions& actio
     case PaddockTarget::Mods:
         actions.open_settings(LauncherSettingsPage::Mods);
         break;
-    case PaddockTarget::Wdc:
-        actions.open_wdc();
-        break;
     case PaddockTarget::Controls:
         actions.open_settings(LauncherSettingsPage::Controls);
         break;
@@ -73,7 +68,7 @@ inline void activate_launcher(PaddockTarget target, const LauncherActions& actio
 // Builds the paddock split: a brand rail beside numbered menu
 // rows. It replaces the default launcher title and content; play/quit policy
 // stays with the caller.
-recompui::Label* build_paddock_launcher(recompui::LauncherMenu* menu, const LauncherActions& actions);
+void build_paddock_launcher(recompui::LauncherMenu* menu, const LauncherActions& actions);
 
 } // namespace lambo::ui
 

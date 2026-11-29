@@ -1143,7 +1143,7 @@ static int application_main(int argc, char** argv) {
             if (wdc.state == lambo::wdc::State::Enabled)
                 LAMBO_LOG_INFO("wdc", "built-in courses inactive while a standalone WDC or Track Lab package is enabled\n");
             if (wdc.state == lambo::wdc::State::Invalid)
-                LAMBO_LOG_INFO("wdc", "saved courses could not be loaded; import the USA WDC ROM again in the launcher\n");
+                LAMBO_LOG_INFO("wdc", "saved courses could not be loaded; prepare the courses again with the USA WDC ROM\n");
         }
         LAMBO_LOG("probe", "calling start_game\n");
         recomp::start_game(u8"lamborghini.us", "");

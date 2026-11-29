@@ -287,15 +287,19 @@ XXH128_hash_t checksum(const Catalog& catalog, bool enabled) {
     return XXH3_128bits_withSeed(&catalog, sizeof(catalog), enabled);
 }
 
-std::string publish(const std::filesystem::path& profile, const Catalog& catalog, bool enabled) {
+std::filesystem::path cache_directory(const std::filesystem::path& profile) {
+    return profile / "mod_config" / "wdc";
+}
+
+std::string publish(const std::filesystem::path& directory, const Catalog& catalog, bool enabled) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    fs::create_directories(profile, ec);
-    if (ec) return "Could not create the game profile folder.";
-    // A private directory gives simultaneous launcher instances separate
+    fs::create_directories(directory, ec);
+    if (ec) return "Could not create the course cache folder.";
+    // A private directory gives simultaneous game instances separate
     // staging files. Only the final atomic move changes the active profile.
     std::random_device random;
-    const auto staging = profile / ("wdc-setup-" + std::to_string(random()) + "-" + std::to_string(random()));
+    const auto staging = directory / ("wdc-setup-" + std::to_string(random()) + "-" + std::to_string(random()));
     if (!fs::create_directory(staging, ec)) return "Could not create a temporary course cache.";
     const auto source = staging / cache_filename;
     std::ofstream out(source, std::ios::binary);
@@ -307,7 +311,7 @@ std::string publish(const std::filesystem::path& profile, const Catalog& catalog
     out.write(reinterpret_cast<const char*>(&catalog), sizeof(catalog));
     out.close();
     std::string error;
-    const bool saved = out && file::atomic_replace(source, profile / cache_filename, error);
+    const bool saved = out && file::atomic_replace(source, directory / cache_filename, error);
     fs::remove(source, ec);
     fs::remove(staging, ec);
     return saved ? std::string{} : "Could not save courses in the game profile. Check that the folder is writable.";
@@ -350,14 +354,15 @@ std::string prepare(const std::filesystem::path& profile, const std::filesystem:
             require(valid(course), "A converted course exceeds the game's supported limits.");
             if (progress && !progress(i + 1)) return "Course preparation cancelled.";
         }
-        return publish(profile, *catalog, true);
+        return publish(cache_directory(profile), *catalog, true);
     } catch (const std::exception& error) {
         return error.what();
     }
 }
 
-Profile read_profile(const std::filesystem::path& profile) {
-    const auto path = profile / cache_filename;
+namespace {
+
+Profile read_cache(const std::filesystem::path& path) {
     std::error_code ec;
     if (!std::filesystem::exists(path, ec) && !ec) return {};
     std::ifstream in(path, std::ios::binary | std::ios::ate);
@@ -376,11 +381,38 @@ Profile read_profile(const std::filesystem::path& profile) {
     return {enabled ? State::Enabled : State::Disabled, std::move(catalog)};
 }
 
+} // namespace
+
+Profile read_profile(const std::filesystem::path& profile) {
+    namespace fs = std::filesystem;
+    const auto directory = cache_directory(profile);
+    const auto current_path = directory / cache_filename;
+    auto current = read_cache(current_path);
+    if (current.state != State::Missing) return current;
+
+    const auto legacy_path = profile / cache_filename;
+    auto legacy = read_cache(legacy_path);
+    if (legacy.catalog) {
+        std::error_code ec;
+        fs::create_directories(directory, ec);
+        // Publish the validated file atomically without replacing another
+        // instance's selection. Keep reading the legacy cache if linking fails.
+        if (!ec) fs::create_hard_link(legacy_path, current_path, ec);
+        if (!ec) {
+            fs::remove(legacy_path, ec);
+            return legacy;
+        }
+    }
+    current = read_cache(current_path);
+    if (current.state != State::Missing) return current;
+    return legacy;
+}
+
 std::string set_enabled(const std::filesystem::path& profile, bool enabled) {
     try {
         const auto current = read_profile(profile);
         if (!current.catalog) return "Import the USA World Driver Championship ROM to prepare the courses.";
-        return publish(profile, *current.catalog, enabled);
+        return publish(cache_directory(profile), *current.catalog, enabled);
     } catch (const std::exception& error) {
         return error.what();
     }

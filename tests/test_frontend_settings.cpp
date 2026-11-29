@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
         { std::ofstream file(path / "graphics.json"); file << initial; }
         lambo::config::load_and_apply_graphics();
         require(lambo::player::set_saved_name("RACER"), "driver cache fixture");
-        lambo::ui::create_frontend_settings();
+        lambo::ui::create_frontend_settings([] { recompui::config::create_mods_tab(); });
         // The option is registered default-off, so a normal build never turns
         // the debugger on. The file above is not read until finalize() below.
         require(!recompui::config::general::get_debug_mode_enabled(),
