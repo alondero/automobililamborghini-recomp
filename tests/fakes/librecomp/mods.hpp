@@ -59,6 +59,8 @@ public:
 };
 
 ModContentTypeId register_mod_content_type(const ModContentType& type);
+inline bool is_mod_enabled(const std::string&) { return false; }
+inline bool is_mod_auto_enabled(const std::string&) { return false; }
 bool register_mod_container_type(const std::string& extension,
                                  const std::vector<ModContentTypeId>& content_types,
                                  bool requires_manifest);

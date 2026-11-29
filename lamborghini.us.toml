@@ -918,7 +918,24 @@ text = "{ extern void lambo_sky_extend_panorama(uint8_t*); lambo_sky_extend_pano
 [[patches.hook]]
 func = "boot_pad_apply_calibration"
 before_vram = 0x80006094
-text = "{ extern void lambo_track_patch_on_track_loaded(uint8_t*); lambo_track_patch_on_track_loaded(rdram); extern void lambo_rain_invalidate(void); lambo_rain_invalidate(); }"
+text = "{ extern void lambo_track_patch_on_track_loaded(uint8_t*); lambo_track_patch_on_track_loaded(rdram); extern void lambo_wdc_on_track_loaded(uint8_t*); lambo_wdc_on_track_loaded(rdram); extern void lambo_rain_invalidate(void); lambo_rain_invalidate(); }"
+
+# The optional WDC carousel wraps the original arrow callbacks and map draw.
+# Standalone authoring packages may still replace these three entry hooks.
+[[patches.hook]]
+func = "func_8003E998"
+before_vram = 0x8003dd98
+text = "{ extern void lambo_wdc_scroll(uint8_t*, int); lambo_wdc_scroll(rdram, -1); }"
+
+[[patches.hook]]
+func = "func_8003EA34"
+before_vram = 0x8003de34
+text = "{ extern void lambo_wdc_scroll(uint8_t*, int); lambo_wdc_scroll(rdram, 1); }"
+
+[[patches.hook]]
+func = "func_80044E2C"
+before_vram = 0x8004422c
+text = "{ extern void lambo_wdc_draw_name(uint8_t*, recomp_context*); lambo_wdc_draw_name(rdram, ctx); }"
 
 # Issues #87/#91 -- no_lod: emit the per-segment scenery layer in 2P-4P like 1P. The scene
 # builder func_8000A6C0 draws each track segment as up to three sub-DLs from the 64-byte

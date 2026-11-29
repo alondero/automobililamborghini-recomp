@@ -2,9 +2,13 @@
 
 This experimental mod adds the USA World Driver Championship catalog to the Time Trials and Single Race course selectors. It includes 58 layout and direction combinations across ten locations.
 
-## Playing
+## Playing a standalone package
 
-Enable **World Driver Championship tracks** in the launcher's Mods menu and restart the game. In **Time Trials** or **Single Race**, use the circuit arrows. The original Lamborghini circuits come first. Moving right from Circuit 6 selects Hawaii A. With three or four players, the last stock entry is Circuit 3. Moving left from Circuit 1 selects Black Forest BR. The WDC course name and outline appear when browsing it. The mod's **Initial course** setting provides a shortcut to any entry.
+For the full catalog, use the [built-in launcher setup](../../docs/wdc-tracks.md).
+For a custom standalone package, enable it in **Mods & texture packs** before
+starting the game. In **Time Trials** or **Single Race**, use the circuit arrows.
+The original Lamborghini circuits come first. The mod’s **Initial course**
+setting provides a shortcut to any entry.
 
 The road follows the donor's 3D path samples. Pavement, road width, collision triangles, the starting grid, AI waypoints and minimaps are generated for Lamborghini's engine. WDC buildings, roadside objects, textures, barriers and banking are outside this version. The game uses its Circuit 1 record slot for these races. Use a separate game profile if you keep lap records or Controller Pak saves. Developer savestates omit the mod's selection state.
 
@@ -27,3 +31,25 @@ The importer checks the donor ROM SHA-256. The WDC recomp's warp catalog identif
 In the decoded city header, +0x54 points to per-layout section lists and +0x64 to the packed section directory. Each selected directory entry gives relative start, end and header offset. Starting at section header +40, each 24-byte sample contains two planar floats followed by elevation. The importer joins adjacent endpoints, starts near the grid and checks closure. Reverse entries follow the same loop backwards. Track Lab fits the path to 452 cross-sections, checks triangle winding and places each spawn on the collision mesh.
 
 On the guest game thread, the circuit arrow hooks extend the selector while keeping the native circuit index in bounds. The menu and HUD share the resident IA4 map. At the first DMA call after the loader publishes the track context, the mod verifies the mode, circuit and context, then checks all replacement spans against the captured baseline before applying the course. A mismatch falls back to the loaded stock geometry.
+
+## Built-in version
+
+The launcher’s native importer caches the prepared data in `wdc-courses.bin`
+in the current profile. Windows and Linux ship the importer in the executable.
+Android packages a small native importer for its system file picker and removes
+the temporary ROM copy when preparation finishes. The standard release build
+needs no WDC assets, stock snapshot or separate setup tools.
+
+On the game thread, the USA track loader publishes the Circuit 1 context
+before the native hook runs. The hook checks the context and map pointers and
+the full stock buffer fingerprints before it writes. The checked-in baseline
+records addresses, lengths and hashes measured from a stock USA Circuit 1
+capture. The game keeps the stock geometry and reports a fallback when a guard
+fails. Minimap previews are restored only while the map still matches the
+last preview written. Developer savestates omit the active selection.
+
+To compare the guard table with a fresh stock capture, run
+`python scripts/measure_wdc_baseline.py <capture>` and compare the output
+with `src/lambo_wdc_baseline.inc`. With `WDC_ROM` and
+`LAMBO_WDC_STOCK_SNAPSHOT` set, the `lambo_wdc_player_interop` CTest compares
+all 58 outputs with the standalone converter.

@@ -237,4 +237,6 @@ Unverified: Linux and Android execution, arbitrary gameplay hook targets,
 rendered custom mod UI, and visual texture replacement with real artwork.
 The fixtures do not certify every mod or ABI combination.
 
-The [World Driver Championship course mod](../mods/wdc_tracks/README.md) adds locally converted layouts to Time Trials and Single Race.
+The built-in [World Driver Championship tracks](wdc-tracks.md) option prepares
+the extra courses from the launcher. [Standalone package authoring](../mods/wdc_tracks/README.md)
+remains available for developers who want to select a custom subset.

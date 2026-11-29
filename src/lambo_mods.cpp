@@ -10,6 +10,11 @@
 extern "C" void lambo_log_v1(uint8_t*, recomp_context*);
 
 namespace lambo::mods {
+bool standalone_wdc_enabled() {
+    constexpr char id[] = "lambo_wdc_tracks";
+    return recomp::mods::is_mod_enabled(id) || recomp::mods::is_mod_auto_enabled(id);
+}
+
 void register_game_api();
 void register_storage_api();
 namespace {

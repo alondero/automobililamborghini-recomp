@@ -7,6 +7,8 @@
 #include "lambo_mods.h"
 #include "lambo_startup.h"
 #include "lambo_reset.h"
+#include "lambo_wdc_setup.h"
+#include "lambo_wdc_track.h"
 #include "elements/ui_icon_button.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
@@ -104,6 +106,11 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
 
 void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* framebuffer) {
     std::lock_guard lock(frontend_mutex());
+    tick_wdc_setup();
+    if (lambo::wdc::take_baseline_warning()) {
+        recompui::open_notification("World Driver Championship track unavailable",
+            "Circuit 1’s data changed before the race. The game loaded the stock circuit.");
+    }
     if (reset_button != nullptr) reset_button->set_enabled(ultramodern::is_game_started());
     // The runtime invokes its error callback before resetting its game status.
     // Wait for that reset before offering mod changes and an explicit retry.
@@ -163,6 +170,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 
 void deinitialize() {
     std::lock_guard lock(frontend_mutex());
+    shutdown_wdc_setup();
     ready.store(false, std::memory_order_release);
     overlay.publish_context_capture(false);
     deinit_hook();
@@ -223,7 +231,8 @@ void install_render_hooks() {
     // rather than starting assignment directly.
     recompui::register_launcher_init_callback([](recompui::LauncherMenu* menu) {
         LauncherActions actions;
-        actions.request_play = [] { return startup && startup->request_play(); };
+        actions.request_play = [] { return startup && !wdc_setup_busy() && startup->request_play(); };
+        actions.open_wdc = open_wdc_setup;
         actions.hide_launcher = [] { recompui::hide_all_contexts(); };
         actions.open_settings = [](LauncherSettingsPage page) {
             recompui::config::open();
@@ -245,7 +254,7 @@ void install_render_hooks() {
             quit.type = SDL_QUIT;
             SDL_PushEvent(&quit);
         };
-        build_paddock_launcher(menu, actions);
+        initialize_wdc_setup(build_paddock_launcher(menu, actions));
     });
     RT64::SetRenderHooks(initialize, render, deinitialize);
 }
