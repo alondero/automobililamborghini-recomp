@@ -6,9 +6,9 @@ and Single Race. This feature is experimental.
 ## Set up and play
 
 1. On desktop, press **F1**, **Escape**, or your controller’s menu button to
-   open Settings. Open **Mods**, find **World Driver Championship tracks**,
-   and select **Manage**. On Android, tap **World Driver Championship tracks**
-   in the launcher.
+   open Settings. In the **Mods** list, select **World Driver Championship tracks**,
+   then select **Manage** in its details panel. On Android, tap
+   **World Driver Championship tracks** in the launcher.
 2. Select **Choose ROM** and choose your own unmodified North American
    *World Driver Championship* dump in big-endian `.z64` format.
 3. When preparation finishes, the courses are enabled for the next start.

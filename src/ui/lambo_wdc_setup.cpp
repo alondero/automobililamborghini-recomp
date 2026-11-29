@@ -31,8 +31,8 @@ constexpr char overview[] =
     "Use a separate profile to protect your records. Choose your WDC cartridge to import the "
     "original track scenery and textures.";
 
-// The controls are rebuilt when the player changes tabs. The job lives on the
-// frontend thread, and the worker publishes its result before setting done.
+// The controls exist only while the WDC row is selected. The frontend thread
+// owns the job, and the worker publishes its result before setting done.
 State state = State::Missing;
 bool restart_required = false;
 std::future<std::filesystem::path> picker;
@@ -92,36 +92,28 @@ void open_wdc_setup() {
         }, [] {}, ButtonStyle::Primary, ButtonStyle::Tertiary);
 }
 
-class SetupRow;
-SetupRow* setup_row = nullptr;
+class SetupControls;
+SetupControls* setup_controls = nullptr;
 
-class SetupRow : public Container {
+class SetupControls : public Container {
 public:
-    SetupRow(ResourceId id, Element* parent)
+    SetupControls(ResourceId id, Element* parent)
         : Container(id, parent, FlexDirection::Row, JustifyContent::SpaceBetween) {
         auto context = get_current_context();
         set_width(100.0f, Unit::Percent);
-        set_flex_shrink(0.0f);
         set_align_items(AlignItems::Center);
-        set_padding(16.0f);
         set_gap(16.0f);
-        set_background_color(theme::color::BGShadow);
-        set_border_bottom_width(theme::border::width);
-        set_border_bottom_color(theme::color::BorderSoft);
 
-        auto* labels = context.create_element<Container>(this, FlexDirection::Column, JustifyContent::Center);
-        labels->set_min_width(0.0f);
-        context.create_element<Label>(labels, title, LabelStyle::Normal);
-        status = context.create_element<Label>(labels, LabelStyle::Small);
-        manage = context.create_element<Button>(this, "Manage", ButtonStyle::Secondary, ButtonSize::Medium);
+        status = context.create_element<Label>(this, LabelStyle::Small);
+        status->set_min_width(0.0f);
+        manage = context.create_element<Button>(this, "Manage", ButtonStyle::Secondary);
         manage->set_flex_shrink(0.0f);
         manage->add_pressed_callback(open_wdc_setup);
-        setup_row = this;
-        if (!wdc_setup_busy()) state = wdc::read_profile(paths::app_config_dir()).state;
+        setup_controls = this;
         refresh();
     }
 
-    ~SetupRow() override { setup_row = nullptr; }
+    ~SetupControls() override { setup_controls = nullptr; }
 
     void refresh() {
         std::string message;
@@ -161,17 +153,19 @@ private:
 
 } // namespace
 
-void create_frontend_mods_tab() {
-    recompui::config::create_tab(recompui::config::mods::tab_name, recompui::config::mods::id,
-        [](recompui::ContextId context, recompui::Element* parent) {
-            using namespace recompui;
-            auto* contents = context.create_element<Container>(parent, FlexDirection::Column, JustifyContent::FlexStart);
-            contents->set_width(100.0f, Unit::Percent);
-            contents->set_flex(1.0f, 1.0f);
-            contents->set_as_navigation_container(NavigationType::Vertical);
-            context.create_element<SetupRow>(contents);
-            context.create_element<ModMenu>(contents)->set_flex_basis(0.0f);
-        });
+recompui::BuiltinMod create_wdc_mod_entry() {
+    if (!wdc_setup_busy()) state = wdc::read_profile(paths::app_config_dir()).state;
+    return {
+        .details = {
+            .display_name = title,
+            .description = overview,
+            .short_description = "Import 58 course variants from your WDC ROM",
+        },
+        .is_enabled = [] { return state == State::Enabled; },
+        .create_controls = [](recompui::ContextId context, recompui::Element* parent) {
+            context.create_element<SetupControls>(parent);
+        },
+    };
 }
 
 bool wdc_setup_busy() { return picker.valid() || worker.joinable(); }
@@ -200,10 +194,11 @@ void tick_wdc_setup() {
             result = state == State::Enabled ? "Courses enabled." : "Courses disabled.";
             if (restart_required) result += " Close and reopen the game to apply the change.";
         }
+        recompui::refresh_builtin_mod_states();
         if (is_context_shown(config::get_config_context_id()) && !is_prompt_open()) info(result);
         else open_notification(title, result);
     }
-    if (setup_row) setup_row->refresh();
+    if (setup_controls) setup_controls->refresh();
 }
 
 void shutdown_wdc_setup() {
@@ -215,8 +210,6 @@ void shutdown_wdc_setup() {
 }
 
 #else
-// The native Android launcher owns the Storage Access Framework picker.
-void create_frontend_mods_tab() { recompui::config::create_mods_tab(); }
 void tick_wdc_setup() {}
 bool wdc_setup_busy() { return false; }
 void shutdown_wdc_setup() {}
