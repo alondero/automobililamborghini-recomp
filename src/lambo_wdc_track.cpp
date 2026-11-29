@@ -1,10 +1,13 @@
 #include "lambo_wdc_track.h"
+#include "lambo_wdc_scene_lists.h"
 #include "lambo_log.h"
 
 #include "recomp.h"
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
+#include <cmath>
 #include <span>
 
 extern "C" void func_8004CCB4(uint8_t*, recomp_context*);
@@ -31,8 +34,17 @@ struct Span {
 constexpr Span baseline[]{
 #include "lambo_wdc_baseline.inc"
 };
+// DMA at 0x8000602C reinstalls the stock pit overlay on every track load.
+constexpr Span pit_boxes{10, 0, 0x801e9ecc, 48, 0x9f3024c104501314ULL};
 constexpr Span map = baseline[std::size(baseline) - 1];
 static_assert(map.kind == 9 && map.size == map_size);
+
+// The spare end of Circuit 1's verified vertex allocation persists in game
+// savestates. Tag it only during successful installation so contacts can
+// resolve row origins even after a savestate restores another WDC layout.
+constexpr uint32_t geometry_metadata = baseline[1].address + (stations + track_rows) * 32;
+constexpr uint32_t geometry_magic = 0x57444332;
+static_assert((stations + track_rows) * 32 + 8 + track_rows * 8 < baseline[1].size);
 
 // The resident map outlives races. These are game-thread-owned. The catalog
 // is installed by the startup callback before the game thread starts.
@@ -40,6 +52,16 @@ std::unique_ptr<const Catalog> catalog;
 int selection = 0;
 int selected_mode = -1;
 const Course* active_map = nullptr;
+uint32_t sky_list = 0;
+std::shared_ptr<const AnimatedImages> active_images;
+uint32_t billboard_matrices = 0;
+std::vector<std::array<int32_t, 3>> billboard_pivots;
+bool billboard_segment_active = false;
+uint32_t actor_list = 0, actor_matrices = 0;
+using Matrix = std::array<float, 16>;
+std::vector<ActorJoint> actor_joints;
+std::vector<Matrix> joint_world;
+std::array<float, 3> actor_origin;
 std::array<uint8_t, map_size> stock_map;
 std::atomic<bool> baseline_warning{false};
 bool reported_mismatch = false;
@@ -49,6 +71,10 @@ uint8_t& byte(uint8_t* rdram, uint32_t address) {
 }
 uint32_t word(uint8_t* rdram, uint32_t address) { return MEM_W(0, static_cast<int32_t>(address)); }
 int16_t& half(uint8_t* rdram, uint32_t address) { return MEM_H(0, static_cast<int32_t>(address)); }
+float race_seconds(uint8_t* rdram) {
+    return half(rdram, 0x80098768) * 3600.f + half(rdram, 0x8009876a) * 60.f +
+           half(rdram, 0x8009876c) + half(rdram, 0x8009876e) / 60.f;
+}
 void put_word(uint8_t* rdram, uint32_t address, uint32_t value) { MEM_W(0, static_cast<int32_t>(address)) = value; }
 
 void write(uint8_t* rdram, uint32_t address, std::span<const uint8_t> bytes) {
@@ -91,47 +117,65 @@ void warn_baseline() {
     }
 }
 
-// The last stock commands restore render state expected by later sky/HUD
-// lists. The full original list was fingerprinted before any write.
-void replace_road_list(uint8_t* rdram, const Span& span, uint32_t vertices) {
-    constexpr std::array<uint8_t, 4> opcodes{0xbb, 0xfc, 0xb6, 0xb7};
-    std::array<uint32_t, opcodes.size()> last{};
-    for (uint32_t pc = span.address; pc < span.address + span.size; pc += 8) {
-        const auto op = byte(rdram, pc);
-        const auto match = std::find(opcodes.begin(), opcodes.end(), op);
-        if (match != opcodes.end()) last[match - opcodes.begin()] = pc;
-    }
-    std::sort(last.begin(), last.end());
-    std::array<std::array<uint32_t, 2>, opcodes.size()> restore{};
-    for (unsigned i = 0; i < last.size(); ++i)
-        if (last[i]) restore[i] = {word(rdram, last[i]), word(rdram, last[i] + 4)};
-    uint32_t pc = span.address;
-    auto emit = [&](uint32_t op, uint32_t argument) {
-        put_word(rdram, pc, op);
-        put_word(rdram, pc + 4, argument);
-        pc += 8;
+bool imported_geometry(uint8_t* rdram) {
+    return word(rdram, geometry_metadata) == geometry_magic &&
+           word(rdram, context_pointer) == circuit_context && half(rdram, current_circuit) == 0;
+}
+
+void install_pit_boxes(uint8_t* rdram) {
+    auto waypoint = [&](unsigned index, unsigned axis) {
+        return 100.0f * std::bit_cast<float>(word(rdram, baseline[3].address + index * 16 + axis * 4));
     };
-    const int start = boundary(span.row), end = boundary(span.row + 1);
-    const uint32_t count = 2 * (end - start + 1);
-    emit(0xe7000000, 0);
-    emit(0xb6000000, 0x000e3000);
-    emit(0xb7000000, 0x00012205);
-    emit(0xbb000000, 0);
-    emit(0xfcffffff, 0xfffe793c);
-    emit(0x04000000 | (count << 10) | (count * 16 - 1), vertices + start * 32);
-    for (int i = 0; i < end - start; ++i) {
-        const uint32_t a = i * 4, b = a + 2, c = a + 4, d = a + 6;
-        emit(0xb1000000 | (a << 16) | (b << 8) | c, (b << 16) | (d << 8) | c);
+    for (unsigned box = 0; box < 3; ++box) {
+        // Circuit 1's service boxes sit beside pit waypoints 277, 280, 283.
+        // Project the equivalent imported waypoint onto its banked cross-section.
+        const unsigned wp = 277 + 3 * box;
+        const double fraction = (216 + (wp - 250) * 34.0 / 33) / 250;
+        const int station = std::lround(fraction * stations) % stations;
+        int row = 0;
+        while (boundary(row + 1) <= station) ++row;
+        const uint32_t pair = baseline[1].address + (station + row) * 32;
+        const uint32_t origin = baseline[4].address + row * 64 + 16;
+        const uint32_t residual = geometry_metadata + 8 + row * 8;
+        const float x = int32_t(word(rdram, residual)) + half(rdram, origin) + half(rdram, pair);
+        const float z = int32_t(word(rdram, residual + 4)) + half(rdram, origin + 2) + half(rdram, pair + 4);
+        const float dx = half(rdram, pair + 16) - half(rdram, pair);
+        const float dz = half(rdram, pair + 20) - half(rdram, pair + 4);
+        const float t = std::clamp(((waypoint(wp, 0) - x) * dx + (waypoint(wp, 1) - z) * dz) /
+                                   (dx * dx + dz * dz), 0.1f, 0.9f);
+        // A service pose uses the same one-thousand-centimeter vertical datum
+        // as the vehicle physics. Stock boxes read 1801 over an 802 cm surface.
+        const float y = 1000 + std::lerp(float(half(rdram, pair + 2)), float(half(rdram, pair + 18)), t);
+        const float yaw = std::atan2(waypoint(wp + 1, 0) - waypoint(wp - 1, 0),
+                                     waypoint(wp + 1, 1) - waypoint(wp - 1, 1));
+        const std::array<float, 4> pose{x + t * dx, y, z + t * dz, yaw};
+        for (unsigned axis = 0; axis < pose.size(); ++axis)
+            put_word(rdram, pit_boxes.address + box * 16 + axis * 4, std::bit_cast<uint32_t>(pose[axis]));
     }
-    for (const auto& command : restore)
-        if (command[0]) emit(command[0], command[1]);
-    emit(0xb8000000, 0);
-    while (pc < span.address + span.size) emit(0, 0);
+}
+
+// Enter extended addressing for this row and restore segmented addressing on return.
+void replace_road_list(uint8_t* rdram, const Span& span, uint32_t list) {
+    const std::array<uint32_t, 10> wrapper{
+        0x00525464, 0x10000064, // gEXEnable (F3DEX v1)
+        0x6400002c, 1,          // gEXSetRDRAMExtended
+        0x06000000, list,
+        0x6400002c, 0,
+        0xb8000000, 0,
+    };
+    for (unsigned i = 0; i < wrapper.size(); ++i) put_word(rdram, span.address + i * 4, wrapper[i]);
 }
 
 } // namespace
 
 void set_runtime_catalog(std::unique_ptr<Catalog> next) {
+    reset_scene_memory();
+    active_images.reset();
+    sky_list = 0;
+    billboard_pivots.clear();
+    billboard_segment_active = false;
+    actor_joints.clear();
+    actor_matrices = 0;
     catalog = std::move(next);
     selection = 0;
     selected_mode = -1;
@@ -169,14 +213,14 @@ bool apply_course(uint8_t* rdram, const Course& course) {
     // Check the map pointer, context and every full logical big-endian span
     // before modifying any replacement bytes. See docs/wdc-tracks.md.
     if (word(rdram, context_pointer) != circuit_context || half(rdram, current_circuit) != 0 ||
-        word(rdram, resident_map_pointer) != map.address) return false;
+        word(rdram, resident_map_pointer) != map.address || !matches(rdram, pit_boxes)) return false;
     for (int field = 0; field < 5; ++field) {
         constexpr std::array<int, 5> order{4, 0, 3, 2, 1};
         if (word(rdram, circuit_context + field * 4) != baseline[order[field]].address) return false;
     }
     for (const auto& span : baseline) {
         if (!matches(rdram, span)) return false;
-        if (span.kind == 5 && span.size < 8u * (11 + boundary(span.row + 1) - boundary(span.row))) return false;
+        if (span.kind == 5 && span.size < 40) return false;
     }
 
     // Keep empty stock slots, immutable event fields and the spare vertex
@@ -198,6 +242,9 @@ bool apply_course(uint8_t* rdram, const Course& course) {
             (unsigned(course.grid[offset + 2]) << 8 | course.grid[offset + 3]) >= slots.size()) return false;
     }
 
+    SceneLists lists;
+    if (!lists.install(rdram, course)) return false;
+
     for (const auto& span : baseline) {
         const uint32_t address = span.address;
         switch (span.kind) {
@@ -210,14 +257,18 @@ bool apply_course(uint8_t* rdram, const Course& course) {
             break;
         case 1:
             write(rdram, address, course.vertices);
+            put_word(rdram, geometry_metadata, geometry_magic);
+            put_word(rdram, geometry_metadata + 4, course.map_percent);
+            write(rdram, geometry_metadata + 8, course.row_residuals);
             break;
         case 2:
             for (int row = 0; row < rows; ++row) {
                 for (int i = boundary(row); i < boundary(row + 1); ++i) {
-                    const int a = 2 * i, b = a + 1, c = (a + 2) % slots.size(), d = c + 1;
+                    const int a = 2 * i, b = a + 1, c = (a + 2) % slots.size();
+                    const int v = 2 * (i + row);
                     const int previous = (a + slots.size() - 1) % slots.size();
-                    const std::array<int, 8> first{a, b, c, slots[previous], slots[b], -1, row, 0};
-                    const std::array<int, 8> second{b, d, c, -1, slots[c], slots[a], row, 0};
+                    const std::array<int, 8> first{v, v+1, v+2, slots[previous], slots[b], -1, row, 0};
+                    const std::array<int, 8> second{v+1, v+3, v+2, -1, slots[c], slots[a], row, 0};
                     for (unsigned field = 0; field < first.size(); ++field) {
                         half(rdram, address + slots[a] * 16 + field * 2) = first[field];
                         half(rdram, address + slots[b] * 16 + field * 2) = second[field];
@@ -231,13 +282,13 @@ bool apply_course(uint8_t* rdram, const Course& course) {
             break;
         case 4:
             for (int row = 0; row < rows; ++row) {
-                put_word(rdram, address + row * 64 + 16, 0);
+                write(rdram, address + row * 64 + 16, std::span(course.row_origins).subspan(row * 4, 4));
                 for (int i = 0; i < 16; ++i)
-                    half(rdram, address + row * 64 + 32 + i * 2) = 2 * nearest_anchor(boundary(row), boundary(row + 1), i);
+                    half(rdram, address + row * 64 + 32 + i * 2) = 2 * (row + nearest_anchor(boundary(row), boundary(row + 1), i));
             }
             break;
         case 5:
-            replace_road_list(rdram, span, baseline[1].address);
+            replace_road_list(rdram, span, lists.rows[span.row]);
             break;
         case 6:
         case 7:
@@ -258,10 +309,201 @@ bool apply_course(uint8_t* rdram, const Course& course) {
             break;
         }
     }
+    install_pit_boxes(rdram);
+    active_images = std::make_shared<AnimatedImages>(std::move(lists.animations));
+    sky_list = lists.rows[sky_row];
+    billboard_matrices = lists.billboard_matrices;
+    billboard_pivots = course.scene.billboard_pivots;
+    actor_list = lists.rows[actors_row];
+    actor_joints = course.scene.actor_joints;
+    joint_world.resize(actor_joints.size());
+    actor_origin = course.scene.actor_origin;
+    return true;
+}
+
+uint32_t active_sky(uint8_t* rdram) {
+    // The native loader restores this list when returning to stock courses.
+    return sky_list && word(rdram, context_pointer) == circuit_context &&
+        word(rdram, baseline[5].address) == 0x00525464 ? sky_list : 0;
+}
+
+void billboard_viewport(uint8_t* rdram, bool begin) {
+    if (begin ? (billboard_pivots.empty() && actor_joints.empty()) || !active_sky(rdram) : !billboard_segment_active) return;
+    constexpr uint32_t first_task = 0x800bf240, stride = 0x7a50, cursor_address = 0x800a39cc;
+    const uint32_t task = word(rdram, 0x800a2bfc), cursor = word(rdram, cursor_address);
+    if ((task != first_task && task != first_task + stride) || cursor < task + 0x1c0 ||
+        cursor > task + 0x79c0 - 16 || (cursor & 7)) return;
+    uint32_t segment = 0;
+    if (begin) {
+        const int camera = half(rdram, 0x800a2dbe);
+        if (camera < 0 || camera >= 4) return;
+        const uint32_t view = task + 0xc0 + 64 * camera;
+        auto component = [&](int index) -> float {
+            return half(rdram, view + 2*index) + uint16_t(half(rdram, view + 32 + 2*index)) / 65536.0f;
+        };
+        // guLookAt's third column points back towards the camera. Reflect X
+        // when converting WDC's normalized planar heading (0x8001A8E8).
+        float cosine = component(2), sine = -component(10);
+        const float length = std::hypot(cosine, sine);
+        if (length > 0.00001f) { cosine /= length; sine /= length; }
+        else { cosine = 1; sine = 0; }
+        const size_t buffer = 4 * ((task - first_task) / stride) + camera;
+        segment = billboard_matrices + static_cast<uint32_t>(buffer * (billboard_pivots.size() + actor_joints.size()) * 64);
+        actor_matrices = segment + static_cast<uint32_t>(billboard_pivots.size() * 64);
+        auto* dst = rdram + (segment - 0x80000000u);
+        for (const auto& p : billboard_pivots) {
+            const std::array<float, 16> matrix{cosine,0,-sine,0, 0,1,0,0, sine,0,cosine,0,
+                                                float(p[0]),float(p[1]),float(p[2]),1};
+            std::memcpy(dst, matrix.data(), sizeof(matrix));
+            dst += sizeof(matrix);
+        }
+    }
+    // Segment 15 exists only for this WDC world pass. Extended matrices in
+    // the shared sector lists address the current view's fenced instance bank.
+    put_word(rdram, cursor, 0xbc003c06);
+    put_word(rdram, cursor + 4, segment);
+    put_word(rdram, cursor_address, cursor + 8);
+    billboard_segment_active = begin;
+}
+
+// WDC 0x80013CC4 scales the vertices, adds the local offset and applies
+// its XYZ Euler rotation, followed by the joint's position in its parent.
+static Matrix joint_matrix(const ActorPose& p) {
+    const float sx = std::sin(p[3]), cx = std::cos(p[3]), sy = std::sin(p[4]), cy = std::cos(p[4]);
+    const float sz = std::sin(p[5]), cz = std::cos(p[5]);
+    Matrix m{cy*cz,cy*sz,-sy,0, sx*sy*cz-cx*sz,sx*sy*sz+cx*cz,sx*cy,0,
+             cx*sy*cz+sx*sz,cx*sy*sz-sx*cz,cx*cy,0, 0,0,0,1};
+    for (unsigned j = 0; j < 3; ++j) {
+        m[12+j] = p[j] + p[6]*m[j] + p[7]*m[4+j] + p[8]*m[8+j];
+        for (unsigned i = 0; i < 3; ++i) m[4*i+j] *= p[9];
+    }
+    return m;
+}
+
+void draw_actors(uint8_t* rdram, uint32_t segment) {
+    if (!actor_matrices || actor_joints.empty() || !billboard_segment_active) return;
+    const uint32_t row = segment - baseline[4].address;
+    if (row >= track_rows * 64 || row % 64) return;
+    constexpr uint32_t cursor_address = 0x800a39cc;
+    const uint32_t cursor = word(rdram, cursor_address), task = word(rdram, 0x800a2bfc);
+    if ((cursor & 7) || cursor < task + 0x1c0 || cursor > task + 0x79c0 - 32) return;
+    const float time = race_seconds(rdram);
+    auto* dst = rdram + (actor_matrices - 0x80000000u);
+    for (size_t i = 0; i < actor_joints.size(); ++i) {
+        const auto& joint = actor_joints[i];
+        auto pose = joint.pose;
+        if (!joint.keys.empty()) {
+            const auto key = animation_key(joint.times, joint.flags, time);
+            pose = joint.keys[key.index];
+            if (key.fraction) {
+                const auto& next = joint.keys[key.index + 1];
+                for (size_t c = 0; c < pose.size(); ++c) pose[c] = std::lerp(pose[c], next[c], key.fraction);
+            }
+        }
+        const Matrix local = joint_matrix(pose);
+        Matrix& world = joint_world[i];
+        world = local;
+        if (joint.parent >= 0) {
+            const auto& parent = joint_world[joint.parent];
+            for (size_t a = 0; a < 4; ++a)
+                for (size_t b = 0; b < 4; ++b)
+                    world[4*a+b] = local[4*a]*parent[b] + local[4*a+1]*parent[4+b] +
+                                   local[4*a+2]*parent[8+b] + local[4*a+3]*parent[12+b];
+        }
+        Matrix target{};
+        for (size_t a = 0; a < 4; ++a) {
+            const float scale = a == 3 ? 100.f : 100.f/32;
+            target[4*a] = -scale * world[4*a];
+            target[4*a+1] = scale * world[4*a+2];
+            target[4*a+2] = scale * world[4*a+1];
+        }
+        target[12] += actor_origin[0] - half(rdram, segment+16);
+        target[13] += actor_origin[1];
+        target[14] += actor_origin[2] - half(rdram, segment+18);
+        target[15] = 1;
+        std::memcpy(dst, target.data(), sizeof(target));
+        dst += sizeof(target);
+    }
+    // The original caller has pushed the native row translation. Use that
+    // same world pass once per viewport, including actors which move across
+    // sectors. The next row starts with its own original render state.
+    put_word(rdram, cursor, 0x6400002c); put_word(rdram, cursor+4, 1);
+    put_word(rdram, cursor+8, 0x06000000); put_word(rdram, cursor+12, actor_list);
+    put_word(rdram, cursor+16, 0x6400002c); put_word(rdram, cursor+20, 0);
+    put_word(rdram, cursor_address, cursor+24);
+    actor_matrices = 0;
+}
+
+namespace {
+// The scheduler fences reuse of the two graphics tasks. The game thread
+// publishes the course identity alongside each root before submission.
+struct CourseTask {
+    std::atomic_bool ready{};
+    std::shared_ptr<const AnimatedImages> images;
+    float elapsed{}, countdown{};
+    bool driving{};
+};
+std::array<CourseTask, 2> course_tasks{};
+int task_slot(uint32_t root) {
+    switch (root & 0x1fffffff) {
+    case 0xbf400: return 0;
+    case 0xc6e50: return 1;
+    default: return -1;
+    }
+}
+}
+
+void publish_course_task(uint8_t* rdram, uint32_t root) {
+    const int slot = task_slot(root);
+    if (slot < 0) return;
+    auto& task = course_tasks[slot];
+    const bool active = half(rdram, 0x800ce6ac) == 8 && active_sky(rdram);
+    if (active) {
+        task.images = active_images;
+        task.driving = half(rdram, 0x800ce6b0) >= 3;
+        task.countdown = std::clamp(half(rdram, 0x800ce7c4) / 250.f, 0.f, 1.f);
+        task.elapsed = race_seconds(rdram);
+    }
+    task.ready.store(active, std::memory_order_release);
+}
+
+bool take_course_task(uint8_t* rdram, uint32_t root) {
+    const int slot = task_slot(root);
+    if (slot < 0 || !course_tasks[slot].ready.exchange(false, std::memory_order_acquire)) return false;
+    const auto& task = course_tasks[slot];
+    // Only the graphics consumer writes display-list image pointers. Each
+    // frame's texels remain immutable while RT64 uploads or reuses them.
+    for (const auto& image : *task.images) {
+        const float t = image.flags ? task.elapsed : image.times.back() * (task.driving ? 1.f : task.countdown);
+        const size_t index = animation_key(image.times, image.flags, t).index;
+        for (const auto address : image.commands) put_word(rdram, address, image.frames[index]);
+    }
     return true;
 }
 
 } // namespace lambo::wdc
+
+extern "C" int lambo_wdc_near_row(uint8_t* rdram) {
+    using namespace lambo::wdc;
+    if (!imported_geometry(rdram)) return 0;
+    const unsigned camera = half(rdram, 0x800bf1cc);
+    const unsigned candidate = half(rdram, 0x8009869c);
+    if (camera >= track_rows || candidate >= track_rows) return 0;
+    const unsigned distance = (candidate + track_rows - camera) % track_rows;
+    return distance <= 2 || distance >= track_rows - 2;
+}
+
+extern "C" int32_t lambo_wdc_row_residual(uint8_t* rdram, uint32_t segment, unsigned axis) {
+    using namespace lambo::wdc;
+    const uint32_t offset = segment - baseline[4].address;
+    if (offset >= track_rows * 64 || offset % 64 || axis > 1 || !imported_geometry(rdram)) return 0;
+    return static_cast<int32_t>(word(rdram, geometry_metadata + 8 + (offset / 64) * 8 + axis * 4));
+}
+
+extern "C" double lambo_wdc_map_factor(uint8_t* rdram) {
+    using namespace lambo::wdc;
+    return imported_geometry(rdram) ? word(rdram, geometry_metadata + 4) / 100.0 : 1.0;
+}
 
 extern "C" void lambo_wdc_scroll(uint8_t* rdram, int step) {
     using namespace lambo::wdc;

@@ -18,6 +18,9 @@ extern "C" unsigned lambo_night_active(uint8_t*) { return 0; }
 namespace lambo::night { uint32_t sky_tile(uint8_t*,int,int,int) { return 0; } }
 extern "C" unsigned lambo_rain_active(uint8_t*) { return 0; }
 namespace lambo::config { bool widescreen_sky_match() { return true; } }
+static uint32_t donor_sky;
+namespace lambo::wdc { void billboard_viewport(uint8_t*, bool) {} }
+namespace lambo::wdc { uint32_t active_sky(uint8_t*) { return donor_sky; } }
 namespace recomp {
 void* alloc(uint8_t* rdram, size_t size) {
     static size_t offset = 0x1000000;
@@ -217,6 +220,30 @@ int main() {
     lambo_sky_extend_panorama(rdram);
     require(static_cast<uint32_t>(word(0x800A39CC)) == task + 0x1C0u,
             "Unknown task must be rejected before allocation or pointer arithmetic");
+    lambo_sky_backdrop_end(rdram);
+    // Looking east, world +X must become camera -Z on the donor sky shell.
+    word(0x800A2BFC) = task;
+    word(0x800A39CC) = task + 0x300;
+    half(0x800CE6A6) = 0;
+    lambo_sky_backdrop_begin(rdram);
+    const uint32_t donor_start = word(0x800A39CC) + 24;
+    word(donor_start - 16) = 0x01000040;
+    word(donor_start - 12) = 0x000a6738;
+    half(0x800a2dbe) = 0;
+    half(task + 0xc0 + 4) = -1;
+    half(task + 0xc0 + 16) = 1;
+    half(task + 0xc0 + 24) = 123; // Ignore camera displacement.
+
+    donor_sky = 0x81000000;
+    word(0x800A39CC) = donor_start;
+    lambo_sky_panorama_start(rdram);
+    word(0x800A39CC) += 432;
+    lambo_sky_extend_panorama(rdram);
+    require(uint32_t(word(0x800A39CC)) == donor_start + 24 &&
+            uint32_t(word(donor_start + 12)) == donor_sky, "Donor panorama calls its camera-relative shell");
+    require(half(0x800a6738 + 4) == -1 && uint16_t(half(0x800a6738 + 36)) == 0xc000 &&
+            uint16_t(half(0x800a6738 + 48)) == 0x4000 &&
+            half(0x800a6738 + 24) == 0, "Sky view matrix includes yaw and omits camera displacement");
     lambo_sky_backdrop_end(rdram);
     std::cout << "Sky display-list geometry, textures, task storage and bounds passed\n";
 }

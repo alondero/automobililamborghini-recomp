@@ -2,6 +2,7 @@
 // Two task slots reuse heap lists only after the native DP completion fence.
 // Addresses, instruction witnesses, cache lifecycle and renderer limits: docs/rain.md.
 #include "lambo_rain.h"
+#include "lambo_wdc_track.h"
 #include "lambo_render_aspect.h"
 #include "lambo_mod_gameplay.h"
 #include "lambo_sky_panorama.h"
@@ -507,6 +508,7 @@ extern "C" void lambo_rain_spray(uint8_t* ram,unsigned body) {
 }
 
 extern "C" void lambo_rain_road(uint8_t* ram,uint32_t record) {
+    lambo::wdc::draw_actors(ram, record);
     unsigned s=settings(ram); int index=slot(ram);
     if (!s || index<0 || !native(record,64)) return;
     auto& task=tasks[index];
@@ -661,6 +663,7 @@ void modern_camera(uint8_t* ram,int index,int players,int player,unsigned s,floa
 }
 
 extern "C" void lambo_rain_camera(uint8_t* ram) {
+    lambo::wdc::billboard_viewport(ram, false);
     float aspect=0;
     unsigned s=settings(ram,&aspect); int index=slot(ram);
     int players=half(ram,0x800CE6A4),player=half(ram,0x800CE6A6)-1;

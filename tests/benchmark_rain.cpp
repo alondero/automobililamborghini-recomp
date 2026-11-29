@@ -7,6 +7,8 @@
 // -DLAMBO_RAIN_BENCH_PRODUCERS_ONLY against an older lambo_rain*.cpp measures
 // that revision with the same workload.
 #include "lambo_rain.h"
+namespace lambo::wdc { void billboard_viewport(uint8_t*, bool) {} }
+namespace lambo::wdc { void draw_actors(uint8_t*, uint32_t) {} }
 #include "lambo_render_aspect.h"
 #include "lambo_mod_gameplay.h"
 #include "lambo_log.h"

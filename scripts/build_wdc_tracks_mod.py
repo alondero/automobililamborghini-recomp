@@ -37,7 +37,8 @@ def build_data(rom, snapshot, names, output):
         if name not in catalog:
             raise ValueError(f"Unknown WDC course {name!r}. Available: {', '.join(catalog)}")
         points = wdc_courses.course_path(rom, catalog[name])
-        doc = track_bundle.new_course(document, wdc_courses.Route(points), name)
+        route = wdc_courses.Route(points, wdc_courses.RoadMesh(rom, catalog[name]))
+        doc = track_bundle.new_course(document, route, name, standalone=True)
         changes = []
         for b in sorted(doc["track_source"]["blocks"], key=lambda b: (b["kind"], b["index"])):
             before = bytes.fromhex(b["before_hex"])

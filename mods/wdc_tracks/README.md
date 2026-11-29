@@ -4,13 +4,13 @@ This experimental mod adds the USA World Driver Championship catalog to the Time
 
 ## Playing a standalone package
 
-For the full catalog, use the [built-in course setup](../../docs/wdc-tracks.md).
+For textured scenery and the full catalog, use the [built-in course setup](../../docs/wdc-tracks.md).
 For a custom standalone package, enable it in **Mods & texture packs** before
 starting the game. In **Time Trials** or **Single Race**, use the circuit arrows.
 The original Lamborghini circuits come first. The mod’s **Initial course**
 setting provides a shortcut to any entry.
 
-The road follows the donor's 3D path samples. Pavement, road width, collision triangles, the starting grid, AI waypoints and minimaps are generated for Lamborghini's engine. WDC buildings, roadside objects, textures, barriers and banking are outside this version. The game uses its Circuit 1 record slot for these races. Use a separate game profile if you keep lap records or Controller Pak saves. Developer savestates omit the mod's selection state.
+The standalone package uses generated pavement along the donor route. The built-in importer also draws WDC buildings, roadside objects and textures. The game uses its Circuit 1 record slot for these races. Use a separate game profile if you keep lap records or Controller Pak saves. Developer savestates omit the mod's selection state.
 
 ## Building a local package
 

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "fd701f538c3d4ab092f93cccecec40893b0e595d8d252d4807ec580b5173b041",
+  "input_sha256": "7aebc132d76b66cb3c8507daee64c4584bfd2d9c809e8a20e06ed4b61a2b99ed",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -26,12 +26,14 @@
         "src/lambo_rain.cpp": 2,
         "src/lambo_rain_runtime.cpp": 3,
         "src/lambo_rt_shadows.cpp": 2,
-        "src/lambo_sky_widescreen.cpp": 3,
+        "src/lambo_sky_widescreen.cpp": 4,
         "src/lambo_track_patch.cpp": 1,
         "src/lambo_vi.cpp": 3,
         "src/lambo_warp.c": 2,
         "src/lambo_wdc.cpp": 1,
-        "src/lambo_wdc_track.cpp": 2,
+        "src/lambo_wdc_heap.cpp": 1,
+        "src/lambo_wdc_scene_lists.h": 1,
+        "src/lambo_wdc_track.cpp": 4,
         "src/libultra_stubs.c": 2,
         "src/stub_renderer.cpp": 5
       },
@@ -747,7 +749,8 @@
     {
       "usa": "0x8009869C",
       "uses": {
-        "src/lambo_engine_audio_runtime.cpp": 1
+        "src/lambo_engine_audio_runtime.cpp": 1,
+        "src/lambo_wdc_track.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -789,6 +792,38 @@
       "usa": "0x80098720",
       "uses": {
         "src/lambo_no_lod.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80098768",
+      "uses": {
+        "src/lambo_wdc_track.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x8009876A",
+      "uses": {
+        "src/lambo_wdc_track.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x8009876C",
+      "uses": {
+        "src/lambo_wdc_track.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x8009876E",
+      "uses": {
+        "src/lambo_wdc_track.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -925,7 +960,8 @@
         "src/lambo_car_card.cpp": 1,
         "src/lambo_rain_runtime.cpp": 4,
         "src/lambo_rt_shadows.cpp": 1,
-        "src/lambo_sky_widescreen.cpp": 1
+        "src/lambo_sky_widescreen.cpp": 1,
+        "src/lambo_wdc_track.cpp": 2
       },
       "status": "candidate",
       "candidates": [
@@ -949,6 +985,40 @@
               "function": "func_80032450",
               "usa_pc": "0x80035270",
               "japan_pc": "0x8003B130",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x800A2DBE",
+      "uses": {
+        "src/lambo_sky_widescreen.cpp": 1,
+        "src/lambo_wdc_track.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8009714E",
+          "witness_count": 7,
+          "witnesses": [
+            {
+              "function": "func_80032450",
+              "usa_pc": "0x800331E4",
+              "japan_pc": "0x800390A4",
+              "indexed": false
+            },
+            {
+              "function": "func_80032450",
+              "usa_pc": "0x80035264",
+              "japan_pc": "0x8003B124",
+              "indexed": false
+            },
+            {
+              "function": "func_80032450",
+              "usa_pc": "0x80035854",
+              "japan_pc": "0x8003B714",
               "indexed": false
             }
           ]
@@ -1063,7 +1133,8 @@
         "src/lambo_interpolation.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
-        "src/lambo_sky_widescreen.cpp": 1
+        "src/lambo_sky_widescreen.cpp": 1,
+        "src/lambo_wdc_track.cpp": 2
       },
       "status": "candidate",
       "candidates": [
@@ -1192,10 +1263,77 @@
       ]
     },
     {
+      "usa": "0x800A6738",
+      "uses": {
+        "src/lambo_sky_widescreen.cpp": 2
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x80099C20",
+          "witness_count": 139,
+          "witnesses": [
+            {
+              "function": "func_80006018",
+              "usa_pc": "0x80005480",
+              "japan_pc": "0x80006B34",
+              "indexed": false
+            },
+            {
+              "function": "func_8000F068",
+              "usa_pc": "0x8000E54C",
+              "japan_pc": "0x800103E0",
+              "indexed": false
+            },
+            {
+              "function": "func_8000F068",
+              "usa_pc": "0x8000E8D4",
+              "japan_pc": "0x80010768",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x800B6738",
+      "uses": {
+        "src/lambo_sky_widescreen.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x800BA1C0",
+          "witness_count": 4,
+          "witnesses": [
+            {
+              "function": "func_800139DC",
+              "usa_pc": "0x80012E04",
+              "japan_pc": "0x80014D1C",
+              "indexed": true
+            },
+            {
+              "function": "func_800139DC",
+              "usa_pc": "0x80013014",
+              "japan_pc": "0x80014F2C",
+              "indexed": true
+            },
+            {
+              "function": "func_80013F88",
+              "usa_pc": "0x800133FC",
+              "japan_pc": "0x80015314",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
       "usa": "0x800BF1CC",
       "uses": {
         "src/lambo_no_lod.cpp": 1,
-        "src/lambo_rain_runtime.cpp": 1
+        "src/lambo_rain_runtime.cpp": 1,
+        "src/lambo_wdc_track.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -1272,7 +1410,8 @@
       "uses": {
         "src/lambo_car_card.cpp": 1,
         "src/lambo_rain_runtime.cpp": 2,
-        "src/lambo_rt_shadows.cpp": 1
+        "src/lambo_rt_shadows.cpp": 1,
+        "src/lambo_wdc_track.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -1413,6 +1552,7 @@
         "src/lambo_savestate.c": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_vehicle.h": 1,
+        "src/lambo_wdc_track.cpp": 1,
         "src/stub_renderer.cpp": 3
       },
       "status": "candidate",
@@ -1436,7 +1576,8 @@
       "uses": {
         "src/lambo_camera.cpp": 2,
         "src/lambo_driving_assists_runtime.cpp": 1,
-        "src/lambo_slip_rumble_runtime.cpp": 1
+        "src/lambo_slip_rumble_runtime.cpp": 1,
+        "src/lambo_wdc_track.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1761,6 +1902,14 @@
           ]
         }
       ]
+    },
+    {
+      "usa": "0x800CE7C4",
+      "uses": {
+        "src/lambo_wdc_track.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
     },
     {
       "usa": "0x800CE7E8",
@@ -2412,6 +2561,33 @@
               "usa_pc": "0x80041198",
               "japan_pc": "0x802042E0",
               "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x801E9ECC",
+      "uses": {
+        "src/lambo_wdc_track.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x801F981C",
+          "witness_count": 2,
+          "witnesses": [
+            {
+              "function": "func_80032450",
+              "usa_pc": "0x80032728",
+              "japan_pc": "0x800385E8",
+              "indexed": true
+            },
+            {
+              "function": "func_80032450",
+              "usa_pc": "0x80032C44",
+              "japan_pc": "0x80038B04",
+              "indexed": true
             }
           ]
         }

@@ -5,6 +5,7 @@
 // here: returning 1 takes the branch the way 1P/2P take it, so the game's own
 // emitter runs. The native replacement maps its panorama tiles to bearings.
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <map>
@@ -13,6 +14,7 @@
 #include "lambo_config.h"
 #include "lambo_sky_panorama.h"
 #include "lambo_rain.h"
+#include "lambo_wdc_track.h"
 #include "lambo_night.h"
 #include "lambo_mod_gameplay.h"
 #include "librecomp/addresses.hpp"
@@ -93,6 +95,38 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
         cursor_before > task + 0x79C0u - 40u ||
         (s_panorama_start & 7u) != 0 || s_panorama_start < task + 0x1C0u ||
         s_panorama_start > cursor_before) {
+        return;
+    }
+
+    if (const uint32_t shell = lambo::wdc::active_sky(rdram)) {
+        // Both viewport paths subsequently load the world view matrix at
+        // task + 0xc0 + 64 * camera (0x80004ECC and 0x80005334).
+        // Copy its orientation into the matrix reserved for the flat panorama.
+        if (s_panorama_start < task + 0x1d8 || word(s_panorama_start - 16) != 0x01000040) return;
+        const uint32_t matrix = 0x80000000u | static_cast<uint32_t>(word(s_panorama_start - 12));
+        if (matrix < 0x800a6738 || matrix >= 0x800b6738 || (matrix - 0x800a6738) % 64) return;
+        const int camera = half(0x800a2dbe);
+        if (camera < 0 || camera >= 4) return;
+        const uint32_t view = task + 0xc0 + camera * 64;
+        for (unsigned i = 0; i < 16; ++i) {
+            // The native projection clips beyond about 600 units. Scale the
+            // shell into its depth range without changing any sightline.
+            int32_t fixed = i == 15 ? 65536 : 0;
+            if (i < 12 && i % 4 < 3) {
+                fixed = (int32_t(half(view + i * 2)) * 65536 +
+                         uint16_t(half(view + 32 + i * 2))) / 4;
+            }
+            half(matrix + i * 2) = static_cast<int16_t>(fixed >> 16);
+            half(matrix + 32 + i * 2) = static_cast<int16_t>(fixed);
+        }
+        word(s_panorama_start - 16) = 0x01020040; // Load view including roll exactly once.
+        word(LAMBO_DL_CURSOR) = s_panorama_start;
+        GfxCommand extended{};
+        gEXSetRDRAMExtended(&extended, 1);
+        emit_group_commands(rdram, &extended, 1);
+        emit_cmd(rdram, 0x06000000u, shell);
+        gEXSetRDRAMExtended(&extended, 0);
+        emit_group_commands(rdram, &extended, 1);
         return;
     }
 
@@ -280,6 +314,7 @@ extern "C" void lambo_sky_backdrop_begin(uint8_t* rdram) {
 
 extern "C" void lambo_sky_backdrop_end(uint8_t* rdram) {
     if (!s_backdrop_group_open) {
+        lambo::wdc::billboard_viewport(rdram, true);
         return; // first call's post-jal hook is also a branch merge label
     }
 
@@ -287,4 +322,5 @@ extern "C" void lambo_sky_backdrop_end(uint8_t* rdram) {
     gEXPopMatrixGroup(&pop, 1);
     emit_group_commands(rdram, &pop, 1);
     s_backdrop_group_open = false;
+    lambo::wdc::billboard_viewport(rdram, true);
 }

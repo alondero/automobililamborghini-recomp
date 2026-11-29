@@ -1,19 +1,41 @@
 #include "lambo_wdc.h"
 #include "lambo_wdc_track.h"
+#include "lambo_wdc_scene_lists.h"
 #include "lambo_log.h"
 #include "recomp.h"
 
 #define XXH_INLINE_ALL
 #include "xxHash/xxhash.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <vector>
 
+extern "C" int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned);
+extern "C" int lambo_wdc_near_row(uint8_t*);
+extern "C" double lambo_wdc_map_factor(uint8_t*);
 extern "C" void func_8004CCB4(uint8_t*, recomp_context*) {}
 volatile int g_log_threshold = -1;
 void lambo_log_write(LamboLogLevel, const char*, const char*, ...) {}
+
+namespace {
+constexpr size_t stock_size = 8 * 1024 * 1024;
+constexpr size_t scene_capacity = 16 * 1024 * 1024;
+constexpr uint32_t scene_base = 0x80000000 + stock_size;
+size_t scene_length;
+}
+
+namespace lambo::wdc {
+void reset_scene_memory() {}
+uint32_t reserve_scene_memory(uint8_t*, size_t size) {
+    scene_length = size;
+    return size <= scene_capacity ? scene_base : 0;
+}
+}
 
 namespace {
 struct Span { int kind, row; uint32_t address, size; uint64_t hash; };
@@ -21,9 +43,144 @@ constexpr Span baseline[]{
 #include "lambo_wdc_baseline.inc"
 };
 
+// Exercise the display-list encoding without requiring either cartridge.
+bool wide_scene_coordinates() {
+    using namespace lambo::wdc;
+    Course course;
+    course.row_residuals[2] = 0x9c;
+    course.row_residuals[3] = 0x40; // +40000 along X, row 0
+    SceneTriangle triangle{};
+    triangle.texture = untextured;
+    triangle.vertices[0] = {45000, -37500, -90000, 32, 64, 255, 128, 64, 255};
+    triangle.vertices[1].x = 44900;
+    triangle.vertices[2].z = -89900;
+    course.scene.triangles.push_back(triangle);
+
+    std::vector<uint8_t> memory(stock_size + scene_capacity);
+    SceneLists lists;
+    if (!lists.install(memory.data(), course)) return false;
+    auto word = [&](uint32_t address) {
+        uint32_t value;
+        std::memcpy(&value, memory.data() + (address - 0x80000000u), sizeof(value));
+        return value;
+    };
+    const auto in_arena = [](uint32_t address, size_t bytes) {
+        return address >= scene_base && uint64_t(address) + bytes <= scene_base + scene_length;
+    };
+    uint32_t pc = lists.rows[0];
+    if (!in_arena(pc, 16) || word(pc) != 0x64000030 || word(pc + 4) != 0) return false;
+    const uint32_t matrix = word(pc + 12);
+    const std::array<float, 16> translation{1,0,0,0, 0,1,0,0, 0,0,1,0, 40000,0,0,1};
+    if (!in_arena(matrix, sizeof(translation))) return false;
+    for (size_t i = 0; i < translation.size(); ++i)
+        if (std::bit_cast<float>(word(matrix + i * 4)) != translation[i]) return false;
+
+    bool positions_set = false, positions_reset = false, matrix_popped = false, backfaces_culled = false;
+    for (pc += 16; in_arena(pc, 8); pc += 8) {
+        const uint32_t command = word(pc);
+        if (command == 0xb8000000) return positions_set && positions_reset && matrix_popped && backfaces_culled;
+        if (command == 0xb7000000 && (word(pc + 4) & 0x3000) == 0x2000) backfaces_culled = true;
+        if (command == 0xbd000000) matrix_popped = true;
+        if (command != 0x64000031) continue;
+        if (!in_arena(pc, 16)) return false;
+        if (word(pc + 4)) {
+            const uint32_t xyz = word(pc + 8);
+            if (!in_arena(xyz, 36)) return false;
+            uint32_t address = xyz;
+            for (const auto& vertex : triangle.vertices) {
+                for (const int32_t coordinate : {vertex.x, vertex.y, vertex.z}) {
+                    if (std::bit_cast<float>(word(address)) != static_cast<float>(coordinate)) return false;
+                    address += 4;
+                }
+            }
+            positions_set = true;
+        } else {
+            positions_reset = positions_set && word(pc + 8) == 0 && word(pc + 12) == 0;
+        }
+        pc += 8;
+    }
+    return false;
+}
+
+bool instance_camera_buffers(std::vector<uint8_t>& live, const lambo::wdc::Course& course, uint32_t& actor_list) {
+    const auto& scene = course.scene;
+    const bool hawaii = std::string_view(course.title.data()) == "HAWAII A";
+    // Reproduce the two native task/view matrix layouts. Rotating the camera
+    // must leave the earlier viewport and the previously submitted task intact.
+    uint8_t* rdram = live.data();
+    auto word = [&](uint32_t at) -> int32_t& { return MEM_W(0, static_cast<int32_t>(at)); };
+    auto half = [&](uint32_t at) -> int16_t& { return MEM_H(0, static_cast<int32_t>(at)); };
+    std::array<uint32_t, 3> banks{};
+    const size_t instances = scene.billboard_pivots.size() + scene.actor_joints.size();
+    for (size_t i = 0; i < banks.size(); ++i) {
+        const uint32_t task = 0x800bf240u + (i == 2 ? 0x7a50u : 0);
+        const unsigned camera = i == 1 ? 1 : 0;
+        const uint32_t view = task + 0xc0 + camera * 64, cursor = task + 0x400;
+        word(0x800a2bfcu) = task;
+        word(0x800a39ccu) = cursor;
+        half(0x800a2dbeu) = camera;
+        std::memset(rdram + (view & 0x1fffffffu), 0, 64);
+        half(view + (i == 0 ? 4 : 20)) = i == 2 ? -1 : 1;
+        lambo::wdc::billboard_viewport(rdram, true);
+        if (uint32_t(word(cursor)) != 0xbc003c06u) return false;
+        banks[i] = word(cursor + 4);
+        const uint32_t bank = banks[i];
+        if (bank < scene_base || uint64_t(bank) + 64 * instances > scene_base + scene_length)
+            return false;
+        auto value = [&](uint32_t at) { return std::bit_cast<float>(uint32_t(word(at))); };
+        if (!scene.billboard_pivots.empty()) {
+            if (value(bank) != (i == 0 ? 1 : 0) || value(bank + 32) != (i == 0 ? 0 : i == 1 ? -1 : 1)) return false;
+            for (unsigned axis = 0; axis < 3; ++axis)
+                if (value(bank + 48 + axis * 4) != float(scene.billboard_pivots[0][axis])) return false;
+        }
+        uint32_t end = cursor + 8;
+        if (!scene.actor_joints.empty()) {
+            if (hawaii) {
+                half(0x80098768) = half(0x8009876a) = 0;
+                half(0x8009876c) = i == 0 ? 0 : 6;
+                half(0x8009876e) = i == 0 ? 42 : 40;
+            }
+            lambo::wdc::draw_actors(rdram, baseline[4].address);
+            if (uint32_t(word(end)) != 0x6400002c || word(end + 4) != 1 ||
+                uint32_t(word(end + 8)) != 0x06000000 || uint32_t(word(end + 16)) != 0x6400002c ||
+                word(end + 20) != 0) return false;
+            const uint32_t list = word(end + 12);
+            if (i && list != actor_list) return false;
+            actor_list = list;
+            if (hawaii) {
+                // Original first hang-glider root positions at 0.7 and
+                // 6 2/3 seconds, from its two first cartridge keyframes.
+                const std::array<float, 3> source = i == 0 ? std::array{-478.382f, 44.8566f, 14.5621f}
+                                                           : std::array{-462.351f, 172.168f, 28.6678f};
+                const std::array target{
+                    scene.actor_origin[0] - 100 * source[0] - half(baseline[4].address + 16),
+                    scene.actor_origin[1] + 100 * source[2],
+                    scene.actor_origin[2] + 100 * source[1] - half(baseline[4].address + 18)};
+                const uint32_t translation = bank + uint32_t(scene.billboard_pivots.size()) * 64 + 48;
+                for (unsigned axis = 0; axis < 3; ++axis)
+                    if (std::abs(value(translation + axis * 4) - target[axis]) > 0.2f) return false;
+            }
+            end += 24;
+            lambo::wdc::draw_actors(rdram, baseline[4].address + 64);
+            if (uint32_t(word(0x800a39ccu)) != end) return false;
+        }
+        lambo::wdc::billboard_viewport(rdram, false);
+        if (uint32_t(word(end)) != 0xbc003c06u || word(end + 4) != 0) return false;
+        if (!scene.billboard_pivots.empty() && value(banks[0]) != 1) return false;
+    }
+    return banks[0] != banks[1] && banks[1] != banks[2] && banks[0] != banks[2];
+}
+
 // Smallest structurally valid catalog in the old profile-root format.
 bool write_legacy_cache(const std::filesystem::path& path) {
-    auto catalog = std::make_unique<lambo::wdc::Catalog>();
+    struct RouteOnlyCourse {
+        std::array<char, 32> title{};
+        std::array<uint8_t, 453 * 32> vertices{};
+        std::array<uint8_t, 306 * 8> waypoints{};
+        std::array<uint8_t, 16 * 28> grid{};
+        std::array<uint8_t, 3200> minimap{};
+    };
+    auto catalog = std::make_unique<std::array<RouteOnlyCourse, 58>>();
     for (auto& course : *catalog) {
         course.title[0] = 'A';
         for (size_t offset = 23; offset < course.grid.size(); offset += 28) course.grid[offset] = 36;
@@ -52,6 +209,13 @@ int main(int argc, char** argv) {
         }
     };
 
+    const std::array<float, 3> keys{1, 2, 4};
+    const auto loop = animation_key(keys, 2, 5.5f);
+    check(loop.index == 1 && loop.fraction == .25f, "repeat uses the authored first and last times");
+    check(animation_key(keys, 3, 0).index == 1, "negative lead-in wraps into the previous cycle");
+    check(animation_key(keys, 2, 0).index == 0, "positive-only loops hold their first frame during lead-in");
+    check(animation_key(keys, 0, 6).index == 2, "one-shot animation holds its final frame");
+    check(wide_scene_coordinates(), "wide scenery vertices and sector translation retain full precision");
     const auto legacy = profile / cache_filename;
     const auto cache = profile / "mod_config" / "wdc" / cache_filename;
     fs::remove(legacy);
@@ -61,21 +225,16 @@ int main(int argc, char** argv) {
     check(read_profile(profile).state == State::Invalid && fs::exists(legacy) && !fs::exists(cache),
           "a damaged legacy file stays in place");
     check(write_legacy_cache(legacy), "write the old profile format");
-    check(read_profile(profile).state == State::Disabled && !fs::exists(legacy) && fs::exists(cache),
-          "a valid cache moves to mod storage with its selection intact");
-    check(set_enabled(profile, true).empty(), "enable a migrated cache without the ROM");
-    check(write_legacy_cache(legacy), "write a second old profile file");
-    check(read_profile(profile).state == State::Enabled && fs::exists(legacy),
-          "the current cache takes precedence over the old profile file");
+    check(read_profile(profile).state == State::Invalid && fs::exists(legacy),
+          "v1 route-only cache requires reimport");
     fs::remove(legacy);
-    fs::remove(cache);
     check(!set_enabled(profile, true).empty(), "missing catalog cannot be enabled");
     check(!prepare(profile, profile / "missing.z64").empty(), "missing ROM is reported");
     const auto wrong = profile / "wrong.z64";
     { std::ofstream out(wrong, std::ios::binary); out << "invalid"; }
     check(!prepare(profile, wrong).empty(), "wrong ROM is rejected");
     check(read_profile(profile).state == State::Missing, "failed imports leave stock selected");
-    std::vector<uint8_t> stock(8 * 1024 * 1024);
+    std::vector<uint8_t> stock(stock_size);
     check(!apply_course(stock.data(), Course{}), "unknown stock context fails closed");
 
     if (argc < 3) return 0;
@@ -91,6 +250,12 @@ int main(int argc, char** argv) {
     check(result.state == State::Enabled && result.catalog, "setup enables a ready catalog");
     check(std::string_view(result.catalog->front().title.data()) == "HAWAII A", "first course");
     check(std::string_view(result.catalog->back().title.data()) == "BLACK FOREST BR", "last course");
+    fs::rename(cache, legacy);
+    check(read_profile(profile).state == State::Enabled && fs::exists(cache) && !fs::exists(legacy),
+          "current-format catalog migrates from profile root with its selection");
+    check(write_legacy_cache(legacy) && read_profile(profile).state == State::Enabled && fs::exists(legacy),
+          "active catalog takes precedence over old route-only cache");
+    fs::remove(legacy);
     check(set_enabled(profile, false).empty(), "disable saves successfully");
     check(read_profile(profile).state == State::Disabled, "disable persists");
     check(set_enabled(profile, true).empty(), "cached catalog can enable without the ROM");
@@ -103,6 +268,7 @@ int main(int argc, char** argv) {
 
     std::ifstream input(argv[3], std::ios::binary);
     check(bool(input.read(reinterpret_cast<char*>(stock.data()), stock.size())), "read stock RDRAM");
+    stock.resize(stock_size + scene_capacity);
     auto live = stock;
     // Corrupt a byte at the far end of the vertex allocation, outside the
     // vertices WDC overwrites. The full stock guard must still reject it.
@@ -117,13 +283,137 @@ int main(int argc, char** argv) {
     for (const auto& course : *result.catalog) {
         live = stock;
         check(apply_course(live.data(), course), "a verified stock layout accepts the course");
+        for (unsigned row = 0; row < track_rows; ++row) {
+            for (unsigned axis = 0; axis < 2; ++axis) {
+                const unsigned offset = row * 8 + axis * 4;
+                const int32_t expected = static_cast<int32_t>(
+                    uint32_t{course.row_residuals[offset]} << 24 | uint32_t{course.row_residuals[offset+1]} << 16 |
+                    uint32_t{course.row_residuals[offset+2]} << 8 | course.row_residuals[offset+3]);
+                const uint32_t address = baseline[4].address + row * 64;
+                check(lambo_wdc_row_residual(live.data(), address, axis) == expected, "CPU sees the full WDC row origin");
+                check(lambo_wdc_row_residual(stock.data(), address, axis) == 0, "stock rows retain their native origin");
+            }
+        }
+        check(lambo_wdc_map_factor(live.data()) == course.map_percent / 100.0, "live dots follow the WDC outline scale");
+        check(lambo_wdc_map_factor(stock.data()) == 1.0, "stock dots retain their native scale");
+        // Native angular culling occasionally rejects pavement under the camera
+        // while crossing a row boundary. Check the cyclic neighborhood at row 0.
+        auto set_row = [&](uint32_t address, int16_t row) {
+            std::memcpy(live.data() + ((address & 0x1fffffffu) ^ 2), &row, sizeof(row));
+        };
+        set_row(0x800bf1cc, 0);
+        for (int16_t row = -1; row <= int(track_rows); ++row) {
+            set_row(0x8009869c, row);
+            const bool nearby = row >= 0 && row < int(track_rows) && (row <= 2 || row >= int(track_rows) - 2);
+            check(bool(lambo_wdc_near_row(live.data())) == nearby, "protect the five nearest imported road rows");
+        }
+        check(!lambo_wdc_near_row(stock.data()), "stock near-row culling is unchanged");
+        auto guest_float = [&](uint32_t address) {
+            float value;
+            std::memcpy(&value, live.data() + (address & 0x1fffffffu), sizeof(value));
+            return value;
+        };
+        for (unsigned box = 0; box < 3; ++box) {
+            const uint32_t waypoint = baseline[3].address + (277 + box * 3) * 16;
+            const uint32_t pose = 0x801e9ecc + box * 16;
+            const float dx = guest_float(pose) - 100 * guest_float(waypoint);
+            const float dz = guest_float(pose + 8) - 100 * guest_float(waypoint + 4);
+            check(std::hypot(dx, dz) < 2000, "pit service pose follows the imported pit lane");
+            check(std::isfinite(guest_float(pose + 4)) && std::isfinite(guest_float(pose + 12)),
+                  "pit box has a floor and heading");
+        }
+        uint32_t actor_list = 0;
+        const size_t instances = course.scene.billboard_pivots.size() + course.scene.actor_joints.size();
+        if (instances)
+            check(instance_camera_buffers(live, course, actor_list), "WDC instances follow donor poses in per-camera task buffers");
         uint64_t hash = 0xcbf29ce484222325ULL;
+        auto guest_word = [&](uint32_t address) -> uint32_t {
+            uint32_t value;
+            std::memcpy(&value, live.data() + (address & 0x1fffffffu), sizeof(value));
+            return value;
+        };
+        // The real start-light material must change across the two guest phases.
+        auto texture_addresses = [&]() {
+            std::vector<uint32_t> result;
+            for (const auto& span : baseline) {
+                if (span.kind != 5) continue;
+                for (uint32_t pc = guest_word(span.address + 20);
+                     pc + 8 <= scene_base + scene_length; pc += 8) {
+                    const uint32_t cmd = guest_word(pc);
+                    if (cmd == 0xb8000000) break;
+                    if (cmd == 0x64000030 || cmd == 0x64000031) pc += 8;
+                    if ((cmd >> 24) == 0xfd) result.push_back(guest_word(pc + 4));
+                }
+            }
+            return result;
+        };
+        uint8_t* rdram = live.data();
+        const gpr ram_base = static_cast<int32_t>(0x80000000u);
+        MEM_H(0xce6ac, ram_base) = 8;
+        MEM_H(0xce6b0, ram_base) = 2;
+        MEM_H(0xce7c4, ram_base) = 0;
+        publish_course_task(rdram, 0xbf400);
+        check(take_course_task(rdram, 0xbf400), "WDC countdown task");
+        const auto before_go = texture_addresses();
+        MEM_H(0xce6b0, ram_base) = 3;
+        publish_course_task(rdram, 0xc6e50);
+        check(take_course_task(rdram, 0xc6e50), "WDC race task");
+        check(before_go != texture_addresses(), "start gantry selects its race frame at GO");
+        size_t drawn = 0;
+        auto check_list = [&](uint32_t pc) {
+            for (;;) {
+                check(pc >= scene_base && pc + 8 <= scene_base + scene_length,
+                      "scene command inside the reserved arena");
+                const uint32_t command = guest_word(pc);
+                const unsigned op = command >> 24;
+                const uint32_t arg = guest_word(pc + 4);
+                if (op == 0xb8) break;
+                if (op == 0x04 || op == 0xfd)
+                    check(arg >= scene_base && arg < scene_base + scene_length, "vertex or image address inside scene arena");
+                if (command == 0x64000030) {
+                    check(pc + 16 <= scene_base + scene_length, "matrix command payload in range");
+                    const uint32_t matrix = guest_word(pc + 12);
+                    if ((matrix >> 24) == 0x0f) {
+                        const uint32_t offset = matrix & 0xffffff;
+                        check(offset % 64 == 0 && offset / 64 < instances,
+                              "matrix addresses a donor billboard or actor joint");
+                    } else {
+                        check(matrix >= scene_base && matrix + 64 <= scene_base + scene_length,
+                              "row matrix inside scene arena");
+                    }
+                    pc += 8;
+                }
+                if (command == 0x64000031) {
+                    check(pc + 16 <= scene_base + scene_length, "extended position command payload in range");
+                    if (arg) {
+                        const uint32_t positions = guest_word(pc + 8);
+                        const uint32_t vertices = guest_word(pc + 12);
+                        check(positions >= scene_base && positions < scene_base + scene_length &&
+                              vertices >= scene_base && vertices < scene_base + scene_length,
+                              "extended vertex addresses inside scene arena");
+                    }
+                    pc += 8;
+                }
+                if (op == 0xbf) ++drawn;
+                pc += 8;
+            }
+        };
+        check_list(active_sky(live.data()));
+        if (!course.scene.actor_joints.empty()) check_list(actor_list);
         for (const auto& span : baseline) {
+            if (span.kind == 5) {
+                check(guest_word(span.address + 16) == 0x06000000, "road sector calls its scene list");
+                uint32_t pc = guest_word(span.address + 20);
+                check_list(pc);
+                continue;
+            }
             for (unsigned i = 0; i < span.size; ++i) {
                 const auto value = live[((span.address - 0x80000000u) + i) ^ 3u];
                 hash = (hash ^ value) * 0x100000001b3ULL;
             }
         }
+        check(!course.scene.textures.empty() && drawn == course.scene.triangles.size() && drawn > 0,
+              "all imported triangles are reachable in textured scene lists");
         output << course.title.data() << '\t' << std::hex << hash << '\n';
     }
     check(bool(output), "write applied track hashes");

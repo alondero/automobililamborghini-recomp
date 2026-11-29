@@ -1005,6 +1005,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_track_patch.cpp # Track Lab: guarded visibility corrections and fixed-capacity track bundles
         src/lambo_wdc.cpp
         src/lambo_wdc_track.cpp
+        src/lambo_wdc_heap.cpp
         src/lambo_camera.cpp   # sense of speed: chase-camera distance/height + FOV delta float-bit shims for the hooks
         src/lambo_gpu_advisory.cpp  # outdated-Intel-driver detection and user advisory
         src/lambo_warp.c       # developer warp menu (Ctrl+Shift+1-6 / LAMBO_WARP)
