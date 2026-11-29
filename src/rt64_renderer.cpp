@@ -28,6 +28,7 @@
 #include "ultramodern/renderer_context.hpp"
 
 #include "lambo_rt64.h"
+#include "lambo_wdc_track.h"
 #include "lambo_config.h"
 #include "lambo_mods.h"
 #include "lambo_gpu_advisory.h"
@@ -273,7 +274,8 @@ public:
         // VI registers come from ultramodern's live VI state (the game's osViSwapBuffer
         // path writes these), so RT64 can locate the color framebuffer origin.
         ultramodern::renderer::ViRegs* vi_regs = ultramodern::renderer::get_vi_regs();
-        appCore.VI_STATUS_REG = &vi_regs->VI_STATUS_REG;
+        scanout_status = vi_regs->VI_STATUS_REG;
+        appCore.VI_STATUS_REG = &scanout_status;
         appCore.VI_ORIGIN_REG = &vi_regs->VI_ORIGIN_REG;
         appCore.VI_WIDTH_REG = &vi_regs->VI_WIDTH_REG;
         appCore.VI_INTR_REG = &vi_regs->VI_INTR_REG;
@@ -437,6 +439,7 @@ public:
     }
 
     void send_dl(const OSTask* task) override {
+        donor_gamma = lambo::wdc::take_course_task(app->core.RDRAM, task->t.data_ptr);
         static int count = 0;
         if (++count == 1) {
             LAMBO_LOG("rt64", "first send_dl: ucode=0x%08x ucode_data=0x%08x dl=0x%08x presentation=%s\n",
@@ -521,6 +524,7 @@ public:
     }
 
     void send_dummy_workload(uint32_t fb_address) override {
+        donor_gamma = false;
         app->state->listProcessBegin();
         app->state->rdp->setColorImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 320, fb_address);
         app->state->rdp->setOtherMode(0x382C30, 0);
@@ -540,6 +544,11 @@ public:
             if (directories.empty()) app->textureCache->clearReplacementDirectories();
             else app->textureCache->loadReplacementDirectories(directories);
         }
+        // WDC disables VI gamma at 0x8000154C. Lamborghini's scanout
+        // normally applies gamma. Keep its guest VI mode intact and adjust
+        // only RT64's presentation copy on this graphics thread.
+        scanout_status = ultramodern::renderer::get_vi_regs()->VI_STATUS_REG;
+        if (donor_gamma) scanout_status &= ~uint32_t{8};
         app->updateScreen();
         lambo::stall::beat();
     }
@@ -578,6 +587,8 @@ public:
 
 private:
     bool ended = false;
+    bool donor_gamma = false;
+    uint32_t scanout_status{};
     lambo::rt::RenderEvidence evidence; // Outlives Application and its queue threads.
     lambo::rt::SunShadowProduction shadows; // Likewise; registered until shutdown.
     std::unique_ptr<RT64::Application> app;

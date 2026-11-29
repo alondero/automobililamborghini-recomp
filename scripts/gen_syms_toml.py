@@ -1335,6 +1335,106 @@ func = "func_80044E2C"
 before_vram = 0x8004422c
 text = "{ extern void lambo_wdc_draw_name(uint8_t*, recomp_context*); lambo_wdc_draw_name(rdram, ctx); }"
 
+# Keep the road around the camera visible as it crosses a WDC row boundary.
+[[patches.hook]]
+func = "func_8000A6C0"
+before_vram = 0x8000D6B0
+text = "{ extern int lambo_wdc_near_row(uint8_t*); if (!ctx->r10) ctx->r10 = lambo_wdc_near_row(rdram); }"
+
+# Extend signed segment translations for full-size WDC courses. The two retail
+# render-matrix loads still use the signed low part. The WDC scene list supplies
+# their residual; CPU visibility and contact queries need the complete origin.
+# Apply the per-course minimap scale after each original double-constant load.
+[[patches.hook]]
+func = "func_8000A6C0"
+before_vram = 0x8000D25C
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r15 = ADD32(ctx->r15, lambo_wdc_row_residual(rdram, ctx->r11, 0)); }"
+
+[[patches.hook]]
+func = "func_8000A6C0"
+before_vram = 0x8000D29C
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r12 = ADD32(ctx->r12, lambo_wdc_row_residual(rdram, ctx->r13, 1)); }"
+
+[[patches.hook]]
+func = "func_8000A6C0"
+before_vram = 0x8000D430
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r10 = ADD32(ctx->r10, lambo_wdc_row_residual(rdram, ctx->r12, 0)); }"
+
+[[patches.hook]]
+func = "func_8000A6C0"
+before_vram = 0x8000D48C
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r10 = ADD32(ctx->r10, lambo_wdc_row_residual(rdram, ctx->r12, 1)); }"
+
+[[patches.hook]]
+func = "func_80010ED4"
+before_vram = 0x80010778
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r25 = ADD32(ctx->r25, lambo_wdc_row_residual(rdram, ctx->r24, 0)); }"
+
+[[patches.hook]]
+func = "func_80010ED4"
+before_vram = 0x800107DC
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r13 = ADD32(ctx->r13, lambo_wdc_row_residual(rdram, ctx->r14, 1)); }"
+
+[[patches.hook]]
+func = "func_80014100"
+before_vram = 0x800135AC
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r8 = ADD32(ctx->r8, lambo_wdc_row_residual(rdram, ctx->r25, 0)); }"
+
+[[patches.hook]]
+func = "func_80014100"
+before_vram = 0x800135E4
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r13 = ADD32(ctx->r13, lambo_wdc_row_residual(rdram, ctx->r12, 1)); }"
+
+[[patches.hook]]
+func = "func_80014390"
+before_vram = 0x80013868
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r10 = ADD32(ctx->r10, lambo_wdc_row_residual(rdram, ctx->r9, 0)); }"
+
+[[patches.hook]]
+func = "func_80014390"
+before_vram = 0x800138A4
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r15 = ADD32(ctx->r15, lambo_wdc_row_residual(rdram, ctx->r14, 1)); }"
+
+[[patches.hook]]
+func = "func_80014390"
+before_vram = 0x80013D78
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r9 = ADD32(ctx->r9, lambo_wdc_row_residual(rdram, ctx->r10, 0)); }"
+
+[[patches.hook]]
+func = "func_80014390"
+before_vram = 0x80013DB0
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r15 = ADD32(ctx->r15, lambo_wdc_row_residual(rdram, ctx->r14, 1)); }"
+
+[[patches.hook]]
+func = "func_80054FFC"
+before_vram = 0x800551C8
+text = "{ extern double lambo_wdc_map_factor(uint8_t*); ctx->f8.d *= lambo_wdc_map_factor(rdram); }"
+
+[[patches.hook]]
+func = "func_80054FFC"
+before_vram = 0x8005520C
+text = "{ extern double lambo_wdc_map_factor(uint8_t*); ctx->f10.d *= lambo_wdc_map_factor(rdram); }"
+
+[[patches.hook]]
+func = "func_8005A7B0"
+before_vram = 0x80059C70
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r8 = ADD32(ctx->r8, lambo_wdc_row_residual(rdram, ctx->r25, 0)); }"
+
+[[patches.hook]]
+func = "func_8005A7B0"
+before_vram = 0x80059CAC
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r13 = ADD32(ctx->r13, lambo_wdc_row_residual(rdram, ctx->r12, 1)); }"
+
+[[patches.hook]]
+func = "func_8005A7B0"
+before_vram = 0x8005A014
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r11 = ADD32(ctx->r11, lambo_wdc_row_residual(rdram, ctx->r9, 0)); }"
+
+[[patches.hook]]
+func = "func_8005A7B0"
+before_vram = 0x8005A04C
+text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r24 = ADD32(ctx->r24, lambo_wdc_row_residual(rdram, ctx->r14, 1)); }"
+
 # Issues #87/#91 -- no_lod: emit the per-segment scenery layer in 2P-4P like 1P. The scene
 # builder func_8000A6C0 draws each track segment as up to three sub-DLs from the 64-byte
 # segment record (+0x4 road, +0x8 walls, +0xC far scenery) but gates the scenery emit on

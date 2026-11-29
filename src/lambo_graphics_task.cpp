@@ -10,6 +10,7 @@
 #include "lambo_hud_texture_bounds.h"
 #include "lambo_log.h"
 #include "lambo_rain.h"
+#include "lambo_wdc_track.h"
 
 namespace {
 // Preparation and save/load run on the same guest producer thread.
@@ -44,6 +45,7 @@ extern "C" void lambo_graphics_task_prepare(uint8_t* ram, uint32_t task_address)
         (field(0x18) & 0x1fffffff) != 0x8f210 ||
         field(0x1c) != 0x800 || root != task + 0x218) return;
 
+    lambo::wdc::publish_course_task(ram, root);
     static uint64_t sequence = 0; // Guest producer only, diagnostic sampling.
     const bool timed = lambo_log_would_emit(LAMBO_LEVEL_DEBUG) && (++sequence <= 12 || sequence % 60 == 0);
     using Clock = std::chrono::steady_clock;

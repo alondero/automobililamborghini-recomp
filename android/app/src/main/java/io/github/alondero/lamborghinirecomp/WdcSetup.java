@@ -21,7 +21,7 @@ final class WdcSetup {
     private static final int ROM_BYTES = 16 * 1024 * 1024;
     private static final String OVERVIEW =
         "58 course variants for Time Trials and Single Race. These races share Circuit 1’s record slot. "
-        + "The courses use generated roads without the original scenery, textures, barriers or banking.";
+        + "Choose your WDC cartridge to import the original track scenery and textures.";
     private static final String SUCCESS =
         "Courses enabled. Choose Play, then browse past the stock circuits in Time Trials or Single Race.";
 

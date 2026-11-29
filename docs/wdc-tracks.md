@@ -19,15 +19,36 @@ and Single Race. This feature is experimental.
    Hawaii A follows Circuit 3. Moving left from Circuit 1 selects Black Forest BR.
 
 **These races share Circuit 1’s record slot.** Use a separate profile on
-desktop if you want to keep your Circuit 1 records. The courses follow the
-donor game’s route and elevation using generated pavement, collision, grids,
-AI waypoints and minimaps. They omit the original scenery, textures, barriers
-and banking. Arcade and Championship use the stock circuits.
+desktop if you want to keep your Circuit 1 records. Arcade and Championship
+use the stock circuits.
+
+The built-in importer reads each layout’s road, trackside scenery, textures,
+sky and starting grid from your WDC cartridge. Moving scenery such as the
+Hawaii hang gliders, Les Gets gondolas and Black Forest airship follows its
+original animation. The start lights follow the race countdown, and
+camera-facing scenery turns toward each player in split screen. The importer
+samples the banked road surface from the original collision mesh and
+generates AI waypoints and a minimap for Lamborghini.
+If you previously imported the courses with gray pavement, choose the ROM
+again to prepare the new data.
 
 If setup rejects your ROM, check its region and byte order and choose the file
 again. Closing the picker cancels setup. During preparation, select **Cancel**
 on desktop or **Cancel course preparation** on Android. A failed or cancelled
 import leaves your current setup in place.
+
+## Track proportions
+
+The importer converts one WDC metre to 100 Lamborghini centimetres. Road
+width and banking vary along the course. In Black Forest A, the original
+finish gate and the imported collision both measure 20.07 m across, with
+0.39 m of banking. Hawaii A measures 4.96 km around the lap. At its fourth
+checkpoint, on a bend, the original road spans 21.40 m and rises 1.10 m
+across its width. The imported road spans 21.31 m and rises 1.12 m there.
+
+The visible road comes from the WDC scene mesh. For driving, Lamborghini
+uses 452 cross-sections sampled from the WDC road surface, its own cars
+and handling, and its own race rules.
 
 ## Return to the stock circuits
 

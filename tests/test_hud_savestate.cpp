@@ -22,6 +22,7 @@
 #include "lambo_race_field.h"
 #include "lambo_savestate_io.h"
 #include "recomp.h"
+namespace lambo::wdc { void publish_course_task(uint8_t*, uint32_t) {} }
 extern "C" void lambo_rain_publish(uint8_t*,uint32_t,uint32_t) {}
 extern "C" unsigned lambo_weather_fog_active(uint8_t*) { return 0; }
 

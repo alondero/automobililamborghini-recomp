@@ -184,11 +184,11 @@ def new_oval(document, radius=20000, half_width=1200):
     return _road_bundle(document, radius, half_width, None, 'New oval')
 
 
-def new_course(document, route, title, half_width=600):
-    return _road_bundle(document, 0, half_width, route, title)
+def new_course(document, route, title, half_width=600, *, standalone=False):
+    return _road_bundle(document, 0, half_width, route, title, standalone)
 
 
-def _road_bundle(document, radius, half_width, route, title):
+def _road_bundle(document, radius, half_width, route, title, standalone=False):
     if document['target']['circuit'] != 0:
         raise ValueError('Generated roads require Circuit 1 table capacities')
     if route is None and (type(radius) is not int or not 12000 <= radius <= 28000 or
@@ -215,15 +215,26 @@ def _road_bundle(document, radius, half_width, route, title):
         angle = 2 * math.pi * fraction
         return round(r * math.sin(angle)), round(r * math.cos(angle))
 
-    for i in range(stations + 1):
-        for side, r in enumerate((radius - half_width, radius + half_width)):
-            x, z = point((i % stations) / stations, r)
-            height = round(route.sample((i % stations) / stations)[1]) if route else 0
-            # Alternating pavement shades make movement visible.
-            color = (85, 90, 98, 255) if i % 2 else (110, 115, 123, 255)
-            struct.pack_into('>hhhHhh4B', vertices, (2 * i + side) * 16, x, height, z, 0, 0, 0, *color)
+    road = route.road_stations(stations, half_width) if route else None
     bounds = [round(i * stations / rows) for i in range(rows + 1)]
     owners = [next(row for row in range(rows) if bounds[row] <= i < bounds[row + 1]) for i in range(stations)]
+    packed_rows = bool(route and route.mesh)
+    points3d = []
+    for i in range(stations):
+        for side, r in enumerate((radius - half_width, radius + half_width)):
+            if road:
+                points3d.append(tuple(map(round, road[i][side])))
+            else:
+                x, z = point(i / stations, r)
+                points3d.append((x, 0, z))
+    for row in range(rows):
+        ox, oz = route.row_origin(row, rows) if packed_rows else (0, 0)
+        for i in range(bounds[row], bounds[row + 1] + 1):
+            for side in range(2):
+                x, y, z = points3d[2 * (i % stations) + side]
+                index = 2 * (i + (row if packed_rows else 0)) + side
+                color = (85, 90, 98, 255) if i % 2 else (110, 115, 123, 255)
+                struct.pack_into('>hhhHhh4B', vertices, index*16, x-ox, y, z-oz, 0, 0, 0, *color)
     # Up-facing triangles (negative signed area in X/Z): edge neighbors use
     # the same ordered edge pairs consumed by the game's collision query.
     faces = []
@@ -232,7 +243,7 @@ def _road_bundle(document, radius, half_width, route, title):
         faces.extend([(a, b, c), (b, d, c)])
     if route:
         for face in faces:
-            a, b, c = [struct.unpack_from('>h2xh', vertices, index * 16) for index in face]
+            a, b, c = [(points3d[k][0], points3d[k][2]) for k in face]
             if (b[0] - a[0]) * (c[1] - a[1]) >= (b[1] - a[1]) * (c[0] - a[0]):
                 raise ValueError(f'{title} has a folded road triangle')
     edges = {}
@@ -245,21 +256,55 @@ def _road_bundle(document, radius, half_width, route, title):
             (a, ae), (b, be) = linked
             neighbors[a][ae], neighbors[b][be] = slots[b], slots[a]
     for ordinal, face in enumerate(faces):
-        struct.pack_into('>3H3h2h', collision, slots[ordinal] * 16, *face, *neighbors[ordinal], owners[ordinal // 2], 0)
+        row = owners[ordinal // 2]
+        if packed_rows:
+            v = 2 * ((ordinal // 2) + row)
+            face = (v + 1, v + 3, v + 2) if ordinal % 2 else (v, v + 1, v + 2)
+        struct.pack_into('>3H3h2h', collision, slots[ordinal] * 16, *face, *neighbors[ordinal], row, 0)
     vertex_base = blocks[1, 0]['address']
+    metadata = (stations + rows) * 32
+    matrix = (metadata + 8 + rows * 8 + 63) // 64 * 64
     for row in range(rows):
-        start, end = bounds[row:row + 2]
-        struct.pack_into('>hh', segments, row * 64 + 16, 0, 0)
-        anchors = [2 * round(start + (end - start) * i / 15) for i in range(16)]
+        start, end = bounds[row : row + 2]
+        origin = route.row_origin(row, rows) if packed_rows else (0, 0)
+        low = tuple(max(-32767, min(32767, v)) for v in origin)
+        struct.pack_into('>hh', segments, row * 64 + 16, *low)
+        residual = tuple(v - l for v, l in zip(origin, low))
+        if packed_rows:
+            struct.pack_into('>II', vertices, metadata, 0x57444332, route.map_percent)
+            struct.pack_into('>ii', vertices, metadata + 8 + row * 8, *residual)
+        anchors = [
+            2 * (round(start + (end - start) * i / 15) + (row if packed_rows else 0)) for i in range(16)
+        ]
         struct.pack_into('>16H', segments, row * 64 + 32, *anchors)
         count = (end - start + 1) * 2
-        commands = [(0xE7000000, 0), (0xB6000000, 0x000E3000),
-                    (0xB7000000, 0x00012205), (0xBB000000, 0),
-                    (0xFCFFFFFF, 0xFFFE793C),
-                    (0x04000000 | count << 10 | (count * 16 - 1), vertex_base + start * 32)]
+        commands = [
+            (0xE7000000, 0),
+            (0xB6000000, 0x000E3000),
+            (0xB7000000, 0x00012205),
+            (0xBB000000, 0),
+            (0xFCFFFFFF, 0xFFFE793C),
+            (
+                0x04000000 | count << 10 | (count * 16 - 1),
+                vertex_base + (start + (row if packed_rows else 0)) * 32,
+            ),
+        ]
         for i in range(end - start):
             a, b, c, d = i * 4, i * 4 + 2, i * 4 + 4, i * 4 + 6
             commands.append((0xB1000000 | a << 16 | b << 8 | c, b << 16 | d << 8 | c))
+        if standalone and any(residual):
+            # The optional NRM runs the same contact hooks. Split oversized
+            # render translations across legal signed 16.16 matrices.
+            ox, oz = residual
+            transforms = []
+            while ox or oz:
+                dx, dz = (max(-32767, min(32767, i)) for i in (ox, oz))
+                transforms.append((0x01040040 if not transforms else 0x01000040, vertex_base + matrix))
+                values = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, dx, 0, dz, 1)
+                struct.pack_into('>16h32x', vertices, matrix, *values)
+                matrix += 64
+                ox, oz = ox - dx, oz - dz
+            commands = transforms + commands + [(0xBD000000, 0)]
         # The scene builder relies on material state left by the stock list.
         # Restore its final combine/texture/geometry state for later sky/HUD lists.
         old = bytes.fromhex(blocks[5, row]['before_hex'])
@@ -287,6 +332,11 @@ def _road_bundle(document, radius, half_width, route, title):
     grid = bytearray.fromhex(blocks[8, 0]['before_hex'])
     length = route.length if route else 2 * math.pi * radius
     for i in range(16):
+        if packed_rows:
+            x,height,z,heading,ordinal,waypoint = route.grid_position(i,faces,points3d)
+            region = 36 if waypoint <= 17 else 37 if waypoint <= 215 else 38
+            struct.pack_into('>7i', grid, i*28, x,height,z,heading,slots[ordinal],region,waypoint)
+            continue
         reverse = i >= 8
         slot = i % 8
         fraction = (1 / 250 + (slot // 2) * 900 / length) if reverse else (248 / 250 - (slot // 2) * 900 / length)
@@ -310,13 +360,13 @@ def _road_bundle(document, radius, half_width, route, title):
             else:
                 face = faces[2 * station + 1]
                 weights = (1 - along, across + along - 1, 1 - across)
-            corners = [struct.unpack_from('>hhh', vertices, index * 16) for index in face]
+            corners = [points3d[k] for k in face]
             x, height, z = [round(sum(w * v for w, v in zip(weights, axis)))
                             for axis in zip(*corners)]
         seed = None
         for ordinal in (station * 2, station * 2 + 1):
             face = faces[ordinal]
-            points = [struct.unpack_from('>h2xh', vertices, vertex * 16) for vertex in face]
+            points = [(points3d[k][0], points3d[k][2]) for k in face]
             signs = [(b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])
                      for a, b in zip(points, points[1:] + points[:1])]
             if all(value >= 0 for value in signs) or all(value <= 0 for value in signs):
@@ -336,7 +386,7 @@ def _road_bundle(document, radius, half_width, route, title):
     image = bytearray(3200)
     pixel_radius = radius / 100 * 0.061 * 78 / 80
     if route:
-        scale = 0.061 * 78 / 8000
+        scale = 0.061 * 78 / 8000 * (route.map_percent/100)
         # Only pixels within 1.5 texels of a sample can receive coverage.
         distances = [[2.0] * 80 for _ in range(80)]
         for i in range(stations):

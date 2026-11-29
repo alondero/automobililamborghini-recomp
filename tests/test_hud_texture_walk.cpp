@@ -13,6 +13,7 @@
 #include "lambo_log.h"
 
 extern "C" void lambo_graphics_task_prepare(uint8_t*, uint32_t);
+namespace lambo::wdc { void publish_course_task(uint8_t*, uint32_t) {} }
 extern "C" void lambo_rain_publish(uint8_t*,uint32_t,uint32_t) {}
 static bool wet_race = false;
 extern "C" unsigned lambo_weather_fog_active(uint8_t*) { return wet_race; }

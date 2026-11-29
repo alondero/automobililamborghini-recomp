@@ -1,4 +1,6 @@
 #include "lambo_rain.h"
+namespace lambo::wdc { void billboard_viewport(uint8_t*, bool) {} }
+namespace lambo::wdc { void draw_actors(uint8_t*, uint32_t) {} }
 #include "lambo_night.h"
 #include "lambo_render_aspect.h"
 #include "lambo_mod_gameplay.h"

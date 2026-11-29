@@ -28,8 +28,8 @@ using wdc::State;
 constexpr char title[] = "World Driver Championship tracks";
 constexpr char overview[] =
     "58 course variants for Time Trials and Single Race. These races share Circuit 1’s record slot. "
-    "Use a separate profile to protect your records. The generated roads omit original scenery, "
-    "textures, barriers and banking.";
+    "Use a separate profile to protect your records. Choose your WDC cartridge to import the "
+    "original track scenery and textures.";
 
 // The controls are rebuilt when the player changes tabs. The job lives on the
 // frontend thread, and the worker publishes its result before setting done.
