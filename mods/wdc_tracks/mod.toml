@@ -1,0 +1,23 @@
+[manifest]
+id = "lambo_wdc_tracks"
+version = "0.1.0"
+display_name = "World Driver Championship tracks"
+description = "Additional course layouts for Time Trial and Single Race. Browse past the last stock circuit."
+authors = ["Lamborghini Recompiled contributors"]
+game_id = "lamborghini"
+minimum_recomp_version = "0.11.0"
+
+[[manifest.config_options]]
+id = "initial_course"
+name = "Initial course"
+description = "Start the circuit selector here. Left and right still browse all courses."
+type = "Enum"
+options = ["Circuit 1"]
+default = "Circuit 1"
+
+[inputs]
+elf_path = "tracks.elf"
+mod_filename = "lambo_wdc_tracks"
+func_reference_syms_file = "../../lamborghini.syms.toml"
+data_reference_syms_files = []
+additional_files = ["../../LICENSE"]
