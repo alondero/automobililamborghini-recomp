@@ -10,7 +10,7 @@ int main() {
     const auto executable_dir = directory / "exe";
     std::filesystem::create_directories(executable_dir);
     int failures = 0;
-    auto expect = [&](const std::filesystem::path& path, const char* message) {
+    auto expect = [&](const std::optional<std::filesystem::path>& path, const char* message) {
         if (lambo::find_default_rom_path(executable_dir, directory) != path) {
             std::fprintf(stderr, "FAIL: %s\n", message);
             ++failures;
@@ -19,7 +19,7 @@ int main() {
     constexpr const char* alternate = "Automobili Lamborghini (USA).n64";
     const auto primary = directory / lambo::default_rom_filename;
     const auto beside_exe = executable_dir / lambo::default_rom_filename;
-    expect(primary, "no files retains the legacy missing-ROM path");
+    expect(std::nullopt, "no files leaves ROM selection to the caller");
     std::ofstream(beside_exe).put('x');
     expect(beside_exe, "ROM beside the executable is found from a different directory");
     std::ofstream(directory / alternate).put('x');

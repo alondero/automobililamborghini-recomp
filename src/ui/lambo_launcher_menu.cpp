@@ -113,9 +113,7 @@ void build_paddock_launcher(recompui::LauncherMenu* menu, const LauncherActions&
     credit->set_font_size(13.0f);
     credit->set_color(kMuted);
 
-    // The ROM gate in main.cpp returns before the runtime starts unless
-    // select_rom validates the USA dump, so a visible launcher implies a
-    // verified ROM.
+    // Startup verifies the USA ROM before opening the launcher.
     Label* status = context.create_element<Label>(
         rail, "USA ROM VERIFIED", LabelStyle::Small);
     status->set_font_size(15.0f);

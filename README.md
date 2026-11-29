@@ -12,19 +12,19 @@ Supported release packages are provided for Windows x64 and Linux x64:
 1. Download the latest package from the
    [Releases page](https://github.com/alondero/automobililamborghini-recomp/releases/latest).
 2. Extract it to a folder you control.
-3. Add your own legal copy of the North American USA cartridge dump. The
-   simplest path is to name it Automobili Lamborghini (USA).z64 or
-   Automobili Lamborghini (USA).n64 and place it beside the game executable.
+3. Have your own legal copy of the North American USA cartridge dump ready.
 4. On Windows, start `lamborghini_modern.exe`. On Linux, start
    `./lamborghini_modern`. To add Automobili Lamborghini to the Linux
    applications menu with its icon (including native Wayland taskbars), run
    `./install_linux_launcher.sh` once and start it from the menu. If you move
    the extracted folder, run the installer again to refresh the launcher.
+5. If prompted, choose **Browse…** and select your Nintendo 64 ROM. The game
+   saves a verified copy in its data folder for future launches.
 
 The project does not include the game data. Only the USA release is supported.
-If the game cannot find the ROM, check its name and location first.
-The game looks for the default filenames in the working directory, then beside
-the executable. Within either folder, the .z64 file takes priority. To start
+The game automatically finds `Automobili Lamborghini (USA).z64` or
+`Automobili Lamborghini (USA).n64` in the working directory, then beside the
+executable. Within either folder, the .z64 file takes priority. To start
 fullscreen with a ROM from another folder, run this command from the extracted
 folder (use `./lamborghini_modern` on Linux).
 

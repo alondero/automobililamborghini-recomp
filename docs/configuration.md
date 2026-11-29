@@ -253,6 +253,10 @@ Relative paths start from the working directory. Quote paths containing spaces.
 Path options accept `--flag=PATH`, which also works for a path starting with a
 dash. Use `--` before a positional ROM path starting with a dash. With no ROM
 argument, the game checks the working directory, then the executable directory.
+On desktop, if neither directory has the ROM, the game checks for a verified
+copy in the current data folder. If it still needs a ROM, it offers a file
+picker and saves a verified copy in that data folder. Headless runs require
+the default ROM or an explicit ROM path.
 
 `--play` and `--launcher` take priority over `LAMBO_LAUNCHER` and the saved
 launcher preference. The startup flags leave the saved preferences in place.

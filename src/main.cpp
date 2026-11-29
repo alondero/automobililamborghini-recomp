@@ -35,6 +35,9 @@
 #include <limits>
 
 #include <SDL.h>          // RT64 default presenter: real window + event pump under WSLg
+#if !defined(__ANDROID__)
+#include <nfd.h>
+#endif
 #if defined(_WIN32)
 #include <SDL_syswm.h>    // native Windows: unwrap the HWND for ultramodern/RT64-D3D12
 #define WIN32_LEAN_AND_MEAN
@@ -891,6 +894,117 @@ static int cli_error(const std::string& message) {
     return 2;
 }
 
+enum class StartupRomResult { Ready, Cancelled, Failed };
+
+static recomp::RomValidationError validate_startup_rom(const std::filesystem::path& path,
+                                                      const std::u8string& game_id) {
+    using recomp::RomValidationError;
+    LAMBO_LOG("probe", "ROM: %s\n", path_to_utf8(path).c_str());
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error) return RomValidationError::FailedToOpen;
+    // The runtime reads the cartridge header and loads the whole file to hash it.
+    if (size < 64) return RomValidationError::NotARom;
+    if (size > 4 * 1024 * 1024) return RomValidationError::IncorrectRom;
+    return recomp::select_rom(path, game_id);
+}
+
+static const char* rom_error_message(recomp::RomValidationError error) {
+    using recomp::RomValidationError;
+    if (error == RomValidationError::FailedToOpen) return "The file could not be opened.";
+    if (error == RomValidationError::NotARom) return "The file is not a Nintendo 64 ROM.";
+    return "The ROM does not match Automobili Lamborghini (USA).";
+}
+
+#if !defined(__ANDROID__)
+static constexpr char rom_dialog_title[] = "Automobili Lamborghini ROM";
+
+static bool has_stored_startup_rom(const recomp::GameEntry& game) {
+    std::error_code error;
+    const auto path = recomp::get_config_path() / game.stored_filename();
+    if (!std::filesystem::is_regular_file(path, error)) return false;
+    try {
+        recomp::check_all_stored_roms();
+    } catch (const std::filesystem::filesystem_error& e) {
+        LAMBO_LOG_WARN("rom", "Could not check the saved ROM: %s\n", e.what());
+        return false;
+    }
+    return recomp::is_rom_valid(game.game_id);
+}
+
+static StartupRomResult pick_startup_rom(const char* detail, const recomp::GameEntry& game) {
+    constexpr SDL_MessageBoxButtonData buttons[] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Browse…"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"},
+    };
+    constexpr nfdu8filteritem_t filters[] = {{"Nintendo 64 ROMs", "z64,n64,v64"}};
+    for (;;) {
+        const std::string message = std::string(detail) +
+            "\n\nChoose your Automobili Lamborghini (USA) Nintendo 64 ROM.";
+        const SDL_MessageBoxData prompt{
+            SDL_MESSAGEBOX_INFORMATION, nullptr, rom_dialog_title, message.c_str(), 2, buttons, nullptr,
+        };
+        int button;
+        if (SDL_ShowMessageBox(&prompt, &button) == 0 && button != 1) {
+            return StartupRomResult::Cancelled;
+        }
+
+        nfdu8char_t* selected = nullptr;
+        auto result = NFD_Init();
+        if (result == NFD_OKAY) {
+            result = NFD_OpenDialogU8(&selected, filters, 1, nullptr);
+            NFD_Quit();
+        }
+        if (result == NFD_CANCEL) return StartupRomResult::Cancelled;
+        if (result != NFD_OKAY) {
+            const char* error = NFD_GetError();
+            LAMBO_LOG_ERROR("rom", "Could not open the ROM picker: %s\n", error ? error : "unknown error");
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, rom_dialog_title,
+                "The ROM picker could not open. Place Automobili Lamborghini (USA).z64 beside the game, "
+                "or start it with --rom PATH.", nullptr);
+            return StartupRomResult::Failed;
+        }
+
+        const auto path = path_from_utf8(selected);
+        NFD_FreePathU8(selected);
+        const auto validation = validate_startup_rom(path, game.game_id);
+        if (validation == recomp::RomValidationError::Good) {
+            if (has_stored_startup_rom(game)) return StartupRomResult::Ready;
+            LAMBO_LOG_ERROR("rom", "Could not save the selected ROM in %s\n",
+                            path_to_utf8(recomp::get_config_path()).c_str());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, rom_dialog_title,
+                "The game could not save the ROM in your data folder.", nullptr);
+            return StartupRomResult::Failed;
+        }
+        detail = rom_error_message(validation);
+        LAMBO_LOG_WARN("rom", "Could not load ROM '%s'. %s\n", path_to_utf8(path).c_str(), detail);
+    }
+}
+#endif
+
+static StartupRomResult prepare_startup_rom(const lambo::LaunchOptions& launch,
+                                           const std::optional<std::filesystem::path>& executable_dir,
+                                           const recomp::GameEntry& game) {
+    const bool explicit_rom = !launch.rom.empty();
+    const auto path = explicit_rom ? std::optional(path_from_utf8(launch.rom))
+                                   : lambo::find_default_rom_path(executable_dir);
+    const auto validation = path ? validate_startup_rom(*path, game.game_id)
+                                 : recomp::RomValidationError::FailedToOpen;
+    if (validation == recomp::RomValidationError::Good) return StartupRomResult::Ready;
+
+    const char* detail = rom_error_message(validation);
+#if !defined(__ANDROID__)
+    if (!explicit_rom && lambo_rt64::enabled()) {
+        if (!path && has_stored_startup_rom(game)) return StartupRomResult::Ready;
+        return pick_startup_rom(path ? detail : "The game could not find a ROM.", game);
+    }
+#endif
+    if (explicit_rom) lambo_log_open_parent_console();
+    LAMBO_LOG_ERROR("rom", "Could not load ROM '%s'. %s Use --rom PATH to select a USA ROM.\n",
+                    path ? path_to_utf8(*path).c_str() : lambo::default_rom_filename, detail);
+    return StartupRomResult::Failed;
+}
+
 static int application_main(int argc, char** argv) {
     lambo::LaunchOptions launch;
     if (const std::string error = lambo::parse_launch_options(argc, argv, launch); !error.empty()) {
@@ -941,11 +1055,6 @@ static int application_main(int argc, char** argv) {
     if (std::getenv("LAMBO_LIGHTING_SELFTEST")) {
         return headless::run_lighting_selftest();
     }
-    const auto rom_path = launch.rom.empty() ? lambo::find_default_rom_path(executable_dir)
-                                             : path_from_utf8(launch.rom);
-    const std::string rom_path_text = path_to_utf8(rom_path);
-    LAMBO_LOG("probe", "ROM: %s\n", rom_path_text.c_str());
-
     register_overlays();
     // After register_overlays so the native-ptr -> vram map is already wired.
     lambo::crash::install();
@@ -978,6 +1087,24 @@ static int application_main(int argc, char** argv) {
     std::filesystem::path config_dir = lambo::config::app_config_dir();
     std::filesystem::create_directories(config_dir);
     recomp::register_config_path(config_dir);
+
+    recomp::GameEntry game{};
+    game.rom_hash          = 0x525201d7279f34e3ULL; // XXH3_64(big-endian .z64, padded to /4)
+    game.internal_name     = "LAMBORGHINI         "; // ROM header name @0x20 (20 bytes)
+    game.game_id           = u8"lamborghini.us";
+    game.mod_game_id       = lambo::mods::game_id;
+    game.display_name      = "Automobili Lamborghini";
+    game.is_enabled        = true;
+    game.entrypoint_address = (gpr)(int32_t)0x80000400u;
+    game.entrypoint        = recomp_entrypoint;
+    game.on_init_callback  = on_init_cb;
+    game.thread_create_callback = thread_create_cb;
+    recomp::register_game(game);
+
+    const auto rom_result = prepare_startup_rom(launch, executable_dir, game);
+    if (rom_result == StartupRomResult::Cancelled) return 0;
+    if (rom_result == StartupRomResult::Failed) return 1;
+    LAMBO_LOG("probe", "ROM validated; rom_hash matches\n");
 
     const std::filesystem::path pak_path = config_dir / "lambo_controller_pak.mpk";
     const std::string pak_path_string = path_to_utf8(pak_path);
@@ -1050,36 +1177,7 @@ static int application_main(int argc, char** argv) {
         }
     }
 
-    recomp::GameEntry game{};
-    game.rom_hash          = 0x525201d7279f34e3ULL; // XXH3_64(big-endian .z64, padded to /4)
-    game.internal_name     = "LAMBORGHINI         "; // ROM header name @0x20 (20 bytes)
-    game.game_id           = u8"lamborghini.us";
-    game.mod_game_id       = lambo::mods::game_id;
-    game.display_name      = "Automobili Lamborghini";
-    game.is_enabled        = true;
-    game.entrypoint_address = (gpr)(int32_t)0x80000400u;
-    game.entrypoint        = recomp_entrypoint;
-    game.on_init_callback  = on_init_cb;
-    game.thread_create_callback = thread_create_cb;
-    recomp::register_game(game);
     lambo::mods::register_content();
-
-    using recomp::RomValidationError;
-    std::error_code rom_error;
-    const auto rom_size = std::filesystem::file_size(rom_path, rom_error);
-    // The runtime reads identifying fields from the cartridge header.
-    const auto validation = rom_error ? RomValidationError::FailedToOpen
-        : rom_size < 64 ? RomValidationError::NotARom : recomp::select_rom(rom_path, game.game_id);
-    if (validation != RomValidationError::Good) {
-        const char* reason = "expected an Automobili Lamborghini USA ROM";
-        if (validation == RomValidationError::FailedToOpen) reason = "file could not be opened";
-        if (validation == RomValidationError::NotARom) reason = "file is not an N64 ROM";
-        if (!launch.rom.empty()) lambo_log_open_parent_console();
-        LAMBO_LOG_ERROR("rom", "Could not load ROM '%s': %s. Use --rom PATH to select a USA ROM.\n",
-                        rom_path_text.c_str(), reason);
-        return 1;
-    }
-    LAMBO_LOG("probe", "ROM validated; rom_hash matches\n");
 
     if (!lambo::replay_runtime::initialize_from_environment()) {
         const std::string error = lambo::replay_runtime::last_error();
