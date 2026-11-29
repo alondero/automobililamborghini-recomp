@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+import tomllib
 
 from scripts.gen_mod_patch_guards import protected_addresses
 
@@ -23,6 +25,16 @@ class PatchGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing"):
             protected_addresses({"patches": {"stubs": ["missing"]}},
                                 {"section": []})
+
+    def test_standalone_carousel_can_hook_optional_entries(self):
+        root = Path(__file__).resolve().parents[1]
+        config = tomllib.loads((root / "lamborghini.us.toml").read_text(encoding="utf-8"))
+        symbols = tomllib.loads((root / "lamborghini.syms.toml").read_text(encoding="utf-8"))
+        protected = protected_addresses(config, symbols)
+        for address in (0x8003DD98, 0x8003DE34, 0x8004422C):
+            self.assertNotIn(address, protected)
+        config["patches"]["hook"].append({"func": "func_8003E998", "text": "another port hook"})
+        self.assertIn(0x8003DD98, protected_addresses(config, symbols))
 
 
 if __name__ == "__main__":

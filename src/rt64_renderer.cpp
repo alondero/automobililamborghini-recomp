@@ -15,6 +15,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <type_traits>
 
 #include "lambo_log.h"
 
@@ -465,7 +466,7 @@ public:
             lights.ambient = {0.11f, 0.13f, 0.20f};
             lights.color = {0.90f, 0.84f, 0.71f};
             lights.gain = 0.65f;
-            static_assert(std::size(lights.positionRange) == 2 * std::tuple_size_v<decltype(night.cars)>);
+            static_assert(std::extent_v<decltype(lights.positionRange)> == 2 * std::tuple_size_v<decltype(night.cars)>);
             for (unsigned i=0; i<night.count; ++i) {
                 const auto& car = night.cars[i];
                 for (float side : {-0.70f, 0.70f}) {

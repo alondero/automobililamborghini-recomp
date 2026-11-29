@@ -71,6 +71,7 @@
 #include "lambo_replay_runtime.h"
 #include "lambo_startup.h"
 #include "lambo_track_patch.h"
+#include "lambo_wdc_track.h"
 #include "ui/lambo_ui.h"
 #include "ui/lambo_frontend_input.h"
 #include "recompinput/input_events.h"
@@ -1131,6 +1132,19 @@ static int application_main(int argc, char** argv) {
 
     const auto startup_mode = lambo::resolve_startup_mode(launch.startup_mode, lambo::config::show_launcher());
     lambo::StartupController startup_controller(startup_mode, []() {
+        auto wdc = lambo::wdc::read_profile(lambo::paths::app_config_dir());
+        if (wdc.state == lambo::wdc::State::Enabled &&
+            !lambo::track_patch::active_package_id() &&
+            !lambo::mods::standalone_wdc_enabled()) {
+            lambo::wdc::set_runtime_catalog(std::move(wdc.catalog));
+            LAMBO_LOG_DEBUG("wdc", "prepared catalog enabled for this game\n");
+        } else {
+            lambo::wdc::set_runtime_catalog(nullptr);
+            if (wdc.state == lambo::wdc::State::Enabled)
+                LAMBO_LOG_INFO("wdc", "built-in courses inactive while a standalone WDC or Track Lab package is enabled\n");
+            if (wdc.state == lambo::wdc::State::Invalid)
+                LAMBO_LOG_INFO("wdc", "saved courses could not be loaded; import the USA WDC ROM again in the launcher\n");
+        }
         LAMBO_LOG("probe", "calling start_game\n");
         recomp::start_game(u8"lamborghini.us", "");
     });

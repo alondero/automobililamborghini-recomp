@@ -82,7 +82,7 @@ def package(ndk, sdk, variant):
     libraries = staging / "jniLibs" / "arm64-v8a"
     libraries.mkdir(parents=True)
     native = WORK / "native"
-    for source in [native / "libmain.so", native / "SDL" / "libSDL2.so", native / "liblambo_vulkan.so",
+    for source in [native / "libmain.so", native / "liblambo_wdc_setup.so", native / "SDL" / "libSDL2.so", native / "liblambo_vulkan.so",
                    native / "adrenotools/src/hook/libmain_hook.so", native / "adrenotools/src/hook/libhook_impl.so"]:
         shutil.copy2(source, libraries)
     host = "windows-x86_64" if os.name == "nt" else "linux-x86_64"
@@ -109,7 +109,8 @@ def package(ndk, sdk, variant):
         for name in archive.namelist():
             if name.lower().endswith((".z64", ".v64", ".n64", ".mpk", ".pak")):
                 raise RuntimeError(f"Forbidden game data in APK: {name}")
-        required = ["lib/arm64-v8a/libmain.so", "lib/arm64-v8a/libSDL2.so", "lib/arm64-v8a/libc++_shared.so", "lib/arm64-v8a/liblambo_vulkan.so",
+        required = ["lib/arm64-v8a/libmain.so", "lib/arm64-v8a/liblambo_wdc_setup.so", "lib/arm64-v8a/libSDL2.so",
+                    "lib/arm64-v8a/libc++_shared.so", "lib/arm64-v8a/liblambo_vulkan.so",
                     "lib/arm64-v8a/libmain_hook.so", "lib/arm64-v8a/libhook_impl.so"]
         required += ["assets/assets/" + name for name in REQUIRED_RUNTIME_ASSETS]
         required += ["assets/lamborghini.syms.toml"]
@@ -166,7 +167,7 @@ def main():
             f"-DCMAKE_TOOLCHAIN_FILE={ndk.as_posix()}/build/cmake/android.toolchain.cmake",
             "-DANDROID_ABI=arm64-v8a", "-DANDROID_PLATFORM=android-28", "-DANDROID_STL=c++_shared",
             "-DCMAKE_BUILD_TYPE=Release", f"-DLAMBO_HOST_TOOLS={host.as_posix()}/bin")
-        run(args.cmake, "--build", WORK / "native", "--target", "lamborghini_modern", "-j", args.jobs)
+        run(args.cmake, "--build", WORK / "native", "--target", "lamborghini_modern", "lambo_wdc_setup", "-j", args.jobs)
     apk = package(ndk, sdk, "release" if args.release else "debug")
     if args.install:
         run(sdk / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb"), "install", "-r", apk)

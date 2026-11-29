@@ -12,6 +12,7 @@ inline constexpr char game_id[] = "lamborghini";
 // (N64ModernRuntime librecomp/src/mods.cpp, register_container_type).
 inline constexpr char texture_pack_container_extension[] = "rtz";
 void register_content();
+bool standalone_wdc_enabled();
 // Called by the runtime's failed-load callback, after content callbacks stop.
 void discard_failed_load();
 // Consumed only by the renderer thread. Paths are ordered lowest priority first.

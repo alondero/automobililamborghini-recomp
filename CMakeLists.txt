@@ -875,6 +875,18 @@ endif()
 # omits RT64 â€” it is pulled in only by a game's own CMake.
 add_subdirectory(${N64MR})
 
+if(BUILD_TESTING AND NOT ANDROID)
+    add_executable(lambo_wdc_setup_tests tests/test_wdc_setup.cpp
+        src/lambo_wdc.cpp src/lambo_wdc_track.cpp src/lambo_file.cpp)
+    target_include_directories(lambo_wdc_setup_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
+    target_link_libraries(lambo_wdc_setup_tests PRIVATE miniz)
+    add_test(NAME lambo_wdc_setup COMMAND lambo_wdc_setup_tests "${CMAKE_CURRENT_BINARY_DIR}/wdc-test-profile")
+    add_test(NAME lambo_wdc_player_interop COMMAND "${LAMBO_PYTHON_EXECUTABLE}"
+        -m tests.wdc_player_interop $<TARGET_FILE:lambo_wdc_setup_tests>)
+    set_tests_properties(lambo_wdc_player_interop PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" SKIP_RETURN_CODE 77)
+endif()
+
 if(BUILD_TESTING)
     add_executable(lambo_mod_runtime_refresh_tests tests/test_mod_runtime_refresh.cpp)
     target_include_directories(lambo_mod_runtime_refresh_tests PRIVATE ${N64MR}/N64Recomp/include)
@@ -965,6 +977,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_frontend.cpp
         src/lambo_reset.c
         src/ui/lambo_launcher_menu.cpp
+        src/ui/lambo_wdc_setup.cpp
         src/ui/lambo_frontend_settings.cpp
         src/ui/lambo_frontend_input.cpp
         src/lambo_driving_assists.cpp
@@ -990,6 +1003,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_no_lod.cpp   # per-segment scenery policy; see docs/no_lod_audit.md
         src/lambo_no_lod_policy.cpp # measured exceptions for synthesized PVS extras
         src/lambo_track_patch.cpp # Track Lab: guarded visibility corrections and fixed-capacity track bundles
+        src/lambo_wdc.cpp
+        src/lambo_wdc_track.cpp
         src/lambo_camera.cpp   # sense of speed: chase-camera distance/height + FOV delta float-bit shims for the hooks
         src/lambo_gpu_advisory.cpp  # outdated-Intel-driver detection and user advisory
         src/lambo_warp.c       # developer warp menu (Ctrl+Shift+1-6 / LAMBO_WARP)
@@ -1008,6 +1023,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     # also attach to the terminal that started the process.
     if(ANDROID)
         add_library(lamborghini_modern SHARED ${LAMBO_SOURCES})
+        # The Java launcher's process can prepare courses without loading
+        # the game, SDL or the renderer and its selected Vulkan driver.
+        add_library(lambo_wdc_setup SHARED src/lambo_wdc_android.cpp src/lambo_wdc.cpp src/lambo_file.cpp)
+        target_include_directories(lambo_wdc_setup PRIVATE "${N64MR}/thirdparty")
+        target_link_libraries(lambo_wdc_setup PRIVATE miniz)
         set_target_properties(lamborghini_modern PROPERTIES OUTPUT_NAME main)
         target_link_libraries(lamborghini_modern PRIVATE SDL2::SDL2 SDL2main android log)
         add_dependencies(lamborghini_modern lambo_vulkan)

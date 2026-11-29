@@ -8,8 +8,16 @@ from pathlib import Path
 def protected_addresses(config, symbols):
     patches = config.get("patches", {})
     names = set(patches.get("stubs", []))
-    for kind in ("hook", "instruction"):
-        names.update(patch["func"] for patch in patches.get(kind, []))
+    names.update(patch["func"] for patch in patches.get("instruction", []))
+    # The standalone WDC authoring package supplies its own carousel.
+    # Preserve every unrelated injection, including future ones on these sites.
+    optional_carousel = {
+        ("func_8003E998", "{ extern void lambo_wdc_scroll(uint8_t*, int); lambo_wdc_scroll(rdram, -1); }"),
+        ("func_8003EA34", "{ extern void lambo_wdc_scroll(uint8_t*, int); lambo_wdc_scroll(rdram, 1); }"),
+        ("func_80044E2C", "{ extern void lambo_wdc_draw_name(uint8_t*, recomp_context*); lambo_wdc_draw_name(rdram, ctx); }"),
+    }
+    names.update(patch["func"] for patch in patches.get("hook", [])
+                 if (patch["func"], patch.get("text")) not in optional_carousel)
     functions = {
         function["name"]: function["vram"]
         for section in symbols["section"]

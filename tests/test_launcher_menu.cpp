@@ -17,19 +17,20 @@ int main() {
     };
 
     const auto rows = lambo::ui::paddock_rows();
-    check(rows.size() == 5, "paddock menu has five rows");
+    check(rows.size() == 6, "paddock menu has six rows");
 
-    const char* numbers[] = {"01", "02", "03", "04", "05"};
+    const char* numbers[] = {"01", "02", "03", "04", "05", "06"};
     const char* titles[] = {"Start Engine", "Settings", "Mods & texture packs",
-                            "Controls & players", "Quit"};
+                            "World Driver Championship tracks", "Controls & players", "Quit"};
     const lambo::ui::PaddockTarget targets[] = {
         lambo::ui::PaddockTarget::Play,
         lambo::ui::PaddockTarget::Settings,
         lambo::ui::PaddockTarget::Mods,
+        lambo::ui::PaddockTarget::Wdc,
         lambo::ui::PaddockTarget::Controls,
         lambo::ui::PaddockTarget::Quit,
     };
-    for (size_t i = 0; i < rows.size() && i < 5; ++i) {
+    for (size_t i = 0; i < rows.size() && i < std::size(numbers); ++i) {
         check(std::string_view(rows[i].number) == numbers[i], "row number and order");
         check(std::string_view(rows[i].title) == titles[i], "row title and order");
         check(rows[i].title[0] != '\0', "row title is non-empty");
@@ -43,7 +44,7 @@ int main() {
     }
 
     using namespace lambo::ui;
-    enum class Effect { Play, Hide, Settings, Mods, Controls, Quit };
+    enum class Effect { Play, Hide, Settings, Mods, Wdc, Controls, Quit };
     std::vector<Effect> effects;
     bool play_accepted = false;
     LauncherActions actions;
@@ -57,6 +58,7 @@ int main() {
         }
     };
     actions.request_quit = [&] { effects.push_back(Effect::Quit); };
+    actions.open_wdc = [&] { effects.push_back(Effect::Wdc); };
 
     activate_launcher(PaddockTarget::Play, actions);
     check(effects == std::vector{Effect::Play}, "rejected Play keeps the launcher visible");
@@ -68,13 +70,14 @@ int main() {
     effects.clear();
     activate_launcher(PaddockTarget::Settings, actions);
     activate_launcher(PaddockTarget::Mods, actions);
+    activate_launcher(PaddockTarget::Wdc, actions);
     activate_launcher(PaddockTarget::Controls, actions);
     activate_launcher(PaddockTarget::Quit, actions);
-    check(effects == std::vector{Effect::Settings, Effect::Mods, Effect::Controls, Effect::Quit},
+    check(effects == std::vector{Effect::Settings, Effect::Mods, Effect::Wdc, Effect::Controls, Effect::Quit},
           "each destination invokes only its host action, in order");
     check(std::string_view(rows[1].description).find("sound") == std::string_view::npos,
           "Settings must not promise unavailable sound settings");
-    check(std::string_view(rows[4].description) == "Exit the game",
+    check(std::string_view(rows.back().description) == "Exit the game",
           "Quit describes application exit");
 
     if (failures == 0) std::puts("Launcher menu: all cases passed");

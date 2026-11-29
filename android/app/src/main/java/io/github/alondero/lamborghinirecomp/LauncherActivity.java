@@ -35,10 +35,15 @@ public final class LauncherActivity extends Activity {
     private Button touchControls;
     private Button diagnostics;
     private Button safeGraphics;
+    private WdcSetup wdc;
     private boolean resumed;
 
     @Override protected void onResume() { super.onResume(); resumed = true; }
     @Override protected void onPause() { resumed = false; super.onPause(); }
+    @Override protected void onDestroy() {
+        if (wdc != null) wdc.close();
+        super.onDestroy();
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -72,6 +77,7 @@ public final class LauncherActivity extends Activity {
         play.setEnabled(new File(getFilesDir(), ROM).isFile());
         play.setOnClickListener(v -> prepare(null));
         layout.addView(play);
+        wdc = new WdcSetup(this, layout, IMPORTS, this::setBusy);
         safeGraphics = new Button(this);
         safeGraphics.setText("Use low graphics settings");
         safeGraphics.setOnClickListener(v -> new AlertDialog.Builder(this)
@@ -125,7 +131,9 @@ public final class LauncherActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == EXPORT_DIAGNOSTICS && result == RESULT_OK && data != null && data.getData() != null) {
+        if (request == WdcSetup.PICK_ROM && result == RESULT_OK && data != null && data.getData() != null) {
+            wdc.prepare(data.getData());
+        } else if (request == EXPORT_DIAGNOSTICS && result == RESULT_OK && data != null && data.getData() != null) {
             setBusy(true);
             status.setText("Exporting diagnostics...");
             Uri uri = data.getData();
@@ -187,6 +195,7 @@ public final class LauncherActivity extends Activity {
         touchControls.setEnabled(!busy);
         diagnostics.setEnabled(!busy);
         safeGraphics.setEnabled(!busy);
+        wdc.setOtherWorkBusy(busy);
     }
 
     private void recoverGraphics() {

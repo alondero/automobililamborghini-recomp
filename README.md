@@ -124,6 +124,11 @@ option. The source file is not changed.
 
 ## Mods, texture packs and track changes
 
+Choose **World Driver Championship tracks** in the launcher to set up 58 extra
+course variants for Time Trials and Single Race. You’ll need your own North
+American World Driver Championship ROM. These races share Circuit 1’s record
+slot. See the [course setup guide](docs/wdc-tracks.md).
+
 The launcher and Settings include a Mods tab for code mods and texture packs.
 Install, enable, disable, and order texture packs there; Settings > Graphics no
 longer has a separate texture-pack path.
