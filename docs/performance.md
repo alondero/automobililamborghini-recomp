@@ -1275,3 +1275,78 @@ timings. Precommit acceptance of at least 80% lower targeted hook cost and
 at least 0.5 ms/frame saved in the limiting stage. Preserve guest timing,
 HUD/fog results, interpolation tags and configuration/save-state restoration.
 No optimization has been implemented or tested against those thresholds.
+
+## Frame matching check pairs
+
+For [issue 429](https://github.com/alondero/automobililamborghini-recomp/issues/429),
+the retained Android 4P `perf.data` was re-reported by thread and symbol.
+Its SHA-256 matches the Android 4P entry in the
+[original evidence](evidence/game-thread-profile-426.json). In the same
+15-second capture, the workload thread had 5.334 seconds of sampled user CPU.
+`GameFrame::matchScene` used 3.626 seconds inclusive. The comparison sort
+for pairs of 32-bit indices used 2.376 seconds inclusive, compared with
+0.271 seconds self in `buildCallKeys`. Inclusive samples overlap. The
+generic sort symbol does not distinguish transform, tile, and look-at pairs.
+
+Patch 0068 targets pair normalization after the call-key join. It sorts
+large sets by index bytes before dropping duplicates, reuses one bounded
+buffer per matching thread, and keeps the lexicographic order used for
+tie-breaking. Sets below 1,024 or above 1,048,576 pairs keep comparison
+sorting. The [reference test](../tests/test_rt64_frame_matching.py) covers
+parity against ordered sets, including duplicate, mixed-width, reversed,
+and full 32-bit indices and allocation reuse after warmup.
+
+### Supplemental Windows A/B
+
+Two MinGW Release executables were relinked from the same available
+parent build with only the RT64 matcher object rebuilt. That parent
+build's exact source revision is unverified. The baseline and candidate
+executable SHA-256 prefixes are `610284bfd7145c32` and
+`259288109b4879f9`. The machine used a Ryzen 9 3900X and RTX 3080,
+Windows D3D12, 853×480 internal resolution and Display-rate interpolation
+at 120 Hz. The dry Circuit 1 run used four views, no MSAA, no RT or packs,
+and the first 600 dispatcher updates of the car-0 recording in warp
+`1:3:0:4`, mode 2. Only player one consumed the trace. Each binary had
+one excluded warmup run. The table uses run medians from two complete
+five-second reports after discarding the first two reports of each run.
+
+| Pair order | Matching wall, A/B (ms/workload) | Workload wall, A/B (ms/workload) | GPU, A/B (ms/rendered frame) |
+| --- | ---: | ---: | ---: |
+| AB | 6.00 / 2.40 | 14.65 / 10.55 | 0.35 / 0.30 |
+| BA | 6.10 / 2.45 | 15.75 / 10.50 | 0.40 / 0.30 |
+| AB | 5.90 / 2.25 | 13.45 / 8.45 | 0.20 / 0.10 |
+| BA | 6.00 / 2.40 | 12.90 / 8.95 | 0.10 / 0.10 |
+| AB | 5.95 / 2.60 | 12.85 / 10.80 | 0.10 / 0.20 |
+| Median | 6.00 / 2.40 | 13.45 / 10.50 | 0.20 / 0.20 |
+
+Each run verified all 600 updates and reported the same final and maximum
+player speed. The median graphics-workload rate was 30.0/s in both arms.
+Median successful presentations were 119.65/s and 119.0/s with overlapping
+run ranges. These aggregate reports measure wall time and GPU timestamps.
+They lack per-workload CPU samples, frame-time percentiles, and a complete
+world-state or image equivalence check. The candidate also passed the
+600-update headless smoke. Raw logs and relinked binaries are in ignored
+`artifacts/performance-audit-81b7a33/pair-sort-prototype/`.
+
+### Android acceptance
+
+Baseline and candidate ARM64 builds packaged successfully at `81b7a33`
+with NDK 28.2.13676358 and freshly generated USA game and RSP output.
+Their native ELF build IDs are `22e4edc57500848697fe7199456f00322592f003`
+and `dc76f319cb0e0effb131d4b291b2f2ecd6559789`. The target tablet
+disconnected from ADB before these builds could be tested.
+The matching isolated profiling APKs are under ignored
+`artifacts/performance-audit-81b7a33/` as `profile426-baseline.apk`
+and `profile426-candidate.apk`.
+
+Android performance acceptance remains open. Repeat the original 4P replay
+on the SM-T720 with the fixed Vulkan, driver, 2× and Display-rate settings
+above. Exclude one warmup per binary and the first 300 replay updates,
+then score updates 300–1350 across five interleaved A/B pairs. Use a
+separate stack capture and compare CPU time in normalization and matching,
+workload wall time, GPU time, verified dispatcher updates, and actual
+presentations. The gates are at least 80% less normalization CPU, at least
+20% less matching CPU, and at least 0.5 ms lower workload wall time.
+Matching CPU and workload wall time must improve in every pair. Full match
+outputs must agree, median update and presentation rates must be at least
+baseline, and p95 GPU and workload times may regress by at most 5%.

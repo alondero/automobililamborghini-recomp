@@ -1,0 +1,101 @@
+diff --git a/src/hle/rt64_game_call_keys.h b/src/hle/rt64_game_call_keys.h
+--- a/src/hle/rt64_game_call_keys.h
++++ b/src/hle/rt64_game_call_keys.h
+@@ -5,12 +5,84 @@
+ #pragma once
+ 
+ #include <algorithm>
++#include <array>
++#include <cstddef>
+ #include <cstdint>
+ #include <tuple>
+ #include <utility>
+ #include <vector>
+ 
+ namespace RT64 {
++    // The matcher consumes check pairs in lexicographic order, including when
++    // several candidates tie. Sort large sets by index bytes to avoid repeated
++    // pair comparisons. Reuse one buffer across all check sets on this thread.
++    inline void sortUniqueCheckPairs(std::vector<std::pair<uint32_t, uint32_t>> &pairs) {
++        constexpr std::size_t MinRadixPairs = 1024;
++        constexpr std::size_t MaxRadixPairs = 1024 * 1024;
++        if (pairs.size() < MinRadixPairs || pairs.size() > MaxRadixPairs) {
++            std::sort(pairs.begin(), pairs.end());
++        }
++        else {
++            using Pair = std::pair<uint32_t, uint32_t>;
++            const Pair first = pairs.front();
++            uint32_t varyingFirst = 0, varyingSecond = 0;
++            for (const Pair &pair : pairs) {
++                varyingFirst |= pair.first ^ first.first;
++                varyingSecond |= pair.second ^ first.second;
++            }
++            if ((varyingFirst | varyingSecond) == 0) {
++                pairs.resize(1);
++                return;
++            }
++
++            thread_local std::vector<Pair> scratch;
++            if (scratch.size() < pairs.size()) {
++                if (scratch.capacity() < pairs.size()) {
++                    // Bound the buffer even when the vector grows geometrically.
++                    scratch.reserve(std::min(MaxRadixPairs, std::max(pairs.size(), scratch.capacity() * 2)));
++                }
++                scratch.resize(pairs.size());
++            }
++            Pair *source = pairs.data();
++            Pair *destination = scratch.data();
++            const auto sortIndex = [&](uint32_t Pair::*index, uint32_t varying) {
++                for (unsigned shift = 0; varying != 0; shift += 8, varying >>= 8) {
++                    if ((varying & 0xff) == 0) {
++                        continue;
++                    }
++
++                    std::array<uint32_t, 256> offsets{};
++                    for (std::size_t i = 0; i < pairs.size(); i++) {
++                        offsets[(source[i].*index >> shift) & 0xff]++;
++                    }
++
++                    uint32_t next = 0;
++                    for (uint32_t &offset : offsets) {
++                        const uint32_t count = offset;
++                        offset = next;
++                        next += count;
++                    }
++
++                    for (std::size_t i = 0; i < pairs.size(); i++) {
++                        const Pair &pair = source[i];
++                        destination[offsets[(pair.*index >> shift) & 0xff]++] = pair;
++                    }
++
++                    std::swap(source, destination);
++                }
++            };
++
++            // Stable secondary-key passes precede the primary-key passes.
++            sortIndex(&Pair::second, varyingSecond);
++            sortIndex(&Pair::first, varyingFirst);
++            if (source != pairs.data()) {
++                std::copy_n(source, pairs.size(), pairs.data());
++            }
++        }
++
++        pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
++    }
++
+     // Frame matching pairs each draw call with every previous call of equal hash.
+     // Repeated scenery shares a hash, so most of those call pairs add the same
+     // check pairs. Each key holds only what decides the check pairs a call adds;
+diff --git a/src/hle/rt64_game_frame.cpp b/src/hle/rt64_game_frame.cpp
+--- a/src/hle/rt64_game_frame.cpp
++++ b/src/hle/rt64_game_frame.cpp
+@@ -589,8 +589,7 @@
+         pairCallKeys(curCallKeys, prevCallKeys, addTransformPairs, lookAtIndex, tileCheckSet, lookAtCheckSet);
+ 
+         for (std::vector<IndexPair> *checkSet : { &transformCheckSet, &tileCheckSet, &lookAtCheckSet }) {
+-            std::sort(checkSet->begin(), checkSet->end());
+-            checkSet->erase(std::unique(checkSet->begin(), checkSet->end()), checkSet->end());
++            sortUniqueCheckPairs(*checkSet);
+         }
+ 
+         // Compute all the differences between transforms and insert them into a vector that will be sorted according to the differences.
