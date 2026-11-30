@@ -2,7 +2,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <iterator>
 #include <map>
 #include <new>
 #include <random>
@@ -239,42 +238,6 @@ static void compare(const Frame &cur, const Frame &prev, GameCallKeys &curKeys, 
     expect(sets.lookAtReads == expected.lookAtReads, "look ats are read only for calls with a partner", trial);
 }
 
-static void compareCheckPairSort(std::mt19937 &random, uint32_t &trial) {
-    const IndexPair extremePairs[] = {
-        { 0, 0 }, { 0, UINT32_MAX }, { UINT32_MAX, 0 }, { UINT32_MAX, UINT32_MAX },
-        { 0x01020003, 0x04050006 }, { 0x01030003, 0x04040006 }, { 0x01020003, 0x04040006 },
-    };
-    for (const uint32_t count : { 1023u, 1024u, 8192u, (1024u * 1024u) + 1 }) {
-        std::vector<IndexPair> input;
-        input.reserve(count);
-        for (uint32_t i = 0; i < count; i++) {
-            input.push_back(extremePairs[random() % std::size(extremePairs)]);
-        }
-
-        if (count == 8192) {
-            // Vary all bytes with enough distinct pairs to exercise every pass.
-            for (uint32_t i = 0; i < count / 2; i++) {
-                input[i] = { uint32_t(random()), uint32_t(random()) };
-            }
-        }
-
-        const std::set<IndexPair> reference(input.begin(), input.end());
-        const std::vector<IndexPair> expected(reference.begin(), reference.end());
-        auto pairs = input;
-        sortUniqueCheckPairs(pairs);
-        expect(pairs == expected, "sorted unique check pairs match the std::set order", trial++);
-        pairs.assign(input.rbegin(), input.rend());
-        const size_t before = allocations;
-        sortUniqueCheckPairs(pairs);
-        expect(pairs == expected, "check pair order is independent of insertion order", trial++);
-        expect(before == allocations, "check pair sorting reuses its buffer after warm-up", trial++);
-    }
-
-    std::vector<IndexPair> identical(1024, { 17, UINT32_MAX });
-    sortUniqueCheckPairs(identical);
-    expect(identical.size() == 1 && identical.front() == IndexPair(17, UINT32_MAX), "identical pairs collapse to one", trial++);
-}
-
 int main() {
     std::mt19937 random(378);
     static GameCallKeys curKeys, prevKeys;
@@ -321,6 +284,5 @@ int main() {
         }
     }
 
-    compareCheckPairSort(random, trial);
     return failures ? 1 : 0;
 }

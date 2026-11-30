@@ -38,7 +38,6 @@ class FrameMatchingTests(unittest.TestCase):
             self.assertIn("pairCallKeys(curCallKeys, prevCallKeys, addTransformPairs, lookAtIndex, tileCheckSet, lookAtCheckSet);", source)
             self.assertNotIn("equal_range", between(source, "void GameFrame::matchScene", "void GameFrame::matchTransform"))
             normalize = between(source, "for (std::vector<IndexPair> *checkSet", "// Compute all the differences")
-            self.assertIn("sortUniqueCheckPairs(*checkSet);", normalize)
             fixture = (ROOT / "tests/fixtures/rt64_frame_matching.cpp").read_text(encoding="utf-8")
             fixture = fixture.replace("// PRODUCTION_NORMALIZE", normalize)
             cpp = tree / "fixture.cpp"

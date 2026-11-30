@@ -48,7 +48,6 @@
 0061-rt64-frame-matching-joined-call-keys.patch
 0063-rt64-aligned-tmem-copy.patch
 0066-rt64-scene-spotlights.patch
-0068-rt64-frame-matching-radix-check-pairs.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows
