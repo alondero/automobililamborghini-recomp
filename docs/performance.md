@@ -1275,3 +1275,36 @@ timings. Precommit acceptance of at least 80% lower targeted hook cost and
 at least 0.5 ms/frame saved in the limiting stage. Preserve guest timing,
 HUD/fog results, interpolation tags and configuration/save-state restoration.
 No optimization has been implemented or tested against those thresholds.
+
+### Rejected Android frame-matching sort experiment (2026-11-30)
+
+An ARM64 comparison on the attached SM-T720 rejected a radix replacement for
+the pair normalization in `GameFrame::matchScene`. Both arms were built from
+the same `81b7a33` checkout with NDK 28.2.13676358 and the same private
+`profile426` fixture: Android 11, Snapdragon 670/Adreno 615, Turnip
+v25.3.0-R11 (`0x6402063`), Vulkan, 2560x1600 Display-rate output and 768x480
+internal resolution. Fixed 4P replay input ran in mode 2. One warmup per arm
+was excluded, then five interleaved pairs in AB, BA, AB, BA, AB order scored
+updates 300--1350. The baseline used `std::sort` plus `unique`; the candidate
+used the proposed stable radix sort, with the same instrumentation in both
+arms. Each scored run completed and verified all 1,526 updates.
+
+| Median of the five run medians | Baseline | Radix candidate |
+| --- | ---: | ---: |
+| Pair-normalization CPU | 9.485 ms | 8.050 ms |
+| `GameFrame::matchScene` CPU | 14.493 ms | 12.925 ms |
+| Workload wall time | 40.423 ms | 39.908 ms |
+| Workload p95 | 76.829 ms | 75.510 ms |
+| GPU p95 | 17.935 ms | 17.795 ms |
+| Dispatcher updates/s | 17.071 | 17.057 |
+| Successful presentations/s | 18.825 | 19.535 |
+
+Normalization improved 15.1% and matching CPU 10.8%, below the predeclared
+80% and 20% gates. Although each pair improved matching CPU and workload
+median, the candidate update-rate median was marginally below baseline. The
+candidate was therefore reverted rather than shipped. The full-output oracle
+and a separate stack capture were not completed: repeated Android package
+replacement operations force-stopped the profiling activity between oracle
+arms. This failed experiment is not behavior or performance acceptance, and
+the local raw timing logs remain ignored under
+`artifacts/performance-audit-81b7a33/android-acceptance/`.
