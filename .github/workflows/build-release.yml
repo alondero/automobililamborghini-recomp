@@ -1,6 +1,7 @@
 name: Build & Release
 
-# Manual, on-demand build of Windows + Linux binaries and an Android ARM64 APK, published to GitHub Releases.
+# Manual, on-demand release of Windows and Linux binaries, an Android ARM64 APK,
+# and optional add-ons on GitHub Releases.
 #
 # The recompilation step (BUILDING.md step 3) needs the actual game ROM to translate
 # into C, and the port also reads the ROM at runtime for assets. The ROM is
@@ -374,9 +375,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  package-hd-textures:
+    needs: validate-release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Stage the latest published HD texture pack
+        env:
+          GH_TOKEN: ${{ secrets.TEXTURE_PACK_READ_TOKEN }}
+          TEXTURE_REPO: alondero/automobili-lamborghini-textures
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::Set TEXTURE_PACK_READ_TOKEN to a token with read access to the private texture repository."
+            exit 1
+          fi
+
+          pack=automobili-lamborghini-rt64-hd.rtz
+          metadata=automobili-lamborghini-rt64-hd-metadata.zip
+          release=$(gh api "repos/$TEXTURE_REPO/releases/latest")
+          tag=$(jq -er '.tag_name | select(length > 0)' <<< "$release")
+
+          mkdir -p textures
+          gh release download "$tag" --repo "$TEXTURE_REPO" --dir textures \
+            --pattern "$pack" --pattern "$metadata"
+          for asset in "$pack" "$metadata"; do
+            digest=$(jq -er --arg name "$asset" \
+              '.assets[] | select(.name == $name) | .digest | select(test("^sha256:[a-f0-9]{64}$"))' \
+              <<< "$release")
+            printf '%s  %s\n' "${digest#sha256:}" "textures/$asset" | sha256sum --check
+          done
+          echo "HD texture pack source: $TEXTURE_REPO@$tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload HD texture pack and notices
+        uses: actions/upload-artifact@v4
+        with:
+          name: lamborghini-hd-textures
+          path: |
+            textures/automobili-lamborghini-rt64-hd.rtz
+            textures/automobili-lamborghini-rt64-hd-metadata.zip
+          if-no-files-found: error
+          retention-days: 14
+
   release:
-    needs: [build-linux, build-windows, build-android]
-    if: needs.build-linux.result == 'success' && needs.build-windows.result == 'success' && needs.build-android.result == 'success'
+    needs: [build-linux, build-windows, build-android, package-hd-textures]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -393,9 +435,11 @@ jobs:
             artifacts/lamborghini-recomp-windows-x64/lamborghini-recomp-windows-x64.zip \
             artifacts/lamborghini-recomp-android-arm64/lamborghini-recomp-android-arm64.apk \
             artifacts/lamborghini-jp-weather/lambo_jp_weather.nrm \
+            artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd.rtz \
+            artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd-metadata.zip \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
             --title "${{ inputs.tag }}" \
             $( [ "${{ inputs.prerelease }}" = "true" ] && echo --prerelease ) \
             $( [ "${{ inputs.draft }}" = "true" ] && echo --draft ) \
-            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped copy of \`Automobili Lamborghini (USA).z64\` next to the desktop executable, or import it using the Android app — this project ships no game data.** See BUILDING.md."
+            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped copy of \`Automobili Lamborghini (USA).z64\` next to the desktop executable, or import it using the Android app.** See BUILDING.md. The optional HD texture pack is by alondero. See its metadata ZIP for credits and license notices."

@@ -1,6 +1,6 @@
 ---
 name: release
-description: User-invoked skill for cutting a new release of this project. Walks through tagging the merge commit, dispatching the Build & Release workflow, waiting for the binaries, and replacing the workflow's placeholder notes with the rich release-notes body. Deterministic steps live in scripts/ — Claude fills in the variable parts (the notes body, the headline).
+description: Cut a new Automobili Lamborghini Recompiled release with platform builds and the latest published HD texture pack.
 disable-model-invocation: true
 ---
 
@@ -15,9 +15,9 @@ The expected output is a published GitHub release at
 `https://github.com/alondero/automobililamborghini-recomp/releases/tag/<tag>`
 with `draft: false, prerelease: false` (matching v0.1.0 / v0.3.0 / v0.4.0 /
 v0.4.1 / v0.4.2 — see `references/prior-release-format.md`), the workflow's
-three build artifacts (Linux, Windows, and Android) attached, and a rich
-release-notes body replacing the
-`Automated build from commit ...` placeholder.
+platform builds (Linux, Windows, and Android), JP weather mod, and HD texture
+pack with its metadata ZIP attached. Replace the
+`Automated build from commit ...` placeholder with the release notes.
 
 ## When to invoke
 
@@ -30,6 +30,10 @@ we've got", "release 0.5.0", or references this skill by name (`/release`).
 - **base tag** (optional, default: previous release tag) — for the diff
   ("Closed since v0.4.2"). If unspecified, use the most recent tag reachable
   from HEAD that isn't a release tag.
+
+Before tagging, confirm the port repository has the Actions secret
+`TEXTURE_PACK_READ_TOKEN`. Use a fine-grained token with **Contents: Read-only**
+on `alondero/automobili-lamborghini-textures`.
 
 ## Flow
 
@@ -81,6 +85,11 @@ Prints the workflow run ID — needed by step 3.
 finishes. Expected wall time: ~5 min for Linux, ~10-13 min for Windows, ~5 s
 for the `release` job. Exits non-zero on build failure.
 
+The `package-hd-textures` job downloads the full HD `.rtz` and matching
+metadata ZIP from the companion repository's latest published release. It
+verifies both SHA-256 digests before the workflow can publish. Use the source
+tag in the workflow summary when writing the release notes.
+
 ### 4. Verify the release is properly bound
 
 ```
@@ -92,8 +101,10 @@ Checks, in order:
 2. Release accessible via `gh api .../releases/tags/<version>` (not 404)
 3. `html_url` ends with `releases/tag/<version>` (NOT `untagged-<id>`)
 4. `isDraft: false`, `isPrerelease: false`
-5. All expected assets uploaded (`lamborghini-recomp-{linux,windows}-x64.zip`
-   and `lamborghini-recomp-android-arm64.apk`)
+5. Platform builds and HD texture pack files uploaded
+   (`lamborghini-recomp-{linux,windows}-x64.zip`,
+   `lamborghini-recomp-android-arm64.apk`, `automobili-lamborghini-rt64-hd.rtz`,
+   and `automobili-lamborghini-rt64-hd-metadata.zip`)
 
 If any check fails, prints a diagnostic and exits non-zero. Common failures:
 - workflow hasn't finished → re-run after a moment

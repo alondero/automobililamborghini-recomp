@@ -17,6 +17,8 @@ EXPECTED_ASSETS=(
   "lamborghini-recomp-linux-x64.zip"
   "lamborghini-recomp-windows-x64.zip"
   "lamborghini-recomp-android-arm64.apk"
+  "automobili-lamborghini-rt64-hd.rtz"
+  "automobili-lamborghini-rt64-hd-metadata.zip"
 )
 
 PASS=0
@@ -72,16 +74,13 @@ else
   note_fail "prerelease: ${IS_PRERELEASE:-<unset>} (expected false — 'Pre-release quality' is body copy only)"
 fi
 
-# Check 5: assets uploaded — use a fresh gh call that returns parseable JSON
-ASSETS_JSON="$(gh api "repos/alondero/automobililamborghini-recomp/releases/tags/${VERSION}" \
-               --jq '.assets // []' 2>/dev/null || echo '[]')"
+# Check 5: match asset names exactly and require completed, nonempty uploads.
+ASSETS="$(gh api "repos/alondero/automobililamborghini-recomp/releases/tags/${VERSION}" \
+             --jq '.assets[] | select(.state == "uploaded" and .size > 0) | [.name, .size] | @tsv' 2>/dev/null)" || ASSETS=""
 for expected in "${EXPECTED_ASSETS[@]}"; do
-  ASSET_LINE="$(echo "${ASSETS_JSON}" \
-                | grep -o "\"name\":\"${expected}\"[^}]*\"size\":[0-9]*" \
-                | head -n 1 || true)"
-  if [[ -n "${ASSET_LINE}" ]]; then
-    SIZE="$(echo "${ASSET_LINE}" | grep -o '"size":[0-9]*' | cut -d: -f2)"
-    SIZE_MB="$(awk "BEGIN { printf \"%.0f\", ${SIZE:-0}/1024/1024 }")"
+  SIZE="$(awk -F '\t' -v expected="${expected}" '$1 == expected { print $2; exit }' <<< "${ASSETS}")"
+  if [[ -n "${SIZE}" ]]; then
+    SIZE_MB="$(awk -v size="${SIZE}" 'BEGIN { printf "%.0f", size / 1024 / 1024 }')"
     note_pass "asset uploaded: ${expected} (${SIZE_MB} MB)"
   else
     note_fail "asset missing: ${expected}"
