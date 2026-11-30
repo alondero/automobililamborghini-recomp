@@ -12,8 +12,7 @@ comparing releases can scan them in parallel.
 
 ## ⚠️ You must supply your own ROM
 
-**This release contains no game assets or code from the original cartridge.** It ships
-only the recompiled executable. To play, you must obtain a legal copy of
+To play, you must supply your own legally dumped copy of
 `Automobili Lamborghini (USA).z64` (the North American release is the only one
 supported) and place it next to the executable before launching. See **[BUILDING.md]**
 for the full instructions; in brief:
@@ -85,6 +84,16 @@ folder, and double-click `lamborghini_modern.exe`. The bundled `SDL2.dll`,
 
 **F11 / Alt+Enter** toggles fullscreen (and remembers the choice next launch).
 
+### Optional HD texture pack
+
+Download `automobili-lamborghini-rt64-hd.rtz` from the release assets. Use
+**Install Mods** in **Settings > Mods** to install it, then enable the pack there.
+See [Texture packs] for installation details.
+
+Automobili Lamborghini RT64 texture pack <PACK_TAG> by alondero. Original
+replacement artwork is licensed under [CC BY 4.0]. The matching
+`automobili-lamborghini-rt64-hd-metadata.zip` contains credits and license notices.
+
 ## Build provenance
 
 - **Commit:** `<SHORT_SHA>` (main, <YYYY-MM-DD>)
@@ -101,6 +110,8 @@ binary, see [BUILDING.md]. For graphics settings, see [README.md].
 
 [BUILDING.md]: https://github.com/alondero/automobililamborghini-recomp/blob/<VERSION>/BUILDING.md
 [README.md]: https://github.com/alondero/automobililamborghini-recomp/blob/<VERSION>/README.md
+[Texture packs]: https://github.com/alondero/automobililamborghini-recomp/blob/<VERSION>/docs/TEXTURES.md#loading-a-pack
+[CC BY 4.0]: https://creativecommons.org/licenses/by/4.0/
 [run]: https://github.com/alondero/automobililamborghini-recomp/actions/runs/<RUN_ID>
 [<any linked doc>]: https://github.com/alondero/automobililamborghini-recomp/blob/<VERSION>/<path>
 ```
