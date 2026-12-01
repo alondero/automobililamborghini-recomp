@@ -25,8 +25,8 @@ use the stock circuits.
 The built-in importer reads each layout’s road, trackside scenery, textures,
 sky and starting grid from your WDC cartridge. Moving scenery such as the
 Hawaii hang gliders, Les Gets gondolas and Black Forest airship follows its
-original animation. The start lights follow the race countdown, and
-camera-facing scenery turns toward each player in split screen. The importer
+original animation. The start lights follow the race countdown, and trackside
+detail models keep their original fixed positions and orientations. The importer
 samples the banked road surface from the original collision mesh and
 generates AI waypoints and a minimap for Lamborghini.
 If you imported the courses with an earlier version, choose the ROM again to
@@ -64,6 +64,14 @@ city directory, so branch-closing geometry is selected as part of the layout
 data instead of hiding individual obstacles at draw time. Collision vertices
 with a `0xffff` halfword occur at shared branch boundaries; they mark those
 boundaries but are not the layout-selection mechanism.
+
+Inside an inflated visible section, the first fixed model descriptor starts at
+the section-information offset plus `0x08`. The byte at plus `0x1e` counts
+additional fixed model descriptors, and the word at plus `0x18` points to the
+first additional 16-byte descriptor. These detail models are fixed world
+geometry, not camera-facing object instances. Treating them as billboards
+rotates branch-closing barriers around their origins as the camera moves, which
+can make a barrier appear across the open driving line.
 
 ## Return to the stock circuits
 
