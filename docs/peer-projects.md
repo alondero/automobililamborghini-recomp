@@ -1,8 +1,78 @@
 # Reference project comparison
 
-This page records useful documentation and workflow patterns from established
-N64 projects. The repository sources below are official. Documentation findings
+This page records useful documentation and workflow patterns from N64
+projects. The repository sources below are official. Documentation findings
 are sourced; hands-on rows remain unverified until someone runs the projects.
+
+## Quiver Nintendo 64 README review
+
+Quiver does not label its default catalog order as a ranking. For this review,
+"top 20" means the first twenty Nintendo 64 entries shown by the
+[default Quiver Nintendo 64 catalog](https://quiverlauncher.com/?console=n64)
+on 2026-11-30. Quiver pages identified the official source repositories; the
+findings below come from the README files in those repositories, not from
+Quiver's copies.
+
+Reviewed set, in catalog order: [AeroGauge](https://github.com/alondero/aerogauge-recomp),
+[Automobili Lamborghini](https://github.com/alondero/automobililamborghini-recomp),
+[Banjo](https://github.com/BanjoRecomp/BanjoRecomp),
+[Beetle Adventure Racing](https://github.com/danielgomesvieira2000/beetle-adventure-racing-recomp),
+[Bomberman 64](https://github.com/RevoSucks/BM64Recomp),
+[Bomberman Hero](https://github.com/RevoSucks/BMHeroRecomp),
+[Castlevania: Legacy of Darkness](https://github.com/fliperama86/cvlod_recomp),
+[Chameleon Twist](https://github.com/Rainchus/ChameleonTwist1-JP-Recomp),
+[Dinosaur Planet](https://github.com/DinosaurPlanetRecomp/dino-recomp),
+[DOOM64 EX+ Enhanced](https://github.com/Styd051/DOOM64-EX-Plus-Enhanced),
+[Dr. Mario 64 Plus](https://github.com/theboy181/drmario64_recomp_plus),
+[Duke Nukem Zero Hour](https://gitlab.com/sonicdcer/DNZHRecomp),
+[Harvest Moon 64](https://github.com/HarvestMoon64Recomp/HarvestMoon64Recomp),
+[Zelda 64](https://github.com/Zelda64Recomp/Zelda64Recomp),
+[Mario Kart 64](https://gitlab.com/sonicdcer/MarioKart64Recomp),
+[Mega Man 64](https://github.com/MegaMan64Recomp/MegaMan64Recompiled),
+[Goemon 64](https://github.com/klorfmorf/Goemon64Recomp),
+[SS Anne](https://github.com/mstan/PokemonStadiumRecomp),
+[Snap64](https://github.com/JackandBeans/Snap64Recomp), and
+[Quest 64](https://github.com/Rainchus/Quest64-Recomp).
+
+A mechanical scan of those twenty README files found:
+
+| Pattern | Count | Lesson |
+| --- | --- | --- |
+| Feature or highlights section | 13/20 | Players expect a direct answer to "what does this add?" |
+| Release link near the top | 17/20 | The next action should be visible before build or technical detail. |
+| ROM or game-assets requirement near the top | 11/20 | The legal requirement belongs beside the download path. |
+| System requirements or supported-computer section | 13/20 | Platform claims should be easy to scan. |
+| Known issues or limits | 17/20 | Strong projects sell features without hiding status. |
+| Frequently asked questions | 12/20 | Repeated player questions are separated from the quick path. |
+| Mod or texture-pack information | 13/20 | Extensibility is a feature, not only a developer note. |
+
+The strongest player-facing examples share four habits:
+
+1. The first paragraph names the game, the platforms, and the player benefit.
+   [Snap64](https://github.com/JackandBeans/Snap64Recomp) is the clearest
+   example: it says what runs natively, then immediately names widescreen,
+   higher frame rates, input additions, export, and its special hardware feature.
+2. A download or release link follows the opening before requirements or build
+   instructions. [Banjo](https://github.com/BanjoRecomp/BanjoRecomp),
+   [Zelda 64](https://github.com/Zelda64Recomp/Zelda64Recomp), and the projects
+   using their template do this consistently.
+3. Feature headings are benefits rather than subsystems: plug and play, high
+   frame rate, widescreen, mod support, low input lag, instant loading, or a
+   game-specific addition. The better entries explain the visible result before
+   naming RT64, N64Recomp, or another implementation detail.
+4. Status is concise and close to the top. [Beetle Adventure Racing](https://github.com/danielgomesvieira2000/beetle-adventure-racing-recomp)
+   gives a dated playability statement, while [SS Anne](https://github.com/mstan/PokemonStadiumRecomp)
+   makes its maintenance status impossible to miss.
+
+The weaker examples are minimal or developer-first. They are useful as negative
+space: a player should not need to read build instructions or subsystem notes to
+discover why the port is worth trying.
+
+For this repository, the applicable pattern is a short value proposition, a
+prominent release link, a benefit-led feature section before installation,
+plain platform and ROM requirements, and a compact known-limits section. The
+feature section should mark experimental additions instead of implying release
+quality.
 
 ## Sources and durable lessons
 
