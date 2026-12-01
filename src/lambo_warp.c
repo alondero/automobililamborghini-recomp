@@ -92,6 +92,9 @@ static int g_warp_options_parsed;
 static int g_warp_options_valid = 1;
 static int g_warp_mode_option = MODE_SINGLE_RACE;
 static int g_warp_difficulty = -1;
+static int g_wdc_course;
+
+void lambo_wdc_select_course(int course, int mode);
 
 static uint32_t pack_request(int circuit0, int laps, int car, int players) {
     return 0x80000000u | (uint32_t)(circuit0 & 0xFF) | ((uint32_t)(laps & 0xFF) << 8)
@@ -144,6 +147,18 @@ static void parse_env_options(void) {
             g_warp_options_valid = 0;
         } else {
             g_warp_mode_option = (int)value;
+        }
+    }
+
+    const char* wdc = getenv("LAMBO_WDC_COURSE");
+    if (wdc != NULL && wdc[0] != '\0') {
+        char* end = NULL;
+        long value = strtol(wdc, &end, 10);
+        if (end == wdc || *end != '\0' || value < 1 || value > 58) {
+            LAMBO_LOG("warp", "LAMBO_WDC_COURSE=%s invalid: expected an imported course number 1-58\n", wdc);
+            g_warp_options_valid = 0;
+        } else {
+            g_wdc_course = (int)value;
         }
     }
 
@@ -222,6 +237,7 @@ void lambo_warp_tick(uint8_t* rdram, recomp_context* ctx) {
     MEM_H(0, (gpr)(int32_t)WARP_MODE)       = (int16_t)mode;
     MEM_H(0, (gpr)(int32_t)WARP_COUNTER)    = 0;
     MEM_H(0, (gpr)(int32_t)WARP_TRACK_CUR)  = (int16_t)circuit0;
+    if (g_wdc_course && circuit0 == 0) lambo_wdc_select_course(g_wdc_course, mode);
     MEM_H(0, (gpr)(int32_t)WARP_LAPS_CUR)   = (int16_t)laps;
     func_800676B4(rdram, ctx);
     func_80008ECC(rdram, ctx);

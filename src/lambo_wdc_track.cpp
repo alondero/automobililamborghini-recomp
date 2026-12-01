@@ -117,9 +117,11 @@ void warn_baseline() {
     }
 }
 
+// Grid placement queries collision before the loader publishes circuit_context.
+// The metadata tag lives in Circuit 1's reloaded vertex span, so the tag and
+// circuit number are the phase invariant rather than the not-yet-final pointer.
 bool imported_geometry(uint8_t* rdram) {
-    return word(rdram, geometry_metadata) == geometry_magic &&
-           word(rdram, context_pointer) == circuit_context && half(rdram, current_circuit) == 0;
+    return word(rdram, geometry_metadata) == geometry_magic && half(rdram, current_circuit) == 0;
 }
 
 void install_pit_boxes(uint8_t* rdram) {
@@ -503,6 +505,13 @@ extern "C" int32_t lambo_wdc_row_residual(uint8_t* rdram, uint32_t segment, unsi
 extern "C" double lambo_wdc_map_factor(uint8_t* rdram) {
     using namespace lambo::wdc;
     return imported_geometry(rdram) ? word(rdram, geometry_metadata + 4) / 100.0 : 1.0;
+}
+
+extern "C" void lambo_wdc_select_course(int course, int mode) {
+    using namespace lambo::wdc;
+    if (!catalog || course < 1 || course > int(course_count)) return;
+    selection = course;
+    selected_mode = mode;
 }
 
 extern "C" void lambo_wdc_scroll(uint8_t* rdram, int step) {

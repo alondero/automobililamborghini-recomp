@@ -176,6 +176,11 @@ The developer warp also accepts 1–2 laps for short tests even though the norma
 single-race menu starts at 3; this is an explicit harness extension, not a claim
 about menu options.
 
+When Circuit 1 is warped to, `developer_env` may set `LAMBO_WDC_COURSE` to a
+1-based imported World Driver Championship course number. This is a harness
+selector for prepared course-cache testing; normal players still browse with
+the circuit arrows.
+
 Choose either `warp` or `state_load` as the bootstrap for a scenario. Combining
 them is rejected because the save-state hook runs after the warp hook and would
 restore the warp's guest configuration in the same update, making the requested

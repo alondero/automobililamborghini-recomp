@@ -42,6 +42,7 @@ struct Span { int kind, row; uint32_t address, size; uint64_t hash; };
 constexpr Span baseline[]{
 #include "lambo_wdc_baseline.inc"
 };
+constexpr uint32_t pre_race_context = 0x80903000;
 
 // Exercise the display-list encoding without requiring either cartridge.
 bool wide_scene_coordinates() {
@@ -236,6 +237,15 @@ int main(int argc, char** argv) {
     check(read_profile(profile).state == State::Missing, "failed imports leave stock selected");
     std::vector<uint8_t> stock(stock_size);
     check(!apply_course(stock.data(), Course{}), "unknown stock context fails closed");
+    {
+        uint8_t* rdram = stock.data();
+        const uint32_t metadata = baseline[1].address + (stations + track_rows) * 32;
+        MEM_W(0, static_cast<int32_t>(metadata)) = 0x57444332;
+        MEM_W(0, static_cast<int32_t>(metadata + 8 + 24 * 8)) = -6913;
+        MEM_W(0, static_cast<int32_t>(0x80098238u)) = static_cast<int32_t>(pre_race_context);
+        check(lambo_wdc_row_residual(rdram, baseline[4].address + 24 * 64, 0) == -6913,
+              "pre-race grid placement sees the full WDC row origin");
+    }
 
     if (argc < 3) return 0;
     const auto donor = fs::path(argv[2]);
@@ -299,6 +309,9 @@ int main(int argc, char** argv) {
     for (const auto& course : *result.catalog) {
         live = stock;
         check(apply_course(live.data(), course), "a verified stock layout accepts the course");
+        uint8_t* rdram = live.data();
+        const int32_t published_context = MEM_W(0, static_cast<int32_t>(0x80098238u));
+        MEM_W(0, static_cast<int32_t>(0x80098238u)) = static_cast<int32_t>(pre_race_context);
         for (unsigned row = 0; row < track_rows; ++row) {
             for (unsigned axis = 0; axis < 2; ++axis) {
                 const unsigned offset = row * 8 + axis * 4;
@@ -310,6 +323,7 @@ int main(int argc, char** argv) {
                 check(lambo_wdc_row_residual(stock.data(), address, axis) == 0, "stock rows retain their native origin");
             }
         }
+        MEM_W(0, static_cast<int32_t>(0x80098238u)) = published_context;
         check(lambo_wdc_map_factor(live.data()) == course.map_percent / 100.0, "live dots follow the WDC outline scale");
         check(lambo_wdc_map_factor(stock.data()) == 1.0, "stock dots retain their native scale");
         // Native angular culling occasionally rejects pavement under the camera
@@ -363,7 +377,6 @@ int main(int argc, char** argv) {
             }
             return result;
         };
-        uint8_t* rdram = live.data();
         const gpr ram_base = static_cast<int32_t>(0x80000000u);
         MEM_H(0xce6ac, ram_base) = 8;
         MEM_H(0xce6b0, ram_base) = 2;
