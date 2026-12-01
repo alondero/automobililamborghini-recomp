@@ -27,7 +27,7 @@ using Bytes = std::span<const uint8_t>;
 constexpr uint64_t rom_size = 16 * 1024 * 1024;
 // USA .z64, independently identified by SHA-256 in tools/wdc_courses.py.
 constexpr XXH128_hash_t usa_rom{0x1bf1e67dcfa21fb8ULL, 0xa0d6ecfc047e9508ULL};
-constexpr std::array<char, 8> cache_magic{'L', 'A', 'W', 'D', 'C', 3, 0, 0};
+constexpr std::array<char, 8> cache_magic{'L', 'A', 'W', 'D', 'C', 4, 0, 0};
 constexpr size_t header_size = cache_magic.size() + 1 + sizeof(XXH128_canonical_t);
 static_assert(sizeof(CourseGeometry) == 32 + (stations + track_rows) * 32 + track_rows * 12 + waypoint_count * 8 + spawn_count * 28 + map_size + 1);
 
@@ -423,12 +423,14 @@ Scene build_scene(Bytes archive, Bytes header, unsigned layout, const Route& rou
         const size_t first = integer(header, entry), last = integer(header, entry + 4);
         const auto section = unpack(slice(archive, base + first, last - first));
         const size_t node = integer(header, entry + 8);
-        const auto origin = fixed_origin(section, node + 12);
-        mesh(section, integer(section, node + 8), origin, false, false);
-        const size_t objects = integer(section, node + 24);
-        for (unsigned j = 0; j < integer(section, node + 30, 1); ++j) {
-            const size_t item = objects + 16 * j;
-            mesh(section, integer(section, item), fixed_origin(section, item + 4), true, false);
+        // Byte 0x1e counts additional fixed detail-model headers; word 0x18
+        // is the first one's section offset. They use the same 16-byte layout
+        // as the embedded model header at node+8 and are not billboard instances.
+        const unsigned additional = integer(section, node + 0x1e, 1);
+        const size_t next = integer(section, node + 0x18);
+        for (unsigned model = 0; model <= additional; ++model) {
+            const size_t info = model ? next + (model - 1) * 0x10 : node + 8;
+            mesh(section, integer(section, info), fixed_origin(section, info + 4), false, false);
         }
     }
     // The WDC race submits a second set of animated city objects (0x80010CF0).

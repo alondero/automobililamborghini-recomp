@@ -250,6 +250,10 @@ int main(int argc, char** argv) {
     check(result.state == State::Enabled && result.catalog, "setup enables a ready catalog");
     check(std::string_view(result.catalog->front().title.data()) == "HAWAII A", "first course");
     check(std::string_view(result.catalog->back().title.data()) == "BLACK FOREST BR", "last course");
+    for (const auto& course : *result.catalog)
+        for (const auto& triangle : course.scene.triangles)
+            check(triangle.row >= sky_row || !triangle.billboard,
+                  "WDC mesh detail parts remain fixed world geometry");
     fs::rename(cache, legacy);
     check(read_profile(profile).state == State::Enabled && fs::exists(cache) && !fs::exists(legacy),
           "current-format catalog migrates from profile root with its selection");
@@ -265,12 +269,13 @@ int main(int argc, char** argv) {
     check(read_profile(profile).state == State::Invalid, "a damaged cache returns to stock");
     check(prepare(profile, donor).empty(), "a damaged cache can be repaired");
 
-    // Generation 2 caches hold road geometry sampled before collision sections
-    // were selected per layout. They must be prepared again, not reused.
+    // Generation 3 caches hold detail meshes submitted as camera-facing
+    // billboards instead of fixed world geometry. They must be prepared again,
+    // not reused.
     {
         std::fstream cache_io(cache, std::ios::in | std::ios::out | std::ios::binary);
         cache_io.seekp(5);
-        cache_io.put(2);
+        cache_io.put(3);
     }
     check(read_profile(profile).state == State::Invalid, "a superseded cache generation requires reimport");
     check(prepare(profile, donor).empty() && read_profile(profile).state == State::Enabled,
