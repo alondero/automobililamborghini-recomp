@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
 import zlib
 
 from tools import track_bundle, wdc_courses
@@ -47,6 +48,69 @@ class WdcCourseTests(unittest.TestCase):
             v = (dx * (z-a[2]) - dz * (x-a[0])) / determinant
             self.assertGreaterEqual(min(u, v, 1-u-v), -0.001)
             self.assertAlmostEqual(y, a[1] + u*(b[1]-a[1]) + v*(c[1]-a[1]), delta=1)
+
+    def test_collision_mesh_uses_the_layout_section_index(self):
+        def asset(data):
+            packed = zlib.compress(data)
+            payload = struct.pack(">I", len(packed)) + packed
+            if len(payload) % 2:
+                payload += b"\0"
+            return struct.pack(">II", 8 + len(payload), len(data)) + payload
+
+        def collision_section(x):
+            data = bytearray(0x80)
+            struct.pack_into(">4I", data, 0, 0x10, 1, 0x20, 3)
+            struct.pack_into(">3H", data, 0x10, 0, 1, 2)
+            for j, point in enumerate(((x, 0, 0), (x + 16, 0, 0), (x, 16, 0))):
+                struct.pack_into(">fff", data, 0x20 + j * 20, *point)
+            return bytes(data)
+
+        sections = [asset(collision_section(x)) for x in (10, 80)]
+        header = bytearray(0x380)
+        struct.pack_into(">I", header, 0x24, 2)
+        struct.pack_into(">I", header, 0x28, 0x300)
+        struct.pack_into(">I", header, 0x2c, 2)
+        struct.pack_into(">I", header, 0x30, 0x340)
+        struct.pack_into(">2I", header, 0x300, 0x310, 0x318)
+        struct.pack_into(">2I", header, 0x310, 1, 0x330)
+        struct.pack_into(">2I", header, 0x318, 1, 0x332)
+        struct.pack_into(">H", header, 0x330, 0)
+        struct.pack_into(">H", header, 0x332, 1)
+        first1 = len(sections[0])
+        entries = ((0, first1, 0), (first1, first1 + len(sections[1]), 0))
+        for i, entry in enumerate(entries):
+            struct.pack_into(">3I", header, 0x340 + i * 12, *entry)
+        city = asset(bytes(header)) + b"".join(sections)
+
+        for layout, expected in ((0, 10.0), (1, 80.0)):
+            mesh = wdc_courses.RoadMesh(city, ("Test", layout, False, (0, len(city))))
+            triangles = {
+                tuple(tuple(point) for point in triangle)
+                for cell in mesh.grid.values() for triangle in cell
+            }
+            self.assertEqual({triangle[0][0] for triangle in triangles}, {expected})
+
+    @unittest.skipUnless(os.environ.get("WDC_ROM"), "requires the WDC USA cartridge")
+    def test_donor_collision_layouts_inflate_only_selected_sections(self):
+        rom = Path(os.environ["WDC_ROM"]).read_bytes()
+        original_unpack = wdc_courses.unpack_asset
+        for record in wdc_courses.courses(rom):
+            start, end = record[-1]
+            header = original_unpack(rom[start:end])
+            layout_table = wdc_courses.word(header, 0x28)
+            group = wdc_courses.word(header, layout_table + 4 * record[1])
+            section_count = wdc_courses.word(header, group)
+            calls = 0
+
+            def counted_unpack(data):
+                nonlocal calls
+                calls += 1
+                return original_unpack(data)
+
+            with self.subTest(course=record[0]), patch.object(wdc_courses, "unpack_asset", side_effect=counted_unpack):
+                mesh = wdc_courses.RoadMesh(rom, record)
+            self.assertEqual(calls, section_count + 1)
+            self.assertTrue(mesh.grid)
 
     @unittest.skipUnless(os.environ.get("WDC_ROM"), "requires the WDC USA cartridge")
     def test_black_forest_road_proportions_and_grid(self):

@@ -498,10 +498,16 @@ class RoadMesh {
     static int cell(double x) { return static_cast<int>(std::floor(x / 32)); }
 
   public:
-    RoadMesh(Bytes archive, Bytes header) {
+    RoadMesh(Bytes archive, Bytes header, unsigned layout) {
         const size_t base = integer(archive, 0), directory = integer(header, 0x30);
-        for (size_t i = 0; i < integer(header, 0x24); ++i) {
-            const size_t entry = directory + i * 12;
+        const size_t layout_table = integer(header, 0x28);
+        require(layout < integer(header, 0x2c), "Invalid WDC collision layout.");
+        const size_t group = integer(header, layout_table + 4 * layout);
+        const size_t section_count = integer(header, group), list = integer(header, group + 4);
+        for (size_t i = 0; i < section_count; ++i) {
+            const size_t index = integer(header, list + i * 2, 2);
+            require(index < integer(header, 0x24), "Invalid WDC collision section index.");
+            const size_t entry = directory + index * 12;
             const size_t first = integer(header, entry), last = integer(header, entry + 4);
             const auto block = unpack(slice(archive, base + first, last - first));
             const size_t desc = integer(header, entry + 8);
@@ -988,8 +994,9 @@ std::string prepare(const std::filesystem::path& profile, const std::filesystem:
             auto header = unpack(archive);
             initialize_material_frames(archive, header);
             Route route(read_path(rom, i, course, archive, header));
-            build_course(route, course, RoadMesh(archive, header), header, rom[record+12] != 0);
-            course.scene = build_scene(archive, header, integer(rom, record+16), route);
+            const auto layout = integer(rom, record+16);
+            build_course(route, course, RoadMesh(archive, header, layout), header, rom[record+12] != 0);
+            course.scene = build_scene(archive, header, layout, route);
             require(valid(course), "A converted course exceeds the game's supported limits.");
             if (progress && !progress(i + 1)) return "Course preparation cancelled.";
         }
