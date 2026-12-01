@@ -29,8 +29,8 @@ original animation. The start lights follow the race countdown, and
 camera-facing scenery turns toward each player in split screen. The importer
 samples the banked road surface from the original collision mesh and
 generates AI waypoints and a minimap for Lamborghini.
-If you previously imported the courses with gray pavement, choose the ROM
-again to prepare the new data.
+If you imported the courses with an earlier version, choose the ROM again to
+prepare the new data.
 
 If setup rejects your ROM, check its region and byte order and choose the file
 again. Closing the picker cancels setup. During preparation, select **Cancel**
@@ -71,7 +71,7 @@ On desktop, go to **Settings > Mods > World Driver Championship tracks**,
 select **Manage**, then **Disable**. Restart the game to apply the change.
 On Android, return to the launcher and disable the tracks before starting the
 game. You can re-enable the prepared courses without your ROM. If the prepared
-data is damaged, setup asks you to choose the ROM again.
+data is damaged or outdated, setup asks you to choose the ROM again.
 
 On desktop, the standalone WDC mod and Track Lab packages take precedence if
 enabled. Turn off the standalone package in **Settings > Mods** before starting

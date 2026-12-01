@@ -264,6 +264,17 @@ int main(int argc, char** argv) {
     { std::ofstream out(cache, std::ios::binary | std::ios::app); out << 'x'; }
     check(read_profile(profile).state == State::Invalid, "a damaged cache returns to stock");
     check(prepare(profile, donor).empty(), "a damaged cache can be repaired");
+
+    // Generation 2 caches hold road geometry sampled before collision sections
+    // were selected per layout. They must be prepared again, not reused.
+    {
+        std::fstream cache_io(cache, std::ios::in | std::ios::out | std::ios::binary);
+        cache_io.seekp(5);
+        cache_io.put(2);
+    }
+    check(read_profile(profile).state == State::Invalid, "a superseded cache generation requires reimport");
+    check(prepare(profile, donor).empty() && read_profile(profile).state == State::Enabled,
+          "reimport replaces the superseded cache");
     if (argc < 5) return 0;
 
     std::ifstream input(argv[3], std::ios::binary);
