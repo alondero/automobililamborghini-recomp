@@ -50,6 +50,21 @@ The visible road comes from the WDC scene mesh. For driving, Lamborghini
 uses 452 cross-sections sampled from the WDC road surface, its own cars
 and handling, and its own race rules.
 
+## Layout variants
+
+WDC stores one city as compressed sections. For each layout, the city header
+has a collision-section index list and a visible-scene section index list.
+The collision table is at header offsets `0x28`/`0x2c`/`0x30`; the visible
+scene table is at `0x3c`/`0x40`/`0x44`. Each layout entry points to a count
+and a list of unsigned 16-bit section indices. The original game inflates
+only the sections named for the selected layout.
+
+The importer follows the same per-layout lists rather than reading the full
+city directory, so branch-closing geometry is selected as part of the layout
+data instead of hiding individual obstacles at draw time. Collision vertices
+with a `0xffff` halfword occur at shared branch boundaries; they mark those
+boundaries but are not the layout-selection mechanism.
+
 ## Return to the stock circuits
 
 On desktop, go to **Settings > Mods > World Driver Championship tracks**,

@@ -90,12 +90,19 @@ class RoadMesh:
         header = unpack_asset(city)
         base = word(city, 0)
         directory = word(header, 0x30)
+        layout_table = word(header, 0x28)
+        if course[1] >= word(header, 0x2c):
+            raise ValueError("Invalid WDC collision layout")
+        group = word(header, layout_table + 4 * course[1])
+        section_count, indices = struct.unpack_from(">II", header, group)
         self.starts = [
             struct.unpack_from(">6f", header, 0x174 + (i ^ (8 if course[2] else 0)) * 24) for i in range(16)
         ]
         self.grid = defaultdict(list)
-        for i in range(word(header, 0x24)):
-            first, last, offset = struct.unpack_from(">3I", header, directory + i * 12)
+        for (index,) in struct.iter_unpack(">H", header[indices:indices + 2 * section_count]):
+            if index >= word(header, 0x24):
+                raise ValueError("Invalid WDC collision section index")
+            first, last, offset = struct.unpack_from(">3I", header, directory + index * 12)
             data = unpack_asset(city[base + first : base + last])
             faces, count, vertices, size = struct.unpack_from(">4I", data, offset)
             points = [struct.unpack_from(">fff", data, vertices + j * 20) for j in range(size)]
