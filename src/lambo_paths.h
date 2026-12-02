@@ -53,6 +53,30 @@ inline bool env_portable_requested() {
     return false;
 }
 
+inline std::optional<std::filesystem::path> env_recomp_data_dir() {
+#if defined(_WIN32)
+    if (const wchar_t* value = _wgetenv(L"RECOMPLAUNCHER_DATA");
+        value != nullptr && value[0] != L'\0') {
+        return std::filesystem::path{value};
+    }
+#else
+    if (const char* value = std::getenv("RECOMPLAUNCHER_DATA");
+        value != nullptr && value[0] != '\0') {
+        const std::string_view utf8{value};
+        return std::filesystem::path{std::u8string(utf8.begin(), utf8.end())};
+    }
+#endif
+    return std::nullopt;
+}
+
+inline std::optional<std::filesystem::path> active_data_dir() {
+    if (!detail::data_dir_slot().empty()) return detail::data_dir_slot();
+    if (!detail::portable_forced_slot()) {
+        if (auto env_dir = env_recomp_data_dir()) return env_dir;
+    }
+    return std::nullopt;
+}
+
 inline bool marker_in(const std::filesystem::path& dir) {
     std::error_code ec;
     return std::filesystem::exists(dir / "portable.txt", ec);
@@ -74,9 +98,9 @@ inline void set_data_dir(std::filesystem::path dir) {
 }
 
 // Individual file overrides are for the default/portable profile. A data
-// directory explicitly selected on the command line owns those files.
+// directory selected by --data-dir or RECOMPLAUNCHER_DATA owns those files.
 inline const char* profile_environment(const char* name) {
-    return detail::data_dir_slot().empty() ? std::getenv(name) : nullptr;
+    return detail::active_data_dir().has_value() ? nullptr : std::getenv(name);
 }
 
 // Startup seam: main() records the executable directory before logging
@@ -107,7 +131,7 @@ inline std::optional<std::filesystem::path> portable_marker_dir() {
 }
 
 inline bool portable_mode() {
-    if (!detail::data_dir_slot().empty()) return false;
+    if (detail::active_data_dir().has_value()) return false;
     if (detail::portable_forced_slot() || detail::env_portable_requested()) return true;
     return portable_marker_dir().has_value();
 }
@@ -135,7 +159,7 @@ inline const char* portable_mode_source() {
 }
 
 inline std::filesystem::path app_config_dir() {
-    if (!detail::data_dir_slot().empty()) return detail::data_dir_slot();
+    if (const auto data_dir = detail::active_data_dir()) return *data_dir;
     if (portable_mode()) return portable_root();
 #if defined(_WIN32)
     if (const wchar_t* localappdata = _wgetenv(L"LOCALAPPDATA");
@@ -154,7 +178,7 @@ inline std::filesystem::path app_config_dir() {
 }
 
 inline std::filesystem::path app_state_dir() {
-    if (!detail::data_dir_slot().empty()) return detail::data_dir_slot();
+    if (const auto data_dir = detail::active_data_dir()) return *data_dir;
     if (portable_mode()) return portable_root();
 #if defined(_WIN32)
     return app_config_dir();
