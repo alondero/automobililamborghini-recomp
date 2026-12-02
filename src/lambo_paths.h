@@ -98,9 +98,9 @@ inline void set_data_dir(std::filesystem::path dir) {
 }
 
 // Individual file overrides are for the default/portable profile. A data
-// directory explicitly selected on the command line owns those files.
+// directory selected by --data-dir or RECOMPLAUNCHER_DATA owns those files.
 inline const char* profile_environment(const char* name) {
-    return detail::data_dir_slot().empty() ? std::getenv(name) : nullptr;
+    return detail::active_data_dir().has_value() ? nullptr : std::getenv(name);
 }
 
 // Startup seam: main() records the executable directory before logging

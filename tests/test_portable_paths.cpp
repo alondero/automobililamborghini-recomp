@@ -207,13 +207,18 @@ int main() {
         expect(cwd.ok, "test setup: chdir to marker cwd works");
         lambo::paths::set_executable_dir(exe_dir);
         set_env("LAMBO_PORTABLE", "1");
+        set_env("LAMBO_GRAPHICS_CONFIG", "override.json");
         set_env("RECOMPLAUNCHER_DATA", plain_dir.string().c_str());
         expect(!lambo::paths::portable_mode(), "RECOMPLAUNCHER_DATA overrides portable mode");
         expect(same_dir(lambo::paths::app_config_dir(), plain_dir) &&
                    same_dir(lambo::paths::app_state_dir(), plain_dir),
                "RECOMPLAUNCHER_DATA selects both config and state roots");
+        expect(!lambo::paths::profile_environment("LAMBO_GRAPHICS_CONFIG"),
+               "RECOMPLAUNCHER_DATA suppresses inherited profile path overrides");
         lambo::paths::set_portable_forced(true);
         expect(lambo::paths::portable_mode(), "--portable overrides RECOMPLAUNCHER_DATA");
+        expect(lambo::paths::profile_environment("LAMBO_GRAPHICS_CONFIG") != nullptr,
+               "--portable restores profile path overrides over RECOMPLAUNCHER_DATA");
         lambo::paths::set_portable_forced(false);
         lambo::paths::set_data_dir(cwd_dir);
         expect(same_dir(lambo::paths::app_config_dir(), cwd_dir),
