@@ -21,6 +21,7 @@ int lambo_field_car(uint8_t*, int);
 }
 extern "C" void lambo_player_name_seed(uint8_t*, recomp_context*) {}
 extern "C" int lambo_cheat_reverse_tracks() { return 0; }
+extern "C" double lambo_wdc_map_factor(uint8_t*) { return 1.0; }
 extern "C" void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 extern "C" void do_break(uint32_t) { std::abort(); }
 extern "C" void func_8003CD84(uint8_t*, recomp_context*);
