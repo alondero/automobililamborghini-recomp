@@ -885,6 +885,14 @@ if(BUILD_TESTING AND NOT ANDROID)
         -m tests.wdc_player_interop $<TARGET_FILE:lambo_wdc_setup_tests>)
     set_tests_properties(lambo_wdc_player_interop PROPERTIES
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" SKIP_RETURN_CODE 77)
+
+    add_executable(lambo_wdc_savestate_tests tests/test_wdc_savestate.cpp
+        src/lambo_savestate.c src/lambo_savestate_io.cpp src/lambo_wdc_track.cpp)
+    target_include_directories(lambo_wdc_savestate_tests PRIVATE src
+        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    target_link_libraries(lambo_wdc_savestate_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_wdc_savestate
+        COMMAND lambo_wdc_savestate_tests "${CMAKE_CURRENT_BINARY_DIR}/wdc-savestate-test.lstate")
 endif()
 
 if(BUILD_TESTING)

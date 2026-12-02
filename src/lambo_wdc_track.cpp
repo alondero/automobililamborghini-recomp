@@ -44,7 +44,10 @@ static_assert(map.kind == 9 && map.size == map_size);
 // resolve row origins even after a savestate restores another WDC layout.
 constexpr uint32_t geometry_metadata = baseline[1].address + (stations + track_rows) * 32;
 constexpr uint32_t geometry_magic = 0x57444332;
-static_assert((stations + track_rows) * 32 + 8 + track_rows * 8 < baseline[1].size);
+constexpr uint32_t catalog_marker = geometry_metadata + 8 + track_rows * 8;
+constexpr uint32_t catalog_magic = 0x57444333;
+constexpr uint32_t stock_map_backup = catalog_marker + 8;
+static_assert((stations + track_rows) * 32 + 8 + track_rows * 8 + 8 + map_size < baseline[1].size);
 
 // The resident map outlives races. These are game-thread-owned. The catalog
 // is installed by the startup callback before the game thread starts.
@@ -124,6 +127,40 @@ bool imported_geometry(uint8_t* rdram) {
     return word(rdram, geometry_metadata) == geometry_magic && half(rdram, current_circuit) == 0;
 }
 
+bool logical_match(uint8_t* rdram, uint32_t address, std::span<const uint8_t> bytes) {
+    for (size_t i = 0; i < bytes.size(); ++i)
+        if (byte(rdram, address + i) != bytes[i]) return false;
+    return true;
+}
+
+bool matches_imported_course(uint8_t* rdram, const Course& course) {
+    if (word(rdram, geometry_metadata + 4) != course.map_percent ||
+        !logical_match(rdram, geometry_metadata + 8, course.row_residuals) ||
+        !logical_match(rdram, baseline[1].address, course.vertices)) return false;
+    for (unsigned row = 0; row < track_rows; ++row)
+        if (!logical_match(rdram, baseline[4].address + row * 64 + 16,
+                           std::span(course.row_origins).subspan(row * 4, 4))) return false;
+    for (unsigned i = 0; i < waypoint_count; ++i)
+        if (!logical_match(rdram, baseline[3].address + i * 16,
+                           std::span(course.waypoints).subspan(i * 8, 8))) return false;
+    return true;
+}
+
+const Course* identify_imported_course(uint8_t* rdram, bool& marked) {
+    marked = false;
+    if (!catalog || !imported_geometry(rdram)) return nullptr;
+    if (word(rdram, catalog_marker) == catalog_magic) {
+        const uint32_t index = word(rdram, catalog_marker + 4);
+        if (index < catalog->size() && matches_imported_course(rdram, (*catalog)[index])) {
+            marked = true;
+            return &(*catalog)[index];
+        }
+    }
+    for (const Course& course : *catalog)
+        if (matches_imported_course(rdram, course)) return &course;
+    return nullptr;
+}
+
 void install_pit_boxes(uint8_t* rdram) {
     auto waypoint = [&](unsigned index, unsigned axis) {
         return 100.0f * std::bit_cast<float>(word(rdram, baseline[3].address + index * 16 + axis * 4));
@@ -168,16 +205,42 @@ void replace_road_list(uint8_t* rdram, const Span& span, uint32_t list) {
     for (unsigned i = 0; i < wrapper.size(); ++i) put_word(rdram, span.address + i * 4, wrapper[i]);
 }
 
+void clear_scene_state() {
+    active_images.reset();
+    sky_list = 0;
+    billboard_matrices = 0;
+    billboard_pivots.clear();
+    billboard_segment_active = false;
+    actor_list = 0;
+    actor_matrices = 0;
+    actor_joints.clear();
+    joint_world.clear();
+    actor_origin = {};
+}
+
+void activate_scene(const Course& course, SceneLists& lists) {
+    active_images = std::make_shared<AnimatedImages>(std::move(lists.animations));
+    sky_list = lists.rows[sky_row];
+    billboard_matrices = lists.billboard_matrices;
+    billboard_pivots = course.scene.billboard_pivots;
+    billboard_segment_active = false;
+    actor_list = lists.rows[actors_row];
+    actor_matrices = 0;
+    actor_joints = course.scene.actor_joints;
+    joint_world.resize(actor_joints.size());
+    actor_origin = course.scene.actor_origin;
+}
+
+void retire_scene_lists(uint8_t* rdram) {
+    for (const auto& span : baseline)
+        if (span.kind == 5) put_word(rdram, span.address, 0xb8000000);
+}
+
 } // namespace
 
 void set_runtime_catalog(std::unique_ptr<Catalog> next) {
     reset_scene_memory();
-    active_images.reset();
-    sky_list = 0;
-    billboard_pivots.clear();
-    billboard_segment_active = false;
-    actor_joints.clear();
-    actor_matrices = 0;
+    clear_scene_state();
     catalog = std::move(next);
     selection = 0;
     selected_mode = -1;
@@ -210,7 +273,7 @@ bool preview_course(uint8_t* rdram, const Course* course) {
     return true;
 }
 
-bool apply_course(uint8_t* rdram, const Course& course) {
+static bool install_course(uint8_t* rdram, const Course& course, int catalog_index) {
     // The USA loader publishes these pointers immediately before this hook.
     // Check the map pointer, context and every full logical big-endian span
     // before modifying any replacement bytes. See docs/wdc-tracks.md.
@@ -262,6 +325,13 @@ bool apply_course(uint8_t* rdram, const Course& course) {
             put_word(rdram, geometry_metadata, geometry_magic);
             put_word(rdram, geometry_metadata + 4, course.map_percent);
             write(rdram, geometry_metadata + 8, course.row_residuals);
+            if (catalog_index >= 0) {
+                put_word(rdram, catalog_marker, catalog_magic);
+                put_word(rdram, catalog_marker + 4, static_cast<uint32_t>(catalog_index));
+            } else {
+                put_word(rdram, catalog_marker, 0);
+                put_word(rdram, catalog_marker + 4, 0);
+            }
             break;
         case 2:
             for (int row = 0; row < rows; ++row) {
@@ -306,21 +376,19 @@ bool apply_course(uint8_t* rdram, const Course& course) {
             break;
         case 9:
             for (size_t i = 0; i < stock_map.size(); ++i) stock_map[i] = byte(rdram, address + i);
+            write(rdram, stock_map_backup, stock_map);
             write(rdram, address, course.minimap);
             active_map = &course;
             break;
         }
     }
     install_pit_boxes(rdram);
-    active_images = std::make_shared<AnimatedImages>(std::move(lists.animations));
-    sky_list = lists.rows[sky_row];
-    billboard_matrices = lists.billboard_matrices;
-    billboard_pivots = course.scene.billboard_pivots;
-    actor_list = lists.rows[actors_row];
-    actor_joints = course.scene.actor_joints;
-    joint_world.resize(actor_joints.size());
-    actor_origin = course.scene.actor_origin;
+    activate_scene(course, lists);
     return true;
+}
+
+bool apply_course(uint8_t* rdram, const Course& course) {
+    return install_course(rdram, course, -1);
 }
 
 uint32_t active_sky(uint8_t* rdram) {
@@ -558,13 +626,44 @@ extern "C" void lambo_wdc_draw_name(uint8_t* rdram, recomp_context* ctx) {
     func_8004CCB4(rdram, &args);
 }
 
+extern "C" void lambo_wdc_on_savestate_loaded(uint8_t* rdram) {
+    using namespace lambo::wdc;
+    clear_scene_state();
+    active_map = nullptr;
+    if (!imported_geometry(rdram)) return;
+
+    bool marked = false;
+    const Course* course = identify_imported_course(rdram, marked);
+    if (!course) {
+        retire_scene_lists(rdram);
+        LAMBO_LOG_WARN("wdc", "savestate restored an unknown imported course; retired its scene lists\n");
+        return;
+    }
+
+    SceneLists lists;
+    if (!lists.install(rdram, *course)) {
+        retire_scene_lists(rdram);
+        LAMBO_LOG_WARN("wdc", "could not restore imported course memory; retired its scene lists\n");
+        return;
+    }
+    for (const auto& span : baseline) {
+        if (span.kind == 5) replace_road_list(rdram, span, lists.rows[span.row]);
+    }
+    if (marked && logical_match(rdram, map.address, course->minimap)) {
+        for (size_t i = 0; i < stock_map.size(); ++i) stock_map[i] = byte(rdram, stock_map_backup + i);
+        active_map = course;
+    }
+    activate_scene(*course, lists);
+    LAMBO_LOG_INFO("wdc", "restored %s after a savestate load\n", course->title.data());
+}
+
 extern "C" void lambo_wdc_on_track_loaded(uint8_t* rdram) {
     using namespace lambo::wdc;
     if (!catalog) return;
     preview_course(rdram, nullptr);
     const Course* course = selected(rdram);
     if (!course || half(rdram, current_circuit) != 0) return;
-    if (apply_course(rdram, *course)) {
+    if (install_course(rdram, *course, selection - 1)) {
         LAMBO_LOG_INFO("wdc", "loaded %s\n", course->title.data());
     } else {
         warn_baseline();

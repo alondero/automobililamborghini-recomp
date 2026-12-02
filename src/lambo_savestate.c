@@ -82,6 +82,7 @@ extern void lambo_mod_state_restored(void);
 // active correction after restoring guest RAM, but keep this general-purpose
 // save-state header independent of optional runtime packages.
 extern void lambo_track_patch_on_savestate_loaded(uint8_t* rdram);
+extern void lambo_wdc_on_savestate_loaded(uint8_t* rdram);
 extern void lambo_rt_probe_invalidate(void);
 // Rain caches decoded track geometry keyed by guest pointers a load may reuse.
 extern void lambo_rain_invalidate(void);
@@ -249,6 +250,7 @@ static int do_load(uint8_t* rdram, const char* path) {
     lambo_rt_probe_invalidate();
     lambo_rain_invalidate();
     lambo_slip_rumble_reset();
+    lambo_wdc_on_savestate_loaded(rdram);
     // An active package is reapplied idempotently after the wholesale copy;
     // the patch hook decides whether the restored table is a known base or is
     // already corrected, without making the general save-state format package-aware.

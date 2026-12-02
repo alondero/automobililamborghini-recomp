@@ -76,6 +76,7 @@ extern "C" void ultramodern_relink_thread_contexts(uint8_t*) { ++relinks; }
 extern "C" void lambo_replay_state_loaded(void) {}
 extern "C" void lambo_mod_state_restored(void) {}
 extern "C" void lambo_track_patch_on_savestate_loaded(uint8_t*) {}
+extern "C" void lambo_wdc_on_savestate_loaded(uint8_t*) {}
 extern "C" void lambo_rt_probe_invalidate(void) {}
 extern "C" void lambo_rain_invalidate(void) { ++rain_invalidations; }
 extern "C" void lambo_slip_rumble_reset(void) { ++slip_invalidations; }

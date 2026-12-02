@@ -145,6 +145,16 @@ atomic rename. Exit paths that use `_Exit` flush queued snapshots first, so the
 file is complete when the process ends. Debug logs record the snapshot copy and
 on-disk write durations.
 
+World Driver Championship scene lists live in the extended recomp heap, outside
+the snapshot. Installation records the catalog position in spare Circuit 1
+vertex memory already covered by the snapshot. A load validates that position
+against immutable imported road geometry, with a geometry search for older
+snapshots, and rebuilds those lists from the enabled catalog. The same spare
+memory preserves the stock minimap so a cold load can restore it when the race
+ends. If the catalog is missing or the course cannot be identified, the imported
+scene lists are retired rather than reusing process-local heap pointers. The
+snapshot format is unchanged.
+
 Crash symbols are parsed and sorted on a low-priority background thread after
 the handlers are installed. The handler only reads the published table; a crash
 before the load finishes still produces a dump with raw N64 PCs.
