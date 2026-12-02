@@ -1,0 +1,269 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Automobili Lamborghini: Recompiled",
+  "repo": "alondero/automobililamborghini-recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Automobili Lamborghini (USA) N64 ROM",
+      "help": "Your legally dumped USA cartridge (.z64, .n64, or .v64).",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "z64",
+            "n64",
+            "v64"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "NLCE"
+        ]
+      },
+      "dumps": [
+        {
+          "name": "Automobili Lamborghini (USA)",
+          "size": 4194304,
+          "crc32": "a4374eac"
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "lamborghini_modern.exe",
+      "lamborghini_modern"
+    ],
+    "args": [
+      "--rom",
+      "{input:game}",
+      "--data-dir",
+      "{data}",
+      "--play"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "json",
+      "file": [
+        {
+          "path": "{data}/graphics.json"
+        }
+      ]
+    }
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ]
+  },
+  "saves": [
+    "{data}/lambo_controller_pak.mpk"
+  ],
+  "settings": [
+    {
+      "id": "window_mode",
+      "label": "Window Mode",
+      "help": "Start in a window or borderless fullscreen.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "wm_option": "Windowed"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "wm_option": "Fullscreen"
+          }
+        }
+      ],
+      "defaults": {
+        "wm_option": "Windowed"
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Internal Resolution",
+      "help": "Auto follows the window size; Original and 2x render at fixed multiples.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "res_option": "Auto"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "res_option": "Original"
+          }
+        },
+        {
+          "label": "2x Original",
+          "set": {
+            "res_option": "Original2x"
+          }
+        }
+      ],
+      "defaults": {
+        "res_option": "Auto"
+      }
+    },
+    {
+      "id": "aspect_ratio",
+      "label": "Aspect Ratio",
+      "help": "Expand widens the view to fill widescreen displays instead of stretching.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Expand",
+          "set": {
+            "ar_option": "Expand"
+          }
+        },
+        {
+          "label": "Original (4:3)",
+          "set": {
+            "ar_option": "Original"
+          }
+        }
+      ],
+      "defaults": {
+        "ar_option": "Expand"
+      }
+    },
+    {
+      "id": "hud_ratio",
+      "label": "HUD Width",
+      "help": "Where widescreen HUD elements stop on ultrawide displays.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Clamp 16:9",
+          "set": {
+            "hr_option": "Clamp16x9"
+          }
+        },
+        {
+          "label": "Full",
+          "set": {
+            "hr_option": "Full"
+          }
+        },
+        {
+          "label": "Original (4:3)",
+          "set": {
+            "hr_option": "Original"
+          }
+        }
+      ],
+      "defaults": {
+        "hr_option": "Clamp16x9"
+      }
+    },
+    {
+      "id": "msaa",
+      "label": "Anti-Aliasing",
+      "help": "Multisample anti-aliasing level.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "msaa_option": "None"
+          }
+        },
+        {
+          "label": "2x MSAA",
+          "set": {
+            "msaa_option": "MSAA2X"
+          }
+        },
+        {
+          "label": "4x MSAA",
+          "set": {
+            "msaa_option": "MSAA4X"
+          }
+        },
+        {
+          "label": "8x MSAA",
+          "set": {
+            "msaa_option": "MSAA8X"
+          }
+        }
+      ],
+      "defaults": {
+        "msaa_option": "MSAA2X"
+      }
+    },
+    {
+      "id": "refresh_rate",
+      "label": "Frame Rate",
+      "help": "Display interpolates motion to match your monitor refresh rate.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Display",
+          "set": {
+            "rr_option": "Display"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "rr_option": "Original"
+          }
+        }
+      ],
+      "defaults": {
+        "rr_option": "Display"
+      }
+    },
+    {
+      "id": "graphics_api",
+      "label": "Graphics API",
+      "help": "Renderer backend used at startup.",
+      "group": "Graphics",
+      "advanced": true,
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "api_option": "Auto"
+          }
+        },
+        {
+          "label": "Vulkan",
+          "set": {
+            "api_option": "Vulkan"
+          }
+        },
+        {
+          "label": "Direct3D 12",
+          "set": {
+            "api_option": "D3D12"
+          }
+        }
+      ],
+      "defaults": {
+        "api_option": "Auto"
+      }
+    }
+  ]
+}

@@ -149,6 +149,7 @@ jobs:
           # Crash-handler symbol table: probed next to the exe at runtime so
           # field crash dumps show function names, not raw N64 PCs (issue #80).
           cp lamborghini.syms.toml dist/
+          cp recomplauncher.json dist/
           python scripts/stage_release_notices.py dist --platform linux
           cd dist && zip -r ../lamborghini-recomp-linux-x64.zip .
 
@@ -264,7 +265,8 @@ jobs:
             'build\dxil.dll',
             'build\freetype.dll',
             'build\assets',
-            'lamborghini.syms.toml'
+            'lamborghini.syms.toml',
+            'recomplauncher.json'
           )
           $missing = $payload | Where-Object { -not (Test-Path $_) }
           if ($missing) { throw "Packaging aborted -- required files missing: $($missing -join ', ')" }
