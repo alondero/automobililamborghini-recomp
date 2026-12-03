@@ -35,6 +35,10 @@ void lambo_savestate_io_shutdown(void);
 // Monotonic microseconds; the C snapshot path uses it for debug timing.
 uint64_t lambo_savestate_io_now_us(void);
 
+// Default F7/F8 slot in the active profile. LAMBO_STATE_FILE remains the
+// explicit override in the C snapshot path.
+const char* lambo_savestate_default_path(void);
+
 #if defined(LAMBO_SAVESTATE_IO_TESTING)
 // Test seam: runs on the writer thread immediately before touching the file.
 typedef void (*LamboSavestateBeforeWriteHook)(void);

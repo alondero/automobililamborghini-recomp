@@ -32,6 +32,13 @@ int main() {
            options.rom == "library/USA ROM.z64" && options.data_dir == "My Profile" &&
            options.fullscreen == true && options.startup_mode == StartupMode::Automatic,
            "one command selects the ROM, fullscreen, direct play, and a profile");
+    expect(parse({"--game", "library/USA ROM.z64", "--data", "Launcher Profile", "--no-update-check"}).empty() &&
+           options.rom == "library/USA ROM.z64" && options.data_dir == "Launcher Profile" &&
+           options.no_update_check,
+           "launcher aliases select the game and data directory and suppress update checks");
+    expect(parse({"--game=library/USA ROM.z64", "--data=Launcher Profile"}).empty() &&
+           options.rom == "library/USA ROM.z64" && options.data_dir == "Launcher Profile",
+           "launcher aliases accept equals-separated paths");
     expect(parse({"--fullscreen", "--windowed", "--play", "--launcher", "legacy.z64"}).empty() &&
            options.rom == "legacy.z64" && options.fullscreen == false &&
            options.startup_mode == StartupMode::InteractiveLauncher,
@@ -57,8 +64,13 @@ int main() {
     expect(!parse({"--log-level"}).empty() && !parse({"--log-level=bogus"}).empty(),
            "missing and invalid log levels are rejected");
     expect(!parse({"--rom=explicit.z64", "second.z64"}).empty() &&
-           !parse({"first.z64", "--rom=explicit.z64"}).empty(), "two ROM paths are ambiguous");
-    expect(!parse({"--data-dir", "profile", "--portable"}).empty(), "profile modes conflict");
+           !parse({"first.z64", "--rom=explicit.z64"}).empty() &&
+           !parse({"--rom=explicit.z64", "--game=other.z64"}).empty(), "two ROM paths are ambiguous");
+    expect(!parse({"--data-dir", "profile", "--portable"}).empty() &&
+           !parse({"--data", "profile", "--portable"}).empty(), "profile modes conflict");
+    expect(!parse({"--data-dir", "profile", "--data", "other"}).empty() &&
+           !parse({"--data", "profile", "--data", "other"}).empty(),
+           "duplicate data directory options are rejected");
     expect(!parse({"--import-save", "source.mpk", "--controller-pak", "active.mpk"}).empty(),
            "the existing Pak mode conflict is rejected");
 

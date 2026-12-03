@@ -21,7 +21,9 @@ By default:
 - portable mode: beside the executable
 
 Portable mode is enabled by --portable, LAMBO_PORTABLE=1, or an empty
-portable.txt beside the executable.
+portable.txt beside the executable. A launcher can instead select one data
+folder with --data, --data-dir, or RECOMPLAUNCHER_DATA. That folder then owns
+settings, saves, mods, logs, crash reports, and the default save-state file.
 
 The main configuration and save files are:
 
@@ -237,11 +239,12 @@ Windows and Linux launchers can pass flags directly to `lamborghini_modern`
 
 | Flag | Effect |
 | --- | --- |
-| `--rom PATH` | Load the specified USA ROM. A positional ROM path also works. |
+| `--rom PATH` / `--game PATH` | Load the specified USA ROM. A positional ROM path also works. |
 | `--fullscreen` / `--windowed` | Choose the initial window mode for this run. |
 | `--play` / `--launcher` | Boot directly into the game or show the built-in launcher for this run. |
-| `--data-dir PATH` | Use a directory for this profile's settings, saves, mods, and logs. The game creates it if needed. |
-| `--portable` | Store data beside the executable. Use this or `--data-dir`. |
+| `--data-dir PATH` / `--data PATH` | Use a directory for this profile's settings, saves, mods, and logs. The game creates it if needed. |
+| `--no-update-check` | Accepted for launcher compatibility. The port does not run a self-update check. |
+| `--portable` | Store data beside the executable. Use this or `--data-dir` / `--data`. |
 | `--import-save PATH` | Import a Controller Pak save into the active profile. |
 | `--controller-pak PATH` | Use a Controller Pak file directly. Use this or `--import-save`. |
 | `--track-patch PATH` | Load a Track Lab `.altrk` file. |
@@ -261,10 +264,10 @@ the default ROM or an explicit ROM path.
 `--play` and `--launcher` take priority over `LAMBO_LAUNCHER` and the saved
 launcher preference. The startup flags leave the saved preferences in place.
 If you pass both window modes or both startup modes, the last one wins.
-`--data-dir` takes priority over portable mode from the environment or a
-marker file, and over the environment paths for graphics, controls, the player
-name, the Controller Pak, and logs. `--controller-pak` can still select an
-individual save file when you use `--data-dir`.
+`--data-dir` or `--data` takes priority over portable mode from the environment
+or a marker file, and over the environment paths for graphics, controls, the
+player name, the Controller Pak, and logs. `--controller-pak` can still select
+an individual save file when you use `--data-dir` or `--data`.
 
 The graphics API takes effect on the next launch. The texture-pack path also
 needs a restart. Window size, window mode and enhancement values that the

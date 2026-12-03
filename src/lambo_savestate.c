@@ -26,7 +26,8 @@
 //   Interactive: F7 saves the current RAM to the slot file, F8 restores it.
 //   Headless:    LAMBO_STATE_SAVE=<file> auto-captures a spot (state/delay gated);
 //                LAMBO_STATE_LOAD=<file> auto-loads on a cold boot -> lands on the spot.
-//   LAMBO_STATE_FILE overrides the F7/F8 slot path (default lambo_savestate.lstate).
+//   LAMBO_STATE_FILE overrides the F7/F8 slot path (default: the active profile's
+//   lambo_savestate.lstate).
 //
 // RELIABILITY / THE ONE RULE: SETTLE BEFORE YOU SAVE.
 //   Only guest RAM is captured; each of the game's 7 threads also has native execution state
@@ -107,9 +108,8 @@ typedef struct {
     uint32_t reserved[3];
 } state_header_t;
 
-// Default file for the F7/F8 slot; LAMBO_STATE_FILE overrides. LAMBO_STATE_LOAD names a
-// one-shot boot load (headless agent entry) and is parsed on the first tick.
-#define DEFAULT_STATE_PATH "lambo_savestate.lstate"
+// LAMBO_STATE_LOAD names a one-shot boot load (headless agent entry) and is
+// parsed on the first tick.
 
 // Request bits flipped by the SDL thread, consumed on the game thread.
 #define REQ_SAVE 0x1u
@@ -127,7 +127,7 @@ int lambo_savestate_env_load_failed(void) {
 
 static const char* slot_path(void) {
     const char* p = getenv("LAMBO_STATE_FILE");
-    return (p != NULL && p[0] != '\0') ? p : DEFAULT_STATE_PATH;
+    return (p != NULL && p[0] != '\0') ? p : lambo_savestate_default_path();
 }
 
 // Validate the path on the game thread (the worker only appends ".tmp"), then snapshot low RAM

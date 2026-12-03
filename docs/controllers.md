@@ -69,7 +69,7 @@ F15 substitution, and what the playthrough showed.
 If SDL does not recognize your controller, add its SDL mapping to a file named
 `gamecontrollerdb.txt` and restart the game. On Windows and Linux the game checks
 beside the executable first, then in the active [configuration directory](configuration.md),
-including a directory selected with `--data-dir`. Portable mode normally uses
+including a directory selected with `--data-dir` or `--data`. Portable mode normally uses
 the same directory for both. For equivalent mappings, the configuration file
 takes priority. SDL's `SDL_GAMECONTROLLERCONFIG` environment variable can still
 override an equivalent mapping for one launch.
