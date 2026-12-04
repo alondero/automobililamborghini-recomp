@@ -22,6 +22,10 @@ on:
       tag:
         description: "Release tag to create (e.g. v0.3.0)"
         required: true
+      changelog:
+        description: "Brief changelog for the release notes"
+        required: true
+        type: string
       prerelease:
         description: "Mark the release as a pre-release"
         type: boolean
@@ -41,23 +45,31 @@ env:
 jobs:
   validate-release:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - name: Check requested tag matches the source version
+        id: version
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           python - <<'PY'
           import os, re
           from pathlib import Path
+          tag = os.environ['RELEASE_TAG']
+          if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+              raise SystemExit('Release tag must use semantic versioning: vMAJOR.MINOR.PATCH')
           version = re.search(r'project\(lamborghini_modern VERSION ([\d.]+)', Path('CMakeLists.txt').read_text()).group(1)
-          if os.environ['RELEASE_TAG'] != 'v' + version:
+          if tag != 'v' + version:
               raise SystemExit('Release tag must match CMake project version: v' + version)
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              print('version=' + version, file=output)
           PY
 
   build-linux:
     needs: validate-release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -151,13 +163,13 @@ jobs:
           cp lamborghini.syms.toml dist/
           cp recomplauncher.json dist/
           python scripts/stage_release_notices.py dist --platform linux
-          cd dist && zip -r ../lamborghini-recomp-linux-x64.zip .
+          tar -czf "lamborghini-recomp-${{ needs.validate-release.outputs.version }}-linux-x64.tar.gz" -C dist .
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: lamborghini-recomp-linux-x64
-          path: lamborghini-recomp-linux-x64.zip
+          path: lamborghini-recomp-${{ needs.validate-release.outputs.version }}-linux-x64.tar.gz
           retention-days: 14
 
   build-windows:
@@ -273,13 +285,13 @@ jobs:
           Copy-Item -Recurse $payload dist\
           python scripts/stage_release_notices.py dist --platform windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive -Path dist\* -DestinationPath lamborghini-recomp-windows-x64.zip
+          Compress-Archive -Path dist\* -DestinationPath "lamborghini-recomp-${{ needs.validate-release.outputs.version }}-windows-x64.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: lamborghini-recomp-windows-x64
-          path: lamborghini-recomp-windows-x64.zip
+          path: lamborghini-recomp-${{ needs.validate-release.outputs.version }}-windows-x64.zip
           retention-days: 14
 
   build-android:
@@ -360,8 +372,12 @@ jobs:
         run: |
           cp "rom-assets/$ROM_FILENAME" "./$ROM_FILENAME"
           python3 scripts/build_android.py --release
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/lamborghini-recomp-android-arm64.apk
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 dist/lamborghini-recomp-android-arm64.apk
+          cp dist/lamborghini-recomp-android-arm64.apk \
+            "dist/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-android-arm64.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose \
+            "dist/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-android-arm64.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 \
+            "dist/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-android-arm64.apk"
 
       - name: Remove private build inputs
         if: always()
@@ -373,7 +389,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lamborghini-recomp-android-arm64
-          path: dist/lamborghini-recomp-android-arm64.apk
+          path: dist/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-android-arm64.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -420,7 +436,7 @@ jobs:
           retention-days: 14
 
   release:
-    needs: [build-linux, build-windows, build-android, package-hd-textures]
+    needs: [validate-release, build-linux, build-windows, build-android, package-hd-textures]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -431,11 +447,31 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_CHANGELOG: ${{ inputs.changelog }}
         run: |
+          {
+            echo "## Automobili Lamborghini: Recompiled ${{ inputs.tag }}"
+            echo
+            echo "### Changelog"
+            echo
+            printf '%s\n' "$RELEASE_CHANGELOG"
+            echo
+            echo "### Supported platforms"
+            echo "- Windows x64: portable ZIP archive."
+            echo "- Linux x64: portable tar.gz archive."
+            echo "- Android arm64: experimental signed APK."
+            echo
+            echo "### Required game copy"
+            echo "Automobili Lamborghini (USA), 4194304 bytes. Accepted extensions: .z64, .n64, .v64."
+            echo "CRC32: a4374eac. SHA-256: cab2467684a58bc19c787423d704a961aa497629763367d9fe691172de58591c."
+            echo "No game data is included. Supply your own legally dumped copy on desktop or import it in the Android app."
+            echo
+            echo "The optional HD texture pack is by alondero. See its metadata ZIP for credits and license notices."
+          } > release-notes.md
           gh release create "${{ inputs.tag }}" \
-            artifacts/lamborghini-recomp-linux-x64/lamborghini-recomp-linux-x64.zip \
-            artifacts/lamborghini-recomp-windows-x64/lamborghini-recomp-windows-x64.zip \
-            artifacts/lamborghini-recomp-android-arm64/lamborghini-recomp-android-arm64.apk \
+            "artifacts/lamborghini-recomp-linux-x64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-linux-x64.tar.gz" \
+            "artifacts/lamborghini-recomp-windows-x64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-windows-x64.zip" \
+            "artifacts/lamborghini-recomp-android-arm64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-android-arm64.apk" \
             artifacts/lamborghini-jp-weather/lambo_jp_weather.nrm \
             artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd.rtz \
             artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd-metadata.zip \
@@ -444,4 +480,4 @@ jobs:
             --title "${{ inputs.tag }}" \
             $( [ "${{ inputs.prerelease }}" = "true" ] && echo --prerelease ) \
             $( [ "${{ inputs.draft }}" = "true" ] && echo --draft ) \
-            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped copy of \`Automobili Lamborghini (USA).z64\` next to the desktop executable, or import it using the Android app.** See BUILDING.md. The optional HD texture pack is by alondero. See its metadata ZIP for credits and license notices."
+            --notes-file release-notes.md

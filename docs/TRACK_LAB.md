@@ -91,9 +91,9 @@ USA ROM. Do not load another `.altrk` while making the baseline capture. Wait a
 few seconds after the race appears so the asset-loading thread has finished.
 
 An interactive capture uses <kbd>F7</kbd>. The default output is
-`lambo_savestate.lstate`; set `LAMBO_STATE_FILE` to choose another path. A
-repeatable PowerShell capture can warp directly to circuit 1 and save after 300
-in-race ticks:
+`lambo_savestate.lstate` in the active data folder; set `LAMBO_STATE_FILE` to
+choose another path. A repeatable PowerShell capture can warp directly to
+circuit 1 and save after 300 in-race ticks:
 
 ```powershell
 $env:LAMBO_WARP = '1'

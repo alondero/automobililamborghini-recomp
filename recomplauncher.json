@@ -3,6 +3,20 @@
   "format": 1,
   "name": "Automobili Lamborghini: Recompiled",
   "repo": "alondero/automobililamborghini-recomp",
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "d3d12": "12.0"
+      }
+    },
+    "linux": {
+      "glibc": "2.39",
+      "graphics": {
+        "vulkan": "1.2"
+      }
+    }
+  },
   "inputs": [
     {
       "id": "game",
@@ -39,11 +53,12 @@
       "lamborghini_modern"
     ],
     "args": [
-      "--rom",
+      "--game",
       "{input:game}",
-      "--data-dir",
+      "--data",
       "{data}",
-      "--play"
+      "--play",
+      "--no-update-check"
     ]
   },
   "config": [
@@ -72,6 +87,10 @@
   "saves": [
     "{data}/lambo_controller_pak.mpk"
   ],
+  "mods": {
+    "loader": "nrm",
+    "data": "LamborghiniRecomp"
+  },
   "settings": [
     {
       "id": "window_mode",

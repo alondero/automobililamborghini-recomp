@@ -9,6 +9,7 @@
 #include <string>
 
 #include "lambo_paths.h"
+#include "lambo_savestate_io.h"
 
 namespace {
 
@@ -149,6 +150,9 @@ int main() {
                "forced portable mode roots at the executable directory");
         expect(same_dir(lambo::paths::app_config_dir(), plain_dir),
                "forced portable config dir is the executable directory");
+        expect(lambo::paths::path_to_utf8(plain_dir / "lambo_savestate.lstate") ==
+                   lambo_savestate_default_path(),
+               "portable mode keeps the default save-state file beside the executable");
         expect(std::string(lambo::paths::portable_mode_source()).find("portable flag") !=
                    std::string::npos,
                "source names the --portable flag");
@@ -166,6 +170,9 @@ int main() {
                "--data-dir selects both config and state roots");
         expect(!lambo::paths::profile_environment("LAMBO_GRAPHICS_CONFIG"),
                "an explicit profile isolates files from inherited path overrides");
+        expect(lambo::paths::path_to_utf8(plain_dir / "lambo_savestate.lstate") ==
+                   lambo_savestate_default_path(),
+               "--data-dir keeps the default save-state file in the selected profile");
     }
 
     {
@@ -213,6 +220,9 @@ int main() {
         expect(same_dir(lambo::paths::app_config_dir(), plain_dir) &&
                    same_dir(lambo::paths::app_state_dir(), plain_dir),
                "RECOMPLAUNCHER_DATA selects both config and state roots");
+        expect(lambo::paths::path_to_utf8(plain_dir / "lambo_savestate.lstate") ==
+                   lambo_savestate_default_path(),
+               "RECOMPLAUNCHER_DATA keeps the default save-state file in the selected profile");
         expect(!lambo::paths::profile_environment("LAMBO_GRAPHICS_CONFIG"),
                "RECOMPLAUNCHER_DATA suppresses inherited profile path overrides");
         lambo::paths::set_portable_forced(true);

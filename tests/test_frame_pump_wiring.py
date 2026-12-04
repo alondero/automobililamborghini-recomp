@@ -30,11 +30,16 @@ def main() -> None:
         "void collect_events()": "SDL_PollEvent(",
         "void show_advisory()": "SDL_ShowSimpleMessageBox(",
     }
+    # The first-run ROM picker also uses simple error boxes, but it completes
+    # before the frame pump and frontend mutex exist. Keep the uniqueness rule
+    # scoped to source that can run once pumping starts.
+    startup_picker = function_body(source, "static StartupRomResult pick_startup_rom")
+    pump_time_source = source.replace(startup_picker, "")
     for signature, call in unlocked.items():
         require(call in function_body(source, signature),
                 f"{call} must run in {signature}, outside the frontend mutex")
-        require(source.count(call) == 1,
-                f"{call} must appear only in {signature}")
+        require(pump_time_source.count(call) == 1,
+                f"{call} must appear only in {signature} once the frame pump starts")
 
 
 if __name__ == "__main__":

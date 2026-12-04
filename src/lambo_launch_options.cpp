@@ -69,8 +69,8 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
         const size_t equals = argument.find('=');
         const std::string_view flag = argument.substr(0, equals);
         std::string* path = nullptr;
-        if (flag == "--rom") path = &options.rom;
-        else if (flag == "--data-dir") path = &options.data_dir;
+        if (flag == "--rom" || flag == "--game") path = &options.rom;
+        else if (flag == "--data-dir" || flag == "--data") path = &options.data_dir;
         else if (flag == "--import-save") path = &options.import_save;
         else if (flag == "--controller-pak") path = &options.controller_pak;
         else if (flag == "--track-patch") path = &options.track_patch;
@@ -86,7 +86,10 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
                 return std::string(flag) + (path ? " requires a path" : " requires a level");
             }
             if (path) {
-                if (flag == "--rom" && !options.rom.empty()) return "specify only one ROM path";
+                if ((flag == "--rom" || flag == "--game") && !options.rom.empty())
+                    return "specify only one ROM path";
+                if ((flag == "--data-dir" || flag == "--data") && !options.data_dir.empty())
+                    return "specify only one data directory";
                 *path = value;
             } else {
                 const auto level = parse_log_level(value);
@@ -104,6 +107,8 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
                                                           : StartupMode::InteractiveLauncher;
         } else if (argument == "--portable") {
             options.portable = true;
+        } else if (argument == "--no-update-check") {
+            options.no_update_check = true;
         } else if (argument == "--console") {
             options.console = true;
         } else if (argument == "--verbose" || argument == "--lambo-debug") {
@@ -113,7 +118,7 @@ std::string parse_launch_options(int argc, const char* const* argv, LaunchOption
         }
     }
     if (options.portable && !options.data_dir.empty()) {
-        return "--portable and --data-dir cannot be used together";
+        return "--portable and a data directory option cannot be used together";
     }
     if (!options.import_save.empty() && !options.controller_pak.empty()) {
         return "--import-save and --controller-pak cannot be used together";
@@ -125,11 +130,14 @@ const char* launch_help() {
     return "Usage: lamborghini_modern [options] [ROM]\n"
            "\n"
            "  --rom PATH             Load the specified USA ROM\n"
+           "  --game PATH            Same as --rom\n"
            "  --fullscreen           Start in borderless fullscreen for this run\n"
            "  --windowed             Start in a window for this run\n"
            "  --play                 Boot directly into the game\n"
            "  --launcher             Open the built-in launcher\n"
            "  --data-dir PATH        Select a folder for settings, saves, mods, and logs\n"
+           "  --data PATH            Same as --data-dir\n"
+           "  --no-update-check      Launcher compatibility flag; no self-update check runs\n"
            "  --portable             Keep settings, saves, mods, and logs beside the game\n"
            "  --import-save PATH     Import a Controller Pak save into the active profile\n"
            "  --controller-pak PATH  Use a Controller Pak file directly\n"

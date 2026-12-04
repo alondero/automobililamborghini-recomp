@@ -21,6 +21,7 @@ struct LaunchOptions {
     std::optional<bool> fullscreen;
     std::optional<StartupMode> startup_mode;
     bool portable = false;
+    bool no_update_check = false;
     bool console = false;
     LamboLogLevel log_level = LAMBO_LEVEL_WARN;
 };

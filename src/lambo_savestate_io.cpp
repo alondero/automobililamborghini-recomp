@@ -1,6 +1,7 @@
 #include "lambo_savestate_io.h"
 
 #include "lambo_log.h"
+#include "lambo_paths.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -279,6 +280,12 @@ extern "C" void lambo_savestate_io_shutdown(void) {
 
 extern "C" uint64_t lambo_savestate_io_now_us(void) {
     return monotonic_us();
+}
+
+extern "C" const char* lambo_savestate_default_path(void) {
+    thread_local std::string path;
+    path = path_to_utf8(lambo::paths::app_config_dir() / "lambo_savestate.lstate");
+    return path.c_str();
 }
 
 #if defined(LAMBO_SAVESTATE_IO_TESTING)

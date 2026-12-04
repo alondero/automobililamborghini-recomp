@@ -18,8 +18,21 @@ and under active development.
 [Android guide](docs/ANDROID.md) · [Build from source](BUILDING.md) ·
 [Player documentation](docs/README.md)
 
-**Contents:** [What the port adds](#what-the-port-adds) ·
+## Supported game copy
+
+| Game edition | Size | CRC32 | SHA-256 | Accepted files |
+| --- | ---: | --- | --- | --- |
+| Automobili Lamborghini (USA), Nintendo 64 | 4194304 bytes | `a4374eac` | `cab2467684a58bc19c787423d704a961aa497629763367d9fe691172de58591c` | `.z64`, `.n64`, `.v64` |
+
+Use an unheadered dump. The hashes are for the 4 MiB big-endian `.z64` copy.
+The port detects byte order from the file contents, so a byte-swapped copy of
+the same cartridge can be read but hashes differently. The Japanese cartridge
+is experimental and is not supported by release builds.
+
+**Contents:** [Supported game copy](#supported-game-copy) ·
+[What the port adds](#what-the-port-adds) ·
 [Screenshots](#screenshots) · [Play the release](#play-the-release) ·
+[Launcher integration](#launcher-and-command-line-integration) ·
 [Controls](#controls) · [Engine audio](#engine-audio) · [Settings](#settings) ·
 [Saves and configuration](#saves-and-configuration) ·
 [Mods and extra content](#mods-texture-packs-and-track-changes) ·
@@ -63,6 +76,20 @@ and under active development.
   portable mode, add custom controller mappings, and control startup with
   command-line options.
 
+### Feature and status summary
+
+- Frame rate: original rate, or display-rate presentation with interpolation
+  (for example, 60 FPS on a 60 Hz display).
+- Widescreen: yes, with an expanded view and adjustable HUD width.
+- HD textures: yes, through the optional high-definition texture pack.
+- Mods: experimental code mods and texture packs.
+- Local multiplayer: yes, up to four players.
+- Online play: no.
+- Steam Deck: unverified; no end-to-end Steam Deck check is documented.
+- Completeness: Beta (pre-1.0, under active development).
+- AI-assisted: yes. AI tools help draft code and analysis; the source, tests,
+  and reviewed pull requests are the project record.
+
 ## Screenshots
 
 | 16-car field with the original textures | 16-car field with the optional high-definition texture pack |
@@ -103,6 +130,37 @@ order from the file contents and leaves the original ROM untouched.
 Android 64-bit ARM packages are also published as experimental builds, with a
 file picker for importing the ROM. Android 9 or later is required. Device and
 driver compatibility varies. See the [Android guide](docs/ANDROID.md).
+
+## Launcher and command-line integration
+
+Desktop releases include `recomplauncher.json` beside the executable. The
+executable is `lamborghini_modern.exe` on Windows and `./lamborghini_modern`
+on Linux. A launcher can start the game without opening the first-run ROM
+picker:
+
+```powershell
+.\lamborghini_modern.exe --game "..\ROMs\Automobili Lamborghini (USA).z64" --data "..\LamborghiniData" --play --no-update-check
+```
+
+Use `./lamborghini_modern` and a Linux path on Linux. The integration options
+are:
+
+| Option or variable | Effect |
+| --- | --- |
+| `--game PATH` / `--rom PATH` | Load the specified USA copy and skip the ROM picker. A positional path also works. |
+| `--data PATH` / `--data-dir PATH` | Keep settings, saves, mods, logs, crash reports, and the default save-state file in one folder. |
+| `RECOMPLAUNCHER_DATA` | Select the same data folder when no `--data` or `--data-dir` argument is present. |
+| `--play` | Start the game instead of showing the built-in launcher. |
+| `--no-update-check` | Accepted for launcher compatibility. This port does not run a self-update check. |
+| `--portable` / `LAMBO_PORTABLE=1` / `portable.txt` | Keep the same files beside the executable instead of the platform profile. An empty `portable.txt` beside the executable is enough. |
+
+The default data folder is `%LOCALAPPDATA%/LamborghiniRecomp` on Windows and
+`$XDG_CONFIG_HOME/LamborghiniRecomp` or `~/.config/LamborghiniRecomp` on Linux.
+macOS has no supported release; unsupported Unix-like builds use the same XDG
+fallback. Linux logs use `$XDG_STATE_HOME/LamborghiniRecomp` or
+`~/.local/state/LamborghiniRecomp` unless a data folder or portable mode is
+selected. Settings are human-readable JSON files. Release archives do not
+include a populated settings file; the game creates defaults on first run.
 
 ## Controls
 
