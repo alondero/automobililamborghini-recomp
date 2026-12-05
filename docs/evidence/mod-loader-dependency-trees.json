@@ -11,23 +11,23 @@
     },
     {
       "directory": "lib/rt64",
-      "pin": "f0728a2520d5aa735886240de3fee75cc805f6d6",
-      "patch_count": 23,
-      "patched_tree": "97eb6b3ac81318ad2efa8e19d4a92b3d5bea68fb",
+      "pin": "d9817c68ffd7328cd0af383af124971489366e18",
+      "patch_count": 25,
+      "patched_tree": "2a44c5235260d78c6e8aa8199a2ac7e3ee032892",
       "worktree_matches": true
     },
     {
       "directory": "lib/rt64/src/contrib/plume",
-      "pin": "51b1ad443b9f202c5cfc930ae25345d3f2ba7716",
-      "patch_count": 14,
-      "patched_tree": "2b029cc4df99d50bc0b3f3a7b9ea3375407b90b7",
+      "pin": "d890ac899e505fb30040e037a4037cdeca68f033",
+      "patch_count": 15,
+      "patched_tree": "3c032ff44bc87ee3a4063963c32b218846a8dc7b",
       "worktree_matches": true
     },
     {
       "directory": "lib/RecompFrontend",
       "pin": "b1a1477c6556aeb7ed45defbfb5924f721efebc1",
-      "patch_count": 9,
-      "patched_tree": "0bc7f845416619dff8859eb5d102408d1de39599",
+      "patch_count": 11,
+      "patched_tree": "a73d480ea75509616392091a162bb16cee68c2bb",
       "worktree_matches": true
     }
   ]

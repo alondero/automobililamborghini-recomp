@@ -12,7 +12,7 @@ class HudRT64ContractTests(unittest.TestCase):
         entry = subprocess.check_output(
             ["git", "ls-files", "--stage", "lib/rt64"], cwd=root, text=True)
         self.assertEqual(
-            entry.split()[1], "f0728a2520d5aa735886240de3fee75cc805f6d6",
+            entry.split()[1], "d9817c68ffd7328cd0af383af124971489366e18",
             "RT64 changed: audit State::flush sampleWidth/sampleHeight -> "
             "TMEMHasher::hash (including clampS/clampT) against docs/HUD.md "
             "before updating this reviewed pin.")

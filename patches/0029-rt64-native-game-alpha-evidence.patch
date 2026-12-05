@@ -11,7 +11,7 @@ index c2e3357..468120a 100644
 +            "${PROJECT_SOURCE_DIR}/src/shaders/NativeRayHit.hlsli"
 +            "${PROJECT_SOURCE_DIR}/src/shaders/NativeAlphaEvidenceCS.hlsl"
 +            "${PROJECT_SOURCE_DIR}/src/shaders/TextureSampler.hlsli"
-+            "${PROJECT_SOURCE_DIR}/src/shaders/TextureDecoder.hlsli"
++            "${PROJECT_SOURCE_DIR}/src/shared/rt64_texture_decoder.h"
 +            "${PROJECT_SOURCE_DIR}/src/shared/rt64_native_alpha_evidence.h" PARENT_SCOPE)
      else()
          set(${OUTVAR} "" PARENT_SCOPE)
