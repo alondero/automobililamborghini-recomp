@@ -4,7 +4,7 @@ index 468120a..c3ed6b9 100644
 +++ b/CMakeLists.txt
 @@ -31,6 +31,13 @@ function(native_material_dependencies INFILE OUTVAR)
              "${PROJECT_SOURCE_DIR}/src/shaders/TextureSampler.hlsli"
-             "${PROJECT_SOURCE_DIR}/src/shaders/TextureDecoder.hlsli"
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_texture_decoder.h"
              "${PROJECT_SOURCE_DIR}/src/shared/rt64_native_alpha_evidence.h" PARENT_SCOPE)
 +    elseif(shader_filename MATCHES "^SunShadowReceiver(PS|PSMS|VS)\.hlsl$")
 +        # The receiver reuses RasterVS positions and the shared ray-query kernel.

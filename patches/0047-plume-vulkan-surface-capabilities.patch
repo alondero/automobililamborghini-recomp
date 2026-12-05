@@ -1,5 +1,5 @@
 diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
-index 041fac5..4472ad8 100644
+index 733132c..0e4f966 100644
 --- a/plume_vulkan.cpp
 +++ b/plume_vulkan.cpp
 @@ -2175,6 +2175,39 @@ namespace plume {
@@ -88,12 +88,12 @@ index 041fac5..4472ad8 100644
 +            detail = res;
 +            return "vkGetPhysicalDeviceSurfaceCapabilitiesKHR failed";
 +        }
- 
++
 +        if (!pickSwapChainCompositeAlpha(surfaceCapabilities.supportedCompositeAlpha, pickedAlphaFlag)) {
 +            detail = surfaceCapabilities.supportedCompositeAlpha;
 +            return "no opaque or inherit composite alpha mode";
 +        }
-+
+ 
 +        uint32_t surfaceFormatCount = 0;
 +        res = vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &surfaceFormatCount, nullptr);
          std::vector<VkSurfaceFormatKHR> surfaceFormats(surfaceFormatCount);
@@ -178,7 +178,7 @@ index 041fac5..4472ad8 100644
      }
  
      VulkanSwapChain::~VulkanSwapChain() {
-@@ -2412,29 +2454,94 @@ namespace plume {
+@@ -2412,35 +2454,94 @@ namespace plume {
      }
  
      bool VulkanSwapChain::resize() {
@@ -218,7 +218,7 @@ index 041fac5..4472ad8 100644
 +            }
 +        }
  
--        // We don't actually need to query the surface capabilities but the validation layer seems to cache the valid extents from this call.
+-        // Query surface capabilities to get the valid extent bounds.
          VkSurfaceCapabilitiesKHR surfaceCapabilities = {};
 -        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(commandQueue->device->physicalDevice, surface, &surfaceCapabilities);
 +        VkResult res = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(commandQueue->device->physicalDevice, surface, &surfaceCapabilities);
@@ -251,7 +251,12 @@ index 041fac5..4472ad8 100644
 +        if (!(surfaceCapabilities.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)) {
 +            return refuse("the surface does not support the identity transform", surfaceCapabilities.supportedTransforms);
 +        }
-+
+ 
+-        // Clamp the extent to the surface capabilities' min/max bounds.
+-        // This is required because the window size may differ from the valid surface extent
+-        // (e.g., due to window decorations, compositor behavior, or timing issues).
+-        width = std::clamp(width, surfaceCapabilities.minImageExtent.width, surfaceCapabilities.maxImageExtent.width);
+-        height = std::clamp(height, surfaceCapabilities.minImageExtent.height, surfaceCapabilities.maxImageExtent.height);
 +        if (!pickSwapChainCompositeAlpha(surfaceCapabilities.supportedCompositeAlpha, pickedAlphaFlag)) {
 +            return refuse("no opaque or inherit composite alpha mode", surfaceCapabilities.supportedCompositeAlpha);
 +        }
@@ -283,7 +288,7 @@ index 041fac5..4472ad8 100644
          createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
          createInfo.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
          createInfo.compositeAlpha = pickedAlphaFlag;
-@@ -2442,28 +2549,29 @@ namespace plume {
+@@ -2448,28 +2549,29 @@ namespace plume {
          createInfo.clipped = VK_TRUE;
          createInfo.oldSwapchain = vk;
  
@@ -323,7 +328,7 @@ index 041fac5..4472ad8 100644
          }
  
          desc.textureCount = retrievedImageCount;
-@@ -2472,10 +2580,20 @@ namespace plume {
+@@ -2478,10 +2580,20 @@ namespace plume {
          res = vkGetSwapchainImagesKHR(commandQueue->device->vk, vk, &desc.textureCount, images.data());
          if (res != VK_SUCCESS) {
              releaseSwapChain();
@@ -346,7 +351,7 @@ index 041fac5..4472ad8 100644
          // Assign the swap chain images to the buffer resources.
          textures.resize(desc.textureCount);
  
-@@ -2499,7 +2617,23 @@ namespace plume {
+@@ -2505,7 +2617,23 @@ namespace plume {
      bool VulkanSwapChain::needsResize() const {
          uint32_t windowWidth, windowHeight;
          getWindowSize(windowWidth, windowHeight);
@@ -371,7 +376,7 @@ index 041fac5..4472ad8 100644
      }
  
      void VulkanSwapChain::setVsyncEnabled(bool vsyncEnabled) {
-@@ -2543,6 +2677,11 @@ namespace plume {
+@@ -2549,6 +2677,11 @@ namespace plume {
      }
  
      uint32_t VulkanSwapChain::getRefreshRate() const {

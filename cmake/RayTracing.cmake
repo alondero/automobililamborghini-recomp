@@ -25,7 +25,7 @@ if(LAMBO_RT_GPU_TESTS)
             lib/rt64/src/shaders/NativeRayHit.hlsli
             lib/rt64/src/shaders/SunShadow.hlsli
             lib/rt64/src/shaders/TextureSampler.hlsli
-            lib/rt64/src/shaders/TextureDecoder.hlsli
+            lib/rt64/src/shared/rt64_texture_decoder.h
             lib/rt64/src/shaders/Random.hlsli
             lib/rt64/src/shared/rt64_color_combiner.h
         VERBATIM)
@@ -42,7 +42,7 @@ if(LAMBO_RT_GPU_TESTS)
             "-I${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src"
             "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/shaders/RasterPS.hlsl" -Fo "${native_ps_shader}"
         DEPENDS lib/rt64/src/shaders/RasterPS.hlsl lib/rt64/src/shaders/NativeMaterial.hlsli
-            lib/rt64/src/shaders/TextureSampler.hlsli lib/rt64/src/shaders/TextureDecoder.hlsli
+            lib/rt64/src/shaders/TextureSampler.hlsli lib/rt64/src/shared/rt64_texture_decoder.h
             lib/rt64/src/shared/rt64_color_combiner.h
         VERBATIM)
     add_executable(lambo_rt_shadow_gpu tests/gpu/sun_shadow_probe.cpp

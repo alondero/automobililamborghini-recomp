@@ -486,12 +486,16 @@ test varies padding 256 ways: wrapped identities vary, bounded ones do not,
 and changing a loaded texel still changes its hash.
 
 The required dependency audit is pinned to RT64
-`f0728a2520d5aa735886240de3fee75cc805f6d6`. `State::flush` in
-`src/hle/rt64_state.cpp` derives `clampS/clampT` from `cms/cmt`, selects the
+`d9817c68ffd7328cd0af383af124971489366e18`. `State::flush` in
+`src/hle/rt64_state.cpp` still derives `clampS/clampT` from `cms/cmt`, selects the
 minimum of tile bounds and masks for `sampleWidth/sampleHeight`, then uses those
-sizes for TMEM loading/hashing. The pin test fails on a gitlink change, requiring
-review of that chain before accepting a new pin. The hasher test alone does not
-exercise the sampler-size decision. Dependency patches are unchanged.
+sizes for TMEM loading/hashing. The 2026-12-05 rebase audit compared that chain
+with `f0728a2520d5aa735886240de3fee75cc805f6d6`: upstream now passes the tile LUT
+format to `requiresRawTMEM` and uses the same sample dimensions to bound
+framebuffer-copy synchronization, but does not change the clamp/mask size decision.
+The pin test fails on a gitlink change, requiring review of that chain before
+accepting a new pin. The hasher test alone does not exercise the sampler-size
+decision.
 
 ### Runtime verification of the producer correction
 
