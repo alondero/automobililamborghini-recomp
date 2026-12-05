@@ -12,6 +12,14 @@ android = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(android)
 
 
+class DependencyPinTests(unittest.TestCase):
+    def test_freetype_is_android_2_15_0_release_commit(self):
+        self.assertEqual(
+            android.DEPS["freetype"],
+            ("https://github.com/freetype/freetype.git", "37515cf56ba3349656049edbed89ffc6f6466f2d"),
+        )
+
+
 class AssetLayoutTests(unittest.TestCase):
     """Model AssetManager's root and the launcher's actual staging graph.
 

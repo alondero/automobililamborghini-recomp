@@ -18,7 +18,7 @@ WORK = ROOT / "build-android"
 NDK_VERSION = "28.2.13676358"
 DEPS = {
     "SDL": ("https://github.com/libsdl-org/SDL.git", "5d249570393f7a37e037abf22cd6012a4cc56a71"),
-    "freetype": ("https://github.com/freetype/freetype.git", "42608f77f20749dd6ddc9e0536788eaad70ea4b5"),
+    "freetype": ("https://github.com/freetype/freetype.git", "37515cf56ba3349656049edbed89ffc6f6466f2d"),
     "adrenotools": ("https://github.com/bylaws/libadrenotools.git", "8fae8ce254dfc1344527e05301e43f37dea2df80"),
 }
 
