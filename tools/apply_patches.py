@@ -139,6 +139,32 @@ def apply_series(directory, patches, git="git"):
         f"  git -C {directory} checkout -- . && git -C {directory} clean -fd")
 
 
+def reset_series_worktrees(platform, root=ROOT, git="git"):
+    """Reset initialized patch-series checkouts and return the dirty ones.
+
+    Desktop builds reconstruct dependency files, so this runs before a
+    submodule pin update: last build's patch output must not make Git refuse
+    the pin checkout. Uninitialized directories are skipped; the recursive
+    submodule update creates them. This intentionally discards tracked and
+    untracked changes in series directories. Build modes that preserve local
+    dependency work must not call it.
+    """
+    reset = []
+    for directory in series_for(platform, root):
+        path = root / directory
+        if not (path / ".git").exists():
+            continue
+        repo = [git, "-C", str(path)]
+        status = subprocess.check_output(
+            repo + ["status", "--porcelain", "--untracked-files=all"], text=True)
+        if not status:
+            continue
+        subprocess.run(repo + ["reset", "-q", "--hard", "HEAD"], check=True)
+        subprocess.run(repo + ["clean", "-fdq"], check=True)
+        reset.append(directory)
+    return reset
+
+
 def apply_platform(platform, root=ROOT, git="git", reset=False):
     for directory, patches in series_for(platform, root).items():
         path = root / directory
@@ -159,13 +185,20 @@ def main():
                         help="apply this platform's series; without it, only validate series.txt")
     parser.add_argument("--reset", action="store_true",
                         help="discard tracked and untracked changes in each series directory first")
+    parser.add_argument("--reset-existing", action="store_true",
+                        help="reset dirty series directories that are already checked out, without applying patches")
     parser.add_argument("--git", default="git", help="git executable to run")
     args = parser.parse_args()
-    if args.reset and not args.platform:
-        parser.error("--reset needs --platform")
+    if (args.reset or args.reset_existing) and not args.platform:
+        parser.error("--reset and --reset-existing need --platform")
+    if args.reset and args.reset_existing:
+        parser.error("--reset and --reset-existing are mutually exclusive")
     try:
         load_series()
-        if args.platform:
+        if args.platform and args.reset_existing:
+            for directory in reset_series_worktrees(args.platform, git=args.git):
+                print(f"  {directory}: reset before submodule update")
+        elif args.platform:
             apply_platform(args.platform, git=args.git, reset=args.reset)
         else:
             print("patches/series.txt lists every patch once.")

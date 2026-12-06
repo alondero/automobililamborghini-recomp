@@ -11,7 +11,8 @@
 #   2. ROM check — the USA ROM is required to translate game code (it's also
 #      git-ignored; CI fetches it from a private assets repo, locally you
 #      place it next to this script).
-#   3. Submodule init (recursive; core.longpaths isn't needed on Linux).
+#   3. Reset dirty patch-series checkouts, then submodule init (recursive;
+#      core.longpaths isn't needed on Linux).
 #   4. Reset the patched dependencies and apply patches/series.txt with
 #      tools/apply_patches.py (a run that died mid-apply would otherwise
 #      leave patch-created files that block the next apply).
@@ -84,6 +85,10 @@ fi
 # --- 4. Submodules ----------------------------------------------------------
 log ""
 log "[1/5] Initialising submodules..."
+# Dependency pins cannot be checked out while a previous build's patch output
+# occupies those files. The ordinary build reconstructs those files anyway, so
+# reset existing series checkouts before updating the pins.
+python3 tools/apply_patches.py --platform linux --reset-existing
 git submodule update --init --recursive
 
 # --- 5. Reset and patch dependencies ---------------------------------------
