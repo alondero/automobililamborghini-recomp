@@ -475,8 +475,8 @@ by the same 8 MiB address check. The maximum call depth is 16 below the root, wi
 can retain unstable hashes. Debug logging samples command counts, HUD matches
 and producer time in microseconds for the first 12 tasks and every 60th task.
 
-Focused CTests are `lambo_hud_texture_walk`, `lambo_hud_hash_padding` and
-`lambo_hud_rt64_contract`, plus `lambo_hud_savestate` for real save/load I/O.
+Focused CTests are `lambo_hud_texture_walk` and `lambo_hud_hash_padding`,
+plus `lambo_hud_savestate` for real save/load I/O.
 Assertions stay enabled in Release. The producer
 fixture checks every source contract, mirror variants, exclusion, idempotence,
 root-reachable dial commands without brackets, shared fog policy, segmented
@@ -485,7 +485,7 @@ calls, bit-16 branches, extended payloads, unknown microcodes, depth 16 versus
 test varies padding 256 ways: wrapped identities vary, bounded ones do not,
 and changing a loaded texel still changes its hash.
 
-The required dependency audit is pinned to RT64
+The dependency audit is recorded against RT64
 `d9817c68ffd7328cd0af383af124971489366e18`. `State::flush` in
 `src/hle/rt64_state.cpp` still derives `clampS/clampT` from `cms/cmt`, selects the
 minimum of tile bounds and masks for `sampleWidth/sampleHeight`, then uses those
