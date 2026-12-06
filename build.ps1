@@ -11,7 +11,8 @@
     Steps:
       1. Toolchain PATH: Python's CMake (v4.x) ahead of MSYS2's buggy 3.25.1,
          and MinGW's bin ahead of any cc shim.
-      2. Initialise submodules (recursive; long paths for RT64's deep nesting).
+      2. Reset dirty patch-series checkouts, then initialise submodules
+         (recursive; long paths for RT64's deep nesting).
       3. ROM check (skippable via -RomPath; CI forwards its $env:ROM_FILENAME).
       4. Reset the patched dependencies and apply patches/series.txt with
          tools/apply_patches.py (a run that died mid-apply would otherwise
@@ -179,8 +180,16 @@ try {
     }
     else {
         Write-Host "`n[1/5] Initialising submodules..." -ForegroundColor Cyan
+        # Dependency pins cannot be checked out while a previous build's patch
+        # output occupies those files. The ordinary build reconstructs those
+        # files anyway, so reset existing series checkouts before updating the
+        # pins. Use -PreserveSubmodules when local edits must be kept.
+        & python tools/apply_patches.py --platform windows --reset-existing
+        if ($LASTEXITCODE -ne 0) { throw 'dependency reset before submodule update failed.' }
         git submodule update --init --recursive | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'submodule update failed.' }
+        if ($LASTEXITCODE -ne 0) {
+            throw 'submodule update failed. Check the dependency checkouts named by git above; use -PreserveSubmodules only when they are already initialized at their recorded pins.'
+        }
     }
 
     # --- 5. Reset and patch dependencies -------------------------------------
