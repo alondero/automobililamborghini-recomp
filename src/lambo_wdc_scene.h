@@ -12,6 +12,11 @@ namespace lambo::wdc {
 inline constexpr uint8_t sky_row = 25;
 inline constexpr uint8_t actors_row = 26;
 
+// func_8002703C skips a course face whose flags share a bit with the mask at
+// 0x8007EF4C. 0x100 is the nearest detail packet. 0x80035118 sets bit `layout`,
+// so barriers closing a layout's unused branches carry that layout's bit.
+inline constexpr uint32_t rejected_faces(unsigned layout) { return 0x100u | 1u << layout; }
+
 using ActorPose = std::array<float, 10>; // XYZ, Euler XYZ, local offset XYZ, uniform scale (WDC axes).
 struct ActorJoint {
     int32_t parent{-1}; // Index in the course joint array. Parents precede their children.
