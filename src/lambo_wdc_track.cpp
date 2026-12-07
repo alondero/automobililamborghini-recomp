@@ -351,6 +351,7 @@ static bool install_course(uint8_t* rdram, const Course& course, int catalog_ind
         case 3:
             for (unsigned i = 0; i < waypoint_count; ++i)
                 write(rdram, address + i * 16, std::span(course.waypoints).subspan(i * 8, 8));
+            retire_tunnel_lamps(rdram);
             break;
         case 4:
             for (int row = 0; row < rows; ++row) {
@@ -385,6 +386,15 @@ static bool install_course(uint8_t* rdram, const Course& course, int catalog_ind
     install_pit_boxes(rdram);
     activate_scene(course, lists);
     return true;
+}
+
+void retire_tunnel_lamps(uint8_t* rdram) {
+    // USA 0x80028380 lights cars with Circuit 1's tunnel lamps between
+    // waypoints whose event is 3 (entry) and 4 (exit).
+    for (unsigned i = 0; i < waypoint_count; ++i) {
+        int16_t& event = half(rdram, baseline[3].address + i * 16 + 10);
+        if (event == 3 || event == 4) event = 0;
+    }
 }
 
 bool apply_course(uint8_t* rdram, const Course& course) {

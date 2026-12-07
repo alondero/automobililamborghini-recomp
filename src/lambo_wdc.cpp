@@ -27,7 +27,7 @@ using Bytes = std::span<const uint8_t>;
 constexpr uint64_t rom_size = 16 * 1024 * 1024;
 // USA .z64, independently identified by SHA-256 in tools/wdc_courses.py.
 constexpr XXH128_hash_t usa_rom{0x1bf1e67dcfa21fb8ULL, 0xa0d6ecfc047e9508ULL};
-constexpr std::array<char, 8> cache_magic{'L', 'A', 'W', 'D', 'C', 5, 0, 0};
+constexpr std::array<char, 8> cache_magic{'L', 'A', 'W', 'D', 'C', 6, 0, 0};
 constexpr size_t header_size = cache_magic.size() + 1 + sizeof(XXH128_canonical_t);
 static_assert(sizeof(CourseGeometry) == 32 + (stations + track_rows) * 32 + track_rows * 12 + waypoint_count * 8 + spawn_count * 28 + map_size + 1);
 
@@ -672,6 +672,12 @@ std::array<CrossSection, stations> road_edges(const Route& route, const RoadMesh
 
 void build_course(const Route& route, Course& course, const RoadMesh& mesh, Bytes header, bool reverse) {
     const auto edges = road_edges(route, mesh);
+    std::array<std::array<int32_t, 2>, track_rows> scenery_origins;
+    for (unsigned row = 0; row < track_rows; ++row) {
+        const Point origin = route.row_origin(row);
+        scenery_origins[row] = {static_cast<int32_t>(origin.x), static_cast<int32_t>(origin.z)};
+    }
+    const SurfaceColours surface(course.scene, scenery_origins);
     std::array<Vertex, (stations + 1) * 2> vertices;
     for (unsigned row = 0; row < track_rows; ++row) {
         const Point origin = route.row_origin(row);
@@ -694,7 +700,15 @@ void build_course(const Route& route, Course& course, const RoadMesh& mesh, Byte
                 put(course.vertices, at, x, 2);
                 put(course.vertices, at + 2, world.y, 2);
                 put(course.vertices, at + 4, z, 2);
-                put(course.vertices, at + 12, i % 2 ? 0x555a62ff : 0x6e737bff, 4);
+                // The game blends the two edge colours across the road. Sample
+                // a quarter of the way in, clear of the verge shading.
+                const Point near = edges[i % stations][side], far = edges[i % stations][1 - side];
+                const auto rgb = surface.at(std::lerp(near.x, far.x, .25), std::lerp(near.y, far.y, .25),
+                                            std::lerp(near.z, far.z, .25));
+                // Circuit 1's open-road grey where no WDC road lies beneath.
+                const uint32_t colour = !rgb ? (i % 2 ? 0x555a62ff : 0x6e737bff) :
+                    uint32_t{(*rgb)[0]} << 24 | uint32_t{(*rgb)[1]} << 16 | uint32_t{(*rgb)[2]} << 8 | 0xff;
+                put(course.vertices, at + 12, colour, 4);
             }
         }
     }
@@ -972,7 +986,54 @@ bool valid(const Course& course) {
     return true;
 }
 
+constexpr double surface_cell = 1024;
+// Imported collision follows the visible road surface to within a metre.
+constexpr double surface_height_gap = 200;
+int surface_index(double coordinate) { return static_cast<int>(std::floor(coordinate / surface_cell)); }
+
 } // namespace
+
+SurfaceColours::SurfaceColours(const Scene& scene, std::span<const std::array<int32_t, 2>> row_origins) {
+    for (const auto& triangle : scene.triangles) {
+        // The sky, billboards and moving objects are never the road surface.
+        if (triangle.billboard || triangle.row >= row_origins.size()) continue;
+        const auto [ox, oz] = row_origins[triangle.row];
+        std::array<Corner, 3> corners;
+        for (size_t k = 0; k < corners.size(); ++k) {
+            const auto& v = triangle.vertices[k];
+            corners[k] = {double(v.x) + ox, double(v.y), double(v.z) + oz, {v.r, v.g, v.b}};
+        }
+        const auto [left, right] = std::minmax({corners[0].x, corners[1].x, corners[2].x});
+        const auto [near, far] = std::minmax({corners[0].z, corners[1].z, corners[2].z});
+        const auto id = static_cast<uint32_t>(triangles.size());
+        for (int x = surface_index(left); x <= surface_index(right); ++x)
+            for (int z = surface_index(near); z <= surface_index(far); ++z) cells[{x, z}].push_back(id);
+        triangles.push_back(corners);
+    }
+}
+
+std::optional<std::array<uint8_t, 3>> SurfaceColours::at(double x, double y, double z) const {
+    const auto cell = cells.find({surface_index(x), surface_index(z)});
+    if (cell == cells.end()) return {};
+    std::optional<std::array<uint8_t, 3>> colour;
+    double nearest = surface_height_gap;
+    for (const uint32_t id : cell->second) {
+        const auto& [a, b, c] = triangles[id];
+        const double area = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        if (area == 0) continue;
+        const double wa = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / area;
+        const double wb = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / area;
+        const double wc = 1 - wa - wb;
+        if (wa < 0 || wb < 0 || wc < 0) continue;
+        const double gap = std::abs(wa * a.y + wb * b.y + wc * c.y - y);
+        if (gap > nearest || (colour && gap == nearest)) continue;
+        nearest = gap;
+        colour.emplace();
+        for (size_t k = 0; k < colour->size(); ++k)
+            (*colour)[k] = static_cast<uint8_t>(std::lround(wa * a.rgb[k] + wb * b.rgb[k] + wc * c.rgb[k]));
+    }
+    return colour;
+}
 
 std::string prepare(const std::filesystem::path& profile, const std::filesystem::path& path, const Progress& progress) {
     try {
@@ -996,8 +1057,8 @@ std::string prepare(const std::filesystem::path& profile, const std::filesystem:
             initialize_material_frames(archive, header);
             Route route(read_path(rom, i, course, archive, header));
             const auto layout = integer(rom, record+16);
-            build_course(route, course, RoadMesh(archive, header, layout), header, rom[record+12] != 0);
             course.scene = build_scene(archive, header, layout, route);
+            build_course(route, course, RoadMesh(archive, header, layout), header, rom[record+12] != 0);
             require(valid(course), "A converted course exceeds the game's supported limits.");
             if (progress && !progress(i + 1)) return "Course preparation cancelled.";
         }

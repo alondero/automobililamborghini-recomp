@@ -6,8 +6,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace lambo::wdc {
 
@@ -35,6 +40,25 @@ struct Course : CourseGeometry {
     Scene scene;
 };
 using Catalog = std::array<Course, course_count>;
+
+// USA 0x800102D4 lights each car by the vertex colours of the collision
+// triangle beneath it: (r + g + b) / 512, at most one. Stock collision is the
+// visible road, so imported collision takes the visible WDC road's colours.
+class SurfaceColours {
+  public:
+    // Scenery rows store vertices relative to these world X/Z origins.
+    SurfaceColours(const Scene& scene, std::span<const std::array<int32_t, 2>> row_origins);
+    // The road colour at this point, from the surface nearest in height.
+    std::optional<std::array<uint8_t, 3>> at(double x, double y, double z) const;
+
+  private:
+    struct Corner {
+        double x, y, z;
+        std::array<uint8_t, 3> rgb;
+    };
+    std::vector<std::array<Corner, 3>> triangles;
+    std::map<std::pair<int, int>, std::vector<uint32_t>> cells;
+};
 
 enum class State { Missing, Invalid, Disabled, Enabled };
 struct Profile {
