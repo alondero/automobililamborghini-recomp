@@ -29,7 +29,9 @@ original animation. The start lights follow the race countdown, and trackside
 detail models keep their original fixed positions and orientations. The importer
 samples the banked road surface from the original collision mesh and
 generates AI waypoints and a minimap for Lamborghini. Your car is lit by the
-road beneath it, so it is bright in sunshine and darker in shade.
+road beneath it, so it is bright in sunshine and darker in shade. The turn
+arrow warns of each bend on the imported road: green for gentle, yellow for
+medium and red for sharp.
 If you imported the courses with an earlier version, choose the ROM again to
 prepare the new data.
 
@@ -101,6 +103,33 @@ Circuit 1's waypoint event halfword at plus `0x0a` marks its tunnel entries
 with 3 and exits with 4. USA `0x80028380` switches cars to the tunnel lamp
 lights between them. Imported courses clear those two events, because WDC
 scenery carries its own lighting.
+
+## Turn arrows
+
+Lamborghini authors its turn arrows as waypoint events. When a car reaches a
+waypoint, USA `0x8002A294` dispatches its event. Events 20 to 25 store
+`event - 20` as the player's turn arrow and show it for 45 frames. Icons 0, 1
+and 2 are the green, yellow and red arrows for a gentle, medium and sharp
+right-hand bend. `0x80058048` mirrors the same textures for icons 3, 4 and 5,
+the left-hand bends. Events 26 and 27 show the pit signs.
+
+Circuit 1's arrows describe Circuit 1, so imported courses replace them.
+After installing a course, the game thread clears events 20 to 25 and finds
+the bends on the 250 main-loop waypoints. It resamples the loop every 2 m and
+measures curvature across 20 m on each side. A bend is a stretch curving
+tighter than a 250 m radius; same-side stretches less than 10 m apart join. A
+bend under 35° gets no arrow. From 64° it is medium, and from 120° it is
+sharp. A bend of at least 64° whose tightest radius is 26 m or less is also
+sharp. The arrow goes on the waypoint nearest 46 m before the bend begins. If
+that waypoint holds another event, the arrow moves to a free waypoint at most
+two away. The pit lane repeats an arrow on its waypoint within 20 m.
+`tools/track_bundle.py` applies the same rule, and `tests/wdc_player_interop.py`
+checks that both importers write the same events for every course.
+
+These numbers come from the six stock circuits, measured the same way from
+race save-states. On the stock circuits, the rule chooses the authored arrow,
+or no arrow, for 107 of 149 bends. Most differences are one severity step.
+The median authored arrow stands 46 m before its bend begins.
 
 ## Return to the stock circuits
 

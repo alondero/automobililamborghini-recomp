@@ -8,7 +8,9 @@
 #include <atomic>
 #include <bit>
 #include <cmath>
+#include <numbers>
 #include <span>
+#include <vector>
 
 extern "C" void func_8004CCB4(uint8_t*, recomp_context*);
 
@@ -236,6 +238,103 @@ void retire_scene_lists(uint8_t* rdram) {
         if (span.kind == 5) put_word(rdram, span.address, 0xb8000000);
 }
 
+// The importer lays the main loop on the first 250 waypoints; the pit lane follows.
+constexpr unsigned main_waypoints = 250;
+using Point2 = std::array<double, 2>;
+
+int16_t& waypoint_event(uint8_t* rdram, unsigned i) { return half(rdram, baseline[3].address + i * 16 + 10); }
+Point2 waypoint_position(uint8_t* rdram, unsigned i) {
+    const uint32_t address = baseline[3].address + i * 16;
+    return {std::bit_cast<float>(word(rdram, address)), std::bit_cast<float>(word(rdram, address + 4))};
+}
+bool is_turn_arrow(int16_t event) { return event >= 20 && event <= 25; }
+
+struct TurnArrow {
+    unsigned waypoint;
+    int16_t event;
+};
+
+// USA 0x8002A294 shows event - 20 as the turn arrow for 45 frames. Icons 0..2
+// are gentle, medium and sharp right-hand bends; 0x80058048 mirrors them for
+// 3..5, the left-hand bends. A positive change in atan2(dx, dz) turns left.
+// The thresholds reproduce 107 of the 149 bends on the six stock circuits;
+// see docs/wdc-tracks.md.
+std::vector<TurnArrow> turn_arrows(const std::array<Point2, main_waypoints>& loop) {
+    constexpr double spacing = 2, window = 20, bend_curvature = 1.0 / 250, merge_gap = 10;
+    constexpr double signed_degrees = 35, medium_degrees = 64, sharp_degrees = 120, sharp_radius = 26;
+    constexpr double lead = 46;
+    const auto distance = [](Point2 a, Point2 b) { return std::hypot(b[0] - a[0], b[1] - a[1]); };
+    const auto heading = [](Point2 a, Point2 b) { return std::atan2(b[0] - a[0], b[1] - a[1]); };
+
+    std::array<double, main_waypoints + 1> along{};
+    for (unsigned i = 0; i < main_waypoints; ++i)
+        along[i + 1] = along[i] + distance(loop[i], loop[(i + 1) % main_waypoints]);
+    const double length = along.back();
+    if (!std::isfinite(length)) return {};
+    const size_t count = static_cast<size_t>(length / spacing);
+    const size_t half_window = static_cast<size_t>(std::lround(window / spacing));
+    if (count <= 2 * half_window) return {};
+    const double step = length / count;
+
+    std::vector<Point2> points(count);
+    for (size_t k = 0, segment = 0; k < count; ++k) {
+        const double s = k * step;
+        while (along[segment + 1] < s) ++segment;
+        const double span = along[segment + 1] - along[segment];
+        const double t = span > 0 ? (s - along[segment]) / span : 0;
+        const Point2 a = loop[segment], b = loop[(segment + 1) % main_waypoints];
+        points[k] = {a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])};
+    }
+    std::vector<double> curvature(count);
+    for (size_t i = 0; i < count; ++i) {
+        const Point2 a = points[(i + count - half_window) % count], b = points[i], c = points[(i + half_window) % count];
+        const double turn = std::remainder(heading(b, c) - heading(a, b), 2 * std::numbers::pi);
+        curvature[i] = turn / ((distance(a, b) + distance(b, c)) / 2);
+    }
+    const auto side = [&](size_t i) {
+        return curvature[i] > bend_curvature ? 1 : curvature[i] < -bend_curvature ? -1 : 0;
+    };
+
+    // Start on a straight so no bend straddles the wrap.
+    size_t origin = 0;
+    while (origin < count && side(origin)) ++origin;
+    if (origin == count) return {};
+    struct Run { int side; size_t begin, end; };
+    std::vector<Run> runs;
+    for (size_t i = 0; i < count;) {
+        const int s = side((origin + i) % count);
+        if (!s) { ++i; continue; }
+        const size_t begin = i;
+        while (i < count && side((origin + i) % count) == s) ++i;
+        if (!runs.empty() && runs.back().side == s && (begin - runs.back().end) * step < merge_gap)
+            runs.back().end = i;
+        else
+            runs.push_back({s, begin, i});
+    }
+
+    std::vector<TurnArrow> signs;
+    for (const auto& run : runs) {
+        double turn = 0, peak = 0;
+        for (size_t i = run.begin; i < run.end; ++i) {
+            turn += curvature[(origin + i) % count] * step;
+            peak = std::max(peak, std::abs(curvature[(origin + i) % count]));
+        }
+        const double degrees = std::abs(turn) * 180 / std::numbers::pi;
+        if (degrees < signed_degrees) continue;
+        const int severity = degrees >= sharp_degrees || (degrees >= medium_degrees && peak >= 1 / sharp_radius) ? 2 :
+                             degrees >= medium_degrees ? 1 : 0;
+        const double target = ((origin + run.begin) % count) * step - lead;
+        unsigned waypoint = 0;
+        double best = length;
+        for (unsigned i = 0; i < main_waypoints; ++i) {
+            const double gap = std::abs(std::remainder(along[i] - target, length));
+            if (gap < best) best = gap, waypoint = i;
+        }
+        signs.push_back({waypoint, static_cast<int16_t>((run.side > 0 ? 23 : 20) + severity)});
+    }
+    return signs;
+}
+
 } // namespace
 
 void set_runtime_catalog(std::unique_ptr<Catalog> next) {
@@ -351,7 +450,7 @@ static bool install_course(uint8_t* rdram, const Course& course, int catalog_ind
         case 3:
             for (unsigned i = 0; i < waypoint_count; ++i)
                 write(rdram, address + i * 16, std::span(course.waypoints).subspan(i * 8, 8));
-            retire_tunnel_lamps(rdram);
+            rewrite_waypoint_events(rdram);
             break;
         case 4:
             for (int row = 0; row < rows; ++row) {
@@ -388,12 +487,33 @@ static bool install_course(uint8_t* rdram, const Course& course, int catalog_ind
     return true;
 }
 
-void retire_tunnel_lamps(uint8_t* rdram) {
+void rewrite_waypoint_events(uint8_t* rdram) {
     // USA 0x80028380 lights cars with Circuit 1's tunnel lamps between
     // waypoints whose event is 3 (entry) and 4 (exit).
     for (unsigned i = 0; i < waypoint_count; ++i) {
-        int16_t& event = half(rdram, baseline[3].address + i * 16 + 10);
-        if (event == 3 || event == 4) event = 0;
+        int16_t& event = waypoint_event(rdram, i);
+        if (event == 3 || event == 4 || is_turn_arrow(event)) event = 0;
+    }
+    std::array<Point2, main_waypoints> loop;
+    for (unsigned i = 0; i < main_waypoints; ++i) loop[i] = waypoint_position(rdram, i);
+    for (const auto& sign : turn_arrows(loop)) {
+        // Lap, pit and checkpoint events keep their waypoints.
+        for (int offset : {0, -1, 1, -2, 2}) {
+            const unsigned waypoint = (sign.waypoint + main_waypoints + offset) % main_waypoints;
+            if (waypoint_event(rdram, waypoint)) continue;
+            waypoint_event(rdram, waypoint) = sign.event;
+            // The pit lane runs a few metres beside the main loop.
+            const Point2 here = loop[waypoint];
+            unsigned nearest = waypoint_count;
+            double best = 20;
+            for (unsigned pit = main_waypoints; pit < waypoint_count; ++pit) {
+                const Point2 there = waypoint_position(rdram, pit);
+                const double gap = std::hypot(there[0] - here[0], there[1] - here[1]);
+                if (gap < best) best = gap, nearest = pit;
+            }
+            if (nearest < waypoint_count && !waypoint_event(rdram, nearest)) waypoint_event(rdram, nearest) = sign.event;
+            break;
+        }
     }
 }
 
