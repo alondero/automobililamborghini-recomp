@@ -23,7 +23,9 @@ minimap descriptions below. Current consumers and six live snapshots establish:
 - Runtime `0x80027650` consumes waypoint X/Z multiplied by100. `+8` is a
   width/proximity scalar; consumers use half of it, so it must not be named
   twice the next-point distance. `+A` is an event code. Event1 is the lap line;
-  5/6 participate in pit branches and15–17 in Arcade checkpoints.
+  5/6 participate in pit branches and15–17 in Arcade checkpoints. Runtime
+  `0x8002A294` dispatches events 1–27; 20–25 are turn arrows and 26/27 pit
+  signs (see [wdc-tracks.md](wdc-tracks.md#turn-arrows)).
 - `D_80121750` range fields `+0/+2/+4/+6` are first waypoint, last waypoint,
   previous range and next range. Circuit 1 uses main rows36→37→38→36 over
   points0..249 and pit rows39/40 over250..305. Pit250 connects near main216;

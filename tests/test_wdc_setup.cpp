@@ -8,11 +8,13 @@
 #include "xxHash/xxhash.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <numbers>
 #include <vector>
 
 extern "C" int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned);
@@ -138,23 +140,133 @@ bool surface_colours_follow_road_art() {
            !surface.at(30000, 3000, -20000) && !surface.at(5000, 0, 5000);
 }
 
-// Circuit 1 marks its tunnel entries (3) and exits (4) in the waypoint event
-// field. USA 0x80028380 switches cars to its tunnel lamps between them.
-bool tunnel_lamps_retired() {
+// A closed route in metres, walked by legs. Heading is atan2(dx, dz), so a
+// positive turn is a left-hand corner on Lamborghini's waypoints.
+struct Route {
+    struct Leg { double length, turn, radius; };
+    std::vector<std::array<double, 2>> points;
+    std::vector<double> corner_starts;
+    double length = 0;
+
+    explicit Route(const std::vector<Leg>& legs) {
+        double x = 0, z = 0, heading = 0;
+        points.push_back({x, z});
+        for (const auto& leg : legs) {
+            if (leg.turn) corner_starts.push_back(length);
+            const double arc = leg.turn ? std::abs(leg.turn) * std::numbers::pi / 180 * leg.radius : leg.length;
+            const int steps = std::max(1, static_cast<int>(arc * 4));
+            for (int i = 0; i < steps; ++i) {
+                heading += leg.turn * std::numbers::pi / 180 / steps;
+                x += std::sin(heading) * arc / steps;
+                z += std::cos(heading) * arc / steps;
+                points.push_back({x, z});
+            }
+            length += arc;
+        }
+        points.pop_back();
+    }
+    std::array<double, 2> at(double fraction) const {
+        const double position = (fraction - std::floor(fraction)) * points.size();
+        const size_t i = static_cast<size_t>(position) % points.size();
+        const auto& a = points[i];
+        const auto& b = points[(i + 1) % points.size()];
+        const double t = position - std::floor(position);
+        return {a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])};
+    }
+};
+
+constexpr unsigned main_waypoints = 250;
+
+// Lay waypoints out as the importer does: 250 even main-loop points, then the
+// pit lane alongside main 216..249 and 0..18.
+void write_waypoints(uint8_t* rdram, const Route& route) {
+    const uint32_t table = baseline[3].address;
+    for (unsigned i = 0; i < lambo::wdc::waypoint_count; ++i) {
+        const double position = i < 250 ? i : i <= 283 ? 216 + (i - 250) * 34.0 / 33 : 250 + (i - 283) * 18.0 / 22;
+        const auto p = route.at(position / main_waypoints);
+        MEM_W(0, static_cast<int32_t>(table + i * 16)) = std::bit_cast<int32_t>(static_cast<float>(p[0]));
+        MEM_W(0, static_cast<int32_t>(table + i * 16 + 4)) = std::bit_cast<int32_t>(static_cast<float>(p[1] + (i < 250 ? 0 : 4)));
+    }
+}
+
+int16_t& event_at(uint8_t* rdram, unsigned waypoint) {
+    return MEM_H(0, static_cast<int32_t>(baseline[3].address + waypoint * 16 + 10));
+}
+
+bool turn_arrow(int16_t event) { return event >= 20 && event <= 25; }
+
+// USA 0x8002A294 shows a turn arrow for 45 frames at waypoint events 20..25:
+// right then left, each gentle, medium and sharp. Circuit 1's arrows describe
+// Circuit 1, so an imported road needs its own.
+bool turn_arrows_follow_imported_road() {
     std::vector<uint8_t> memory(stock_size);
     uint8_t* rdram = memory.data();
-    const uint32_t table = baseline[3].address;
-    constexpr std::array<int16_t, 5> events{0, 3, 4, 24, 1}, expected{0, 0, 0, 24, 1};
-    for (unsigned i = 0; i < events.size(); ++i) {
-        MEM_W(0, static_cast<int32_t>(table + i * 16)) = 0x3f800000;
-        MEM_H(0, static_cast<int32_t>(table + i * 16 + 10)) = events[i];
+    // Point symmetry closes the loop. Each half turns left 90 (medium), right
+    // 45 (gentle) and left 135 (sharp).
+    const std::vector<Route::Leg> half{
+        {300, 0, 0}, {0, 90, 60}, {300, 0, 0}, {0, -45, 150}, {300, 0, 0}, {0, 135, 40}};
+    std::vector<Route::Leg> legs = half;
+    legs.insert(legs.end(), half.begin(), half.end());
+    const Route route(legs);
+    write_waypoints(rdram, route);
+    // Circuit 1's lap line, checkpoints, pit branches and pit sign, its tunnel
+    // lamps, and its stale turn arrows on the main loop and in the pit lane.
+    const std::array<std::pair<unsigned, int16_t>, 12> stock{{
+        {0, 1}, {7, 24}, {17, 6}, {28, 3}, {59, 4}, {67, 23}, {95, 15}, {206, 25}, {216, 5}, {223, 26}, {244, 21}, {262, 24}}};
+    for (const auto& [waypoint, event] : stock) event_at(rdram, waypoint) = event;
+
+    lambo::wdc::rewrite_waypoint_events(rdram);
+
+    for (const auto& [waypoint, event] : stock) {
+        const int16_t now = event_at(rdram, waypoint);
+        if (!turn_arrow(event) && event != 3 && event != 4 && now != event) return false;
+        if ((event == 3 || event == 4) && now) return false;
     }
-    lambo::wdc::retire_tunnel_lamps(rdram);
-    for (unsigned i = 0; i < events.size(); ++i) {
-        if (MEM_W(0, static_cast<int32_t>(table + i * 16)) != 0x3f800000 ||
-            MEM_H(0, static_cast<int32_t>(table + i * 16 + 10)) != expected[i]) return false;
+    std::vector<unsigned> arrows;
+    for (unsigned i = 0; i < main_waypoints; ++i)
+        if (turn_arrow(event_at(rdram, i))) arrows.push_back(i);
+    constexpr std::array<int16_t, 6> expected{24, 20, 25, 24, 20, 25};
+    if (arrows.size() != expected.size()) return false;
+    for (size_t i = 0; i < arrows.size(); ++i) {
+        if (event_at(rdram, arrows[i]) != expected[i]) return false;
+        // Stock arrows stand 20 to 80 metres before the bend begins.
+        const double lead = route.corner_starts[i] - arrows[i] * route.length / main_waypoints;
+        if (lead < 20 || lead > 80) return false;
     }
-    return true;
+    // The pit lane repeats the nearest main-loop arrow.
+    const auto position = [rdram](unsigned i) {
+        return std::array<float, 2>{
+            std::bit_cast<float>(MEM_W(0, static_cast<int32_t>(baseline[3].address + i * 16))),
+            std::bit_cast<float>(MEM_W(0, static_cast<int32_t>(baseline[3].address + i * 16 + 4)))};
+    };
+    unsigned pit_arrows = 0;
+    for (unsigned i = main_waypoints; i < lambo::wdc::waypoint_count; ++i) {
+        if (!turn_arrow(event_at(rdram, i))) continue;
+        ++pit_arrows;
+        const auto it = std::find_if(arrows.begin(), arrows.end(), [&](unsigned arrow) {
+            const auto a = position(i), b = position(arrow);
+            return std::hypot(a[0] - b[0], a[1] - b[1]) < 20 && event_at(rdram, arrow) == event_at(rdram, i);
+        });
+        if (it == arrows.end()) return false;
+    }
+    const auto pit_stretch = std::count_if(arrows.begin(), arrows.end(), [](unsigned i) { return i >= 216 || i <= 18; });
+    if (pit_arrows != static_cast<unsigned>(pit_stretch) || !pit_stretch) return false;
+
+    // An arrow moves aside rather than replace another event.
+    for (unsigned i = 0; i < lambo::wdc::waypoint_count; ++i)
+        if (turn_arrow(event_at(rdram, i))) event_at(rdram, i) = 0;
+    event_at(rdram, arrows[0]) = 15;
+    lambo::wdc::rewrite_waypoint_events(rdram);
+    if (event_at(rdram, arrows[0]) != 15) return false;
+    const bool moved = event_at(rdram, arrows[0] - 1) == 24 || event_at(rdram, arrows[0] + 1) == 24;
+
+    // A gentle 600-metre circle needs no arrow.
+    write_waypoints(rdram, Route({{0, 180, 600}, {0, 180, 600}}));
+    for (unsigned i = 0; i < lambo::wdc::waypoint_count; ++i) event_at(rdram, i) = i == 7 ? 24 : 0;
+    lambo::wdc::rewrite_waypoint_events(rdram);
+    for (unsigned i = 0; i < lambo::wdc::waypoint_count; ++i)
+        if (event_at(rdram, i)) return false;
+    return moved;
 }
 
 double median_car_light(const lambo::wdc::Course& course) {
@@ -282,7 +394,8 @@ int main(int argc, char** argv) {
     check(animation_key(keys, 0, 6).index == 2, "one-shot animation holds its final frame");
     check(wide_scene_coordinates(), "wide scenery vertices and sector translation retain full precision");
     check(surface_colours_follow_road_art(), "collision colours sample the nearest visible road surface");
-    check(tunnel_lamps_retired(), "imported roads drop Circuit 1's tunnel lamp events");
+    check(turn_arrows_follow_imported_road(),
+          "imported roads drop Circuit 1's tunnel lamps and sign their own bends");
     // Hawaii B's own branch barriers carry 0x1a; A and C draw them.
     check((rejected_faces(1) & 0x1a) && !(rejected_faces(0) & 0x1a) && !(rejected_faces(2) & 0x1a),
           "a layout omits only the barriers that close its own branches");
@@ -519,10 +632,15 @@ int main(int argc, char** argv) {
                 check_list(pc);
                 continue;
             }
+            // The built-in importer also keeps its catalog marker and the stock
+            // map in the spare vertex tail; the reference leaves Circuit 1 there.
+            constexpr unsigned bookkeeping = (stations + track_rows) * 32 + 8 + track_rows * 8;
             for (unsigned i = 0; i < span.size; ++i) {
                 // Only the built-in importer has WDC scenery to colour the road.
                 const bool colour = span.kind == 1 && i < (stations + track_rows) * 32 && i % 16 >= 12;
-                const auto value = colour ? uint8_t{0} : live[((span.address - 0x80000000u) + i) ^ 3u];
+                const bool native_only = span.kind == 1 && i >= bookkeeping && i < bookkeeping + 8 + map_size;
+                const auto& source = native_only ? stock : live;
+                const auto value = colour ? uint8_t{0} : source[((span.address - 0x80000000u) + i) ^ 3u];
                 hash = (hash ^ value) * 0x100000001b3ULL;
             }
         }

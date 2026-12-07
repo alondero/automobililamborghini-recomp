@@ -8,7 +8,8 @@ namespace lambo::wdc {
 // leaves every guest byte unchanged.
 bool apply_course(uint8_t* rdram, const Course& course);
 // Imported scenery carries its own lighting, so cars keep the open-road light.
-void retire_tunnel_lamps(uint8_t* rdram);
+// Circuit 1's turn arrows give way to arrows for the installed road's bends.
+void rewrite_waypoint_events(uint8_t* rdram);
 bool preview_course(uint8_t* rdram, const Course* course);
 void set_runtime_catalog(std::unique_ptr<Catalog> catalog);
 bool take_baseline_warning();

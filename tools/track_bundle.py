@@ -150,6 +150,124 @@ def updated_document(document, source, title):
     return doc
 
 
+def turn_arrows(loop):
+    """Return (waypoint, event) turn arrows for the 250-point main loop.
+
+    Mirrors turn_arrows in src/lambo_wdc_track.cpp; see docs/wdc-tracks.md.
+    """
+    spacing, window, bend_curvature, merge_gap = 2, 20, 1 / 250, 10
+    signed_degrees, medium_degrees, sharp_degrees, sharp_radius = 35, 64, 120, 26
+    lead = 46
+    count_points = len(loop)
+    along = [0.0]
+    for i in range(count_points):
+        along.append(along[-1] + math.dist(loop[i], loop[(i + 1) % count_points]))
+    length = along[-1]
+    half_window = round(window / spacing)
+    if not math.isfinite(length):
+        return []
+    count = int(length / spacing)
+    if count <= 2 * half_window:
+        return []
+    step = length / count
+    points = []
+    segment = 0
+    for k in range(count):
+        s = k * step
+        while along[segment + 1] < s:
+            segment += 1
+        span = along[segment + 1] - along[segment]
+        t = (s - along[segment]) / span if span > 0 else 0
+        a, b = loop[segment], loop[(segment + 1) % count_points]
+        points.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+
+    def heading(a, b):
+        return math.atan2(b[0] - a[0], b[1] - a[1])
+
+    curvature = []
+    for i in range(count):
+        a, b, c = points[(i + count - half_window) % count], points[i], points[(i + half_window) % count]
+        turn = math.remainder(heading(b, c) - heading(a, b), 2 * math.pi)
+        curvature.append(turn / ((math.dist(a, b) + math.dist(b, c)) / 2))
+
+    def side(i):
+        return 1 if curvature[i] > bend_curvature else -1 if curvature[i] < -bend_curvature else 0
+
+    # Start on a straight so no bend straddles the wrap.
+    origin = next((i for i in range(count) if not side(i)), None)
+    if origin is None:
+        return []
+    runs = []
+    i = 0
+    while i < count:
+        s = side((origin + i) % count)
+        if not s:
+            i += 1
+            continue
+        begin = i
+        while i < count and side((origin + i) % count) == s:
+            i += 1
+        if runs and runs[-1][0] == s and (begin - runs[-1][2]) * step < merge_gap:
+            runs[-1][2] = i
+        else:
+            runs.append([s, begin, i])
+
+    arrows = []
+    for s, begin, end in runs:
+        turn = peak = 0.0
+        for i in range(begin, end):
+            turn += curvature[(origin + i) % count] * step
+            peak = max(peak, abs(curvature[(origin + i) % count]))
+        degrees = abs(turn) * 180 / math.pi
+        if degrees < signed_degrees:
+            continue
+        severity = (2 if degrees >= sharp_degrees or (degrees >= medium_degrees and peak >= 1 / sharp_radius)
+                    else 1 if degrees >= medium_degrees else 0)
+        target = ((origin + begin) % count) * step - lead
+        waypoint, best = 0, length
+        for i in range(count_points):
+            gap = abs(math.remainder(along[i] - target, length))
+            if gap < best:
+                waypoint, best = i, gap
+        arrows.append((waypoint, (23 if s > 0 else 20) + severity))
+    return arrows
+
+
+def rewrite_waypoint_events(waypoints):
+    """Replace Circuit 1's tunnel lamps and turn arrows in a 306-record table."""
+    def event(i):
+        return struct.unpack_from('>h', waypoints, i * 16 + 10)[0]
+
+    def set_event(i, value):
+        struct.pack_into('>h', waypoints, i * 16 + 10, value)
+
+    def position(i):
+        return struct.unpack_from('>ff', waypoints, i * 16)
+
+    # USA 0x80028380 lights cars with Circuit 1's tunnel lamps between
+    # waypoints whose event is 3 (entry) and 4 (exit).
+    for i in range(306):
+        if event(i) in (3, 4) or 20 <= event(i) <= 25:
+            set_event(i, 0)
+    loop = [position(i) for i in range(250)]
+    for target, arrow in turn_arrows(loop):
+        # Lap, pit and checkpoint events keep their waypoints.
+        for offset in (0, -1, 1, -2, 2):
+            waypoint = (target + offset) % 250
+            if event(waypoint):
+                continue
+            set_event(waypoint, arrow)
+            # The pit lane runs a few metres beside the main loop.
+            nearest, best = None, 20
+            for pit in range(250, 306):
+                gap = math.dist(position(pit), loop[waypoint])
+                if gap < best:
+                    nearest, best = pit, gap
+            if nearest is not None and not event(nearest):
+                set_event(nearest, arrow)
+            break
+
+
 def elevation_edit(document, segment_index, delta, radius=8000):
     if type(segment_index) is not int or not 0 <= segment_index < len(document['segments']):
         raise ValueError('Invalid elevation segment')
@@ -329,10 +447,7 @@ def _road_bundle(document, radius, half_width, route, title, standalone=False):
         pit_offset = 0 if i < 250 else 400 * math.sin(math.pi * (i - 250) / 55)
         x, z = point(position / 250, radius - pit_offset)
         struct.pack_into('>ff', waypoints, i * 16, x / 100, z / 100)
-        # USA 0x80028380 lights cars with Circuit 1's tunnel lamps between
-        # waypoints whose event is 3 (entry) and 4 (exit).
-        if struct.unpack_from('>h', waypoints, i * 16 + 10)[0] in (3, 4):
-            struct.pack_into('>h', waypoints, i * 16 + 10, 0)
+    rewrite_waypoint_events(waypoints)
     grid = bytearray.fromhex(blocks[8, 0]['before_hex'])
     length = route.length if route else 2 * math.pi * radius
     for i in range(16):
