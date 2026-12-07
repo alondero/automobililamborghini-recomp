@@ -27,7 +27,7 @@ using Bytes = std::span<const uint8_t>;
 constexpr uint64_t rom_size = 16 * 1024 * 1024;
 // USA .z64, independently identified by SHA-256 in tools/wdc_courses.py.
 constexpr XXH128_hash_t usa_rom{0x1bf1e67dcfa21fb8ULL, 0xa0d6ecfc047e9508ULL};
-constexpr std::array<char, 8> cache_magic{'L', 'A', 'W', 'D', 'C', 4, 0, 0};
+constexpr std::array<char, 8> cache_magic{'L', 'A', 'W', 'D', 'C', 5, 0, 0};
 constexpr size_t header_size = cache_magic.size() + 1 + sizeof(XXH128_canonical_t);
 static_assert(sizeof(CourseGeometry) == 32 + (stations + track_rows) * 32 + track_rows * 12 + waypoint_count * 8 + spawn_count * 28 + map_size + 1);
 
@@ -370,8 +370,7 @@ Scene build_scene(Bytes archive, Bytes header, unsigned layout, const Route& rou
         const size_t uvs = integer(section, descriptor + 16), colors = integer(section, descriptor + 24);
         for (unsigned j = 0; j < num; ++j) {
             const size_t poly = polys + 32 * j;
-            // func_8002703C excludes faces carrying the current LOD mask.
-            if (integer(section, poly + 2, 2) & 0x100) continue;
+            if (integer(section, poly + 2, 2) & (sky ? 0x100 : rejected_faces(layout))) continue;
             const auto material = integer(section, poly + 4, 1);
             require(material < materials.size(), "Invalid WDC material index.");
             if (materials[material] == untextured) {

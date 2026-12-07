@@ -217,6 +217,15 @@ int main(int argc, char** argv) {
     check(animation_key(keys, 2, 0).index == 0, "positive-only loops hold their first frame during lead-in");
     check(animation_key(keys, 0, 6).index == 2, "one-shot animation holds its final frame");
     check(wide_scene_coordinates(), "wide scenery vertices and sector translation retain full precision");
+    // Hawaii B's own branch barriers carry 0x1a; A and C draw them.
+    check((rejected_faces(1) & 0x1a) && !(rejected_faces(0) & 0x1a) && !(rejected_faces(2) & 0x1a),
+          "a layout omits only the barriers that close its own branches");
+    check((rejected_faces(0) & 0x1b) && (rejected_faces(1) & 0x1b) && !(rejected_faces(2) & 0x1b),
+          "a barrier shared by two layouts is omitted from both");
+    check((rejected_faces(3) & 0x18) && !(rejected_faces(3) & 0x13), "a fourth layout uses its own bit");
+    for (unsigned layout = 0; layout < 4; ++layout)
+        check(!(rejected_faces(layout) & 0x8010) && (rejected_faces(layout) & 0x100),
+              "every layout keeps common scenery and omits far-detail faces");
     const auto legacy = profile / cache_filename;
     const auto cache = profile / "mod_config" / "wdc" / cache_filename;
     fs::remove(legacy);
@@ -279,13 +288,12 @@ int main(int argc, char** argv) {
     check(read_profile(profile).state == State::Invalid, "a damaged cache returns to stock");
     check(prepare(profile, donor).empty(), "a damaged cache can be repaired");
 
-    // Generation 3 caches hold detail meshes submitted as camera-facing
-    // billboards instead of fixed world geometry. They must be prepared again,
-    // not reused.
+    // Generation 4 caches draw the barriers that close each layout's unused
+    // branches. They must be prepared again, not reused.
     {
         std::fstream cache_io(cache, std::ios::in | std::ios::out | std::ios::binary);
         cache_io.seekp(5);
-        cache_io.put(3);
+        cache_io.put(4);
     }
     check(read_profile(profile).state == State::Invalid, "a superseded cache generation requires reimport");
     check(prepare(profile, donor).empty() && read_profile(profile).state == State::Enabled,

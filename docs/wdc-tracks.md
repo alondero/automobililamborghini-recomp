@@ -60,10 +60,18 @@ and a list of unsigned 16-bit section indices. The original game inflates
 only the sections named for the selected layout.
 
 The importer follows the same per-layout lists rather than reading the full
-city directory, so branch-closing geometry is selected as part of the layout
-data instead of hiding individual obstacles at draw time. Collision vertices
-with a `0xffff` halfword occur at shared branch boundaries; they mark those
-boundaries but are not the layout-selection mechanism.
+city directory. Collision vertices with a `0xffff` halfword occur at shared
+branch boundaries; they mark those boundaries but are not the layout-selection
+mechanism.
+
+Layouts also share sections, so one section can hold barriers for a branch
+that another layout drives through. Each polygon's halfword at plus `0x02`
+holds flags. Before a race, USA `0x80035118` sets the low four bits of the
+rejection mask at `0x8007EF4C` to `1 << layout`. `func_8002703C` skips every
+face whose flags share a bit with that mask. For example, Hawaii B's barriers
+across its own route carry `0x1a` or `0x1b`, and both values include bit 1.
+The importer omits those faces from course sections. The sky is drawn without
+`func_8002703C`, so it keeps every face.
 
 Inside an inflated visible section, the first fixed model descriptor starts at
 the section-information offset plus `0x08`. The byte at plus `0x1e` counts
