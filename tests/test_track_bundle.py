@@ -54,7 +54,10 @@ class BundleTests(unittest.TestCase):
         before = bytes.fromhex(self.blocks[3, 0]['before_hex'])
         after = bytes.fromhex(self.blocks[3, 0]['after_hex'])
         for i in range(306):
-            self.assertEqual(before[i * 16 + 8:i * 16 + 16], after[i * 16 + 8:i * 16 + 16])
+            width, event, rest = struct.unpack_from('>hhI', before, i * 16 + 8)
+            # Circuit 1's tunnel entries (3) and exits (4) switch cars to its tunnel lamps.
+            expected = struct.pack('>hhI', width, 0 if event in (3, 4) else event, rest)
+            self.assertEqual(expected, after[i * 16 + 8:i * 16 + 16])
         self.assertEqual(struct.unpack_from('>ff', after, 0)[0], struct.unpack_from('>ff', after, 283 * 16)[0])
         self.assertLess(abs(struct.unpack_from('>ff', after, 0)[1] - struct.unpack_from('>ff', after, 283 * 16)[1]), 4.1)
         self.assertNotEqual(self.blocks[9, 0]['after_hex'], self.blocks[9, 0]['before_hex'])

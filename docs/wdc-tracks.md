@@ -28,7 +28,8 @@ Hawaii hang gliders, Les Gets gondolas and Black Forest airship follows its
 original animation. The start lights follow the race countdown, and trackside
 detail models keep their original fixed positions and orientations. The importer
 samples the banked road surface from the original collision mesh and
-generates AI waypoints and a minimap for Lamborghini.
+generates AI waypoints and a minimap for Lamborghini. Your car is lit by the
+road beneath it, so it is bright in sunshine and darker in shade.
 If you imported the courses with an earlier version, choose the ROM again to
 prepare the new data.
 
@@ -80,6 +81,26 @@ first additional 16-byte descriptor. These detail models are fixed world
 geometry, not camera-facing object instances. Treating them as billboards
 rotates branch-closing barriers around their origins as the camera moves, which
 can make a barrier appear across the open driving line.
+
+## Car lighting
+
+Lamborghini lights each car from the collision triangle beneath it. USA
+`0x800102D4` reads the three vertex colours at plus `0x0c` and scales the
+circuit's directional lights by `(r + g + b) / 512`, at most one. The
+ambient term of the open-road light set is `(2, 2, 2)`, so this scale sets
+almost all of the car's brightness. Stock collision vertices are the visible
+road, so the car follows the road art.
+
+The importer gives each collision vertex the colour of the visible WDC road
+a quarter of the way in from that edge. WDC's road combiner multiplies the
+texture by the vertex colour, as Lamborghini's does. Sunlit courses such as
+Les Gets therefore light the car fully, and shaded Kyoto keeps it dim. A
+vertex with no WDC road beneath it keeps Circuit 1's open-road grey.
+
+Circuit 1's waypoint event halfword at plus `0x0a` marks its tunnel entries
+with 3 and exits with 4. USA `0x80028380` switches cars to the tunnel lamp
+lights between them. Imported courses clear those two events, because WDC
+scenery carries its own lighting.
 
 ## Return to the stock circuits
 

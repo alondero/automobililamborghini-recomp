@@ -329,6 +329,10 @@ def _road_bundle(document, radius, half_width, route, title, standalone=False):
         pit_offset = 0 if i < 250 else 400 * math.sin(math.pi * (i - 250) / 55)
         x, z = point(position / 250, radius - pit_offset)
         struct.pack_into('>ff', waypoints, i * 16, x / 100, z / 100)
+        # USA 0x80028380 lights cars with Circuit 1's tunnel lamps between
+        # waypoints whose event is 3 (entry) and 4 (exit).
+        if struct.unpack_from('>h', waypoints, i * 16 + 10)[0] in (3, 4):
+            struct.pack_into('>h', waypoints, i * 16 + 10, 0)
     grid = bytearray.fromhex(blocks[8, 0]['before_hex'])
     length = route.length if route else 2 * math.pi * radius
     for i in range(16):

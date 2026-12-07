@@ -84,6 +84,12 @@ def main():
             if block["kind"] == 0:
                 for row in course["visibility"]["rows"]:
                     data.extend(b"".join(struct.pack(">h", -1 if item is None else item) for item in row))
+            elif block["kind"] == 1:
+                # Only the built-in importer has WDC scenery to colour the road.
+                vertices = bytearray.fromhex(block["after_hex"])
+                for record in range(0, (452 + 25) * 32, 16):
+                    vertices[record + 12:record + 16] = bytes(4)
+                data.extend(vertices)
             else:
                 data.extend(bytes.fromhex(block["after_hex"]))
         expected = track_bundle.fingerprint(data)

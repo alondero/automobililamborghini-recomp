@@ -103,6 +103,70 @@ bool wide_scene_coordinates() {
     return false;
 }
 
+// USA 0x800102D4 lights each car by the collision vertex colours beneath it.
+// Imported collision takes them from the WDC road the player sees.
+bool surface_colours_follow_road_art() {
+    using namespace lambo::wdc;
+    using Rgb = std::array<uint8_t, 3>;
+    Scene scene;
+    auto add = [&](uint8_t row, int32_t y, std::array<Rgb, 3> colours, uint16_t billboard = 0) {
+        SceneTriangle triangle{};
+        triangle.texture = untextured;
+        triangle.row = row;
+        triangle.billboard = billboard;
+        constexpr std::array<std::array<int32_t, 2>, 3> corners{{{-600, -600}, {600, -600}, {0, 600}}};
+        for (size_t k = 0; k < 3; ++k) {
+            const auto [r, g, b] = colours[k];
+            triangle.vertices[k] = {corners[k][0], y, corners[k][1], 0, 0, r, g, b, 255};
+        }
+        scene.triangles.push_back(triangle);
+    };
+    const Rgb road{200, 180, 160}, underpass{20, 20, 20};
+    add(sky_row, 0, {Rgb{0, 255, 0}, Rgb{0, 255, 0}, Rgb{0, 255, 0}});
+    add(1, 10, {Rgb{255, 0, 0}, Rgb{255, 0, 0}, Rgb{255, 0, 0}}, 1);
+    add(1, -1500, {underpass, underpass, underpass});
+    add(1, 0, {road, road, road});
+    add(0, 0, {Rgb{0, 0, 0}, Rgb{255, 255, 255}, Rgb{0, 0, 0}});
+    // Row vertices are stored relative to their row origin.
+    const std::vector<std::array<int32_t, 2>> origins{{0, 0}, {30000, -20000}};
+    const SurfaceColours surface(scene, origins);
+    const auto on_road = surface.at(30000, 40, -20000);
+    const auto below = surface.at(30000, -1450, -20000);
+    // The centroid of the graded triangle blends its corners equally.
+    const auto graded = surface.at(0, 0, -200);
+    return on_road == road && below == underpass && graded == Rgb{85, 85, 85} &&
+           !surface.at(30000, 3000, -20000) && !surface.at(5000, 0, 5000);
+}
+
+// Circuit 1 marks its tunnel entries (3) and exits (4) in the waypoint event
+// field. USA 0x80028380 switches cars to its tunnel lamps between them.
+bool tunnel_lamps_retired() {
+    std::vector<uint8_t> memory(stock_size);
+    uint8_t* rdram = memory.data();
+    const uint32_t table = baseline[3].address;
+    constexpr std::array<int16_t, 5> events{0, 3, 4, 24, 1}, expected{0, 0, 0, 24, 1};
+    for (unsigned i = 0; i < events.size(); ++i) {
+        MEM_W(0, static_cast<int32_t>(table + i * 16)) = 0x3f800000;
+        MEM_H(0, static_cast<int32_t>(table + i * 16 + 10)) = events[i];
+    }
+    lambo::wdc::retire_tunnel_lamps(rdram);
+    for (unsigned i = 0; i < events.size(); ++i) {
+        if (MEM_W(0, static_cast<int32_t>(table + i * 16)) != 0x3f800000 ||
+            MEM_H(0, static_cast<int32_t>(table + i * 16 + 10)) != expected[i]) return false;
+    }
+    return true;
+}
+
+double median_car_light(const lambo::wdc::Course& course) {
+    std::vector<double> scales;
+    for (unsigned i = 0; i < (lambo::wdc::stations + lambo::wdc::track_rows) * 2; ++i) {
+        const uint8_t* rgb = &course.vertices[i * 16 + 12];
+        scales.push_back((rgb[0] + rgb[1] + rgb[2]) / 512.0);
+    }
+    std::nth_element(scales.begin(), scales.begin() + scales.size() / 2, scales.end());
+    return scales[scales.size() / 2];
+}
+
 bool instance_camera_buffers(std::vector<uint8_t>& live, const lambo::wdc::Course& course, uint32_t& actor_list) {
     const auto& scene = course.scene;
     const bool hawaii = std::string_view(course.title.data()) == "HAWAII A";
@@ -217,6 +281,8 @@ int main(int argc, char** argv) {
     check(animation_key(keys, 2, 0).index == 0, "positive-only loops hold their first frame during lead-in");
     check(animation_key(keys, 0, 6).index == 2, "one-shot animation holds its final frame");
     check(wide_scene_coordinates(), "wide scenery vertices and sector translation retain full precision");
+    check(surface_colours_follow_road_art(), "collision colours sample the nearest visible road surface");
+    check(tunnel_lamps_retired(), "imported roads drop Circuit 1's tunnel lamp events");
     // Hawaii B's own branch barriers carry 0x1a; A and C draw them.
     check((rejected_faces(1) & 0x1a) && !(rejected_faces(0) & 0x1a) && !(rejected_faces(2) & 0x1a),
           "a layout omits only the barriers that close its own branches");
@@ -269,6 +335,11 @@ int main(int argc, char** argv) {
     check(result.state == State::Enabled && result.catalog, "setup enables a ready catalog");
     check(std::string_view(result.catalog->front().title.data()) == "HAWAII A", "first course");
     check(std::string_view(result.catalog->back().title.data()) == "BLACK FOREST BR", "last course");
+    // Les Gets is sunlit snow; Kyoto's road is shaded.
+    check(std::string_view((*result.catalog)[6].title.data()) == "LES GETS A" &&
+          median_car_light((*result.catalog)[6]) >= 1.0, "sunlit Les Gets lights the car at full strength");
+    check(std::string_view((*result.catalog)[48].title.data()) == "KYOTO A" &&
+          median_car_light((*result.catalog)[48]) < 0.75, "shaded Kyoto keeps the car dim");
     for (const auto& course : *result.catalog)
         for (const auto& triangle : course.scene.triangles)
             check(triangle.row >= sky_row || !triangle.billboard,
@@ -288,12 +359,12 @@ int main(int argc, char** argv) {
     check(read_profile(profile).state == State::Invalid, "a damaged cache returns to stock");
     check(prepare(profile, donor).empty(), "a damaged cache can be repaired");
 
-    // Generation 4 caches draw the barriers that close each layout's unused
-    // branches. They must be prepared again, not reused.
+    // Generation 5 caches light every car with Circuit 1's grey road instead
+    // of the WDC road beneath it. They must be prepared again, not reused.
     {
         std::fstream cache_io(cache, std::ios::in | std::ios::out | std::ios::binary);
         cache_io.seekp(5);
-        cache_io.put(4);
+        cache_io.put(5);
     }
     check(read_profile(profile).state == State::Invalid, "a superseded cache generation requires reimport");
     check(prepare(profile, donor).empty() && read_profile(profile).state == State::Enabled,
@@ -318,6 +389,10 @@ int main(int argc, char** argv) {
         live = stock;
         check(apply_course(live.data(), course), "a verified stock layout accepts the course");
         uint8_t* rdram = live.data();
+        for (unsigned i = 0; i < waypoint_count; ++i) {
+            const int16_t event = MEM_H(0, static_cast<int32_t>(baseline[3].address + i * 16 + 10));
+            check(event != 3 && event != 4, "imported courses never switch cars to Circuit 1's tunnel lamps");
+        }
         const int32_t published_context = MEM_W(0, static_cast<int32_t>(0x80098238u));
         MEM_W(0, static_cast<int32_t>(0x80098238u)) = static_cast<int32_t>(pre_race_context);
         for (unsigned row = 0; row < track_rows; ++row) {
@@ -445,7 +520,9 @@ int main(int argc, char** argv) {
                 continue;
             }
             for (unsigned i = 0; i < span.size; ++i) {
-                const auto value = live[((span.address - 0x80000000u) + i) ^ 3u];
+                // Only the built-in importer has WDC scenery to colour the road.
+                const bool colour = span.kind == 1 && i < (stations + track_rows) * 32 && i % 16 >= 12;
+                const auto value = colour ? uint8_t{0} : live[((span.address - 0x80000000u) + i) ^ 3u];
                 hash = (hash ^ value) * 0x100000001b3ULL;
             }
         }
