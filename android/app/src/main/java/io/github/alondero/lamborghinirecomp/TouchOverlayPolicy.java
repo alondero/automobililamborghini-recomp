@@ -10,6 +10,10 @@ package io.github.alondero.lamborghinirecomp;
  * button is the only pointer route into the port's Settings overlay. Always and
  * Never are the player's explicit pad choices. Menu stays available in every mode,
  * including after the player's controller disconnects.
+ *
+ * While a port menu is open (the startup launcher, Settings or a prompt) the whole
+ * pad steps aside in every mode, so each touch reaches the menu underneath. The
+ * menu has its own close button.
  */
 final class TouchOverlayPolicy {
     /** SharedPreferences file and key for the launcher's choice. */
@@ -45,7 +49,8 @@ final class TouchOverlayPolicy {
     }
 
     /** True when the stick and buttons are drawn and claim touches. */
-    static boolean controlsShown(String stored, boolean controllerConnected) {
+    static boolean controlsShown(String stored, boolean controllerConnected, boolean menuOpen) {
+        if (menuOpen) return false;
         switch (normalize(stored)) {
             case ALWAYS: return true;
             case NEVER: return false;
@@ -53,8 +58,11 @@ final class TouchOverlayPolicy {
         }
     }
 
-    /** True when the Menu button stays drawn and tappable; the route into Settings while the pad is hidden. */
-    static boolean menuShown(String stored) {
-        return true;
+    /**
+     * True when the Menu button stays drawn and tappable; the route into Settings while the
+     * pad is hidden. An open menu already owns the screen, so the button hides with it.
+     */
+    static boolean menuShown(String stored, boolean menuOpen) {
+        return !menuOpen;
     }
 }

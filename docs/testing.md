@@ -243,6 +243,17 @@ cmake --build build --target lambo_frontend_debugger_tests
 ctest --test-dir build -R "^lambo_frontend_debugger_" --output-on-failure
 ~~~
 
+The `lambo_frontend_touch_scroll` host test feeds touch-shaped pointer events to
+the menu gesture from patch 0068 over a headless RmlUi layout. It checks taps,
+drag scrolling, flings, drag ownership, hover release and a list removed
+mid-gesture. It needs no ROM, window, GPU or SDL. It does not touch a rendered
+menu.
+
+~~~powershell
+cmake --build build --target lambo_frontend_touch_scroll_tests
+ctest --test-dir build -R "^lambo_frontend_touch_scroll$" --output-on-failure
+~~~
+
 ## Vulkan mapped memory
 
 The recording VMA regression exercises production Plume map/unmap methods

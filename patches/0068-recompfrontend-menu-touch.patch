@@ -1,0 +1,281 @@
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -4,6 +4,7 @@
+ #else
+ #include <SDL2/SDL_video.h>
+ #endif
++#include <algorithm>
+ #include <chrono>
+ 
+ #include "rt64_render_hooks.h"
+@@ -12,6 +13,7 @@
+ 
+ #include "RmlUi/Core.h"
+ #include "core/ui_debugger.h"
++#include "core/ui_touch_scroll.h"
+ #include "RmlUi/Core/RenderInterfaceCompatibility.h"
+ #include "RmlUi/../../Source/Core/Elements/ElementLabel.h"
+ #include "RmlUi_Platform_SDL.h"
+@@ -204,6 +206,60 @@
+     Rml::ElementDocument* document;
+ };
+ 
++// Shows the platform's on-screen keyboard while an RmlUi text field has focus.
++// RmlUi asks for it once on focus and once on blur. Platforms without a screen
++// keyboard (desktop) keep SDL's default text input state untouched.
++class TouchSystemInterface : public SystemInterface_SDL {
++public:
++    void SetKeyboardWindow(SDL_Window* new_window) { keyboard_window = new_window; }
++
++    void ActivateKeyboard(Rml::Vector2f caret_position, float line_height) override {
++        if (!SDL_HasScreenKeyboardSupport()) {
++            return;
++        }
++        SDL_Rect rect{ int(caret_position.x), int(caret_position.y), 1, std::max(1, int(line_height)) };
++        SDL_SetTextInputRect(&rect);
++        if (keyboard_window == nullptr || !SDL_IsScreenKeyboardShown(keyboard_window)) {
++            SDL_StartTextInput();
++        }
++    }
++
++    void DeactivateKeyboard() override {
++        if (!SDL_HasScreenKeyboardSupport()) {
++            return;
++        }
++        SDL_StopTextInput();
++    }
++
++private:
++    SDL_Window* keyboard_window = nullptr;
++};
++
++// Feeds SDL's touch-synthesized mouse events to the menu touch gestures.
++// Returns true when RmlUi must not see the event.
++static bool process_touch_event(recompui::detail::TouchScroll& touch, Rml::Context* context, const SDL_Event& event) {
++    switch (event.type) {
++    case SDL_MOUSEBUTTONDOWN:
++        if (event.button.which == SDL_TOUCH_MOUSEID && event.button.button == SDL_BUTTON_LEFT) {
++            touch.press(context, Rml::Vector2f(float(event.button.x), float(event.button.y)));
++        }
++        return false;
++    case SDL_MOUSEMOTION:
++        return event.motion.which == SDL_TOUCH_MOUSEID &&
++            touch.move(context, Rml::Vector2f(float(event.motion.x), float(event.motion.y)), event.motion.timestamp);
++    case SDL_MOUSEBUTTONUP:
++        if (event.button.which == SDL_TOUCH_MOUSEID && event.button.button == SDL_BUTTON_LEFT) {
++            touch.release(event.button.timestamp);
++        }
++        return false;
++    case SDL_FINGERUP:
++        touch.finger_up(context);
++        return false;
++    default:
++        return false;
++    }
++}
++
+ class UIState {
+     bool mouse_is_active_changed = false;
+     std::vector<ContextDetails> shown_contexts{};
+@@ -214,7 +270,8 @@
+     bool await_stick_return_x = false;
+     bool await_stick_return_y = false;
+     int last_active_mouse_position[2] = {0, 0};
+-    std::unique_ptr<SystemInterface_SDL> system_interface;
++    std::unique_ptr<TouchSystemInterface> system_interface;
++    recompui::detail::TouchScroll touch_scroll;
+     recompui::RmlRenderInterface_RT64 render_interface;
+     Rml::Context* context;
+     recompui::UiEventListenerInstancer event_listener_instancer;
+@@ -228,8 +285,9 @@
+ 
+     UIState(SDL_Window* window, plume::RenderInterface* interface, plume::RenderDevice* device) {
+ 
+-        system_interface = std::make_unique<SystemInterface_SDL>();
++        system_interface = std::make_unique<TouchSystemInterface>();
+         system_interface->SetWindow(window);
++        system_interface->SetKeyboardWindow(window);
+         render_interface.init(interface, device);
+ 
+         Rml::SetSystemInterface(system_interface.get());
+@@ -726,6 +784,13 @@
+         }
+ 
+         if (!all_input_is_disabled) {
++            if (!context_capturing_mouse) {
++                ui_state->touch_scroll.reset();
++            }
++            else if (process_touch_event(ui_state->touch_scroll, ui_state->context, cur_event)) {
++                continue;
++            }
++
+             bool is_mouse_input = false;
+             // Implement some additional behavior for specific events on top of what RmlUi normally does with them.
+             switch (cur_event.type) {
+@@ -896,6 +961,8 @@
+ 
+     std::lock_guard lock {ui_state_mutex};
+     ui_state->debugger.shutdown();
++    // Drop the gesture's element observer while RmlUi still owns its pool.
++    ui_state->touch_scroll.reset();
+     Rml::Shutdown();
+     ui_state->unload();
+     ui_state.reset();
+diff --git a/recompui/src/core/ui_touch_scroll.h b/recompui/src/core/ui_touch_scroll.h
+new file mode 100644
+--- /dev/null
++++ b/recompui/src/core/ui_touch_scroll.h
+@@ -0,0 +1,152 @@
++#pragma once
++
++#include <cmath>
++#include <cstdint>
++
++#include "RmlUi/Core.h"
++
++namespace recompui::detail {
++
++// Touch gestures for RmlUi menus. SDL turns the first finger into mouse events,
++// so a tap already clicks. This adds what a mouse does not need:
++// - a vertical drag scrolls the list under the finger;
++// - a drag does not click the element it started on;
++// - a quick release keeps the list moving;
++// - lifting the finger clears the hover state a cursor would leave behind.
++// Presses on draggable elements, such as slider handles, keep RmlUi's own drag.
++//
++// The caller maps SDL's touch-synthesized mouse events onto these calls and
++// skips RmlUi's own handling of an event when a call returns true. Positions
++// are context pixels; times are milliseconds from any monotonic origin.
++class TouchScroll {
++public:
++    // Distance a finger must travel, mostly vertically, before it scrolls.
++    static constexpr float slop_dp = 20.0f;
++    // Release speed, in context pixels per millisecond, that starts a fling.
++    static constexpr float fling_min_speed = 0.3f;
++    // A fling travels the release speed for this long.
++    static constexpr float fling_duration_ms = 300.0f;
++    // A finger that rests this long before lifting does not fling.
++    static constexpr std::uint32_t fling_max_idle_ms = 60;
++
++    void reset() {
++        pressed = false;
++        scrolling = false;
++        container.reset();
++    }
++
++    bool is_scrolling() const { return scrolling; }
++
++    // Pointer finger down. RmlUi still receives the press afterwards.
++    void press(Rml::Context* context, Rml::Vector2f position) {
++        reset();
++        pressed = true;
++        start = position;
++        last_y = position.y;
++        last_time = 0;
++        velocity = 0.0f;
++        // The motion that precedes the press may have been filtered, so place the
++        // pointer where the finger landed before RmlUi resolves the press target.
++        context->ProcessMouseMove(int(position.x), int(position.y), 0);
++        Rml::Element* target = context->GetElementAtPoint(position);
++        if (target != nullptr && !starts_rml_drag(target)) {
++            if (Rml::Element* scroll = vertical_scroll_container(target)) {
++                container = scroll->GetObserverPtr();
++            }
++        }
++    }
++
++    // Pointer finger moved. Returns true when the motion became a scroll and
++    // must not reach RmlUi.
++    bool move(Rml::Context* context, Rml::Vector2f position, std::uint32_t time_ms) {
++        if (!pressed) {
++            return false;
++        }
++        Rml::Element* scroll = container.get();
++        if (scroll == nullptr) {
++            return false;
++        }
++
++        if (!scrolling) {
++            Rml::Vector2f delta = position - start;
++            float slop = slop_dp * context->GetDensityIndependentPixelRatio();
++            if (std::fabs(delta.y) < slop || std::fabs(delta.y) <= std::fabs(delta.x)) {
++                return false;
++            }
++            // Become a scroll: drop the hover chain so the release cannot click the
++            // element the finger started on, and scroll from here without a jump.
++            scrolling = true;
++            context->ProcessMouseLeave();
++            start = position;
++            start_scroll_top = scroll->GetScrollTop();
++            last_y = position.y;
++            last_time = time_ms;
++            return true;
++        }
++
++        scroll->SetScrollTop(start_scroll_top - (position.y - start.y));
++        if (time_ms > last_time) {
++            float instant = (position.y - last_y) / float(time_ms - last_time);
++            velocity = velocity * 0.5f + instant * 0.5f;
++        }
++        last_y = position.y;
++        last_time = time_ms;
++        return true;
++    }
++
++    // Pointer finger released. RmlUi still receives the release afterwards so it
++    // clears the active state; after a scroll the hover chain is empty, so no
++    // click is dispatched.
++    void release(std::uint32_t time_ms) {
++        Rml::Element* scroll = container.get();
++        if (pressed && scrolling && scroll != nullptr && time_ms - last_time <= fling_max_idle_ms &&
++            std::fabs(velocity) >= fling_min_speed) {
++            float top = scroll->GetScrollTop() - velocity * fling_duration_ms;
++            scroll->ScrollTo(Rml::Vector2f(scroll->GetScrollLeft(), top), Rml::ScrollBehavior::Smooth);
++        }
++        reset();
++    }
++
++    // Any finger lifted. The pointer finger lifts after its release; other
++    // fingers lift while it is still pressed and change nothing.
++    void finger_up(Rml::Context* context) {
++        if (!pressed) {
++            context->ProcessMouseLeave();
++        }
++    }
++
++private:
++    bool pressed = false;
++    bool scrolling = false;
++    Rml::Vector2f start{};
++    float start_scroll_top = 0.0f;
++    float last_y = 0.0f;
++    std::uint32_t last_time = 0;
++    float velocity = 0.0f;
++    Rml::ObserverPtr<Rml::Element> container;
++
++    static bool starts_rml_drag(Rml::Element* element) {
++        // Mirrors RmlUi's drag target search in Context::ProcessMouseButtonDown.
++        for (; element != nullptr; element = element->GetParentNode()) {
++            Rml::Style::Drag drag = element->GetComputedValues().drag();
++            if (drag == Rml::Style::Drag::None) {
++                continue;
++            }
++            return drag != Rml::Style::Drag::Block;
++        }
++        return false;
++    }
++
++    static Rml::Element* vertical_scroll_container(Rml::Element* element) {
++        for (; element != nullptr; element = element->GetParentNode()) {
++            Rml::Style::Overflow overflow = element->GetComputedValues().overflow_y();
++            bool scrollable = overflow == Rml::Style::Overflow::Auto || overflow == Rml::Style::Overflow::Scroll;
++            if (scrollable && element->GetScrollHeight() > element->GetClientHeight()) {
++                return element;
++            }
++        }
++        return nullptr;
++    }
++};
++
++} // namespace recompui::detail

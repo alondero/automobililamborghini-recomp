@@ -177,6 +177,42 @@ before the file is read, and a General save must not drop it. The rendered
 launcher and settings pages were not navigated in either mode, and no full game
 build or top-level configure was run.
 
+## Touch input
+
+Status: **Experimental**. The menus accept touch on Android and on any SDL
+platform that reports touch, such as a desktop touch screen.
+
+SDL turns the first finger into mouse events, so a tap selects as a click does.
+Patch 0068 adds what a mouse does not need:
+
+- A vertical drag of more than 20 density-independent pixels scrolls the nearest
+  vertically scrollable list under the finger. Mostly horizontal motion does not.
+- Once a drag scrolls, releasing it does not click the row it started on.
+- A quick release keeps the list moving with RmlUi's smooth scroll.
+- A press on a draggable element, such as a slider handle or a scrollbar bar,
+  keeps RmlUi's own drag.
+- Lifting the finger clears hover, so no row stays highlighted as if a cursor
+  rested on it. Focus is unchanged.
+- A focused text field asks SDL for the on-screen keyboard where SDL reports one.
+  Desktop text input is unchanged.
+
+Only events SDL marks with `SDL_TOUCH_MOUSEID` take this path.
+
+On Android the on-screen pad is a separate view above the game. While a port
+menu owns input (the startup launcher, Settings or a prompt), `GameActivity`
+hides the whole pad, Menu included, so every touch reaches the menu. It polls
+`NativeMenu.isOpen()` every 100 ms. That reads the same published capture state as
+the guest input gate (`lambo::ui::captures_input()`), so it takes no frontend lock.
+Hiding releases any key the pad still held. The pad returns when the menu closes.
+
+`lambo_frontend_touch_scroll` drives the gesture against a headless RmlUi layout:
+taps, jitter, scroll distance, clamping, fling, horizontal motion, a sideways-only
+list, a draggable handle and a list removed mid-gesture.
+`test_android_touch_controls` and `test_android_activity_lifecycle` cover the pad
+rule, the key release and the poll's start and stop. No Android device, desktop
+touch screen or rendered menu was touched for this change; the on-screen keyboard
+and the 100 ms hand-over are **Unverified** on a device.
+
 ## The quit confirmation
 
 Selecting Quit in the settings overlay while the game is running opens a confirmation.

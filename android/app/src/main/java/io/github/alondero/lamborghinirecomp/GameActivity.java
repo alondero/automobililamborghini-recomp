@@ -18,6 +18,22 @@ public final class GameActivity extends SDLActivity implements SurfaceHolder.Cal
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TouchOverlay overlay;
     private SharedPreferences preferences;
+    private boolean menuOpen;
+
+    // A port menu (launcher, Settings, a prompt) opens and closes on the game's own threads.
+    // Polling its published state keeps this one-way, like the controller rule below: the pad
+    // steps aside while a menu is open so every touch reaches the menu, and returns after.
+    static final long MENU_POLL_MS = 100;
+    private final Runnable menuPoll = new Runnable() {
+        @Override public void run() {
+            boolean open = NativeMenu.isOpen();
+            if (open != menuOpen) {
+                menuOpen = open;
+                refreshTouchControls();
+            }
+            handler.postDelayed(this, MENU_POLL_MS);
+        }
+    };
 
     // Android reports controller connects and drops while the game runs, so the overlay
     // follows them without polling and without a native -> Java bridge. A device counts
@@ -69,8 +85,8 @@ public final class GameActivity extends SDLActivity implements SurfaceHolder.Cal
         String stored = preferences == null ? TouchOverlayPolicy.AUTO
             : preferences.getString(TouchOverlayPolicy.KEY, TouchOverlayPolicy.AUTO);
         boolean controller = controllerConnected();
-        overlay.setShown(TouchOverlayPolicy.controlsShown(stored, controller),
-                        TouchOverlayPolicy.menuShown(stored));
+        overlay.setShown(TouchOverlayPolicy.controlsShown(stored, controller, menuOpen),
+                        TouchOverlayPolicy.menuShown(stored, menuOpen));
     }
 
     private static boolean controllerConnected() {
@@ -95,14 +111,18 @@ public final class GameActivity extends SDLActivity implements SurfaceHolder.Cal
         super.onResume();
         // A controller can connect or drop while the app is in the background.
         refreshTouchControls();
+        handler.removeCallbacks(menuPoll);
+        if (overlay != null) handler.post(menuPoll);
     }
 
     @Override protected void onPause() {
+        handler.removeCallbacks(menuPoll);
         releaseTouchControls();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        handler.removeCallbacks(menuPoll);
         InputManager manager = (InputManager) getSystemService(INPUT_SERVICE);
         if (manager != null) manager.unregisterInputDeviceListener(devices);
         super.onDestroy();

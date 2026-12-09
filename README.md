@@ -53,7 +53,7 @@ is experimental and is not supported by release builds.
   pedal bindings, adjust the steering dead zone and response, and tune pre-race
   menu stick sensitivity. You still drive into the pits; optional automatic
   pit-stops then operate the fuel and tyre controls. Android adds touch
-  controls, optional gyro steering and auto-accelerate.
+  controls, touch menus, optional gyro steering and auto-accelerate.
 - **Engine audio.** Each car uses a synthesized engine model based on its
   V12, V10, flat-six or flat-twelve layout. The sound follows the revs,
   accelerator, gear changes and stereo position. Turbocharged cars vent boost.

@@ -130,7 +130,7 @@ public final class TouchControlsTest {
 
         // Menu can stay shown while the rest of the pad is hidden, so Settings stays reachable.
         c = make();
-        boolean shown = TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.AUTO, true);
+        boolean shown = TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.AUTO, true, false);
         check(!shown, "Auto hides the controls while a controller is connected");
         c.setStickVisible(shown);
         for (TouchControls.Button button : c.buttons)
@@ -142,14 +142,19 @@ public final class TouchControlsTest {
 
         // The stored preference: Auto by default, with the launcher cycling through the three
         // choices, while Menu stays available even without a controller in Never mode.
-        check(TouchOverlayPolicy.controlsShown(null, true) == false, "missing preference is Auto");
-        check(TouchOverlayPolicy.controlsShown("junk", true) == false, "unknown preference is Auto");
-        check(TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.AUTO, false), "Auto shows without a controller");
-        check(TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.ALWAYS, true), "Always ignores a controller");
-        check(!TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.NEVER, false), "Never hides without a controller");
-        check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.AUTO), "Auto keeps Menu reachable");
-        check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.ALWAYS), "Always keeps Menu");
-        check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.NEVER), "Never keeps the settings escape route");
+        check(TouchOverlayPolicy.controlsShown(null, true, false) == false, "missing preference is Auto");
+        check(TouchOverlayPolicy.controlsShown("junk", true, false) == false, "unknown preference is Auto");
+        check(TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.AUTO, false, false), "Auto shows without a controller");
+        check(TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.ALWAYS, true, false), "Always ignores a controller");
+        check(!TouchOverlayPolicy.controlsShown(TouchOverlayPolicy.NEVER, false, false), "Never hides without a controller");
+        check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.AUTO, false), "Auto keeps Menu reachable");
+        check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.ALWAYS, false), "Always keeps Menu");
+        check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.NEVER, false), "Never keeps the settings escape route");
+        // An open port menu takes every touch: the whole pad steps aside in every mode.
+        for (String mode : TouchOverlayPolicy.MODES) {
+            check(!TouchOverlayPolicy.controlsShown(mode, false, true), mode + " hides the controls while a menu is open");
+            check(!TouchOverlayPolicy.menuShown(mode, true), mode + " hides Menu while a menu is open");
+        }
         check(TouchOverlayPolicy.summary("junk").equals(TouchOverlayPolicy.summary(TouchOverlayPolicy.AUTO)), "unknown preference is described as Auto");
         check(!TouchOverlayPolicy.summary(TouchOverlayPolicy.ALWAYS).equals(TouchOverlayPolicy.summary(TouchOverlayPolicy.NEVER)), "each choice has its own description");
 

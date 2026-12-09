@@ -107,6 +107,11 @@ disconnects. The Menu button remains, so Settings stays reachable, and the
 launcher offers **Touch controls: Auto / Always / Never**. See
 [Android](ANDROID.md) for the player-facing description.
 
+While a port menu is open (the startup launcher, Settings or a prompt), the
+whole overlay hides, Menu included, in every mode. Touches then reach the menu,
+which scrolls by drag and accepts taps; see
+[touch input](recompfrontend.md#touch-input).
+
 Presence decides this, not the Controls assignment. A gamepad connected but
 assigned to player two or three still hides player one's touch controls on a
 tablet, because the Android layer cannot read the controller profile. The
