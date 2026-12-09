@@ -16,6 +16,8 @@ final class TouchOverlayPolicy {
     static final String STORE = "touch-controls";
     static final String KEY = "mode";
     static final String AUTO = "auto", ALWAYS = "always", NEVER = "never";
+    /** Every choice, in the order the launcher offers them. */
+    static final String[] MODES = {AUTO, ALWAYS, NEVER};
 
     private TouchOverlayPolicy() {}
 
@@ -24,20 +26,21 @@ final class TouchOverlayPolicy {
         return ALWAYS.equals(stored) || NEVER.equals(stored) ? stored : AUTO;
     }
 
-    /** Auto -> Always -> Never -> Auto, for the launcher's toggle. */
-    static String next(String stored) {
+    /** The launcher's label for a choice. */
+    static String name(String stored) {
         switch (normalize(stored)) {
-            case ALWAYS: return NEVER;
-            case NEVER: return AUTO;
-            default: return ALWAYS;
+            case ALWAYS: return "Always";
+            case NEVER: return "Never";
+            default: return "Auto";
         }
     }
 
-    static String label(String stored) {
+    /** One short sentence for the launcher, shown under the selected choice. */
+    static String summary(String stored) {
         switch (normalize(stored)) {
-            case ALWAYS: return "Touch controls: Always";
-            case NEVER: return "Touch controls: Never (Menu stays available)";
-            default: return "Touch controls: Auto (hidden while a gamepad is connected)";
+            case ALWAYS: return "Always shown, even with a gamepad connected.";
+            case NEVER: return "Driving controls hidden. The Menu button stays on screen.";
+            default: return "Hidden while a gamepad is connected. The Menu button stays on screen.";
         }
     }
 

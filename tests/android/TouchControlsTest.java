@@ -150,9 +150,8 @@ public final class TouchControlsTest {
         check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.AUTO), "Auto keeps Menu reachable");
         check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.ALWAYS), "Always keeps Menu");
         check(TouchOverlayPolicy.menuShown(TouchOverlayPolicy.NEVER), "Never keeps the settings escape route");
-        check(TouchOverlayPolicy.next(null).equals(TouchOverlayPolicy.ALWAYS), "Auto cycles to Always");
-        check(TouchOverlayPolicy.next(TouchOverlayPolicy.ALWAYS).equals(TouchOverlayPolicy.NEVER), "Always cycles to Never");
-        check(TouchOverlayPolicy.next(TouchOverlayPolicy.NEVER).equals(TouchOverlayPolicy.AUTO), "Never cycles back to Auto");
+        check(TouchOverlayPolicy.summary("junk").equals(TouchOverlayPolicy.summary(TouchOverlayPolicy.AUTO)), "unknown preference is described as Auto");
+        check(!TouchOverlayPolicy.summary(TouchOverlayPolicy.ALWAYS).equals(TouchOverlayPolicy.summary(TouchOverlayPolicy.NEVER)), "each choice has its own description");
 
         System.out.println("OK");
     }

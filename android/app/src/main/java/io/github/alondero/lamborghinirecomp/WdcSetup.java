@@ -4,9 +4,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -16,7 +14,6 @@ import java.util.function.Consumer;
 
 /** Storage Access Framework adapter for the shared native WDC setup. */
 final class WdcSetup {
-    static final int PICK_ROM = 4;
     private static final int INVALID = 1, DISABLED = 2, ENABLED = 3; // lambo::wdc::State
     private static final int ROM_BYTES = 16 * 1024 * 1024;
     private static final String OVERVIEW =
@@ -33,25 +30,21 @@ final class WdcSetup {
     private final LauncherActivity activity;
     private final Executor executor;
     private final Consumer<Boolean> setBusy;
-    private final Button button;
-    private final TextView status;
+    private final LauncherUi.Row button;
     private final String profile;
     private boolean working;
     private volatile boolean cancel;
 
-    WdcSetup(LauncherActivity activity, LinearLayout layout, Executor executor, Consumer<Boolean> setBusy) {
+    WdcSetup(LauncherActivity activity, LauncherUi ui, LinearLayout layout, Executor executor, Consumer<Boolean> setBusy) {
         this.activity = activity;
         this.executor = executor;
         this.setBusy = setBusy;
         profile = new File(activity.getFilesDir(), "LamborghiniRecomp").getAbsolutePath();
-        button = new Button(activity);
-        button.setText("World Driver Championship tracks");
+        button = ui.row("World Driver Championship tracks", "Set up 58 extra course variants.");
         button.setOnClickListener(view -> open());
         layout.addView(button);
-        status = new TextView(activity);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        layout.addView(status);
-        status.setText("Set up 58 extra course variants.");
+        // Progress and results appear under the entry's explanation.
+        button.state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         executor.execute(() -> {
             try {
                 loadNative();
@@ -60,7 +53,7 @@ final class WdcSetup {
                     if (!activity.isDestroyed() && !working) showState(state);
                 });
             } catch (LinkageError error) {
-                activity.runOnUiThread(() -> status.setText("Course setup is unavailable in this build."));
+                activity.runOnUiThread(() -> button.setState("Course setup is unavailable in this build."));
             }
         });
     }
@@ -70,10 +63,10 @@ final class WdcSetup {
     }
 
     private void showState(int state) {
-        if (state == ENABLED) status.setText("Enabled.");
-        else if (state == DISABLED) status.setText("Disabled. Prepared courses are saved.");
-        else if (state == INVALID) status.setText("Setup needed again. Choose the USA World Driver Championship ROM.");
-        else status.setText("Set up 58 extra course variants.");
+        if (state == ENABLED) button.setState("Enabled.");
+        else if (state == DISABLED) button.setState("Disabled. Prepared courses are saved.");
+        else if (state == INVALID) button.setState("Setup needed again. Choose the USA World Driver Championship ROM.");
+        else button.setState("");
     }
 
     void setOtherWorkBusy(boolean busy) { button.setEnabled(!busy || working); }
@@ -82,7 +75,7 @@ final class WdcSetup {
     private void open() {
         if (working) {
             cancel = true;
-            status.setText("Cancelling preparation…");
+            button.setState("Cancelling preparation…");
             return;
         }
         final int state;
@@ -90,7 +83,7 @@ final class WdcSetup {
             loadNative();
             state = nativeStatus(profile);
         } catch (LinkageError error) {
-            status.setText("Course setup is unavailable in this build.");
+            button.setState("Course setup is unavailable in this build.");
             return;
         }
         boolean prepared = state == ENABLED || state == DISABLED;
@@ -101,7 +94,7 @@ final class WdcSetup {
             .setPositiveButton(state == ENABLED ? "Disable" : prepared ? "Enable" : "Choose ROM", (dialog, which) -> {
                 if (prepared) changeEnabled(state == DISABLED);
                 else activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_ROM);
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PickerResults.WDC_ROM);
             })
             .show();
     }
@@ -110,9 +103,9 @@ final class WdcSetup {
         if (working) return;
         working = true;
         cancel = false;
-        button.setText("Cancel course preparation");
+        button.title.setText("Cancel course preparation");
         setBusy.accept(true);
-        status.setText("Reading World Driver Championship ROM…");
+        button.setState("Reading World Driver Championship ROM…");
         executor.execute(() -> {
             String message;
             File temporary = null;
@@ -144,7 +137,7 @@ final class WdcSetup {
         if (complete == 0 || complete % 4 == 0) {
             activity.runOnUiThread(() -> {
                 if (activity.isDestroyed() || cancel) return;
-                status.setText(complete == 0 ? "Validating ROM…" : "Preparing " + complete + " of 58 courses…");
+                button.setState(complete == 0 ? "Validating ROM…" : "Preparing " + complete + " of 58 courses…");
             });
         }
         return !cancel;
@@ -152,7 +145,7 @@ final class WdcSetup {
 
     private void changeEnabled(boolean enabled) {
         setBusy.accept(true);
-        status.setText("Saving course selection…");
+        button.setState("Saving course selection…");
         executor.execute(() -> {
             try {
                 String result = nativeSetEnabled(profile, enabled);
@@ -170,8 +163,8 @@ final class WdcSetup {
         activity.runOnUiThread(() -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
             working = false;
-            button.setText("World Driver Championship tracks");
-            status.setText(message);
+            button.title.setText("World Driver Championship tracks");
+            button.setState(message);
             setBusy.accept(false);
         });
     }
