@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher only. Colours match LauncherUi; dialogs take their accent from here. -->
+    <style name="Launcher" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#FFC400</item>
+        <item name="android:windowBackground">@color/launcher_ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/launcher_ground</item>
+    </style>
+    <color name="launcher_ground">#0B0C0E</color>
+</resources>

@@ -3,10 +3,19 @@ package io.github.alondero.lamborghinirecomp;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.content.res.ColorStateList;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.ScrollView;
 import java.io.File;
@@ -19,24 +28,44 @@ import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * First screen of the Android app. A rail holds the logo, the ROM state and the
+ * one main action (Import ROM until a ROM is stored, Play afterwards); a list
+ * holds the optional setup. Wide windows show them side by side, narrow ones stacked.
+ */
 public final class LauncherActivity extends Activity {
     private static final int IMPORT_ROM = 1;
     private static final int IMPORT_DRIVER = 2;
     private static final int EXPORT_DIAGNOSTICS = 3;
     private static final String ROM = "Automobili Lamborghini (USA).z64";
     private static final String SHA256 = "cab2467684a58bc19c787423d704a961aa497629763367d9fe691172de58591c";
+    private static final String TITLE = "Automobili Lamborghini: Recompiled";
+    private static final String WELCOME =
+        "This app does not include the game. Choose your own USA cartridge dump (.z64, .v64 or .n64). "
+        + "It is checked and copied into this app.";
+    private static final String[] TOUCH_MODES = {TouchOverlayPolicy.AUTO, TouchOverlayPolicy.ALWAYS, TouchOverlayPolicy.NEVER};
+    private static final String[] TOUCH_NAMES = {"Auto", "Always", "Never"};
     private static final ExecutorService IMPORTS = Executors.newSingleThreadExecutor();
+    private LauncherUi ui;
+    private LinearLayout rail;
+    private LinearLayout list;
+    private ImageView logo;
+    private TextView romState;
     private TextView status;
-    private TextView driverInfo;
+    private ProgressBar progress;
     private Button play;
     private Button select;
-    private Button driver;
-    private Button systemDriver;
-    private Button touchControls;
-    private Button diagnostics;
-    private Button safeGraphics;
+    private final Button[] touchChoices = new Button[TOUCH_MODES.length];
+    private TextView touchSummary;
+    private LauncherUi.Row driver;
+    private LauncherUi.Row systemDriver;
+    private LauncherUi.Row diagnostics;
+    private LauncherUi.Row safeGraphics;
+    private LauncherUi.Row reimport;
     private WdcSetup wdc;
+    private boolean busy;
     private boolean resumed;
+    private int insetLeft, insetTop, insetRight, insetBottom;
 
     @Override protected void onResume() { super.onResume(); resumed = true; }
     @Override protected void onPause() { resumed = false; super.onPause(); }
@@ -47,154 +76,278 @@ public final class LauncherActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        setTitle(TITLE);
         cleanupTemporaryFiles();
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int)(24 * getResources().getDisplayMetrics().density);
-        layout.setPadding(padding, padding, padding, padding);
-        status = new TextView(this);
-        status.setTextSize(20);
-        TextView title = new TextView(this);
-        title.setText("Automobili Lamborghini: Recompiled");
-        title.setTextSize(24);
-        layout.addView(title);
-        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        status.setText(new File(getFilesDir(), ROM).isFile()
-            ? "ROM ready. Choose Play to start."
-            : "Import your own USA cartridge dump to enable Play. Touch controls and Bluetooth/USB gamepads are supported.");
-        layout.addView(status);
-        select = new Button(this);
-        select.setText("Import ROM");
-        select.setOnClickListener(v -> {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            startActivityForResult(intent, IMPORT_ROM);
-        });
-        layout.addView(select);
-        play = new Button(this);
-        play.setText("Play");
-        play.setEnabled(new File(getFilesDir(), ROM).isFile());
+        ui = new LauncherUi(this);
+        buildRail();
+        buildList();
+        showRomState();
+        showDriver();
+        showTouchControls();
+        arrange();
+        // For a gamepad or keyboard, start on the main action.
+        (hasRom() ? play : select).requestFocus();
+    }
+
+    // The manifest keeps this activity across rotation and resizing.
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        arrange();
+    }
+
+    private boolean hasRom() { return new File(getFilesDir(), ROM).isFile(); }
+
+    private void buildRail() {
+        rail = new LinearLayout(this);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        rail.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        logo = new ImageView(this);
+        logo.setImageResource(R.drawable.launcher_logo);
+        logo.setContentDescription(TITLE);
+        rail.addView(logo);
+
+        romState = ui.eyebrow("", LauncherUi.GIALLO);
+        romState.setGravity(Gravity.CENTER_HORIZONTAL);
+        romState.setPadding(0, ui.dp(16), 0, 0);
+        rail.addView(romState, fullWidth());
+
+        // Every result and error is reported here.
+        status = ui.text("", 15, LauncherUi.INK, false);
+        status.setGravity(Gravity.CENTER_HORIZONTAL);
+        status.setPadding(0, ui.dp(8), 0, 0);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        rail.addView(status, fullWidth());
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setIndeterminateTintList(ColorStateList.valueOf(LauncherUi.GIALLO));
+        progress.setVisibility(View.INVISIBLE);
+        rail.addView(progress, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(20)));
+
+        select = ui.primaryButton("Import ROM");
+        select.setOnClickListener(v -> pickRom());
+        rail.addView(select, fullWidth());
+        play = ui.primaryButton("Play");
         play.setOnClickListener(v -> prepare(null));
-        layout.addView(play);
-        wdc = new WdcSetup(this, layout, IMPORTS, this::setBusy);
-        safeGraphics = new Button(this);
-        safeGraphics.setText("Use low graphics settings");
+        rail.addView(play, fullWidth());
+    }
+
+    private void buildList() {
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        list.addView(ui.sectionHeading("Controls"));
+        LinearLayout touch = new LinearLayout(this);
+        touch.setOrientation(LinearLayout.VERTICAL);
+        touch.setPadding(ui.dp(20), ui.dp(6), ui.dp(20), ui.dp(16));
+        touch.addView(ui.text("Touch controls", 17, LauncherUi.INK, true));
+        LinearLayout choices = ui.choiceGroup();
+        for (int i = 0; i < TOUCH_MODES.length; i++) {
+            final String mode = TOUCH_MODES[i];
+            touchChoices[i] = ui.choiceButton(TOUCH_NAMES[i]);
+            touchChoices[i].setContentDescription("Touch controls: " + TOUCH_NAMES[i]);
+            touchChoices[i].setOnClickListener(v -> {
+                getSharedPreferences(TouchOverlayPolicy.STORE, MODE_PRIVATE).edit()
+                    .putString(TouchOverlayPolicy.KEY, mode).apply();
+                showTouchControls();
+            });
+            choices.addView(touchChoices[i], new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        }
+        LinearLayout.LayoutParams choicesPlace = fullWidth();
+        choicesPlace.topMargin = ui.dp(10);
+        touch.addView(choices, choicesPlace);
+        touchSummary = ui.text("", 14, LauncherUi.MUTED, false);
+        touchSummary.setPadding(0, ui.dp(10), 0, 0);
+        touchSummary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        touch.addView(touchSummary);
+        TextView gamepads = ui.text("Bluetooth and USB gamepads work without setup.", 14, LauncherUi.MUTED, false);
+        gamepads.setPadding(0, ui.dp(4), 0, 0);
+        touch.addView(gamepads);
+        list.addView(touch);
+        list.addView(ui.divider());
+
+        list.addView(ui.sectionHeading("Extra tracks"));
+        wdc = new WdcSetup(this, ui, list, IMPORTS, this::setBusy);
+        list.addView(ui.divider());
+
+        list.addView(ui.sectionHeading("If something goes wrong"));
+        safeGraphics = ui.row("Use low graphics settings", "For a game that runs slowly or fails after a graphics change.");
         safeGraphics.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle("Use low graphics settings?")
             .setMessage("For a game that runs slowly or fails after changing graphics. Uses 2x original resolution and the original frame rate; disables anti-aliasing, supersampling, high-precision colour, ray-traced shadows and the developer overlay. Other readable settings are kept. The previous graphics file is backed up. Close the game first, then choose Play after saving. This cannot fix incompatible drivers or mods.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save low settings", (dialog, which) -> recoverGraphics())
             .show());
-        layout.addView(safeGraphics);
-        driverInfo = new TextView(this);
-        driverInfo.setText("GPU driver: " + DriverImport.description(this) + "\nIf graphics fail or look wrong on an Adreno device, import a Mesa Turnip driver ZIP.");
-        layout.addView(driverInfo);
-        driver = new Button(this);
-        driver.setText("Import GPU driver ZIP");
-        driver.setOnClickListener(v -> {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-            startActivityForResult(intent, IMPORT_DRIVER);
-        });
-        layout.addView(driver);
-        systemDriver = new Button(this);
-        systemDriver.setText("Use system GPU driver");
+        list.addView(safeGraphics);
+        list.addView(ui.divider());
+        driver = ui.row("Import GPU driver ZIP", "");
+        driver.setOnClickListener(v -> startActivityForResult(
+            new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_DRIVER));
+        list.addView(driver);
+        list.addView(ui.divider());
+        systemDriver = ui.row("Use system GPU driver", "Go back to the driver that came with this device.");
         systemDriver.setOnClickListener(v -> {
             try {
                 DriverImport.useSystem(this);
-                driverInfo.setText("GPU driver: System GPU driver\nIf graphics fail or look wrong on an Adreno device, import a Mesa Turnip driver ZIP.");
+                status.setText("Using the system GPU driver.");
+                showDriver();
             }
             catch (Exception error) { status.setText(error.getMessage()); }
         });
-        layout.addView(systemDriver);
-        diagnostics = new Button(this);
-        diagnostics.setText("Export diagnostics ZIP");
+        list.addView(systemDriver);
+        list.addView(ui.divider());
+        diagnostics = ui.row("Export diagnostics ZIP", "Save the logs to attach to a bug report. Export before you choose Play again.");
         diagnostics.setOnClickListener(v -> {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                 .putExtra(Intent.EXTRA_TITLE, "lamborghini-diagnostics.zip");
             startActivityForResult(intent, EXPORT_DIAGNOSTICS);
         });
-        layout.addView(diagnostics);
-        // Auto, the default, is what hides the on-screen pad while a gamepad is connected.
-        touchControls = new Button(this);
-        touchControls.setText(TouchOverlayPolicy.label(touchControlsMode()));
-        touchControls.setOnClickListener(v -> {
-            setTouchControlsMode(TouchOverlayPolicy.next(touchControlsMode()));
-            touchControls.setText(TouchOverlayPolicy.label(touchControlsMode()));
-        });
-        layout.addView(touchControls);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(layout);
-        setContentView(scroll);
+        list.addView(diagnostics);
+        list.addView(ui.divider());
+        reimport = ui.row("Import ROM again", "Replace the stored game file with a new copy of your USA dump.");
+        reimport.setOnClickListener(v -> pickRom());
+        list.addView(reimport);
+        list.addView(ui.divider());
+
+        String version = "";
+        try { version = "Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName + ". "; }
+        catch (Exception ignored) { }
+        TextView storage = ui.text(version + "Saves and settings are kept in this app’s storage. "
+            + "Uninstalling the app removes them.", 13, LauncherUi.MUTED, false);
+        storage.setPadding(ui.dp(20), ui.dp(24), ui.dp(20), 0);
+        list.addView(storage);
+        TextView credit = ui.eyebrow("Fan art by Pooterman", LauncherUi.MUTED);
+        credit.setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(28));
+        list.addView(credit);
     }
 
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request == WdcSetup.PICK_ROM && result == RESULT_OK && data != null && data.getData() != null) {
-            wdc.prepare(data.getData());
-        } else if (request == EXPORT_DIAGNOSTICS && result == RESULT_OK && data != null && data.getData() != null) {
-            setBusy(true);
-            status.setText("Exporting diagnostics...");
-            Uri uri = data.getData();
-            IMPORTS.execute(() -> {
-                String message;
-                try (java.io.OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
-                    if (output == null) throw new java.io.IOException("Cannot open destination");
-                    GameDiagnostics.write(this, output);
-                    message = "Diagnostics saved. Attach the ZIP to your bug report.";
-                } catch (Exception error) {
-                    message = "Could not export diagnostics: " + error.getMessage();
-                }
-                final String resultMessage = message;
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    status.setText(resultMessage);
-                    setBusy(false);
-                });
-            });
-        } else if (request == IMPORT_ROM && result == RESULT_OK && data != null && data.getData() != null)
-            prepare(data.getData());
-        else if (request == IMPORT_DRIVER && result == RESULT_OK && data != null && data.getData() != null) {
-            setBusy(true);
-            status.setText("Importing GPU driver…");
-            Uri uri = data.getData();
-            IMPORTS.execute(() -> {
-                String message;
-                try { message = "GPU driver ready: " + DriverImport.install(this, uri); }
-                catch (Exception error) { message = "Cannot import driver: " + error.getMessage(); }
-                final String resultMessage = message;
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    status.setText(resultMessage);
-                    if (resultMessage.startsWith("GPU driver ready: ")) {
-                        driverInfo.setText("GPU driver: " + DriverImport.description(this)
-                            + "\nIf graphics fail or look wrong on an Adreno device, import a Mesa Turnip driver ZIP.");
-                    }
-                    setBusy(false);
-                });
-            });
+    private LinearLayout.LayoutParams fullWidth() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static void detach(View view) {
+        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+    }
+
+    private ScrollView scrolling(View content) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(content);
+        return scroll;
+    }
+
+    /** Places the rail beside the list in a wide window, above it in a narrow one. */
+    private void arrange() {
+        Configuration configuration = getResources().getConfiguration();
+        int width = configuration.screenWidthDp, height = configuration.screenHeightDp;
+        boolean wide = width >= 600 && width > height || width >= 840;
+        View focused = getCurrentFocus();
+        detach(rail);
+        detach(list);
+
+        int art = wide ? Math.max(96, Math.min(220, Math.round(height * 0.42f))) : 176;
+        logo.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(art), ui.dp(art)));
+        rail.setBackground(ui.railBackground(ui.dp(art * 1.5f)));
+        rail.setGravity(wide ? Gravity.CENTER : Gravity.CENTER_HORIZONTAL);
+
+        View content;
+        if (wide) {
+            LinearLayout panes = new LinearLayout(this);
+            panes.setOrientation(LinearLayout.HORIZONTAL);
+            int railWidth = Math.min(420, Math.round(width * 0.42f));
+            panes.addView(scrolling(rail), new LinearLayout.LayoutParams(ui.dp(railWidth), LinearLayout.LayoutParams.MATCH_PARENT));
+            View edge = new View(this);
+            edge.setBackgroundColor(LauncherUi.LINE);
+            panes.addView(edge, new LinearLayout.LayoutParams(Math.max(1, ui.dp(1)), LinearLayout.LayoutParams.MATCH_PARENT));
+            panes.addView(scrolling(list), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+            content = panes;
+        } else {
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.addView(rail, fullWidth());
+            column.addView(ui.divider());
+            column.addView(list, fullWidth());
+            content = scrolling(column);
+        }
+        content.setBackgroundColor(LauncherUi.GROUND);
+        // Android 15 draws under the system bars; keep content clear of them and of cutouts.
+        content.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                insetLeft = bars.left; insetTop = bars.top; insetRight = bars.right; insetBottom = bars.bottom;
+            } else {
+                insetLeft = insets.getSystemWindowInsetLeft(); insetTop = insets.getSystemWindowInsetTop();
+                insetRight = insets.getSystemWindowInsetRight(); insetBottom = insets.getSystemWindowInsetBottom();
+            }
+            pad(wide);
+            return insets;
+        });
+        pad(wide);
+        setContentView(content);
+        if (focused != null) focused.requestFocus();
+    }
+
+    private void pad(boolean wide) {
+        int edge = ui.dp(24);
+        if (wide) {
+            rail.setPadding(edge + insetLeft, edge + insetTop, edge, edge + insetBottom);
+            list.setPadding(0, insetTop, insetRight, insetBottom);
+        } else {
+            rail.setPadding(edge + insetLeft, edge + insetTop, edge + insetRight, edge);
+            list.setPadding(insetLeft, 0, insetRight, insetBottom);
         }
     }
 
-    private String touchControlsMode() {
-        return getSharedPreferences(TouchOverlayPolicy.STORE, MODE_PRIVATE)
-            .getString(TouchOverlayPolicy.KEY, TouchOverlayPolicy.AUTO);
+    private void pickRom() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, IMPORT_ROM);
     }
 
-    private void setTouchControlsMode(String mode) {
-        getSharedPreferences(TouchOverlayPolicy.STORE, MODE_PRIVATE).edit()
-            .putString(TouchOverlayPolicy.KEY, mode).apply();
+    /** First run shows one action, Import ROM. Once a ROM is stored it becomes Play. */
+    private void showRomState() {
+        boolean rom = hasRom();
+        romState.setText(rom ? "USA ROM verified" : "Add your game to start");
+        romState.setTextColor(rom ? LauncherUi.READY : LauncherUi.GIALLO);
+        if (status.length() == 0) status.setText(rom ? "ROM ready. Choose Play to start." : WELCOME);
+        select.setVisibility(rom ? View.GONE : View.VISIBLE);
+        play.setVisibility(rom ? View.VISIBLE : View.GONE);
+        reimport.setVisibility(rom ? View.VISIBLE : View.GONE);
+        select.setEnabled(!busy);
+        play.setEnabled(!busy && rom);
+    }
+
+    private void showDriver() {
+        driver.detail.setText("In use: " + DriverImport.description(this)
+            + ". If graphics fail or look wrong on an Adreno device, import a Mesa Turnip driver ZIP.");
+        systemDriver.setVisibility(DriverImport.imported(this) ? View.VISIBLE : View.GONE);
+    }
+
+    // Auto, the default, is what hides the on-screen pad while a gamepad is connected.
+    private void showTouchControls() {
+        String mode = TouchOverlayPolicy.normalize(getSharedPreferences(TouchOverlayPolicy.STORE, MODE_PRIVATE)
+            .getString(TouchOverlayPolicy.KEY, TouchOverlayPolicy.AUTO));
+        for (int i = 0; i < TOUCH_MODES.length; i++) touchChoices[i].setSelected(TOUCH_MODES[i].equals(mode));
+        touchSummary.setText(TouchOverlayPolicy.summary(mode));
     }
 
     private void setBusy(boolean busy) {
-        select.setEnabled(!busy);
-        play.setEnabled(!busy && new File(getFilesDir(), ROM).isFile());
+        this.busy = busy;
+        progress.setVisibility(busy ? View.VISIBLE : View.INVISIBLE);
+        showRomState();
+        for (Button choice : touchChoices) {
+            choice.setEnabled(!busy);
+            choice.setAlpha(busy ? 0.38f : 1f);
+        }
         driver.setEnabled(!busy);
         systemDriver.setEnabled(!busy);
-        touchControls.setEnabled(!busy);
         diagnostics.setEnabled(!busy);
         safeGraphics.setEnabled(!busy);
+        reimport.setEnabled(!busy);
         wdc.setOtherWorkBusy(busy);
     }
 

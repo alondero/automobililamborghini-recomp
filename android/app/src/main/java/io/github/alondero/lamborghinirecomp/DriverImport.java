@@ -66,6 +66,9 @@ final class DriverImport {
         catch (Exception ignored) { return "System GPU driver"; }
     }
 
+    /** True while an imported driver is selected instead of the device's own. */
+    static boolean imported(Context context) { return selection(context).isFile(); }
+
     static void useSystem(Context context) throws Exception {
         try (DriverLock lock = new DriverLock(context)) {
             Files.deleteIfExists(selection(context).toPath());

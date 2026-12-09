@@ -4,7 +4,6 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
@@ -33,25 +32,23 @@ final class WdcSetup {
     private final LauncherActivity activity;
     private final Executor executor;
     private final Consumer<Boolean> setBusy;
-    private final Button button;
+    private final LauncherUi.Row button;
     private final TextView status;
     private final String profile;
     private boolean working;
     private volatile boolean cancel;
 
-    WdcSetup(LauncherActivity activity, LinearLayout layout, Executor executor, Consumer<Boolean> setBusy) {
+    WdcSetup(LauncherActivity activity, LauncherUi ui, LinearLayout layout, Executor executor, Consumer<Boolean> setBusy) {
         this.activity = activity;
         this.executor = executor;
         this.setBusy = setBusy;
         profile = new File(activity.getFilesDir(), "LamborghiniRecomp").getAbsolutePath();
-        button = new Button(activity);
-        button.setText("World Driver Championship tracks");
+        button = ui.row("World Driver Championship tracks", "Set up 58 extra course variants.");
         button.setOnClickListener(view -> open());
         layout.addView(button);
-        status = new TextView(activity);
+        // Progress and results appear in the entry itself.
+        status = button.detail;
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        layout.addView(status);
-        status.setText("Set up 58 extra course variants.");
         executor.execute(() -> {
             try {
                 loadNative();
@@ -110,7 +107,7 @@ final class WdcSetup {
         if (working) return;
         working = true;
         cancel = false;
-        button.setText("Cancel course preparation");
+        button.title.setText("Cancel course preparation");
         setBusy.accept(true);
         status.setText("Reading World Driver Championship ROM…");
         executor.execute(() -> {
@@ -170,7 +167,7 @@ final class WdcSetup {
         activity.runOnUiThread(() -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
             working = false;
-            button.setText("World Driver Championship tracks");
+            button.title.setText("World Driver Championship tracks");
             status.setText(message);
             setBusy.accept(false);
         });

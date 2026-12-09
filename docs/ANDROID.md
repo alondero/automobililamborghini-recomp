@@ -12,6 +12,13 @@ compatibility. The APK contains no ROM. Import your own USA cartridge dump using
 the launcher; `.z64`, `.v64`, and `.n64` byte orders are accepted and the complete
 ROM is validated before replacing an existing import.
 
+On first start the launcher shows one main button, **Import ROM**. After the
+ROM is accepted that button becomes **Play**. **Import ROM again**, under
+**If something goes wrong**, replaces the stored ROM. Optional setup is listed
+below the main button, or beside it on a wide screen.
+Status: the launcher layout was compiled against the Android 15 API on a host.
+Its appearance on a device is **Unverified**.
+
 Importing stays on the launcher. Choose **Play** when you are ready.
 If graphics changes prevent startup, choose **Use low graphics settings** before
 Play. The confirmation lists the changes. It selects 2x original resolution and
@@ -51,7 +58,7 @@ reconnecting hides them again, without restarting. Hiding releases everything
 the controls held, so the accelerator, brake, or a steering direction cannot
 stay pressed.
 
-The launcher's **Touch controls** button selects the behaviour: **Auto**, the
+The launcher's **Touch controls** choice selects the behaviour: **Auto**, the
 default, hides the controls while a controller is connected; **Always** keeps
 them; **Never** hides the driving controls. **Menu stays available in every mode**,
 so Settings remains reachable if a controller disconnects. The choice is stored on the
@@ -86,8 +93,8 @@ instead of the variable-size table RT64 normally uses.
 The launcher can also import an AdrenoTools-compatible Mesa Turnip ZIP on
 Android 9+ without root. Try this if graphics fail to start or look wrong.
 Select **Import GPU driver ZIP**, choose a driver for your GPU, then select
-**Play**. **Use system GPU driver** restores the default for subsequent game
-launches. Driver files remain private to this app; they are not bundled in the
+**Play**. **Use system GPU driver** appears while an imported driver is
+selected and restores the default for subsequent game launches. Driver files remain private to this app; they are not bundled in the
 APK. Custom Adreno drivers are specific to Qualcomm hardware; they are not a
 compatibility solution for Mali GPUs.
 
