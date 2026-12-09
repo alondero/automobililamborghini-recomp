@@ -39,8 +39,12 @@ is published at all. The maintainer's own `gh` token also reads the private
 texture repository; set it with
 
 ~~~text
-gh auth token | gh secret set TEXTURE_PACK_READ_TOKEN -R alondero/automobililamborghini-recomp
+gh secret set TEXTURE_PACK_READ_TOKEN --body "$(gh auth token)" -R alondero/automobililamborghini-recomp
 ~~~
+
+Pass the token as an argument from a POSIX shell. Piping one native command
+into another through PowerShell rewrites the value, and the workflow then
+fails with `gh: Bad credentials (HTTP 401)`. See gotcha 5.
 
 ## Flow
 

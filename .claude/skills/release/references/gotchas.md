@@ -1,6 +1,6 @@
 # Gotchas
 
-Four non-obvious things that have all bitten us in this project's release
+Five non-obvious things that have all bitten us in this project's release
 flow. Read this before doing anything; if a `gh` command in the skill
 behaves unexpectedly, the answer is usually here.
 
@@ -91,6 +91,34 @@ in-flight workflow but is the user-facing release body. Step 5 of the skill
 (`update-notes.sh`) replaces it with the real release notes drafted from
 `release-notes-template.md`. If you skip step 5, users downloading the binary
 see a generated stub instead of the release notes.
+
+## 5. Set the texture token with `--body`, not with a pipe
+
+The `package-hd-textures` job reads `secrets.TEXTURE_PACK_READ_TOKEN` as
+`GH_TOKEN` and calls `gh api` against the private texture repository.
+
+**Symptom**: the job fails in about four seconds with
+
+```text
+gh: Bad credentials (HTTP 401)
+```
+
+**Cause**: the secret was written from a pipeline such as
+`gh auth token | gh secret set TEXTURE_PACK_READ_TOKEN`. On Windows the
+PowerShell pipeline re-encodes the native command's output, so the stored
+value is no longer a valid credential. GitHub accepts the secret and the
+workflow receives it; the API rejects it.
+
+**Fix**: set the secret from a POSIX shell with the value as an argument, so
+the bytes are not rewritten:
+
+```bash
+gh secret set TEXTURE_PACK_READ_TOKEN --body "$(gh auth token)" -R alondero/automobililamborghini-recomp
+```
+
+After fixing the secret, re-run the failed job with
+`gh run rerun <run-id> --failed`. The build jobs that already succeeded keep
+their artifacts, so only the failed job and the release job run again.
 
 ## Quick diagnostic flow
 
