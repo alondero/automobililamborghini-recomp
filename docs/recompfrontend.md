@@ -188,7 +188,10 @@ Patch 0068 adds what a mouse does not need:
 - A vertical drag of more than 20 density-independent pixels scrolls the nearest
   vertically scrollable list under the finger. Mostly horizontal motion does not.
 - Once a drag scrolls, releasing it does not click the row it started on.
-- A quick release keeps the list moving with RmlUi's smooth scroll.
+- A release faster than 0.3 density-independent pixels per millisecond keeps
+  the list moving with RmlUi's smooth scroll.
+- Dragging past either end holds the list there and re-anchors, so reversing
+  scrolls back at once.
 - A press on a draggable element, such as a slider handle or a scrollbar bar,
   keeps RmlUi's own drag.
 - Lifting the finger clears hover, so no row stays highlighted as if a cursor
@@ -206,8 +209,14 @@ the guest input gate (`lambo::ui::captures_input()`), so it takes no frontend lo
 Hiding releases any key the pad still held. The pad returns when the menu closes.
 
 `lambo_frontend_touch_scroll` drives the gesture against a headless RmlUi layout:
-taps, jitter, scroll distance, clamping, fling, horizontal motion, a sideways-only
-list, a draggable handle and a list removed mid-gesture.
+taps, jitter, scroll distance, clamping and reversal at an end, fling and its
+density scaling, horizontal motion, a sideways-only list, a draggable handle and a
+list removed mid-gesture. Native CI configures with every patch and runs it.
+
+Upstream comparison: on 2026-12-09, RecompFrontend `main` at `2ddbfc8` had no
+touch handling, used the plain RmlUi SDL system interface, and pinned the same
+RmlUi 6.0 commit. The change is generic but kept as a local patch; see the
+[patch inventory](../patches/README.md).
 `test_android_touch_controls` and `test_android_activity_lifecycle` cover the pad
 rule, the key release and the poll's start and stop. No Android device, desktop
 touch screen or rendered menu was touched for this change; the on-screen keyboard

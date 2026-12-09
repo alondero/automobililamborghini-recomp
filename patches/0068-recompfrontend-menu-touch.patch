@@ -64,7 +64,7 @@ diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
 +            touch.move(context, Rml::Vector2f(float(event.motion.x), float(event.motion.y)), event.motion.timestamp);
 +    case SDL_MOUSEBUTTONUP:
 +        if (event.button.which == SDL_TOUCH_MOUSEID && event.button.button == SDL_BUTTON_LEFT) {
-+            touch.release(event.button.timestamp);
++            touch.release(context, event.button.timestamp);
 +        }
 +        return false;
 +    case SDL_FINGERUP:
@@ -126,7 +126,7 @@ diff --git a/recompui/src/core/ui_touch_scroll.h b/recompui/src/core/ui_touch_sc
 new file mode 100644
 --- /dev/null
 +++ b/recompui/src/core/ui_touch_scroll.h
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,161 @@
 +#pragma once
 +
 +#include <cmath>
@@ -151,8 +151,8 @@ new file mode 100644
 +public:
 +    // Distance a finger must travel, mostly vertically, before it scrolls.
 +    static constexpr float slop_dp = 20.0f;
-+    // Release speed, in context pixels per millisecond, that starts a fling.
-+    static constexpr float fling_min_speed = 0.3f;
++    // Release speed, in density-independent pixels per millisecond, that starts a fling.
++    static constexpr float fling_min_speed_dp = 0.3f;
 +    // A fling travels the release speed for this long.
 +    static constexpr float fling_duration_ms = 300.0f;
 +    // A finger that rests this long before lifting does not fling.
@@ -213,7 +213,15 @@ new file mode 100644
 +            return true;
 +        }
 +
-+        scroll->SetScrollTop(start_scroll_top - (position.y - start.y));
++        const float wanted = start_scroll_top - (position.y - start.y);
++        scroll->SetScrollTop(wanted);
++        const float actual = scroll->GetScrollTop();
++        if (std::fabs(actual - wanted) > 0.5f) {
++            // Clamped at an end: anchor here, so reversing scrolls back at once
++            // instead of first retracing the overshoot.
++            start_scroll_top = actual;
++            start.y = position.y;
++        }
 +        if (time_ms > last_time) {
 +            float instant = (position.y - last_y) / float(time_ms - last_time);
 +            velocity = velocity * 0.5f + instant * 0.5f;
@@ -226,10 +234,11 @@ new file mode 100644
 +    // Pointer finger released. RmlUi still receives the release afterwards so it
 +    // clears the active state; after a scroll the hover chain is empty, so no
 +    // click is dispatched.
-+    void release(std::uint32_t time_ms) {
++    void release(Rml::Context* context, std::uint32_t time_ms) {
 +        Rml::Element* scroll = container.get();
++        const float min_speed = fling_min_speed_dp * context->GetDensityIndependentPixelRatio();
 +        if (pressed && scrolling && scroll != nullptr && time_ms - last_time <= fling_max_idle_ms &&
-+            std::fabs(velocity) >= fling_min_speed) {
++            std::fabs(velocity) >= min_speed) {
 +            float top = scroll->GetScrollTop() - velocity * fling_duration_ms;
 +            scroll->ScrollTo(Rml::Vector2f(scroll->GetScrollLeft(), top), Rml::ScrollBehavior::Smooth);
 +        }

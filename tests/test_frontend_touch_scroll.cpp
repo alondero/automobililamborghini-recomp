@@ -94,7 +94,7 @@ struct Finger {
     }
     void up(std::uint32_t wait_ms = 16) {
         time += wait_ms;
-        touch.release(time);
+        touch.release(context, time);
         context->ProcessMouseButtonUp(0, 0);
         touch.finger_up(context);
     }
@@ -161,6 +161,42 @@ int main() {
     finger.move(100, 400, 200);
     finger.up(200);
     check(list->GetScrollTop() == 0.0f, "scroll clamps at the top");
+
+    // Dragging past an end and reversing scrolls back at once, without first
+    // retracing the overshoot.
+    finger.down(100, 100);
+    finger.move(100, 130);
+    finger.move(100, 400, 200);
+    check(list->GetScrollTop() == 0.0f, "overshoot holds the top");
+    finger.move(100, 350, 200);
+    check(std::fabs(list->GetScrollTop() - 50.0f) < 0.5f, "reversing after an overshoot scrolls at once");
+    finger.up(200);
+    list->SetScrollTop(0.0f);
+
+    // The fling threshold is in density-independent pixels. A release at about
+    // 0.35 context px/ms flings at density 1 but not at density 2.
+    for (float density : {1.0f, 2.0f}) {
+        context->SetDensityIndependentPixelRatio(density);
+        context->Update();
+        list->SetScrollTop(0.0f);
+        finger.down(100, 280);
+        finger.move(100, 280 - 25 * density, 20);
+        finger.move(100, 272 - 25 * density, 20);
+        finger.move(100, 264 - 25 * density, 20);
+        finger.move(100, 256 - 25 * density, 20);
+        const float released_at = list->GetScrollTop();
+        finger.up(10);
+        for (int frame = 0; frame < 120; ++frame) {
+            clock.now += 1.0 / 60.0;
+            context->Update();
+        }
+        const bool flung = list->GetScrollTop() > released_at + 1.0f;
+        check(flung == (density == 1.0f), density == 1.0f ? "0.35 px/ms flings at density 1"
+                                                           : "0.35 px/ms does not fling at density 2");
+    }
+    context->SetDensityIndependentPixelRatio(1.0f);
+    context->Update();
+    list->SetScrollTop(0.0f);
 
     // A quick release keeps the list moving.
     finger.down(100, 280);
