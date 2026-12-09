@@ -22,8 +22,9 @@ independently of tyre spray.
 Rain intensity and Camera droplets are independent settings. All three apply
 when the next race loads. Texture packs do not select the rain style.
 
-Package 0.3.0 requires v0.11.0 or newer and the `lambo_register_rain_v1` base export. An older port
-rejects the package rather than partially loading its effects. No ray-tracing
+Package 0.4.0 requires v0.11.0 or newer and the `lambo_register_rain_v1` and
+`lambo_register_ai_maneuver_cap_v1` base exports. An older port rejects the
+package rather than partially loading its effects. No ray-tracing
 hardware is required. The diagnostic software renderer retains its original
 output; these effects require RT64.
 
