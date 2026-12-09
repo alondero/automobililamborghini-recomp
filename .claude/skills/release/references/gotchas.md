@@ -104,10 +104,11 @@ gh: Bad credentials (HTTP 401)
 ```
 
 **Cause**: the secret was written from a pipeline such as
-`gh auth token | gh secret set TEXTURE_PACK_READ_TOKEN`. On Windows the
-PowerShell pipeline re-encodes the native command's output, so the stored
-value is no longer a valid credential. GitHub accepts the secret and the
-workflow receives it; the API rejects it.
+`gh auth token | gh secret set TEXTURE_PACK_READ_TOKEN`. The runner received
+a value the API rejected, so the failure was in the credential and not in a
+missing secret. The exact difference between the piped value and the
+`--body` value was not determined: secret values cannot be read back, and
+the token itself decoded to 40 clean characters in the shell that wrote it.
 
 **Fix**: set the secret from a POSIX shell with the value as an argument, so
 the bytes are not rewritten:

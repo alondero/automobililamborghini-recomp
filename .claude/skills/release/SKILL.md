@@ -42,9 +42,9 @@ texture repository; set it with
 gh secret set TEXTURE_PACK_READ_TOKEN --body "$(gh auth token)" -R alondero/automobililamborghini-recomp
 ~~~
 
-Pass the token as an argument from a POSIX shell. Piping one native command
-into another through PowerShell rewrites the value, and the workflow then
-fails with `gh: Bad credentials (HTTP 401)`. See gotcha 5.
+Pass the token as an argument from a POSIX shell. A secret written by piping
+one native command into another was rejected by the API, and the workflow
+failed with `gh: Bad credentials (HTTP 401)`. See gotcha 5.
 
 ## Flow
 
