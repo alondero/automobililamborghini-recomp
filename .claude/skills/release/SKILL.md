@@ -13,11 +13,11 @@ sequence, and the only variable part is the release-notes body. Scripts in
 
 The expected output is a published GitHub release at
 `https://github.com/alondero/automobililamborghini-recomp/releases/tag/<tag>`
-with `draft: false, prerelease: false` (matching v0.1.0 / v0.3.0 / v0.4.0 /
-v0.4.1 / v0.4.2 — see `references/prior-release-format.md`), the workflow's
+with `draft: false, prerelease: false` (every published release, from v0.1.0
+through v0.11.1), the workflow's
 platform builds (Linux, Windows, and Android), JP weather mod, and HD texture
-pack with its metadata ZIP attached. Replace the
-`Automated build from commit ...` placeholder with the release notes.
+pack with its metadata ZIP attached. Replace the workflow's generated
+placeholder body with the release notes.
 
 ## When to invoke
 
@@ -33,7 +33,14 @@ we've got", "release 0.5.0", or references this skill by name (`/release`).
 
 Before tagging, confirm the port repository has the Actions secret
 `TEXTURE_PACK_READ_TOKEN`. Use a fine-grained token with **Contents: Read-only**
-on `alondero/automobili-lamborghini-textures`.
+on `alondero/automobili-lamborghini-textures`. The `package-hd-textures`
+job fails without it, and the `release` job depends on that job, so nothing
+is published at all. The maintainer's own `gh` token also reads the private
+texture repository; set it with
+
+~~~text
+gh auth token | gh secret set TEXTURE_PACK_READ_TOKEN -R alondero/automobililamborghini-recomp
+~~~
 
 ## Flow
 
@@ -58,15 +65,28 @@ Read each PR's body via `gh pr view <N>` for the prose context.
 ### 2. Tag the merge commit and dispatch the workflow
 
 ```
-./scripts/tag-and-dispatch.sh <version>
+./scripts/tag-and-dispatch.sh <version> "<changelog>"
 ```
 
+Push the release commit to `main` first. The script refuses to tag a commit
+that is not the tip of `origin/main`.
+
 Does, in order:
-1. Find the merge commit at HEAD on `main`
-2. `git tag <version> <merge-sha>`
+1. Confirm HEAD on `main` is the tip of `origin/main` and is a merged pull
+   request or a release commit
+2. `git tag <version> <sha>`
 3. `git push origin <version>`
 4. `gh workflow run "Build & Release" --ref main \
-        -f tag=<version> -f prerelease=false -f draft=false`
+        -f tag=<version> -f changelog=<changelog> \
+        -f prerelease=false -f draft=false`
+
+The workflow takes a required `changelog` input. The script reads it from its
+second argument, or from the `CHANGELOG` / `CHANGELOG_FILE` variables. The
+workflow writes it into the placeholder body, which step 5 replaces.
+
+This port squash-merges pull requests, so the release commit is the squash
+commit at the tip of `main` rather than a two-parent merge. The script accepts
+both shapes.
 
 The script does NOT take `--prerelease=true --draft=true`. Those flags trigger
 the `untagged-<id>` URL trap documented in `references/gotchas.md` — every
@@ -101,10 +121,12 @@ Checks, in order:
 2. Release accessible via `gh api .../releases/tags/<version>` (not 404)
 3. `html_url` ends with `releases/tag/<version>` (NOT `untagged-<id>`)
 4. `isDraft: false`, `isPrerelease: false`
-5. Platform builds and HD texture pack files uploaded
-   (`lamborghini-recomp-{linux,windows}-x64.zip`,
-   `lamborghini-recomp-android-arm64.apk`, `automobili-lamborghini-rt64-hd.rtz`,
-   and `automobili-lamborghini-rt64-hd-metadata.zip`)
+5. Platform builds, the weather package and the HD texture pack files
+   uploaded (`lamborghini-recomp-<version>-linux-x64.tar.gz`,
+   `lamborghini-recomp-<version>-windows-x64.zip`,
+   `lamborghini-recomp-<version>-android-arm64.apk`, `lambo_jp_weather.nrm`,
+   `automobili-lamborghini-rt64-hd.rtz`, and
+   `automobili-lamborghini-rt64-hd-metadata.zip`)
 
 If any check fails, prints a diagnostic and exits non-zero. Common failures:
 - workflow hasn't finished → re-run after a moment
@@ -122,7 +144,8 @@ workflow creates the release with `--title` set to the bare tag, so without this
 step the title is `v0.7.2` instead of `Automobili Lamborghini Recompiled v0.7.2`.
 The script applies the project prefix; export `RELEASE_TITLE` to override it.
 The notes file should match the
-template in `references/release-notes-template.md`.
+template in `references/release-notes-template.md`, which follows the section
+shape of v0.11.0 and v0.11.1.
 
 ## Variable parts (handled by Claude)
 
@@ -148,5 +171,6 @@ Read these when you need them — don't load them all upfront.
   the actual GitHub flag values vs body copy, the workflow's placeholder
   notes). Read this before doing anything.
 - `references/prior-release-format.md` — the v0.1.0 / v0.3.0 / v0.4.0 /
-  v0.4.1 / v0.4.2 release bodies side-by-side, so you can match the
-  voice and structure for the new notes.
+  v0.4.1 / v0.4.2 release bodies side-by-side. Those releases used an older
+  section shape; the current shape is in
+  `references/release-notes-template.md`.

@@ -48,15 +48,22 @@ issue/PR reference in the subject. Feature commits come and go; merge
 commits mark the "this PR landed on main" moment, which is what release
 notes link to.
 
-The `tag-and-dispatch.sh` script enforces this — it refuses to tag if HEAD
-isn't a merge commit.
+The `tag-and-dispatch.sh` script enforces the same rule. It refuses to tag
+unless HEAD is the tip of `origin/main` and its subject is a merge commit, a
+squash-merged pull request (`(#NNN)`) or a `chore(release):` commit.
+
+**Squash merges.** This port squash-merges pull requests, so since v0.11.0 the
+release tag points at the squash commit at the tip of `main` rather than a
+two-parent merge. The point of the rule is unchanged: tag the commit that
+carries the merged work, never a commit that still lives on a feature branch.
 
 ## 3. The release's `prerelease` flag is `false` — "Pre-release quality" is body copy
 
 This is a contradiction in the project's release naming that's confused
 every new contributor (and me, twice):
 
-- The release notes' opening blockquote says "**Pre-release quality.**"
+- The older release notes' opening blockquote says "**Pre-release quality.**"
+  (releases from v0.11.0 onwards dropped the blockquote and kept the rule)
 - The GitHub release's `prerelease` flag is **false**.
 
 The blockquote is the *project's* self-description (mirror of semver's
@@ -75,13 +82,15 @@ The `Build & Release` workflow's release job runs:
 
 ```bash
 gh release create "$tag" <assets> \
-  --notes "Automated build from commit $GITHUB_SHA. ..."
+  --notes-file release-notes.md
 ```
 
-That placeholder is fine for the in-flight workflow but is the user-facing
-release body. Step 5 of the skill (`update-notes.sh`) replaces it with the
-real release notes drafted from `release-notes-template.md`. If you skip
-step 5, users downloading the binary see a useless placeholder.
+where `release-notes.md` holds a generated header, the `changelog` input, the
+platform list and the ROM checksum block. That generated body is fine for the
+in-flight workflow but is the user-facing release body. Step 5 of the skill
+(`update-notes.sh`) replaces it with the real release notes drafted from
+`release-notes-template.md`. If you skip step 5, users downloading the binary
+see a generated stub instead of the release notes.
 
 ## Quick diagnostic flow
 
@@ -94,7 +103,7 @@ If a release looks wrong, walk down this list:
    - `untagged-` in url → `--draft` trap (gotcha #1)
    - `isDraft: true` → publish via UI or `gh release edit <tag> --draft=false`
    - `isPrerelease: true` → almost certainly a misconfig (gotcha #3)
-4. `gh release view <tag> --json body --jq '.body' | head -n 3` — placeholder
+4. `gh release view <tag> --json body --jq '.body' | head -n 3` — generated
    notes? Run `update-notes.sh`.
 
 `verify-release.sh` automates all of this; trust its output.
