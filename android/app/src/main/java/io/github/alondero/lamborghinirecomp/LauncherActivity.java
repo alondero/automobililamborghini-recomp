@@ -34,17 +34,12 @@ import java.util.concurrent.Executors;
  * holds the optional setup. Wide windows show them side by side, narrow ones stacked.
  */
 public final class LauncherActivity extends Activity {
-    private static final int IMPORT_ROM = 1;
-    private static final int IMPORT_DRIVER = 2;
-    private static final int EXPORT_DIAGNOSTICS = 3;
     private static final String ROM = "Automobili Lamborghini (USA).z64";
     private static final String SHA256 = "cab2467684a58bc19c787423d704a961aa497629763367d9fe691172de58591c";
     private static final String TITLE = "Automobili Lamborghini: Recompiled";
     private static final String WELCOME =
         "This app does not include the game. Choose your own USA cartridge dump (.z64, .v64 or .n64). "
         + "It is checked and copied into this app.";
-    private static final String[] TOUCH_MODES = {TouchOverlayPolicy.AUTO, TouchOverlayPolicy.ALWAYS, TouchOverlayPolicy.NEVER};
-    private static final String[] TOUCH_NAMES = {"Auto", "Always", "Never"};
     private static final ExecutorService IMPORTS = Executors.newSingleThreadExecutor();
     private LauncherUi ui;
     private LinearLayout rail;
@@ -55,7 +50,7 @@ public final class LauncherActivity extends Activity {
     private ProgressBar progress;
     private Button play;
     private Button select;
-    private final Button[] touchChoices = new Button[TOUCH_MODES.length];
+    private final Button[] touchChoices = new Button[TouchOverlayPolicy.MODES.length];
     private TextView touchSummary;
     private LauncherUi.Row driver;
     private LauncherUi.Row systemDriver;
@@ -77,6 +72,7 @@ public final class LauncherActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setTitle(TITLE);
+        drawBehindSystemBars();
         cleanupTemporaryFiles();
         ui = new LauncherUi(this);
         buildRail();
@@ -95,6 +91,65 @@ public final class LauncherActivity extends Activity {
         arrange();
     }
 
+    // Android 15 always draws under the system bars. Ask for the same on older
+    // versions, so pad() is the only place that keeps content clear of them.
+    @SuppressWarnings("deprecation")
+    private void drawBehindSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        PickerResults.deliver(request, result == RESULT_OK, data == null ? null : data.getData(),
+            new PickerResults.Actions<Uri>() {
+                @Override public void importRom(Uri file) { prepare(file); }
+                @Override public void importDriver(Uri file) { LauncherActivity.this.importDriver(file); }
+                @Override public void exportDiagnostics(Uri destination) { LauncherActivity.this.exportDiagnostics(destination); }
+                @Override public void prepareTracks(Uri file) { wdc.prepare(file); }
+            });
+    }
+
+    private void exportDiagnostics(Uri uri) {
+        setBusy(true);
+        status.setText("Exporting diagnostics...");
+        IMPORTS.execute(() -> {
+            String message;
+            try (java.io.OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+                if (output == null) throw new java.io.IOException("Cannot open destination");
+                GameDiagnostics.write(this, output);
+                message = "Diagnostics saved. Attach the ZIP to your bug report.";
+            } catch (Exception error) {
+                message = "Could not export diagnostics: " + error.getMessage();
+            }
+            final String resultMessage = message;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                status.setText(resultMessage);
+                setBusy(false);
+            });
+        });
+    }
+
+    private void importDriver(Uri uri) {
+        setBusy(true);
+        status.setText("Importing GPU driver\u2026");
+        IMPORTS.execute(() -> {
+            String message;
+            try { message = "GPU driver ready: " + DriverImport.install(this, uri); }
+            catch (Exception error) { message = "Cannot import driver: " + error.getMessage(); }
+            final String resultMessage = message;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                status.setText(resultMessage);
+                // Shows the new driver's name and reveals Use system GPU driver.
+                showDriver();
+                setBusy(false);
+            });
+        });
+    }
+
     private boolean hasRom() { return new File(getFilesDir(), ROM).isFile(); }
 
     private void buildRail() {
@@ -104,7 +159,8 @@ public final class LauncherActivity extends Activity {
 
         logo = new ImageView(this);
         logo.setImageResource(R.drawable.launcher_logo);
-        logo.setContentDescription(TITLE);
+        // The window title already names the app; the art adds nothing for a screen reader.
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         rail.addView(logo);
 
         romState = ui.eyebrow("", LauncherUi.GIALLO);
@@ -143,10 +199,10 @@ public final class LauncherActivity extends Activity {
         touch.setPadding(ui.dp(20), ui.dp(6), ui.dp(20), ui.dp(16));
         touch.addView(ui.text("Touch controls", 17, LauncherUi.INK, true));
         LinearLayout choices = ui.choiceGroup();
-        for (int i = 0; i < TOUCH_MODES.length; i++) {
-            final String mode = TOUCH_MODES[i];
-            touchChoices[i] = ui.choiceButton(TOUCH_NAMES[i]);
-            touchChoices[i].setContentDescription("Touch controls: " + TOUCH_NAMES[i]);
+        for (int i = 0; i < touchChoices.length; i++) {
+            final String mode = TouchOverlayPolicy.MODES[i];
+            touchChoices[i] = ui.choiceButton(TouchOverlayPolicy.name(mode));
+            touchChoices[i].setContentDescription("Touch controls: " + TouchOverlayPolicy.name(mode));
             touchChoices[i].setOnClickListener(v -> {
                 getSharedPreferences(TouchOverlayPolicy.STORE, MODE_PRIVATE).edit()
                     .putString(TouchOverlayPolicy.KEY, mode).apply();
@@ -183,7 +239,7 @@ public final class LauncherActivity extends Activity {
         list.addView(ui.divider());
         driver = ui.row("Import GPU driver ZIP", "");
         driver.setOnClickListener(v -> startActivityForResult(
-            new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_DRIVER));
+            new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PickerResults.IMPORT_DRIVER));
         list.addView(driver);
         list.addView(ui.divider());
         systemDriver = ui.row("Use system GPU driver", "Go back to the driver that came with this device.");
@@ -202,7 +258,7 @@ public final class LauncherActivity extends Activity {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                 .putExtra(Intent.EXTRA_TITLE, "lamborghini-diagnostics.zip");
-            startActivityForResult(intent, EXPORT_DIAGNOSTICS);
+            startActivityForResult(intent, PickerResults.EXPORT_DIAGNOSTICS);
         });
         list.addView(diagnostics);
         list.addView(ui.divider());
@@ -305,7 +361,7 @@ public final class LauncherActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        startActivityForResult(intent, IMPORT_ROM);
+        startActivityForResult(intent, PickerResults.IMPORT_ROM);
     }
 
     /** First run shows one action, Import ROM. Once a ROM is stored it becomes Play. */
@@ -331,7 +387,7 @@ public final class LauncherActivity extends Activity {
     private void showTouchControls() {
         String mode = TouchOverlayPolicy.normalize(getSharedPreferences(TouchOverlayPolicy.STORE, MODE_PRIVATE)
             .getString(TouchOverlayPolicy.KEY, TouchOverlayPolicy.AUTO));
-        for (int i = 0; i < TOUCH_MODES.length; i++) touchChoices[i].setSelected(TOUCH_MODES[i].equals(mode));
+        for (int i = 0; i < touchChoices.length; i++) touchChoices[i].setSelected(TouchOverlayPolicy.MODES[i].equals(mode));
         touchSummary.setText(TouchOverlayPolicy.summary(mode));
     }
 
@@ -341,7 +397,7 @@ public final class LauncherActivity extends Activity {
         showRomState();
         for (Button choice : touchChoices) {
             choice.setEnabled(!busy);
-            choice.setAlpha(busy ? 0.38f : 1f);
+            choice.setAlpha(busy ? LauncherUi.DISABLED : 1f);
         }
         driver.setEnabled(!busy);
         systemDriver.setEnabled(!busy);

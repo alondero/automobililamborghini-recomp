@@ -16,8 +16,11 @@ On first start the launcher shows one main button, **Import ROM**. After the
 ROM is accepted that button becomes **Play**. **Import ROM again**, under
 **If something goes wrong**, replaces the stored ROM. Optional setup is listed
 below the main button, or beside it on a wide screen.
-Status: the launcher layout was compiled against the Android 15 API on a host.
-Its appearance on a device is **Unverified**.
+Status: **Unverified** on a device. The launcher has not been built into an
+APK since this layout was added, so its theme and logo resources, its handling
+of system bars, and its appearance are untested. A host test checks only that
+each file picker result reaches its action
+(`tests/test_android_launcher_results.py`).
 
 Importing stays on the launcher. Choose **Play** when you are ready.
 If graphics changes prevent startup, choose **Use low graphics settings** before

@@ -16,12 +16,23 @@ final class TouchOverlayPolicy {
     static final String STORE = "touch-controls";
     static final String KEY = "mode";
     static final String AUTO = "auto", ALWAYS = "always", NEVER = "never";
+    /** Every choice, in the order the launcher offers them. */
+    static final String[] MODES = {AUTO, ALWAYS, NEVER};
 
     private TouchOverlayPolicy() {}
 
     /** Missing or unknown stored values fall back to Auto, so a fresh install is fixed. */
     static String normalize(String stored) {
         return ALWAYS.equals(stored) || NEVER.equals(stored) ? stored : AUTO;
+    }
+
+    /** The launcher's label for a choice. */
+    static String name(String stored) {
+        switch (normalize(stored)) {
+            case ALWAYS: return "Always";
+            case NEVER: return "Never";
+            default: return "Auto";
+        }
     }
 
     /** One short sentence for the launcher, shown under the selected choice. */

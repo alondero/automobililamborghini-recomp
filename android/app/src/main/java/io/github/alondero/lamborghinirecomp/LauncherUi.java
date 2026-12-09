@@ -24,7 +24,8 @@ final class LauncherUi {
     static final int GIALLO = 0xFFFFC400, INK = 0xFFF3F1E9, MUTED = 0xFFA9B0B9, LINE = 0xFF2B3038;
     static final int GROUND = 0xFF0B0C0E, RAIL = 0xFF000000, FOCUS = 0xFF1B1E24, READY = 0xFF3DDC84;
     private static final int ON_GIALLO = 0xFF14110A, PRESSED = 0x33FFFFFF;
-    private static final float DISABLED = 0.38f;
+    /** Opacity of a control that cannot be used right now. */
+    static final float DISABLED = 0.38f;
 
     private final Context context;
     private final float density;
@@ -145,9 +146,9 @@ final class LauncherUi {
         return new LayerDrawable(new Drawable[] {new ColorDrawable(RAIL), glow});
     }
 
-    /** A tappable list entry: title, one line of explanation or state, and a chevron. */
+    /** A tappable list entry: title, explanation, an optional line of current state, and a chevron. */
     final class Row extends LinearLayout {
-        final TextView title, detail;
+        final TextView title, detail, state;
 
         Row(CharSequence name, CharSequence explanation) {
             super(context);
@@ -173,12 +174,22 @@ final class LauncherUi {
             detail.setPadding(0, dp(3), 0, 0);
             words.addView(title);
             words.addView(detail);
+            state = text("", 14, INK, false);
+            state.setPadding(0, dp(6), 0, 0);
+            state.setVisibility(GONE);
+            words.addView(state);
             addView(words, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
 
             TextView chevron = text("›", 24, GIALLO, true);
             chevron.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             chevron.setPadding(dp(12), 0, dp(4), 0);
             addView(chevron);
+        }
+
+        /** Progress, result or error for this entry; the explanation above it stays. */
+        void setState(CharSequence value) {
+            state.setText(value);
+            state.setVisibility(value.length() == 0 ? GONE : VISIBLE);
         }
 
         @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }

@@ -1,0 +1,68 @@
+"""The Android launcher must route every file-picker result to the action that asked for it.
+
+A picker result that is not handled is dropped without an error, which leaves
+ROM import, driver import, diagnostics export and track setup doing nothing.
+The source checks need no JDK. The routing itself (PickerResults.java, no
+Android dependency) is compiled with the host javac and run by
+tests/android/PickerResultsTest.java; that part is skipped without a JDK.
+"""
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+JAVA = ROOT / "android/app/src/main/java/io/github/alondero/lamborghinirecomp"
+ROUTER = JAVA / "PickerResults.java"
+TEST = ROOT / "tests/android/PickerResultsTest.java"
+CODES = {"IMPORT_ROM", "IMPORT_DRIVER", "EXPORT_DIAGNOSTICS", "WDC_ROM"}
+
+
+def picker_requests():
+    """Request-code argument of every startActivityForResult call in the app's own sources."""
+    found = []
+    for path in sorted(JAVA.glob("*.java")):
+        source = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"startActivityForResult\(", source):
+            depth, end = 1, match.end()
+            while depth:
+                depth += {"(": 1, ")": -1}.get(source[end], 0)
+                end += 1
+            found.append((path.name, source[match.end():end - 1].rsplit(",", 1)[1].strip()))
+    return found
+
+
+class LauncherResultSourceTests(unittest.TestCase):
+    def test_every_picker_uses_a_routed_request_code(self):
+        requests = picker_requests()
+        for name, code in requests:
+            self.assertRegex(code, r"^PickerResults\.[A-Z_]+$", f"{name} starts a picker with {code}")
+        self.assertEqual({code.split(".")[1] for _, code in requests}, CODES)
+
+    def test_launcher_delivers_results_to_the_router(self):
+        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
+        handler = re.search(r"void onActivityResult\(int request, int result, Intent data\) \{(.*?)\n    \}",
+                            source, re.S)
+        self.assertIsNotNone(handler, "LauncherActivity must override onActivityResult")
+        self.assertIn("PickerResults.deliver(request, result == RESULT_OK", handler.group(1))
+        for action in ("importRom", "importDriver", "exportDiagnostics", "prepareTracks"):
+            self.assertRegex(handler.group(1), rf"public void {action}\(Uri \w+\) \{{ \S",
+                             f"{action} must do something with the picked document")
+
+
+@unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK not installed")
+class PickerResultsTests(unittest.TestCase):
+    def test_each_request_reaches_its_action(self):
+        with tempfile.TemporaryDirectory() as out:
+            subprocess.run(["javac", "-d", out, str(ROUTER), str(TEST)], check=True)
+            result = subprocess.run(
+                ["java", "-cp", out, "io.github.alondero.lamborghinirecomp.PickerResultsTest"],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("OK", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
