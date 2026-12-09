@@ -308,3 +308,16 @@ void save_frontend_preferences() {
     lambo::config::flush_pending_graphics_updates();
 }
 }
+
+#if defined(__ANDROID__)
+#include <jni.h>
+
+// Polled by the Android Activity (NativeMenu.java) so the on-screen pad steps
+// aside while a frontend menu owns input and the menu receives every touch.
+// It reads the same published capture state as the guest input gate, from an
+// atomic, so it takes no frontend lock and never enters UI state.
+extern "C" JNIEXPORT jboolean JNICALL
+Java_io_github_alondero_lamborghinirecomp_NativeMenu_nativeIsOpen(JNIEnv*, jclass) {
+    return lambo::ui::captures_input() ? JNI_TRUE : JNI_FALSE;
+}
+#endif

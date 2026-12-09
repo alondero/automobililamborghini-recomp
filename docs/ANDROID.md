@@ -63,9 +63,17 @@ stay pressed.
 
 The launcher's **Touch controls** choice selects the behaviour: **Auto**, the
 default, hides the controls while a controller is connected; **Always** keeps
-them; **Never** hides the driving controls. **Menu stays available in every mode**,
-so Settings remains reachable if a controller disconnects. The choice is stored on the
+them; **Never** hides the driving controls. **Menu stays available in every mode**
+during play, so Settings remains reachable if a controller disconnects. The choice is stored on the
 device and does not affect the desktop port.
+
+The startup menu, Settings and their prompts work by touch. Tap an item to
+choose it. Drag a list up or down to scroll it, and flick to scroll further.
+Drag a slider's handle to change it. Tapping a text box opens the on-screen
+keyboard. The touch controls and Menu hide while a menu is open, so they do not
+cover it. Use the menu's own close button to return to the game. The controls
+come back when the menu closes. Status: **Experimental**. Host tests cover the
+scrolling and the hand-over. It has not yet been checked on a phone.
 
 Hiding follows whether a controller is connected, not which player it is
 assigned to in Controls. A gamepad connected but assigned to player two still

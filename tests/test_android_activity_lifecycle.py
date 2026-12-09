@@ -21,7 +21,15 @@ class ActivityLifecycleTests(unittest.TestCase):
         stubs.update({
             "android/os/Bundle.java": "package android.os; public class Bundle {}",
             "android/os/Looper.java": "package android.os; public class Looper { public static Looper getMainLooper() { return null; } }",
-            "android/os/Handler.java": "package android.os; public class Handler { public Handler(Looper l) {} }",
+            "android/os/Handler.java": """package android.os;
+public class Handler {
+ public static Runnable pending;
+ public Handler(Looper l) {}
+ public boolean post(Runnable r) { pending = r; return true; }
+ public boolean postDelayed(Runnable r, long ms) { pending = r; return true; }
+ public void removeCallbacks(Runnable r) { if (pending == r) pending = null; }
+ public static void runPending() { Runnable r = pending; pending = null; if (r != null) r.run(); }
+}""",
             "android/system/Os.java": "package android.system; public class Os { public static void setenv(String a,String b,boolean c) {} }",
             "android/content/SharedPreferences.java": """package android.content;
 public interface SharedPreferences {
@@ -84,6 +92,8 @@ public class SDLActivity extends android.content.Context {
  public static void onNativeKeyDown(int key) { ++down; }
  public static void onNativeKeyUp(int key) { ++up; }
 }""",
+            "io/github/alondero/lamborghinirecomp/NativeMenu.java": """package io.github.alondero.lamborghinirecomp;
+final class NativeMenu { static boolean open; static boolean isOpen() { return open; } }""",
             "io/github/alondero/lamborghinirecomp/DriverImport.java": "package io.github.alondero.lamborghinirecomp; class DriverImport { static void configure(Object o) {} static void releaseGameLock() {} }",
             "io/github/alondero/lamborghinirecomp/ActivityTest.java": """package io.github.alondero.lamborghinirecomp;
 import android.hardware.input.InputManager;
@@ -180,6 +190,25 @@ public class ActivityTest {
   noController();
   activity.onPause(); activity.onResume();
   check(claims(overlay, A_X, A_Y), "resume shows the controls again");
+
+  // An open port menu takes every touch, then the pad returns when it closes.
+  android.os.Handler.pending = null;
+  activity.onResume();
+  check(android.os.Handler.pending != null, "resume starts the menu poll");
+  single(overlay, MotionEvent.ACTION_DOWN, A_X, A_Y);
+  resetCounts();
+  NativeMenu.open = true;
+  android.os.Handler.runPending();
+  check(SDLActivity.up == 1, "opening a menu releases the held key");
+  check(!claims(overlay, A_X, A_Y), "an open menu hides the controls");
+  check(!claims(overlay, MENU_X, MENU_Y), "an open menu hides Menu so touches reach it");
+  check(android.os.Handler.pending != null, "the poll keeps running while the menu is open");
+  NativeMenu.open = false;
+  android.os.Handler.runPending();
+  check(claims(overlay, A_X, A_Y) && claims(overlay, MENU_X, MENU_Y), "closing the menu restores the pad");
+  activity.onPause();
+  check(android.os.Handler.pending == null, "pause stops the menu poll");
+  resetCounts();
 
   // Never hides driving controls, but preserves the route to settings.
   SDLActivity.prefs.edit().putString(TouchOverlayPolicy.KEY, TouchOverlayPolicy.NEVER).apply();

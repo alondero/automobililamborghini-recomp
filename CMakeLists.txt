@@ -1193,6 +1193,12 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         add_test(NAME lambo_launcher_layout COMMAND lambo_launcher_layout_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/recomp.rcss")
 
+        add_executable(lambo_frontend_touch_scroll_tests tests/test_frontend_touch_scroll.cpp)
+        target_include_directories(lambo_frontend_touch_scroll_tests PRIVATE
+            lib/RecompFrontend/recompui/src)
+        target_link_libraries(lambo_frontend_touch_scroll_tests PRIVATE RmlUi::Core)
+        add_test(NAME lambo_frontend_touch_scroll COMMAND lambo_frontend_touch_scroll_tests)
+
         add_executable(lambo_frontend_asset_url_tests tests/test_frontend_asset_url.cpp)
         target_include_directories(lambo_frontend_asset_url_tests PRIVATE
             lib/RecompFrontend/recompui/src)
