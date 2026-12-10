@@ -99,3 +99,15 @@ void lambo_gpu_advisory_message(int severity, const char* device_name,
             device_name, ver, config_path);
     }
 }
+
+const char* lambo_gpu_setup_failure_message(int pipelines_rejected) {
+    if (pipelines_rejected) {
+        return "This graphics driver could not build the game's shaders. "
+               "On Adreno devices, import a Mesa Turnip driver ZIP made for your GPU from the launcher. "
+               "Adreno 7xx needs a recent Turnip release; a build for Adreno 6xx only will not start. "
+               "If a custom driver is selected, try another version or the system driver.";
+    }
+    return "The selected Vulkan driver could not initialize RT64. It must support Vulkan 1.1 and scalar block layouts. "
+           "On Adreno devices, import a compatible Mesa Turnip driver ZIP from the launcher. "
+           "If a custom driver is selected, try another version or the system driver.";
+}

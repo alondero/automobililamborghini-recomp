@@ -1,0 +1,352 @@
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+index 7cf494a..dbd12fe 100644
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -404,6 +404,16 @@ namespace RT64 {
+         shaderLibrary->setupCommonShaders(renderInterface.get(), device.get());
+         shaderLibrary->setupMultisamplingShaders(renderInterface.get(), device.get(), multisampling);
+ 
++        // Frames bind these pipelines without checking them, so a driver that rejects one cannot run.
++        const std::vector<const char *> rejectedPipelines = shaderLibrary->rejectedPipelineNames();
++        if (!rejectedPipelines.empty()) {
++            for (const char *name : rejectedPipelines) {
++                fprintf(stderr, "The graphics driver rejected the %s pipeline.\n", name);
++            }
++
++            return SetupResult::GraphicsPipelinesRejected;
++        }
++
+         // Create the shader caches.
+         // Estimate the amount of shader compiler threads by trying to use about half of the system's available threads.
+         // We need the ubershader pipelines done as soon as possible, so we use a different thread count that demands more of the system.
+diff --git a/src/hle/rt64_application.h b/src/hle/rt64_application.h
+index 6c83fe0..1cf67df 100644
+--- a/src/hle/rt64_application.h
++++ b/src/hle/rt64_application.h
+@@ -48,7 +48,8 @@ namespace RT64 {
+             DynamicLibrariesNotFound,
+             InvalidGraphicsAPI,
+             GraphicsAPINotFound,
+-            GraphicsDeviceNotFound
++            GraphicsDeviceNotFound,
++            GraphicsPipelinesRejected
+         };
+ 
+         enum class DeveloperShortcut {
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+index 257c665..e2e82c3 100644
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -187,6 +187,8 @@ namespace RT64 {
+         assert(rhi != nullptr);
+         assert(device != nullptr);
+ 
++        rejectedCommonPipelines.clear();
++
+         // Retrieve the shader format used by the RHI.
+         const RenderInterfaceCapabilities interfaceCapabilities = rhi->getCapabilities();
+         const RenderDeviceCapabilities deviceCapabilities = device->getCapabilities();
+@@ -266,6 +268,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(BicubicScalingCSBlobDXIL, BicubicScalingCSBlobSPIRV, BicubicScalingCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(bicubicScaling.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             bicubicScaling.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "bicubicScaling", bicubicScaling);
+         }
+ 
+         // Box filter.
+@@ -280,6 +283,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(BoxFilterCSBlobDXIL, BoxFilterCSBlobSPIRV, BoxFilterCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(boxFilter.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             boxFilter.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "boxFilter", boxFilter);
+         }
+ 
+         // Raytracing compose.
+@@ -299,6 +303,7 @@ namespace RT64 {
+             pipelineDesc.vertexShader = fullScreenVertexShader.get();
+             pipelineDesc.pixelShader = pixelShader.get();
+             compose.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "compose", compose);
+         }
+ 
+         /*
+@@ -353,6 +358,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(IdleCSBlobDXIL, IdleCSBlobSPIRV, IdleCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(idle.pipelineLayout.get(), computeShader.get(), 1, 1, 1);
+             idle.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "idle", idle);
+         }
+ 
+         // Framebuffer changes clear.
+@@ -366,6 +372,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(FbChangesClearCSBlobDXIL, FbChangesClearCSBlobSPIRV, FbChangesClearCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(fbChangesClear.pipelineLayout.get(), computeShader.get(), 1, 1, 1);
+             fbChangesClear.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "fbChangesClear", fbChangesClear);
+         }
+ 
+         // Framebuffer read any changes and full.
+@@ -382,9 +389,11 @@ namespace RT64 {
+ 
+             std::unique_ptr<RenderShader> anyChangesShader = device->createShader(CREATE_SHADER_INPUTS(FbReadAnyChangesCSBlobDXIL, FbReadAnyChangesCSBlobSPIRV, FbReadAnyChangesCSBlobMSL, "CSMain", shaderFormat));
+             fbReadAnyChanges.pipeline = device->createComputePipeline(RenderComputePipelineDesc(fbReadAnyChanges.pipelineLayout.get(), anyChangesShader.get(), 8, 8, 1));
++            notePipeline(rejectedCommonPipelines, "fbReadAnyChanges", fbReadAnyChanges);
+ 
+             std::unique_ptr<RenderShader> fullShader = device->createShader(CREATE_SHADER_INPUTS(FbReadAnyFullCSBlobDXIL, FbReadAnyFullCSBlobSPIRV, FbReadAnyFullCSBlobMSL, "CSMain", shaderFormat));
+             fbReadAnyFull.pipeline = device->createComputePipeline(RenderComputePipelineDesc(fbReadAnyFull.pipelineLayout.get(), fullShader.get(), 8, 8, 1));
++            notePipeline(rejectedCommonPipelines, "fbReadAnyFull", fbReadAnyFull);
+         }
+ 
+         // Framebuffer Reinterpretation.
+@@ -399,6 +408,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(FbReinterpretCSBlobDXIL, FbReinterpretCSBlobSPIRV, FbReinterpretCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(fbReinterpret.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             fbReinterpret.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "fbReinterpret", fbReinterpret);
+         }
+ 
+         // Framebuffer write color or depth.
+@@ -416,12 +426,15 @@ namespace RT64 {
+ 
+             std::unique_ptr<RenderShader> colorShader = device->createShader(CREATE_SHADER_INPUTS(FbWriteColorCSBlobDXIL, FbWriteColorCSBlobSPIRV, FbWriteColorCSBlobMSL, "CSMain", shaderFormat));
+             fbWriteColor.pipeline = device->createComputePipeline(RenderComputePipelineDesc(fbWriteColor.pipelineLayout.get(), colorShader.get(), 8, 8, 1));
++            notePipeline(rejectedCommonPipelines, "fbWriteColor", fbWriteColor);
+ 
+             std::unique_ptr<RenderShader> depthShader = device->createShader(CREATE_SHADER_INPUTS(FbWriteDepthCSBlobDXIL, FbWriteDepthCSBlobSPIRV, FbWriteDepthCSBlobMSL, "CSMain", shaderFormat));
+             fbWriteDepth.pipeline = device->createComputePipeline(RenderComputePipelineDesc(fbWriteDepth.pipelineLayout.get(), depthShader.get(), 8, 8, 1));
++            notePipeline(rejectedCommonPipelines, "fbWriteDepth", fbWriteDepth);
+ 
+             std::unique_ptr<RenderShader> depthShaderMS = device->createShader(CREATE_SHADER_INPUTS(FbWriteDepthCSMSBlobDXIL, FbWriteDepthCSMSBlobSPIRV, FbWriteDepthCSMSBlobMSL, "CSMain", shaderFormat));
+             fbWriteDepthMS.pipeline = device->createComputePipeline(RenderComputePipelineDesc(fbWriteDepthMS.pipelineLayout.get(), depthShaderMS.get(), 8, 8, 1));
++            notePipeline(rejectedCommonPipelines, "fbWriteDepthMS", fbWriteDepthMS);
+         }
+ 
+         // Gaussian filter.
+@@ -436,6 +449,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(GaussianFilterRGB3x3CSBlobDXIL, GaussianFilterRGB3x3CSBlobSPIRV, GaussianFilterRGB3x3CSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(gaussianFilterRGB3x3.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             gaussianFilterRGB3x3.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "gaussianFilterRGB3x3", gaussianFilterRGB3x3);
+         }
+ 
+         // Histogram average.
+@@ -450,6 +464,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(HistogramAverageCSBlobDXIL, HistogramAverageCSBlobSPIRV, HistogramAverageCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(histogramAverage.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             histogramAverage.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "histogramAverage", histogramAverage);
+         }
+ 
+         // Histogram clear.
+@@ -463,6 +478,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(HistogramClearCSBlobDXIL, HistogramClearCSBlobSPIRV, HistogramClearCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(histogramClear.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             histogramClear.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "histogramClear", histogramClear);
+         }
+ 
+         // Histogram set.
+@@ -477,6 +493,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(HistogramSetCSBlobDXIL, HistogramSetCSBlobSPIRV, HistogramSetCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(histogramSet.pipelineLayout.get(), computeShader.get(), 1, 1, 1);
+             histogramSet.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "histogramSet", histogramSet);
+         }
+ 
+         // Luminance histogram.
+@@ -491,6 +508,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(LuminanceHistogramCSBlobDXIL, LuminanceHistogramCSBlobSPIRV, LuminanceHistogramCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(luminanceHistogram.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             luminanceHistogram.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "luminanceHistogram", luminanceHistogram);
+         }
+ 
+         // RSP Modify.
+@@ -505,6 +523,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(RSPModifyCSBlobDXIL, RSPModifyCSBlobSPIRV, RSPModifyCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(rspModify.pipelineLayout.get(), computeShader.get(), 64, 1, 1);
+             rspModify.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "rspModify", rspModify);
+         }
+ 
+         // RSP Process.
+@@ -519,6 +538,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(RSPProcessCSBlobDXIL, RSPProcessCSBlobSPIRV, RSPProcessCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(rspProcess.pipelineLayout.get(), computeShader.get(), 64, 1, 1);
+             rspProcess.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "rspProcess", rspProcess);
+         }
+ 
+         // RSP Smooth Normal.
+@@ -533,6 +553,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(RSPSmoothNormalCSBlobDXIL, RSPSmoothNormalCSBlobSPIRV, RSPSmoothNormalCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(rspSmoothNormal.pipelineLayout.get(), computeShader.get(), 64, 1, 1);
+             rspSmoothNormal.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "rspSmoothNormal", rspSmoothNormal);
+         }
+ 
+         // RSP World.
+@@ -547,6 +568,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(RSPWorldCSBlobDXIL, RSPWorldCSBlobSPIRV, RSPWorldCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(rspWorld.pipelineLayout.get(), computeShader.get(), 64, 1, 1);
+             rspWorld.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "rspWorld", rspWorld);
+         }
+ 
+         // Texture Copy.
+@@ -567,6 +589,7 @@ namespace RT64 {
+             pipelineDesc.vertexShader = fullScreenVertexShader.get();
+             pipelineDesc.pixelShader = pixelShader.get();
+             textureCopy.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "textureCopy", textureCopy);
+         }
+ 
+         // Texture Decode.
+@@ -581,6 +604,7 @@ namespace RT64 {
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(TextureDecodeCSBlobDXIL, TextureDecodeCSBlobSPIRV, TextureDecodeCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(textureDecode.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             textureDecode.pipeline = device->createComputePipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "textureDecode", textureDecode);
+         }
+ 
+         // Video Interface.
+@@ -608,6 +632,7 @@ namespace RT64 {
+             pipelineDesc.renderTargetCount = 1;
+             pipelineDesc.pipelineLayout = videoInterfaceNearest.pipelineLayout.get();
+             videoInterfaceNearest.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "videoInterfaceNearest", videoInterfaceNearest);
+ 
+             layoutBuilder.begin();
+             layoutBuilder.addPushConstant(0, 0, sizeof(interop::VideoInterfaceCB), RenderShaderStageFlag::PIXEL);
+@@ -618,10 +643,12 @@ namespace RT64 {
+ 
+             pipelineDesc.pipelineLayout = videoInterfaceLinear.pipelineLayout.get();
+             videoInterfaceLinear.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "videoInterfaceLinear", videoInterfaceLinear);
+ 
+             pipelineDesc.pixelShader = pixelShader.get();
+             pipelineDesc.pipelineLayout = videoInterfacePixel.pipelineLayout.get();
+             videoInterfacePixel.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedCommonPipelines, "videoInterfacePixel", videoInterfacePixel);
+         }
+     }
+ 
+@@ -629,6 +656,8 @@ namespace RT64 {
+         assert(rhi != nullptr);
+         assert(device != nullptr);
+ 
++        rejectedMultisamplingPipelines.clear();
++
+         // Retrieve the shader format used by the RHI.
+         const RenderInterfaceCapabilities interfaceCapabilities = rhi->getCapabilities();
+         const RenderDeviceCapabilities deviceCapabilities = device->getCapabilities();
+@@ -778,6 +807,7 @@ namespace RT64 {
+             pipelineDesc.pixelShader = colorShader.get();
+             pipelineDesc.multisampling = multisampling;
+             fbChangesDrawColor.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedMultisamplingPipelines, "fbChangesDrawColor", fbChangesDrawColor);
+ 
+             std::unique_ptr<RenderShader> depthShader = device->createShader(CREATE_SHADER_INPUTS(FbChangesDrawDepthPSBlobDXIL, FbChangesDrawDepthPSBlobSPIRV, FbChangesDrawDepthPSBlobMSL, "PSMain", shaderFormat));
+             pipelineDesc.pipelineLayout = fbChangesDrawDepth.pipelineLayout.get();
+@@ -787,6 +817,7 @@ namespace RT64 {
+             pipelineDesc.depthWriteEnabled = true;
+             pipelineDesc.depthTargetFormat = RenderFormat::D32_FLOAT;
+             fbChangesDrawDepth.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedMultisamplingPipelines, "fbChangesDrawDepth", fbChangesDrawDepth);
+         }
+ 
+         // Copy color to depth and depth to color.
+@@ -810,12 +841,14 @@ namespace RT64 {
+             pipelineDesc.pipelineLayout = rtCopyDepthToColor.pipelineLayout.get();
+             pipelineDesc.pixelShader = depthToColorShader.get();
+             rtCopyDepthToColor.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedMultisamplingPipelines, "rtCopyDepthToColor", rtCopyDepthToColor);
+ 
+             if (RtCopyDepthToColorPSMSBlob != nullptr) {
+                 std::unique_ptr<RenderShader> depthToColorMSShader = device->createShader(RtCopyDepthToColorPSMSBlob, RtCopyDepthToColorPSMSBlobSize, "PSMain", shaderFormat);
+                 pipelineDesc.pixelShader = depthToColorMSShader.get();
+                 pipelineDesc.multisampling = multisampling;
+                 rtCopyDepthToColorMS.pipeline = device->createGraphicsPipeline(pipelineDesc);
++                notePipeline(rejectedMultisamplingPipelines, "rtCopyDepthToColorMS", rtCopyDepthToColorMS);
+             }
+ 
+             std::unique_ptr<RenderShader> colorToDepthShader = device->createShader(RtCopyColorToDepthPSBlob, RtCopyColorToDepthPSBlobSize, "PSMain", shaderFormat);
+@@ -827,12 +860,14 @@ namespace RT64 {
+             pipelineDesc.pixelShader = colorToDepthShader.get();
+             pipelineDesc.multisampling = RenderMultisampling();
+             rtCopyColorToDepth.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedMultisamplingPipelines, "rtCopyColorToDepth", rtCopyColorToDepth);
+ 
+             if (RtCopyColorToDepthPSMSBlob != nullptr) {
+                 std::unique_ptr<RenderShader> colorToDepthMSShader = device->createShader(RtCopyColorToDepthPSMSBlob, RtCopyColorToDepthPSMSBlobSize, "PSMain", shaderFormat);
+                 pipelineDesc.pixelShader = colorToDepthMSShader.get();
+                 pipelineDesc.multisampling = multisampling;
+                 rtCopyColorToDepthMS.pipeline = device->createGraphicsPipeline(pipelineDesc);
++                notePipeline(rejectedMultisamplingPipelines, "rtCopyColorToDepthMS", rtCopyColorToDepthMS);
+             }
+         }
+ 
+@@ -854,6 +889,7 @@ namespace RT64 {
+             pipelineDesc.pixelShader = pixelShader.get();
+             pipelineDesc.multisampling = multisampling;
+             postProcess.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedMultisamplingPipelines, "postProcess", postProcess);
+         }
+         
+         // Raytracing debug.
+@@ -879,6 +915,7 @@ namespace RT64 {
+             pipelineDesc.pixelShader = pixelShader.get();
+             pipelineDesc.multisampling = multisampling;
+             debug.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedMultisamplingPipelines, "debug", debug);
+         }
+ 
+         // RSP Vertex Test Z.
+@@ -895,9 +932,11 @@ namespace RT64 {
+ 
+             std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(RSPVertexTestZCSBlobDXIL, RSPVertexTestZCSBlobSPIRV, RSPVertexTestZCSBlobMSL, "CSMain", shaderFormat));
+             rspVertexTestZ.pipeline = device->createComputePipeline(RenderComputePipelineDesc(rspVertexTestZ.pipelineLayout.get(), computeShader.get(), 1, 1, 1));
++            notePipeline(rejectedMultisamplingPipelines, "rspVertexTestZ", rspVertexTestZ);
+ 
+             std::unique_ptr<RenderShader> computeShaderMS = device->createShader(CREATE_SHADER_INPUTS(RSPVertexTestZCSMSBlobDXIL, RSPVertexTestZCSMSBlobSPIRV, RSPVertexTestZCSMSBlobMSL, "CSMain", shaderFormat));
+             rspVertexTestZMS.pipeline = device->createComputePipeline(RenderComputePipelineDesc(rspVertexTestZMS.pipelineLayout.get(), computeShaderMS.get(), 1, 1, 1));
++            notePipeline(rejectedMultisamplingPipelines, "rspVertexTestZMS", rspVertexTestZMS);
+         }
+ 
+         // Texture Resolve.
+@@ -918,6 +957,19 @@ namespace RT64 {
+             pipelineDesc.vertexShader = fullScreenVertexShader.get();
+             pipelineDesc.pixelShader = pixelShader.get();
+             textureResolve.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedMultisamplingPipelines, "textureResolve", textureResolve);
+         }
+     }
++
++    void ShaderLibrary::notePipeline(std::vector<const char *> &rejected, const char *name, const ShaderRecord &record) {
++        if (record.pipeline == nullptr) {
++            rejected.emplace_back(name);
++        }
++    }
++
++    std::vector<const char *> ShaderLibrary::rejectedPipelineNames() const {
++        std::vector<const char *> names = rejectedCommonPipelines;
++        names.insert(names.end(), rejectedMultisamplingPipelines.begin(), rejectedMultisamplingPipelines.end());
++        return names;
++    }
+ };
+diff --git a/src/render/rt64_shader_library.h b/src/render/rt64_shader_library.h
+index 641f3ec..f99630b 100644
+--- a/src/render/rt64_shader_library.h
++++ b/src/render/rt64_shader_library.h
+@@ -62,5 +62,11 @@ namespace RT64 {
+         ~ShaderLibrary();
+         void setupCommonShaders(RenderInterface *rhi, RenderDevice *device);
+         void setupMultisamplingShaders(RenderInterface *rhi, RenderDevice *device, const RenderMultisampling &multisampling);
++
++        // Pipelines the driver refused to create. Frames bind them without checking.
++        std::vector<const char *> rejectedCommonPipelines;
++        std::vector<const char *> rejectedMultisamplingPipelines;
++        void notePipeline(std::vector<const char *> &rejected, const char *name, const ShaderRecord &record);
++        std::vector<const char *> rejectedPipelineNames() const;
+     };
+ };

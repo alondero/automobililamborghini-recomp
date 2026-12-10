@@ -109,6 +109,11 @@ selected and restores the default for subsequent game launches. Driver files rem
 APK. Custom Adreno drivers are specific to Qualcomm hardware; they are not a
 compatibility solution for Mali GPUs.
 
+If the driver cannot build the game's shaders, the game shows **Cannot start
+graphics** and returns to the launcher. The Adreno 750 system driver on a
+Galaxy Z Fold6 does this. Import a Turnip build made for your GPU: Adreno 7xx
+needs a recent release, and a build for Adreno 6xx only does not start there.
+
 The tested phone reports itself as a Pixel 5, but its vendor build is a Redmi
 K30 Pro / POCO F2 Pro (`lmi`, Snapdragon 865, Adreno 650) on Android 13. Its
 system Vulkan driver is Qualcomm build `4783c89` (dated 11/30/20, Vulkan
@@ -1078,6 +1083,19 @@ No mapped-memory validation error appeared before the crash;
 validation of later game paths remains unverified. Imported Turnip and the
 issue 329 device were not tested. The standalone probe passes on this phone
 with simple shaders, which does not establish full RT64 shader compatibility.
+
+Release 0.12.0 reproduced the failure on 2026-12-09 on the same phone, by then
+on Android 17 with system driver `0x802fa001`: five
+`vkCreateComputePipelines` failures with `0xFFFFFFF3`, then SIGSEGV. Patches
+0069 and 0070 turn a rejected shader-library pipeline into a setup failure
+that names the pipeline in `native-errors.log` and shows the message above.
+The patched build was not run on this phone, so the five rejected pipelines
+are not identified and the driver's reason is unknown. On the SM-T720
+(Android 11, system driver) the patched debug build reached the attract race.
+Four of RT64's compute shaders are compiled with `-O0`; whether these are
+among the five is untested. The four `Sorting shader failed` lines in the same
+log also appear on the SM-T720 run that reaches the race, so they do not
+cause this failure.
 
 ### Follow-up verification and dependency provenance
 

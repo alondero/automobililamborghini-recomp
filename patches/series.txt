@@ -48,6 +48,7 @@
 0061-rt64-frame-matching-joined-call-keys.patch
 0063-rt64-aligned-tmem-copy.patch
 0066-rt64-scene-spotlights.patch
+0070-rt64-rejected-pipeline-setup-result.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows
@@ -66,6 +67,7 @@
 0055-plume-android-surface-recovery.patch
 0062-plume-vulkan-texture-readback.patch
 0064-plume-vulkan-scissor-offsets.patch
+0069-plume-vulkan-pipeline-failure.patch
 
 [lib/RecompFrontend]
 0017-recompfrontend-lamborghini-integration.patch
