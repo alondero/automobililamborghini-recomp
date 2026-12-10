@@ -6,6 +6,12 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.ColorStateList;
 import android.net.Uri;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLContext;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
+import android.opengl.GLES20;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -41,6 +47,11 @@ public final class LauncherActivity extends Activity {
         "This app does not include the game. Choose your own USA cartridge dump (.z64, .v64 or .n64). "
         + "It is checked and copied into this app.";
     private static final ExecutorService IMPORTS = Executors.newSingleThreadExecutor();
+    // When Play last started the game, kept across launcher restarts: Android may end the
+    // launcher's process while the game runs in its own.
+    private static final String LAUNCHES = "launches";
+    private static final String LAUNCHED_AT = "game_launched_at";
+    private static volatile String gpu;
     private LauncherUi ui;
     private LinearLayout rail;
     private LinearLayout list;
@@ -60,9 +71,12 @@ public final class LauncherActivity extends Activity {
     private WdcSetup wdc;
     private boolean busy;
     private boolean resumed;
+    // The launch whose crash this screen has already reported. A later result, such as a
+    // finished export, then keeps the status line.
+    private long reportedLaunch;
     private int insetLeft, insetTop, insetRight, insetBottom;
 
-    @Override protected void onResume() { super.onResume(); resumed = true; }
+    @Override protected void onResume() { super.onResume(); resumed = true; checkLastLaunch(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onDestroy() {
         if (wdc != null) wdc.close();
@@ -137,10 +151,16 @@ public final class LauncherActivity extends Activity {
         status.setText("Importing GPU driver\u2026");
         IMPORTS.execute(() -> {
             String message;
-            try { message = "GPU driver ready: " + DriverImport.install(this, uri); }
+            boolean installed = false;
+            try {
+                message = "GPU driver ready: " + DriverImport.install(this, uri);
+                installed = true;
+            }
             catch (Exception error) { message = "Cannot import driver: " + error.getMessage(); }
             final String resultMessage = message;
+            final boolean changed = installed;
             runOnUiThread(() -> {
+                if (changed) forgetLaunch();
                 if (isFinishing() || isDestroyed()) return;
                 status.setText(resultMessage);
                 // Shows the new driver's name and reveals Use system GPU driver.
@@ -246,6 +266,7 @@ public final class LauncherActivity extends Activity {
         systemDriver.setOnClickListener(v -> {
             try {
                 DriverImport.useSystem(this);
+                forgetLaunch();
                 status.setText("Using the system GPU driver.");
                 showDriver();
             }
@@ -379,7 +400,8 @@ public final class LauncherActivity extends Activity {
 
     private void showDriver() {
         driver.detail.setText("In use: " + DriverImport.description(this)
-            + ". If graphics fail or look wrong on an Adreno device, import a Mesa Turnip driver ZIP.");
+            + ". If graphics fail or look wrong on an Adreno device, import a Mesa Turnip driver ZIP made for your GPU."
+            + " Adreno 7xx needs a recent Turnip build.");
         systemDriver.setVisibility(DriverImport.imported(this) ? View.VISIBLE : View.GONE);
     }
 
@@ -441,7 +463,10 @@ public final class LauncherActivity extends Activity {
                         ? "Starting game... Saves are kept in this app’s storage."
                         : "ROM ready. Choose Play to start. Saves are kept in this app’s storage.");
                     // Import is a setup step; only the explicit Play action starts the game.
-                    if (uri == null && resumed) startActivity(new Intent(this, GameActivity.class));
+                    if (uri == null && resumed) {
+                        recordLaunch();
+                        startActivity(new Intent(this, GameActivity.class));
+                    }
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
@@ -451,6 +476,64 @@ public final class LauncherActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void recordLaunch() {
+        getSharedPreferences(LAUNCHES, MODE_PRIVATE).edit().putLong(LAUNCHED_AT, System.currentTimeMillis()).apply();
+    }
+
+    // A crash with the previous driver says nothing about the new one.
+    private void forgetLaunch() {
+        getSharedPreferences(LAUNCHES, MODE_PRIVATE).edit().remove(LAUNCHED_AT).apply();
+    }
+
+    /** Replaces the status line once when the last Play ended in a crash. Changes no setting. */
+    private void checkLastLaunch() {
+        final long launchedAt = getSharedPreferences(LAUNCHES, MODE_PRIVATE).getLong(LAUNCHED_AT, 0);
+        if (launchedAt == 0 || launchedAt == reportedLaunch || busy) return;
+        IMPORTS.execute(() -> {
+            if (!CrashNotice.crashedSince(launchedAt, GameDiagnostics.crashReportTimes(this),
+                                          GameDiagnostics.crashExitTimes(this))) return;
+            boolean imported = DriverImport.imported(this);
+            String message = CrashNotice.message(imported, imported ? "" : gpuName());
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || busy || launchedAt == reportedLaunch
+                    || getSharedPreferences(LAUNCHES, MODE_PRIVATE).getLong(LAUNCHED_AT, 0) != launchedAt) return;
+                reportedLaunch = launchedAt;
+                status.setText(message);
+            });
+        });
+    }
+
+    /** The GPU's OpenGL ES renderer name, such as "Adreno (TM) 750"; empty when unknown. Call on a worker. */
+    private static String gpuName() {
+        if (gpu != null) return gpu;
+        String name = "";
+        // The display stays initialized: the UI renderer may share it in this process.
+        EGLDisplay display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] version = new int[2];
+        if (display != EGL14.EGL_NO_DISPLAY && EGL14.eglInitialize(display, version, 0, version, 1)) {
+            EGLConfig[] configs = new EGLConfig[1];
+            int[] count = new int[1];
+            int[] wanted = {EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE};
+            if (EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, count, 0) && count[0] > 0) {
+                EGLContext context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT,
+                    new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+                EGLSurface surface = EGL14.eglCreatePbufferSurface(display, configs[0],
+                    new int[]{EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE}, 0);
+                if (context != EGL14.EGL_NO_CONTEXT && surface != EGL14.EGL_NO_SURFACE
+                    && EGL14.eglMakeCurrent(display, surface, surface, context)) {
+                    String renderer = GLES20.glGetString(GLES20.GL_RENDERER);
+                    if (renderer != null) name = renderer;
+                    EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
+                }
+                if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface);
+                if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context);
+            }
+        }
+        gpu = name;
+        return name;
     }
 
     private void importRom(Uri uri) throws Exception {

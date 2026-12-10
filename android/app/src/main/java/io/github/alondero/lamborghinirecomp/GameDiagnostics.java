@@ -50,6 +50,22 @@ final class GameDiagnostics {
         }
     }
 
+    /** Modification times of the native crash handler's reports. Call on a worker. */
+    static long[] crashReportTimes(Context context) {
+        File directory = new File(context.getFilesDir(), "LamborghiniRecomp/crashes");
+        File[] reports = directory.listFiles(file -> file.getName().startsWith("crash-")
+            && file.getName().endsWith(".txt") && file.isFile());
+        if (reports == null) return new long[0];
+        long[] times = new long[reports.length];
+        for (int i = 0; i < reports.length; ++i) times[i] = reports[i].lastModified();
+        return times;
+    }
+
+    /** Times Android recorded a game-process Java or native crash; none before Android 11. Call on a worker. */
+    static long[] crashExitTimes(Context context) {
+        return Build.VERSION.SDK_INT >= 30 ? ExitHistory.crashTimes(context) : new long[0];
+    }
+
     private static void addRecent(ZipOutputStream zip, File directory, String prefix,
                                   String start, String end, int limit, StringBuilder report) throws IOException {
         if (!Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) return;
@@ -97,6 +113,27 @@ final class GameDiagnostics {
     @android.annotation.SuppressLint("UseRequiresApi")
     @TargetApi(30)
     private static final class ExitHistory {
+        static long[] crashTimes(Context context) {
+            java.util.List<ApplicationExitInfo> history;
+            try {
+                history = context.getSystemService(ActivityManager.class)
+                    .getHistoricalProcessExitReasons(context.getPackageName(), 0, 10);
+            } catch (RuntimeException error) {
+                return new long[0];
+            }
+            // The crash handler ends with EXIT_SELF status 1; its report, not the exit
+            // status, identifies that crash. These two reasons are crashes Android saw itself.
+            long[] times = new long[history.size()];
+            int count = 0;
+            for (ApplicationExitInfo exit : history) {
+                if (!(context.getPackageName() + ":game").equals(exit.getProcessName())) continue;
+                int reason = exit.getReason();
+                if (reason == ApplicationExitInfo.REASON_CRASH || reason == ApplicationExitInfo.REASON_CRASH_NATIVE)
+                    times[count++] = exit.getTimestamp();
+            }
+            return Arrays.copyOf(times, count);
+        }
+
         static void add(Context context, ZipOutputStream zip, StringBuilder report) throws IOException {
             java.util.List<ApplicationExitInfo> history;
             try {
