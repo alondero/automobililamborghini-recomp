@@ -60,6 +60,11 @@ void lambo_gpu_advisory_message(int severity, const char* device_name,
 void lambo_gpu_advisory_set_pending(const char* text);
 const char* lambo_gpu_advisory_take_pending(void); // NULL when nothing pending
 
+// Text for the Android "Cannot start graphics" box when renderer setup fails.
+// pipelines_rejected: the driver passed the capability checks, then refused
+// RT64's shader pipelines (issue #367, Adreno 750 system driver).
+const char* lambo_gpu_setup_failure_message(int pipelines_rejected);
+
 #ifdef __cplusplus
 }
 #endif

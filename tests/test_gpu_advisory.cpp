@@ -109,6 +109,19 @@ int main() {
     CHECK(taken != nullptr && std::strcmp(taken, "first advisory") == 0);
     CHECK(lambo_gpu_advisory_take_pending() == nullptr);   // consumed exactly once
 
+    // --- issue #367: the driver rejects RT64's shaders ---------------------------
+    // The Adreno 750 system driver passes every capability check and then fails
+    // pipeline creation. An Adreno 6xx-only Turnip does not start on it either,
+    // so the message must not send the player to just any Turnip build.
+    const char* rejected = lambo_gpu_setup_failure_message(1);
+    CHECK(contains(rejected, "could not build the game's shaders"));
+    CHECK(contains(rejected, "made for your GPU"));
+    CHECK(contains(rejected, "Adreno 7xx"));
+    CHECK(!contains(rejected, "scalar block"));
+    const char* unsupported = lambo_gpu_setup_failure_message(0);
+    CHECK(contains(unsupported, "Vulkan 1.1 and scalar block layouts"));
+    CHECK(contains(unsupported, "Mesa Turnip"));
+
     if (failures == 0) {
         std::fprintf(stderr, "PASS: all gpu-advisory checks\n");
         return 0;

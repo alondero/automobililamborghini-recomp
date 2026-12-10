@@ -185,6 +185,8 @@ ultramodern::renderer::SetupResult map_setup_result(RT64::Application::SetupResu
         case RT64::Application::SetupResult::InvalidGraphicsAPI:       return ultramodern::renderer::SetupResult::InvalidGraphicsAPI;
         case RT64::Application::SetupResult::GraphicsAPINotFound:      return ultramodern::renderer::SetupResult::GraphicsAPINotFound;
         case RT64::Application::SetupResult::GraphicsDeviceNotFound:   return ultramodern::renderer::SetupResult::GraphicsDeviceNotFound;
+        // ultramodern has no closer result: the device exists but cannot run RT64.
+        case RT64::Application::SetupResult::GraphicsPipelinesRejected: return ultramodern::renderer::SetupResult::GraphicsDeviceNotFound;
     }
     return ultramodern::renderer::SetupResult::GraphicsDeviceNotFound;
 }
@@ -311,6 +313,7 @@ public:
 
         // (Re)create and set up the RT64 application under a specific backend. Split
         // out so we can retry the other backend below without duplicating the wiring.
+        RT64::Application::SetupResult rt64_setup_result = RT64::Application::SetupResult::Success;
         auto try_setup = [&](RT64::UserConfiguration::GraphicsAPI api) {
             app = std::make_unique<RT64::Application>(appCore, appConfig);
             set_application_user_config(app.get(), cur_config);
@@ -320,7 +323,8 @@ public:
             // Scale LODs based on the output resolution.
             app->enhancementConfig.textureLOD.scale = true;
             app->userConfig.graphicsAPI = api;
-            setup_result = map_setup_result(app->setup(thread_id));
+            rt64_setup_result = app->setup(thread_id);
+            setup_result = map_setup_result(rt64_setup_result);
             chosen_api = map_graphics_api(app->chosenGraphicsAPI);
             return setup_result == ultramodern::renderer::SetupResult::Success;
         };
@@ -343,9 +347,8 @@ public:
             if (fallback == RT64::UserConfiguration::GraphicsAPI::OptionCount) {
 #if defined(__ANDROID__)
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cannot start graphics",
-                    "The selected Vulkan driver could not initialize RT64. It must support Vulkan 1.1 and scalar block layouts. "
-                    "On Adreno devices, import a compatible Mesa Turnip driver ZIP from the launcher. "
-                    "If a custom driver is selected, try another version or the system driver.", nullptr);
+                    lambo_gpu_setup_failure_message(
+                        rt64_setup_result == RT64::Application::SetupResult::GraphicsPipelinesRejected), nullptr);
 #endif
                 app = nullptr;
                 return;
