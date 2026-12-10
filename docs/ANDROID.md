@@ -127,6 +127,12 @@ driver presented 29 to 30 frames per second in the attract race. See
 [Android frame pacing](performance.md#android-frame-pacing-2026-10-26).
 Other GPUs and driver versions have not been validated.
 
+On 2026-12-09, a Galaxy Z Fold6 (Adreno 750, Android 17) ran v0.12.0. Mesa
+Turnip 22.3.0, whose `meta.json` names Adreno 6xx only, crashed inside the
+driver about half a second after **Play**. The system driver crashed as in
+[issue 367](https://github.com/alondero/automobililamborghini-recomp/issues/367).
+Turnip v26.0.0-R8 reached the attract race.
+
 On the SM-T720's Adreno 615 system driver `0x801f6000`, automatic resolution
 is limited to 2x native resolution. The normal window-sized scale loses the
 device during startup on this tablet. A compatible Turnip driver keeps the
@@ -164,6 +170,21 @@ possible explanation. Preserve the failed launch's diagnostics before retrying.
 
 ## Export diagnostics after a failed launch
 
+If the game crashes, the launcher says so when it returns: "The game closed
+unexpectedly. Export diagnostics before you press Play again." It may add one
+hint:
+
+- An imported driver was in use: the driver may not support this GPU. Choose
+  **Use system GPU driver**, or import a driver made for your GPU.
+- The system driver was in use on an Adreno 7xx GPU: that driver can fail to
+  run this game. Import a recent Turnip driver ZIP made for Adreno 7xx.
+
+The launcher changes no setting. The message appears when the game wrote a
+crash report after **Play**, or when Android 11+ recorded a game crash. A normal
+quit or Home shows no message. Some failures leave no crash report, such as a
+crash before the game's crash handler starts or a hang; then no message
+appears. The message stops after the next **Play** or a driver change.
+
 Return to the launcher and select **Export diagnostics ZIP**. Choose where to
 save it, then attach the ZIP to your bug report. If Android shows an app-not-
 responding dialog, close the game and reopen the launcher first. Export before
@@ -189,6 +210,9 @@ Older logs and exit records may come from a different app version or driver
 selection; compare their timestamps with the failed launch.
 
 ### Black screen or exit during startup
+
+If the game returns to the launcher, read the launcher's message first; see
+[Export diagnostics after a failed launch](#export-diagnostics-after-a-failed-launch).
 
 [Issue 329](https://github.com/alondero/automobililamborghini-recomp/issues/329)
 reports system-driver exits with status 1 and Turnip black screens or an ANR on
