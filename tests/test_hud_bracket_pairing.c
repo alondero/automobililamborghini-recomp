@@ -12,6 +12,9 @@
 //   gcc -Ilib/N64ModernRuntime/N64Recomp/include -Ilib/rt64/include \
 //       tests/test_hud_bracket_pairing.c -lm -o test_hud_bracket_pairing && ./test_hud_bracket_pairing
 
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

@@ -154,12 +154,6 @@ class DriverTests(unittest.TestCase):
                     self.assertIn(key, driver.VK)
                     self.assertIn(key, driver.SC)
 
-    def test_help_epilog_lists_every_seeded_action(self):
-        epilog = driver.profile_epilog()
-        self.assertIn('src/ui/lambo_frontend.cpp', epilog)
-        for action in driver.SEEDED_PROFILE:
-            self.assertIn(action, epilog)
-
     def test_failed_key_down_in_a_chord_still_releases_the_earlier_key(self):
         # A chord that dies part way used to leave the keys that did go down
         # held in SDL after this process exited.

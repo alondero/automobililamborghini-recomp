@@ -3,24 +3,15 @@
 import sys
 from pathlib import Path
 
+try:  # unittest discovery imports this as tests.test_quit_path
+    from tests.source_text import function_body, strip_non_code
+except ImportError:  # ctest runs it as a script from tests/
+    from source_text import function_body, strip_non_code
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
-
-
-def function_body(source: str, signature: str) -> str:
-    start = source.index(signature)
-    opening_brace = source.index("{", start)
-    depth = 0
-    for index in range(opening_brace, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[opening_brace + 1:index]
-    raise AssertionError(f"unterminated function: {signature}")
 
 
 def main() -> None:
@@ -48,7 +39,7 @@ def main() -> None:
     # Port-owned header/launcher callbacks must preserve patch 0017's shutdown
     # contract. Direct runtime quit bypasses the pump and tears down live threads.
     frontend = (root / "src" / "ui" / "lambo_frontend.cpp").read_text(encoding="utf-8")
-    require("ultramodern::quit(" not in frontend,
+    require("ultramodern::quit(" not in strip_non_code(frontend),
             "frontend quit actions must post SDL_QUIT instead of tearing down the runtime")
     header = function_body(frontend, "void create_settings_header()")
     require("SDL_QUIT" in header and "SDL_PushEvent(" in header,

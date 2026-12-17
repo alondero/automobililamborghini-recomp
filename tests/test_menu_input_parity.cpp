@@ -13,7 +13,7 @@ extern "C" void menu_reference(uint8_t*, recomp_context*);
 extern "C" void func_800427D4(uint8_t*, recomp_context*);
 static std::array<double, 4> scales{1.0, 1.0, 1.0, 1.0};
 static unsigned samples;
-static std::vector<std::array<uint32_t, 8>> calls;
+static std::vector<std::array<uint32_t, 10>> calls;
 static gpr address(uint32_t a) { return (gpr)(int32_t)a; }
 static void half(uint8_t* rdram, uint32_t a, int v) { MEM_H(0,address(a)) = v; }
 static void word(uint8_t* rdram, uint32_t a, uint32_t v) { MEM_W(0,address(a)) = v; }
@@ -29,11 +29,12 @@ extern "C" int menu_reference_scale(int input) {
     return value > 127 ? 127 : value < -127 ? -127 : (int)value;
 }
 static void record(uint32_t id, uint8_t* rdram, recomp_context* ctx, bool sound) {
-    std::array<uint32_t, 8> entry{id};
+    std::array<uint32_t, 10> entry{id};
     if (sound) {
         entry[1] = (uint32_t)ctx->r4; entry[2] = (uint32_t)ctx->r5;
         entry[3] = (uint32_t)ctx->r6; entry[4] = (uint32_t)ctx->r7;
         entry[5] = MEM_W(16,ctx->r29);
+        entry[8] = ctx->f12.u32l; entry[9] = ctx->f14.u32l;
     }
     // Calls must observe the same menu transition and highlight state.
     entry[6] = MEM_W(0,address(0x8009858c));

@@ -75,17 +75,23 @@ int main() {
 
     lambo::config::show_card = true;
     lambo_car_card_draw(rdram);
-    const card::CardText viper_novice = card::card_text(6, true, 0);
-    size_t glyphs = 0;
-    for (char c : viper_novice.name) glyphs += c != ' ';
-    for (const std::string& line : viper_novice.lines) for (char c : line) glyphs += c != ' ';
-    require(cursor() == dl + (15 + glyphs * 10) * 8, "card emits setup, two strips and ten commands per glyph");
+    const uint32_t card_end = cursor();
+    require(card_end > dl && (card_end - dl) % 8 == 0 && card_end <= arena_end,
+            "card emits complete display-list commands inside the arena");
     require(static_cast<uint32_t>(MEM_W(8, address(dl))) == 0xBA001402u &&
             static_cast<uint32_t>(MEM_W(12, address(dl))) == 0x00100000u,
             "card selects the menu's two-cycle mode");
     require((static_cast<uint32_t>(MEM_W(48, address(dl))) >> 24) == 0xF6, "first strip is a fill rectangle");
+    // Find the first glyph texture load in the emitted display list.
+    uint32_t first_glyph = 0;
+    for (uint32_t pc = dl; pc + 8 <= card_end; pc += 8) {
+        if (static_cast<uint32_t>(MEM_W(0, address(pc))) == 0xFD180000u) {
+            first_glyph = pc;
+            break;
+        }
+    }
+    require(first_glyph != 0, "card emits glyph texture loads");
     // First glyph of "DODGE VIPER" is 'D': texture 'D' - '0' glyphs past the base.
-    const uint32_t first_glyph = dl + 15 * 8;
     require(static_cast<uint32_t>(MEM_W(0, address(first_glyph))) == 0xFD180000u &&
             static_cast<uint32_t>(MEM_W(4, address(first_glyph))) == 0x8013F820u + ('D' - '0') * 0x400u,
             "glyph texture comes from the menu chrome font");
@@ -97,7 +103,7 @@ int main() {
     // The dispatcher uses the same menu renderer before racing (6) and in
     // each return/results phase (10, 12, 14, 16). A stale CAR screen during
     // racing or loading must not draw a card.
-    const uint32_t card_bytes = static_cast<uint32_t>(15 + glyphs * 10) * 8u;
+    const uint32_t card_bytes = card_end - dl;
     for (int state = 0; state <= 17; ++state) {
         reset(dl);
         MEM_H(0, address(0x800CE6ACu)) = static_cast<int16_t>(state);

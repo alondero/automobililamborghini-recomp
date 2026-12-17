@@ -11,8 +11,10 @@ from pathlib import Path
 
 try:  # unittest discovery imports this as tests.test_frame_pump_wiring
     from tests.test_quit_path import function_body, require
+    from tests.source_text import strip_non_code
 except ImportError:  # ctest runs it as a script from tests/
     from test_quit_path import function_body, require
+    from source_text import strip_non_code
 
 
 def main() -> None:
@@ -22,7 +24,8 @@ def main() -> None:
     stub = function_body(source, "static void update_gfx_stub(void*")
     require("lambo::frame_pump::run(lambo::ui::frontend_mutex()" in stub,
             "update_gfx_stub must run the pump through lambo::frame_pump::run")
-    require("lock" not in stub.replace("frame_pump::run", ""),
+    require("lock_guard" not in stub and "unique_lock" not in stub and
+            "scoped_lock" not in stub,
             "update_gfx_stub must not take the frontend mutex itself")
 
     unlocked = {
@@ -34,7 +37,7 @@ def main() -> None:
     # before the frame pump and frontend mutex exist. Keep the uniqueness rule
     # scoped to source that can run once pumping starts.
     startup_picker = function_body(source, "static StartupRomResult pick_startup_rom")
-    pump_time_source = source.replace(startup_picker, "")
+    pump_time_source = strip_non_code(source).replace(startup_picker, "")
     for signature, call in unlocked.items():
         require(call in function_body(source, signature),
                 f"{call} must run in {signature}, outside the frontend mutex")

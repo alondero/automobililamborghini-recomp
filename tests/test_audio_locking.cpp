@@ -77,12 +77,13 @@ std::mutex fake_mutex;
 SDL_AudioDeviceID next_device = 2;
 SDL_AudioStatus device_status = SDL_AUDIO_PLAYING;
 std::map<SDL_AudioDeviceID, int> queued_per_device;
+std::map<SDL_AudioDeviceID, Uint32> bytes_per_device;
 int streams_created = 0;
 int streams_freed = 0;
 int closed_devices = 0;
 std::atomic<int> stream_calls_in_flight{0};
 std::atomic<bool> stream_freed_while_in_use{false};
-std::vector<uint8_t> stream_pending;
+std::map<SDL_AudioStream*, std::vector<uint8_t>> stream_pending;
 int stream_storage[8];
 
 // Runs fn on a helper thread and reports whether it finished in time. A helper
@@ -129,11 +130,15 @@ extern "C" SDL_AudioDeviceID SDLCALL SDL_OpenAudioDevice(
 }
 
 extern "C" void SDLCALL SDL_PauseAudioDevice(SDL_AudioDeviceID, int) {}
-extern "C" void SDLCALL SDL_ClearQueuedAudio(SDL_AudioDeviceID) {}
+extern "C" void SDLCALL SDL_ClearQueuedAudio(SDL_AudioDeviceID device) {
+    std::lock_guard lock(fake_mutex);
+    bytes_per_device[device] = 0;
+}
 
-extern "C" int SDLCALL SDL_QueueAudio(SDL_AudioDeviceID device, const void*, Uint32) {
+extern "C" int SDLCALL SDL_QueueAudio(SDL_AudioDeviceID device, const void*, Uint32 len) {
     std::lock_guard lock(fake_mutex);
     ++queued_per_device[device];
+    bytes_per_device[device] += len;
     return 0;
 }
 
@@ -142,7 +147,11 @@ extern "C" SDL_AudioStatus SDLCALL SDL_GetAudioDeviceStatus(SDL_AudioDeviceID) {
     return device_status;
 }
 
-extern "C" Uint32 SDLCALL SDL_GetQueuedAudioSize(SDL_AudioDeviceID) { return 0; }
+extern "C" Uint32 SDLCALL SDL_GetQueuedAudioSize(SDL_AudioDeviceID device) {
+    std::lock_guard lock(fake_mutex);
+    const auto it = bytes_per_device.find(device);
+    return it == bytes_per_device.end() ? 0 : it->second;
+}
 
 extern "C" void SDLCALL SDL_CloseAudioDevice(SDL_AudioDeviceID) {
     close_gate.pass();
@@ -154,39 +163,44 @@ extern "C" SDL_AudioStream* SDLCALL SDL_NewAudioStream(
     SDL_AudioFormat, Uint8, int, SDL_AudioFormat, Uint8, int) {
     std::lock_guard lock(fake_mutex);
     ++streams_created;
-    return reinterpret_cast<SDL_AudioStream*>(&stream_storage[streams_created % 8]);
+    auto* stream = reinterpret_cast<SDL_AudioStream*>(
+        &stream_storage[streams_created % 8]);
+    stream_pending[stream].clear();
+    return stream;
 }
 
-extern "C" int SDLCALL SDL_AudioStreamPut(SDL_AudioStream*, const void* data, int len) {
+extern "C" int SDLCALL SDL_AudioStreamPut(SDL_AudioStream* stream, const void* data, int len) {
     ++stream_calls_in_flight;
     put_gate.pass();
     {
         std::lock_guard lock(fake_mutex);
         const auto* bytes = static_cast<const uint8_t*>(data);
-        stream_pending.insert(stream_pending.end(), bytes, bytes + len);
+        auto& pending = stream_pending[stream];
+        pending.insert(pending.end(), bytes, bytes + len);
     }
     --stream_calls_in_flight;
     return 0;
 }
 
-extern "C" int SDLCALL SDL_AudioStreamAvailable(SDL_AudioStream*) {
+extern "C" int SDLCALL SDL_AudioStreamAvailable(SDL_AudioStream* stream) {
     std::lock_guard lock(fake_mutex);
-    return int(stream_pending.size());
+    return int(stream_pending[stream].size());
 }
 
-extern "C" int SDLCALL SDL_AudioStreamGet(SDL_AudioStream*, void* out, int len) {
+extern "C" int SDLCALL SDL_AudioStreamGet(SDL_AudioStream* stream, void* out, int len) {
     std::lock_guard lock(fake_mutex);
-    const int got = std::min<int>(len, int(stream_pending.size()));
-    std::memcpy(out, stream_pending.data(), size_t(got));
-    stream_pending.erase(stream_pending.begin(), stream_pending.begin() + got);
+    auto& pending = stream_pending[stream];
+    const int got = std::min<int>(len, int(pending.size()));
+    std::memcpy(out, pending.data(), size_t(got));
+    pending.erase(pending.begin(), pending.begin() + got);
     return got;
 }
 
-extern "C" void SDLCALL SDL_FreeAudioStream(SDL_AudioStream*) {
+extern "C" void SDLCALL SDL_FreeAudioStream(SDL_AudioStream* stream) {
     if (stream_calls_in_flight.load() != 0) stream_freed_while_in_use.store(true);
     std::lock_guard lock(fake_mutex);
     ++streams_freed;
-    stream_pending.clear();
+    stream_pending.erase(stream);
 }
 
 int main() {

@@ -289,11 +289,14 @@ int main() {
            "out-of-range binding integers are rejected without aborting the load");
 
     std::atomic<bool> publishing{true};
+    std::atomic<bool> incoherent{false};
     std::thread publisher([&] {
         for (std::uint64_t revision = 1; revision <= 1000; ++revision) {
             UiSnapshot snapshot{};
             snapshot.config_revision = revision;
             snapshot.sample_revision = revision;
+            snapshot.status = std::to_string(revision);
+            snapshot.warnings.push_back(std::to_string(revision));
             publish_ui_snapshot(std::move(snapshot));
         }
         publishing.store(false);
@@ -301,8 +304,13 @@ int main() {
     std::thread reader([&] {
         while (publishing.load()) {
             const auto snapshot = ui_snapshot();
-            expect(snapshot.profile.digital.size() == digital_target_count,
-                   "UI snapshot copy remains complete under concurrency");
+            const bool empty = snapshot.config_revision == 0;
+            if (snapshot.config_revision != snapshot.sample_revision ||
+                (!empty && (snapshot.status != std::to_string(snapshot.config_revision) ||
+                            snapshot.warnings.size() != 1 ||
+                            snapshot.warnings[0] != snapshot.status))) {
+                incoherent.store(true);
+            }
         }
     });
     std::thread commands_a([] {
@@ -312,6 +320,12 @@ int main() {
         for (int i = 0; i < 100; ++i) enqueue_command({CommandKind::CaptureCancel});
     });
     publisher.join(); reader.join(); commands_a.join(); commands_b.join();
+    expect(!incoherent.load(), "UI snapshot copy remains internally coherent under concurrency");
+    const auto final_snapshot = ui_snapshot();
+    expect(final_snapshot.config_revision == 1000 &&
+           final_snapshot.warnings.size() == 1 &&
+           final_snapshot.warnings[0] == "1000",
+           "the last published UI snapshot survives publication");
     expect(take_commands().size() == 200, "command queue is lossless under concurrent writers");
     std::filesystem::remove(path, ec);
     return failures == 0 ? 0 : 1;

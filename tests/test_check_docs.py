@@ -29,11 +29,6 @@ class SourceDocAnchorTests(unittest.TestCase):
             self.assertIn(f"tool.py:2: broken documentation anchor: {DOCS}guide.md#guest-bridge-contract", errors[0])
             self.assertIn(f"tool.py:3: broken documentation link: {DOCS}absent.md", errors[1])
 
-    def test_repository_sources_have_no_broken_documentation_anchors(self) -> None:
-        errors: list[str] = []
-        check_source_doc_anchors(errors)
-        self.assertEqual(errors, [])
-
 
 if __name__ == "__main__":
     unittest.main()

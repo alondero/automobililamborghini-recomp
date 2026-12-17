@@ -1,6 +1,6 @@
 import unittest
 
-from tests.extract_mod_menu_methods import extract_method
+from tests.extract_mod_menu_methods import extract_function, extract_method
 
 
 class ExtractModMenuMethodsTests(unittest.TestCase):
@@ -25,6 +25,11 @@ class ExtractModMenuMethodsTests(unittest.TestCase):
     def test_unterminated_method_reports_an_error(self):
         with self.assertRaises(ValueError):
             extract_method("void ModMenu::refresh_mods(bool scan) {", "refresh_mods")
+
+    def test_free_function_ignores_braces_in_comments_and_literals(self):
+        function = "void refresh_builtin_mod_states() {\n    // }\n    const char* s = \"}\";\n}"
+        self.assertEqual(extract_function(function + "\nvoid other() {}", "refresh_builtin_mod_states"),
+                         function)
 
 
 if __name__ == "__main__":

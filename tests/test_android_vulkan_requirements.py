@@ -5,55 +5,95 @@ descriptor indexing, so devices on older Adreno system drivers (Vulkan 1.1 witho
 VK_EXT_descriptor_indexing) needed a Turnip import. RT64 only needed that feature for
 its variable-size texture table; patch 0033 gives those drivers a fixed-size table.
 The startup check must keep rejecting drivers without scalar block layout, which the
-shaders still require, and every platform must apply patch 0033 after 0030.
+shaders still require. The compiled fixture extracts the added Android check and
+runs it against capability records. Series order is enforced by patch replay tests.
 """
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
-from tools.apply_patches import PLATFORMS, series_for
-
 ROOT = Path(__file__).resolve().parents[1]
 PATCHES = ROOT / "patches"
+APPLICATION = "src/hle/rt64_application.cpp"
+
+FIXTURE = r"""
+#include <cassert>
+#include <cstdio>
+namespace RT64 {
+enum class SetupResult { Ok, GraphicsDeviceNotFound };
+struct Capabilities {
+    bool scalarBlockLayout = false;
+    bool descriptorIndexing = false;
+};
+struct Device {
+    Capabilities capabilities;
+    const Capabilities& getCapabilities() const { return capabilities; }
+};
+SetupResult check_device(Device* device) {
+    // INJECTED_CHECK
+    return SetupResult::Ok;
+}
+} // namespace RT64
+int main() {
+    using namespace RT64;
+    Device device;
+    device.capabilities.scalarBlockLayout = false;
+    device.capabilities.descriptorIndexing = true;
+    assert(check_device(&device) == SetupResult::GraphicsDeviceNotFound);
+    device.capabilities.scalarBlockLayout = true;
+    device.capabilities.descriptorIndexing = false;
+    assert(check_device(&device) == SetupResult::Ok);
+    return 0;
+}
+"""
 
 
-def added_lines(patch):
-    return [
-        line[1:]
-        for line in patch.read_text(encoding="utf-8").splitlines()
-        if line.startswith("+") and not line.startswith("+++")
-    ]
+def added_lines_for(patch, path):
+    marker = f"+++ b/{path}\n"
+    if marker not in patch:
+        return []
+    body = patch.split(marker, 1)[1]
+    body = re.split(r"^diff --git ", body, maxsplit=1, flags=re.MULTILINE)[0]
+    return [line[1:] for line in body.splitlines()
+            if line.startswith("+") and not line.startswith("+++")]
+
+
+def capability_check(lines):
+    index = next(index for index, line in enumerate(lines)
+                 if "getCapabilities()" in line and "if" in line)
+    start = next(index for index in range(index, -1, -1)
+                 if lines[index].lstrip().startswith("#if"))
+    end = next(index for index in range(index, len(lines))
+               if lines[index].lstrip().startswith("#endif"))
+    return "\n".join(lines[start:end + 1])
 
 
 class AndroidStartupCheckTests(unittest.TestCase):
     def setUp(self):
         (self.android_patch,) = PATCHES.glob("0013-*.patch")
-        self.checks = [
-            line for line in added_lines(self.android_patch)
-            if re.search(r"\bif\s*\(.*getCapabilities\(\)", line)
-        ]
+        self.lines = added_lines_for(
+            self.android_patch.read_text(encoding="utf-8"), APPLICATION)
 
-    def test_descriptor_indexing_is_not_required(self):
-        self.assertFalse(
-            [line for line in self.checks if "descriptorIndexing" in line],
-            "patch 0013 must not reject drivers without descriptor indexing",
-        )
-
-    def test_scalar_block_layout_is_still_required(self):
-        self.assertTrue(
-            [line for line in self.checks if "scalarBlockLayout" in line],
-            "patch 0013 must still reject drivers without scalar block layout",
-        )
-
-
-class FixedTextureTablePatchTests(unittest.TestCase):
-    def test_every_platform_applies_the_fixed_table_after_0030(self):
-        for platform in PLATFORMS:
-            with self.subTest(platform=platform):
-                names = [patch.name[:4] for patch in series_for(platform)["lib/rt64"]]
-                self.assertIn("0033", names, "patch 0033 must apply to lib/rt64")
-                self.assertGreater(names.index("0033"), names.index("0030"),
-                                   "patch 0033 must apply after 0030")
+    @unittest.skipUnless(shutil.which("g++"), "g++ needed for startup check fixture")
+    def test_scalar_block_layout_is_required_and_descriptor_indexing_is_not(self):
+        block = capability_check(self.lines)
+        fixture = FIXTURE.replace("    // INJECTED_CHECK", "\n".join(
+            "    " + line for line in block.splitlines()))
+        with tempfile.TemporaryDirectory(prefix="lambo-vulkan-req-") as temporary:
+            tree = Path(temporary)
+            cpp = tree / "check.cpp"
+            exe = tree / "check.exe"
+            cpp.write_text(fixture, encoding="utf-8")
+            build = subprocess.run(
+                ["g++", "-std=c++17", "-D__ANDROID__", "-Wall", "-Wextra",
+                 str(cpp), "-o", str(exe)],
+                capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

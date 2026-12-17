@@ -9,6 +9,7 @@ rect-align bracket, so on an expanded aspect the speed and place stay in the
 4:3 column while RANK travels to the widescreen edge.
 """
 from pathlib import Path
+import re
 import struct
 import tomllib
 import unittest
@@ -77,8 +78,10 @@ class Hud2pSpeedPinTests(unittest.TestCase):
                  for hook in config["patches"]["hook"]}
         for pin_at, reset_at, _words in HALVES:
             with self.subTest(pin=f"0x{pin_at:08X}"):
-                self.assertEqual(hooks.get((DISPATCHER, pin_at)), "lambo_ws_pin_right(rdram);")
-                self.assertEqual(hooks.get((DISPATCHER, reset_at)), "lambo_ws_pin_reset(rdram);")
+                pin = hooks.get((DISPATCHER, pin_at), "")
+                reset = hooks.get((DISPATCHER, reset_at), "")
+                self.assertRegex(pin, r"\blambo_ws_pin_right\s*\(\s*rdram\s*\)\s*;")
+                self.assertRegex(reset, r"\blambo_ws_pin_reset\s*\(\s*rdram\s*\)\s*;")
 
     @unittest.skipUnless(ROM.is_file(), "USA ROM required for HUD instruction pins")
     def test_rom_call_sites(self):

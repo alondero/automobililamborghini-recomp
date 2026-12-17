@@ -8,6 +8,9 @@
 // output aspect: 0 shift at 4:3, exactly the measured 16:9 constants at 16:9, and
 // proportional travel for wider outputs (matching the gEXSetRectAlign rect pins).
 
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
