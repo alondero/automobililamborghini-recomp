@@ -66,6 +66,11 @@ int main() {
     lambo::input_gate::set_ui_capture(true); lambo_slip_rumble_observe(rdram);
     expect(!output(), "guest suppression excluded");
     lambo::input_gate::set_ui_capture(false);
+    // Release the barrier so the next check exercises ownership, not the gate.
+    lambo::input_gate::publish_physical_snapshot(0);
+    lambo::input_gate::publish_physical_snapshot(0);
+    expect(!lambo::input_gate::guest_input_suppressed(),
+           "input gate must reopen before the ownership check");
     slip.clear(); half(vehicle + 0x0e, 2); lambo_slip_rumble_observe(rdram);
     expect(!output(), "other human channel cannot publish to port zero");
     lambo_slip_rumble_observe(nullptr);

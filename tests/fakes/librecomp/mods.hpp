@@ -1,6 +1,7 @@
 // Test-only transcription of the N64ModernRuntime mod API surface used by
 // src/lambo_mods.cpp, copied from lib/N64ModernRuntime @ cdf5abbd
-// (librecomp/include/librecomp/mods.hpp, librecomp/src/recomp.cpp).
+// (librecomp/include/librecomp/mods.hpp, librecomp/src/recomp.cpp) with the
+// ModHandle shape from patches/0036-runtime-mod-handle-complete-type.patch.
 // Only this test target includes this directory; production builds use the
 // real submodule headers. If the runtime changes these signatures, the full
 // build (not this test) reports the drift.
@@ -10,10 +11,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "recomp.h"
+
+namespace recomp::config {
+struct Config {};
+}
 
 namespace recomp::mods {
 
@@ -42,20 +49,43 @@ struct ModManifest {
     std::string mod_id;
 };
 
-struct ModHandle {
+// The real ModHandle owns config/code handles and is move-only. The fake keeps
+// the real constructor shape and delete rules so the test cannot aggregate-init
+// a type production could not construct.
+class ModHandle {
+public:
     ModManifest manifest;
+
+    ModHandle(const ModContext&,
+              ModManifest&& manifest,
+              config::Config&&,
+              std::vector<size_t>&&,
+              std::vector<ModContentTypeId>&&,
+              std::vector<char>&&)
+        : manifest(std::move(manifest)) {}
+    ModHandle(const ModHandle&) = delete;
+    ModHandle& operator=(const ModHandle&) = delete;
+    ModHandle(ModHandle&&) = default;
+    ModHandle& operator=(ModHandle&&) = default;
+    ~ModHandle() = default;
 };
 
 // Test-controlled stand-ins for ModContext queries used by publish().
 namespace stub {
-extern size_t context_order_index;
-extern std::filesystem::path context_filename;
+extern std::map<std::string, size_t> context_order;
+extern std::map<std::string, std::filesystem::path> context_filenames;
 }
 
 class ModContext {
 public:
-    size_t get_mod_order_index(const std::string&) const { return stub::context_order_index; }
-    std::filesystem::path get_mod_filename(const std::string&) const { return stub::context_filename; }
+    size_t get_mod_order_index(const std::string& id) const {
+        const auto it = stub::context_order.find(id);
+        return it == stub::context_order.end() ? 0 : it->second;
+    }
+    std::filesystem::path get_mod_filename(const std::string& id) const {
+        const auto it = stub::context_filenames.find(id);
+        return it == stub::context_filenames.end() ? std::filesystem::path{} : it->second;
+    }
 };
 
 ModContentTypeId register_mod_content_type(const ModContentType& type);

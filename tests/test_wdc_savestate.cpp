@@ -18,6 +18,7 @@
 #include "lambo_savestate_io.h"
 #include "lambo_wdc_scene_lists.h"
 #include "lambo_wdc_track.h"
+#include "librecomp/addresses.hpp"
 #include "recomp.h"
 
 extern "C" void lambo_savestate_request_save(void);
@@ -163,13 +164,14 @@ void install_imported_state(uint8_t* rdram, const lambo::wdc::Course& course) {
 }
 }
 
-namespace lambo::wdc {
-void reset_scene_memory() {}
-uint32_t reserve_scene_memory(uint8_t*, size_t size) {
+// Fixed-size arena modeling RDRAM's scene allocation behind the real
+// lambo_wdc_heap growth/free/reset logic.
+void* recomp::alloc(uint8_t* rdram, size_t size) {
+    if (!rdram || size > scene_capacity) return nullptr;
     scene_length = size;
-    return size <= scene_capacity ? scene_base : 0;
+    return rdram + scene_offset;
 }
-}
+void recomp::free(uint8_t*, void*) {}
 
 volatile int g_log_threshold = LAMBO_LEVEL_DEBUG;
 bool lambo_log_enabled = true;

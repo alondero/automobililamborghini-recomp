@@ -10,67 +10,102 @@ button; the Back binding maps to the synthetic F15 key, which nothing consumes.
 The result is a prompt no controller button can back out of (issue #250).
 
 The affected code lives in the pinned RecompFrontend submodule, so the behavior
-ships as patches/0019. The prompt itself needs a live RmlUi render context, which
-no host test has, so this test checks the build input instead: the patch must
-route Back to the existing cancel path, must not name a physical controller
-button (a remapped Back has to keep working), and must not leave the affirmative
-quit action reachable from Back. The pressing device's own Back binding is
-covered executably by tests/test_frontend_settings.cpp.
+ships as patches/0019. The patch adds a self-contained PromptWindow element; the
+compiled fixture below extracts that added class and drives process_event with
+stub RmlUi types. The pressing device's own Back binding is covered executably by
+tests/test_frontend_settings.cpp.
 """
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
-
-from tools.apply_patches import PLATFORMS, series_for
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches" / "0019-recompfrontend-prompt-back-cancels.patch"
 PROMPT = "recompui/src/composites/ui_prompt.cpp"
+
+FIXTURE = r"""
+#include <cassert>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <variant>
+
+namespace recompui {
+struct ResourceId {};
+enum class EventType { Other, MenuAction };
+enum class MenuAction { Confirm, Back };
+struct EventMenuAction { MenuAction action; };
+struct Event {
+    EventType type;
+    std::variant<EventMenuAction> variant;
+};
+int Events(EventType) { return 1; }
+class Element {
+public:
+    int events;
+    std::function<void()> cancel_callback;
+    std::function<void()> confirm_callback;
+    Element(ResourceId, Element*, int events, std::string_view, bool) : events(events) {}
+    virtual ~Element() = default;
+    virtual void process_event(const Event&) {}
+    virtual std::string_view get_type_name() { return {}; }
+    void run_cancel_callback() { if (cancel_callback) cancel_callback(); }
+    void run_confirm_callback() { if (confirm_callback) confirm_callback(); }
+};
+// INJECTED_CLASS
+} // namespace recompui
+
+int main() {
+    using namespace recompui;
+    PromptWindow window(ResourceId{}, nullptr);
+    Element& element = window;
+    assert(window.events == int(EventType::MenuAction));
+    assert(element.get_type_name() == "PromptWindow");
+    int cancels = 0;
+    bool confirms = false;
+    window.cancel_callback = [&] { ++cancels; };
+    window.confirm_callback = [&] { confirms = true; };
+    element.process_event({EventType::MenuAction, EventMenuAction{MenuAction::Back}});
+    assert(cancels == 1 && !confirms);
+    element.process_event({EventType::MenuAction, EventMenuAction{MenuAction::Confirm}});
+    assert(cancels == 1 && !confirms);
+    element.process_event({EventType::Other, EventMenuAction{MenuAction::Back}});
+    assert(cancels == 1 && !confirms);
+    return 0;
+}
+"""
 
 
 def touched_files(patch_text):
     return re.findall(r"^diff --git a/\S+ b/(\S+)$", patch_text, re.MULTILINE)
 
 
-def changed_lines(patch_text):
-    """Return the added and removed lines of the single file the patch edits."""
+def added_lines(patch_text):
     body = patch_text.split(f"+++ b/{PROMPT}\n", 1)[1]
-    added, removed = [], []
-    for line in body.splitlines():
-        if line.startswith("+++") or line.startswith("---"):
-            continue
-        if line.startswith("+"):
-            added.append(line[1:])
-        elif line.startswith("-"):
-            removed.append(line[1:])
-    return added, removed
+    return [line[1:] for line in body.splitlines()
+            if line.startswith("+") and not line.startswith("+++")]
+
+
+def prompt_window_class(lines):
+    start = next(index for index, line in enumerate(lines)
+                 if "class PromptWindow" in line)
+    end = next(index for index in range(start + 1, len(lines))
+               if lines[index].strip() == "};")
+    return "\n".join(lines[start:end + 1])
 
 
 class PromptBackActionTests(unittest.TestCase):
     def setUp(self):
         self.assertTrue(PATCH.is_file(), f"missing {PATCH.name}")
         self.patch = PATCH.read_text(encoding="utf-8")
-        self.added, self.removed = changed_lines(self.patch)
+        self.added = added_lines(self.patch)
 
     def test_patch_only_edits_the_prompt(self):
         self.assertEqual(touched_files(self.patch), [PROMPT])
-
-    def test_prompt_listens_for_menu_actions(self):
-        # Without a Keydown listener there is no menu action to dispatch at all.
-        self.assertTrue(
-            any("Events(EventType::MenuAction)" in line for line in self.added),
-            "the patched prompt does not enable EventType::MenuAction",
-        )
-
-    def test_back_action_runs_the_cancel_path(self):
-        self.assertTrue(
-            any("MenuAction::Back" in line for line in self.added),
-            "the patched prompt does not compare against MenuAction::Back",
-        )
-        self.assertTrue(
-            any("run_cancel_callback()" in line for line in self.added),
-            "the Back action does not reuse the cancel path that hides the prompt",
-        )
 
     def test_back_is_not_bound_to_a_physical_button(self):
         # cont_button_to_key already resolves the pressing device's Back binding,
@@ -92,54 +127,21 @@ class PromptBackActionTests(unittest.TestCase):
             "the patch moved the quit action into the prompt element",
         )
 
-    def test_cancel_button_is_preserved(self):
-        # Cancelling must keep working by click; only the controller path is added.
-        self.assertFalse(
-            any("run_cancel_callback" in line and line.strip().startswith("prompt_state")
-                for line in self.removed),
-            "the patch removed the cancel button callback",
-        )
-
-    def test_prompt_window_is_created_with_the_new_element(self):
-        window = [
-            line
-            for line in self.added
-            if "get_root_element()" in line and "create_element" in line
-        ]
-        self.assertEqual(len(window), 1, "the prompt window creation was not changed")
-        self.assertIn("PromptWindow", window[0])
-        self.assertTrue(
-            any("class PromptWindow" in line for line in self.added),
-            "the patched prompt does not define PromptWindow",
-        )
-
-
-class PatchInventoryTests(unittest.TestCase):
-    def test_every_platform_applies_the_patch_to_the_frontend(self):
-        # 0019 edits recompui/src/composites/ui_prompt.cpp, which 0017 does not
-        # touch, so the order is a convention rather than a dependency. Keep 0017
-        # first so the inventory numbering still matches the apply order.
-        for platform in PLATFORMS:
-            with self.subTest(platform=platform):
-                applied = [patch.name for patch in series_for(platform)["lib/RecompFrontend"]]
-                self.assertLess(
-                    applied.index("0017-recompfrontend-lamborghini-integration.patch"),
-                    applied.index("0019-recompfrontend-prompt-back-cancels.patch"),
-                    "0019 must be applied after 0017 in the patch order",
-                )
-
-    def test_patch_inventory_has_a_row_for_the_patch(self):
-        inventory = (ROOT / "patches" / "README.md").read_text(encoding="utf-8")
-        rows = {
-            cells[0]: cells[1]
-            for cells in (
-                [cell.strip() for cell in line.strip("|").split("|")]
-                for line in inventory.splitlines()
-                if line.startswith("| 00")
-            )
-        }
-        self.assertIn("0019", rows, "patches/README.md has no 0019 row")
-        self.assertEqual(rows["0019"], "RecompFrontend")
+    @unittest.skipUnless(shutil.which("g++"), "g++ needed for prompt fixture")
+    def test_prompt_dispatches_back_to_cancel_only(self):
+        fixture = FIXTURE.replace(
+            "// INJECTED_CLASS", prompt_window_class(self.added))
+        with tempfile.TemporaryDirectory(prefix="lambo-prompt-") as temporary:
+            tree = Path(temporary)
+            cpp = tree / "prompt.cpp"
+            exe = tree / "prompt.exe"
+            cpp.write_text(fixture, encoding="utf-8")
+            build = subprocess.run(
+                ["g++", "-std=c++17", "-Wall", "-Wextra", str(cpp), "-o", str(exe)],
+                capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

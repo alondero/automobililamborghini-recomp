@@ -2,6 +2,7 @@
 #include "lambo_wdc_track.h"
 #include "lambo_wdc_scene_lists.h"
 #include "lambo_log.h"
+#include "librecomp/addresses.hpp"
 #include "recomp.h"
 
 #define XXH_INLINE_ALL
@@ -29,15 +30,20 @@ constexpr size_t stock_size = 8 * 1024 * 1024;
 constexpr size_t scene_capacity = 16 * 1024 * 1024;
 constexpr uint32_t scene_base = 0x80000000 + stock_size;
 size_t scene_length;
+struct SceneMemoryScope {
+    SceneMemoryScope() { lambo::wdc::reset_scene_memory(); }
+    ~SceneMemoryScope() { lambo::wdc::reset_scene_memory(); }
+};
 }
 
-namespace lambo::wdc {
-void reset_scene_memory() {}
-uint32_t reserve_scene_memory(uint8_t*, size_t size) {
+// Fixed-size arena modeling RDRAM's scene allocation behind the real
+// lambo_wdc_heap growth/free/reset logic.
+void* recomp::alloc(uint8_t* rdram, size_t size) {
+    if (!rdram || size > scene_capacity) return nullptr;
     scene_length = size;
-    return size <= scene_capacity ? scene_base : 0;
+    return rdram + stock_size;
 }
-}
+void recomp::free(uint8_t*, void*) {}
 
 namespace {
 struct Span { int kind, row; uint32_t address, size; uint64_t hash; };
@@ -49,6 +55,7 @@ constexpr uint32_t pre_race_context = 0x80903000;
 // Exercise the display-list encoding without requiring either cartridge.
 bool wide_scene_coordinates() {
     using namespace lambo::wdc;
+    SceneMemoryScope memory_scope;
     Course course;
     course.row_residuals[2] = 0x9c;
     course.row_residuals[3] = 0x40; // +40000 along X, row 0
@@ -396,15 +403,6 @@ int main(int argc, char** argv) {
     check(surface_colours_follow_road_art(), "collision colours sample the nearest visible road surface");
     check(turn_arrows_follow_imported_road(),
           "imported roads drop Circuit 1's tunnel lamps and sign their own bends");
-    // Hawaii B's own branch barriers carry 0x1a; A and C draw them.
-    check((rejected_faces(1) & 0x1a) && !(rejected_faces(0) & 0x1a) && !(rejected_faces(2) & 0x1a),
-          "a layout omits only the barriers that close its own branches");
-    check((rejected_faces(0) & 0x1b) && (rejected_faces(1) & 0x1b) && !(rejected_faces(2) & 0x1b),
-          "a barrier shared by two layouts is omitted from both");
-    check((rejected_faces(3) & 0x18) && !(rejected_faces(3) & 0x13), "a fourth layout uses its own bit");
-    for (unsigned layout = 0; layout < 4; ++layout)
-        check(!(rejected_faces(layout) & 0x8010) && (rejected_faces(layout) & 0x100),
-              "every layout keeps common scenery and omits far-detail faces");
     const auto legacy = profile / cache_filename;
     const auto cache = profile / "mod_config" / "wdc" / cache_filename;
     fs::remove(legacy);

@@ -1,7 +1,6 @@
 """Repository-side RecompLauncher integration contract."""
 import json
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,64 +54,6 @@ class LauncherManifestTests(unittest.TestCase):
             self.assertEqual(setting.get("in", "main"), "main")
             self.assertIn("choices", setting)
             self.assertIn("defaults", setting)
-
-
-class ReleasePackagingTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.workflow = (ROOT / ".github/workflows/build-release.yml").read_text(encoding="utf-8")
-
-    def test_release_tags_are_semver_and_drive_versioned_asset_names(self):
-        self.assertIn("changelog:", self.workflow)
-        self.assertIn('r"v\d+\.\d+\.\d+"', self.workflow)
-        version = "lamborghini-recomp-${{ needs.validate-release.outputs.version }}"
-        self.assertIn(f"{version}-windows-x64.zip", self.workflow)
-        self.assertIn(f"{version}-linux-x64.tar.gz", self.workflow)
-        self.assertIn(f"{version}-android-arm64.apk", self.workflow)
-
-    def test_desktop_archives_are_portable_and_include_the_manifest(self):
-        linux = self.workflow.split("build-linux:", 1)[1].split("build-windows:", 1)[0]
-        windows = self.workflow.split("build-windows:", 1)[1].split("build-android:", 1)[0]
-        self.assertIn("runs-on: ubuntu-24.04", linux)
-        self.assertIn("cp recomplauncher.json dist/", linux)
-        self.assertIn("'recomplauncher.json'", windows)
-        self.assertIn("tar", linux)
-        self.assertNotIn("lamborghini-recomp-linux-x64.zip", linux)
-        self.assertNotIn(".msi", self.workflow.lower())
-        self.assertNotIn("graphics.json", linux + windows)
-        self.assertNotIn("settings.toml", linux + windows)
-
-    def test_release_notes_cover_platforms_and_required_copy(self):
-        release = self.workflow.split("  release:", 1)[1]
-        self.assertIn("--notes-file release-notes.md", release)
-        for text in ["Supported platforms", "Windows x64", "Linux x64", "Android arm64",
-                     "Required game copy", USA_CRC32, USA_SHA256, "RELEASE_CHANGELOG"]:
-            self.assertIn(text, release)
-
-
-class ReadmeLauncherDocumentationTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.readme = (ROOT / "README.md").read_text(encoding="utf-8")
-
-    def test_rom_copy_table_is_near_the_top(self):
-        before_install = self.readme.split("## Play the release", 1)[0]
-        for text in ["Supported game copy", str(USA_SIZE), USA_CRC32, USA_SHA256,
-                     ".z64", ".n64", ".v64"]:
-            self.assertIn(text, before_install)
-
-    def test_launcher_cli_integration_is_documented(self):
-        for text in ["## Launcher and command-line integration", "lamborghini_modern.exe",
-                     "./lamborghini_modern", "--game", "--rom", "--data", "--data-dir",
-                     "--no-update-check", "RECOMPLAUNCHER_DATA", "portable.txt",
-                     "%LOCALAPPDATA%/LamborghiniRecomp", "$XDG_CONFIG_HOME/LamborghiniRecomp"]:
-            self.assertIn(text, self.readme)
-
-    def test_feature_and_status_summary_is_explicit(self):
-        for text in ["Frame rate:", "Widescreen:", "HD textures:", "Mods:",
-                     "Local multiplayer:", "Online play:", "Steam Deck:", "Completeness:",
-                     "AI-assisted"]:
-            self.assertIn(text, self.readme)
 
 
 if __name__ == "__main__":

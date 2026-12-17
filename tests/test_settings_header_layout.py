@@ -6,21 +6,113 @@ no way to shrink, so once the labels are wider than the modal the buttons are la
 out past its edge and cannot be clicked. Patch 0032 lets the tab side take only the
 width the right side leaves and wrap its labels onto further rows.
 
-The layout needs a live RmlUi context, which no host test has, so this test checks
-the build input instead: the patch is applied after 0031, the right side
-never shrinks, and the tab side shrinks and wraps. RT64 captures with eight and
-twelve tabs are recorded in docs/recompfrontend.md.
+The layout needs a live RmlUi context, so the compiled fixture extracts the
+patched header setup and records the layout calls against stub elements. The
+right side never shrinks and the tab side shrinks, fills the remaining width and
+wraps. RT64 captures with eight and twelve tabs are recorded in
+docs/recompfrontend.md.
 """
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
-
-from tools.apply_patches import PLATFORMS, series_for
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH_NAME = "0032-recompfrontend-settings-header-wrap.patch"
 PATCH = ROOT / "patches" / PATCH_NAME
 MODAL = "recompui/src/elements/ui_modal.cpp"
+
+FIXTURE = r"""
+#include <cassert>
+#include <cmath>
+#include <string>
+#include <vector>
+
+namespace recompui {
+enum class Unit { Percent, Pixels };
+enum class FlexWrap { NoWrap, Wrap };
+
+struct LayoutCall {
+    int target; // 0 = left, 1 = right, 2 = tabs
+    const char* name;
+    float a, b, c;
+};
+static std::vector<LayoutCall> calls;
+struct Element {
+    float width = 0;
+    Unit unit = Unit::Pixels;
+    FlexWrap wrap = FlexWrap::NoWrap;
+    int role = 1;
+    Element* left = nullptr;
+    Element* right = nullptr;
+    Element() = default;
+    explicit Element(Element*) {}
+    Element* get_left() { return left; }
+    Element* get_right() { return right; }
+    void set_flex(float grow, float shrink, float basis) {
+        calls.push_back({role, "flex", grow, shrink, basis});
+    }
+    void set_min_width(float value) {
+        calls.push_back({role, "min_width", value, 0, 0});
+    }
+    void set_flex_shrink(float value) {
+        calls.push_back({role, "shrink", value, 0, 0});
+    }
+    void set_width(float value, Unit u) {
+        width = value; unit = u;
+        calls.push_back({role, "width", value, float(u), 0});
+    }
+    void set_flex_wrap(FlexWrap value) {
+        wrap = value;
+        calls.push_back({role, "wrap", float(value), 0, 0});
+    }
+};
+using TabSet = Element;
+struct Context {
+    template <typename T, typename... Args>
+    T* create_element(Args... args) {
+        T* element = new T(args...);
+        element->role = 2;
+        return element;
+    }
+};
+void apply_header(Element* header, Context& context, TabSet*& tabs) {
+    // INJECTED_HEADER
+}
+} // namespace recompui
+
+int main() {
+    using namespace recompui;
+    Element left, right;
+    left.role = 0;
+    right.role = 1;
+    Element header;
+    header.left = &left;
+    header.right = &right;
+    Context context;
+    TabSet* tabs = nullptr;
+    apply_header(&header, context, tabs);
+    assert(tabs != nullptr);
+    auto find = [&](int target, const char* name) -> const LayoutCall* {
+        for (const auto& call : calls)
+            if (call.target == target && std::string(call.name) == name) return &call;
+        return nullptr;
+    };
+    const auto* shrink = find(1, "shrink");
+    assert(shrink != nullptr && shrink->a == 0.0f);
+    const auto* flex = find(0, "flex");
+    assert(flex != nullptr && flex->a == 1.0f && flex->b == 1.0f && flex->c == 0.0f);
+    const auto* min_width = find(0, "min_width");
+    assert(min_width != nullptr && min_width->a == 0.0f);
+    const auto* width = find(2, "width");
+    assert(width != nullptr && width->a == 100.0f && width->b == float(Unit::Percent));
+    const auto* wrap = find(2, "wrap");
+    assert(wrap != nullptr && wrap->a == float(FlexWrap::Wrap));
+    return 0;
+}
+"""
 
 
 def added_lines(patch_text, path):
@@ -34,26 +126,24 @@ class SettingsHeaderLayoutTests(unittest.TestCase):
         self.assertTrue(PATCH.is_file(), f"missing {PATCH.name}")
         self.added = added_lines(PATCH.read_text(encoding="utf-8"), MODAL)
 
-    def test_patch_is_applied_after_the_existing_frontend_patches(self):
-        for platform in PLATFORMS:
-            with self.subTest(platform=platform):
-                names = [patch.name for patch in series_for(platform)["lib/RecompFrontend"]]
-                self.assertLess(
-                    names.index("0031-recompfrontend-document-source-url.patch"),
-                    names.index(PATCH_NAME),
-                )
-
-    def test_right_side_never_shrinks(self):
-        self.assertTrue(
-            any("get_right()->set_flex_shrink(0.0f)" in line for line in self.added),
-            "the Quit/Close side can still be squeezed out of the header",
-        )
-
-    def test_tab_side_shrinks_and_wraps(self):
-        joined = "\n".join(self.added)
-        self.assertIn("set_flex(1.0f, 1.0f, 0.0f)", joined)
-        self.assertIn("set_min_width(0.0f)", joined)
-        self.assertIn("set_flex_wrap(FlexWrap::Wrap)", joined)
+    @unittest.skipUnless(shutil.which("g++"), "g++ needed for header fixture")
+    def test_header_keeps_right_side_and_wraps_tabs(self):
+        lines = [
+            line for line in self.added
+            if line.strip() and not line.lstrip().startswith("//")
+        ]
+        fixture = FIXTURE.replace("// INJECTED_HEADER", "\n    ".join(lines))
+        with tempfile.TemporaryDirectory(prefix="lambo-header-") as temporary:
+            tree = Path(temporary)
+            cpp = tree / "header.cpp"
+            exe = tree / "header.exe"
+            cpp.write_text(fixture, encoding="utf-8")
+            build = subprocess.run(
+                ["g++", "-std=c++17", "-Wall", "-Wextra", str(cpp), "-o", str(exe)],
+                capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

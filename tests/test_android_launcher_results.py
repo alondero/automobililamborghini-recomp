@@ -13,6 +13,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:  # unittest discovery imports this as tests.test_android_launcher_results
+    from tests.source_text import method_body, strip_non_code
+except ImportError:  # direct execution from tests/
+    from source_text import method_body, strip_non_code
+
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = ROOT / "android/app/src/main/java/io/github/alondero/lamborghinirecomp"
 ROUTER = JAVA / "PickerResults.java"
@@ -24,7 +29,7 @@ def picker_requests():
     """Request-code argument of every startActivityForResult call in the app's own sources."""
     found = []
     for path in sorted(JAVA.glob("*.java")):
-        source = path.read_text(encoding="utf-8")
+        source = strip_non_code(path.read_text(encoding="utf-8"))
         for match in re.finditer(r"startActivityForResult\(", source):
             depth, end = 1, match.end()
             while depth:
@@ -43,13 +48,14 @@ class LauncherResultSourceTests(unittest.TestCase):
 
     def test_launcher_delivers_results_to_the_router(self):
         source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
-        handler = re.search(r"void onActivityResult\(int request, int result, Intent data\) \{(.*?)\n    \}",
-                            source, re.S)
-        self.assertIsNotNone(handler, "LauncherActivity must override onActivityResult")
-        self.assertIn("PickerResults.deliver(request, result == RESULT_OK", handler.group(1))
+        handler = method_body(source, r"void\s+onActivityResult\s*\([^)]*\)\s*\{")
+        self.assertIn("PickerResults.deliver(request, result == RESULT_OK", handler)
         for action in ("importRom", "importDriver", "exportDiagnostics", "prepareTracks"):
-            self.assertRegex(handler.group(1), rf"public void {action}\(Uri \w+\) \{{ \S",
-                             f"{action} must do something with the picked document")
+            body = method_body(
+                handler,
+                rf"public\s+void\s+{action}\s*\(\s*Uri\s+\w+\s*\)\s*\{{")
+            self.assertTrue(body.strip(),
+                            f"{action} must do something with the picked document")
 
 
 @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK not installed")

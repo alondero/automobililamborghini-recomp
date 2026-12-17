@@ -4,45 +4,60 @@
 The settings Apply writes the GraphicsConfig snapshot on the render thread while
 the main-thread pump reads it, so every access must hold g_graphics_snapshot_mutex.
 tests/test_live_config.cpp exercises that across threads, but a torn read depends
-on timing and that test can pass without the lock. This check enforces a
-braced scope containing the guard followed by the snapshot accesses.
+on timing and that test can pass without the lock. This check follows braced scopes
+(ignoring comments and literals) so it accepts equivalent formatting and extra
+statements inside a guard's scope while rejecting unguarded or unbraced accesses.
 """
 
+import re
 import sys
 from pathlib import Path
 
 try:  # unittest discovery imports this as tests.test_graphics_snapshot_locking
     from tests.test_quit_path import require
+    from tests.source_text import strip_non_code
 except ImportError:  # ctest runs it as a script from tests/
     from test_quit_path import require
+    from source_text import strip_non_code
 
 SNAPSHOT = "g_current_graphics"
-DEFINITION = "ultramodern::renderer::GraphicsConfig g_current_graphics{};"
-LOCK = "std::lock_guard<std::mutex> lock(g_graphics_snapshot_mutex);"
+DEFINITION = re.compile(
+    r"ultramodern::renderer::GraphicsConfig\s+" + SNAPSHOT + r"\s*\{\s*\}\s*;"
+)
+LOCK = re.compile(
+    r"std::lock_guard\s*<\s*std::mutex\s*>\s+lock\s*\(\s*g_graphics_snapshot_mutex\s*\)\s*;"
+)
 
 
 def unlocked_accesses(source: str) -> list[int]:
-    """Return accesses outside the snapshot's braced locking pattern.
-
-    The guard must be the first statement in the block. The snapshot accesses
-    must follow it directly, before any further scope boundary.
-    """
+    """Return line numbers of snapshot accesses outside a braced lock scope."""
+    code = strip_non_code(source)
+    token = re.compile(
+        r"\{|\}|" + DEFINITION.pattern + r"|" + LOCK.pattern + r"|" + SNAPSHOT
+    )
+    # Each braced scope records whether a lock guard was seen directly in it.
+    scopes: list[bool] = []
     unlocked = []
-    previous = ""
-    locked = False
-    for line_number, line in enumerate(source.splitlines(), start=1):
-        code = line.split("//", 1)[0].strip()
-        if not code:
-            continue
-        if code == LOCK:
-            locked = previous.endswith("{")
-        elif SNAPSHOT in code and code != DEFINITION:
-            if not locked or "{" in code or "}" in code:
-                unlocked.append(line_number)
-                locked = False
-        else:
-            locked = False
-        previous = code
+    previous_token_end = 0
+    for match in token.finditer(code):
+        text = match.group(0)
+        if text == "{":
+            scopes.append(False)
+        elif text == "}":
+            if scopes:
+                scopes.pop()
+        elif DEFINITION.fullmatch(text):
+            pass
+        elif LOCK.fullmatch(text):
+            before = code[previous_token_end:match.start()].rstrip()
+            braced_body = before.endswith(("{", ";", "}")) or not before
+            unbraced_control = before.endswith(")")
+            if scopes and braced_body and not unbraced_control:
+                scopes[-1] = True
+        elif text == SNAPSHOT:
+            if not any(scopes):
+                unlocked.append(code.count("\n", 0, match.start()) + 1)
+        previous_token_end = match.end()
     return unlocked
 
 
@@ -50,23 +65,32 @@ def main() -> None:
     root = Path(sys.argv[1]).resolve()
     source = (root / "src" / "lambo_config.cpp").read_text(encoding="utf-8")
 
-    require(source.count(DEFINITION) == 1,
+    require(len(DEFINITION.findall(strip_non_code(source))) == 1,
             "lambo_config.cpp must define the graphics snapshot exactly once")
-    require(source.count(LOCK) >= 1, "the graphics snapshot lock is never taken")
+    require(LOCK.search(strip_non_code(source)) is not None,
+            "the graphics snapshot lock is never taken")
     unlocked = unlocked_accesses(source)
     require(not unlocked,
             f"{SNAPSHOT} is used without g_graphics_snapshot_mutex at "
             f"src/lambo_config.cpp line(s) {unlocked}")
 
     read = f"return {SNAPSHOT}.ds_option;"
-    require(unlocked_accesses(f"int f() {{\n{LOCK}\n{read}\n}}") == [],
+    lock = "std::lock_guard<std::mutex> lock(g_graphics_snapshot_mutex);"
+    require(unlocked_accesses(f"int f() {{\n{lock}\n{read}\n}}") == [],
             "the checker rejected a read in the guard's scope")
+    require(unlocked_accesses(
+        f"int f() {{\n{lock}\nint extra = 1;\n{read}\n}}") == [],
+            "the checker rejected a read after another statement in the guard's scope")
     require(unlocked_accesses(f"int f() {{\n{read}\n}}") == [2],
             "the checker accepted a read without a guard")
-    require(unlocked_accesses(f"int f(bool take_lock) {{\nif (take_lock)\n{LOCK}\n{read}\n}}") == [4],
+    require(unlocked_accesses(
+        f"int f(bool take_lock) {{\nif (take_lock)\n{lock}\n{read}\n}}") == [4],
             "the checker accepted a read after a guard scoped to an unbraced if")
-    require(unlocked_accesses(f"int f() {{\n{{\n{LOCK}\n}}\n{read}\n}}") == [5],
+    require(unlocked_accesses(f"int f() {{\n{{\n{lock}\n}}\n{read}\n}}") == [5],
             "the checker accepted a read after the guard's block ended")
+    require(unlocked_accesses(
+        f"// {SNAPSHOT} access in a comment\nint f() {{\n/* {SNAPSHOT} */\n{read}\n}}") == [4],
+            "the checker treated a comment as a snapshot access")
 
 
 if __name__ == "__main__":

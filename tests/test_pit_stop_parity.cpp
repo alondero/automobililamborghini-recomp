@@ -14,7 +14,7 @@ extern "C" void pit_reference(uint8_t*, recomp_context*);
 extern "C" void func_8006B470(uint8_t*, recomp_context*);
 static bool assistance = false;
 static int sound_playing = 0;
-static std::vector<std::array<uint32_t, 7>> calls;
+static std::vector<std::array<uint32_t, 9>> calls;
 extern "C" void lambo_get_automatic_pit_stops(uint8_t*, recomp_context* ctx) { ctx->r2 = assistance; }
 // Frozen pre-migration input substitutions, confined to the ROM oracle.
 extern "C" void pit_reference_start(uint8_t* rdram, recomp_context* ctx) {
@@ -45,11 +45,13 @@ extern "C" void switch_error(const char* name, uint32_t address, uint32_t value)
     std::cerr << name << " bad switch " << std::hex << address << ' ' << value << '\n'; std::abort();
 }
 static void call(int id, uint8_t* rdram, recomp_context* ctx, int argc) {
-    std::array<uint32_t, 7> record{};
+    std::array<uint32_t, 9> record{};
     record[0] = id;
     const gpr regs[] = {ctx->r4, ctx->r5, ctx->r6, ctx->r7};
     for (int i = 0; i < argc; ++i)
         record[i + 1] = i < 4 ? uint32_t(regs[i]) : uint32_t(MEM_W(16 + (i - 4) * 4, ctx->r29));
+    record[7] = ctx->f12.u32l;
+    record[8] = ctx->f14.u32l;
     calls.push_back(record);
 }
 extern "C" void func_80066F84(uint8_t* r, recomp_context* c) { call(1,r,c,5); }
@@ -58,7 +60,8 @@ extern "C" void func_800673A0(uint8_t* r, recomp_context* c) { call(3,r,c,1); }
 extern "C" void func_80067428(uint8_t* r, recomp_context* c) { call(4,r,c,1); c->r2 = sound_playing; }
 extern "C" void func_8006B320(uint8_t* r, recomp_context* c) { call(5,r,c,1); }
 extern "C" void func_80075730(uint8_t*, recomp_context* c) {
-    calls.push_back({6, c->f12.u32l}); c->f0.fl = std::sin(c->f12.fl);
+    calls.push_back({6, 0, 0, 0, 0, 0, 0, c->f12.u32l, c->f14.u32l});
+    c->f0.fl = std::sin(c->f12.fl);
 }
 
 static gpr addr(uint32_t a) { return (gpr)(int32_t)a; }

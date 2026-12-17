@@ -12,6 +12,7 @@ disposable worktrees of the pinned submodules: every platform's series must
 apply, a second run must recognize it, and a checkout part-way through the
 series must be completed without losing unrelated local files.
 """
+import re
 import shutil
 import subprocess
 import tempfile
@@ -195,9 +196,8 @@ class PlumeSeriesTests(unittest.TestCase):
 class DxilGuardTests(unittest.TestCase):
     def test_dxil_blob_use_arrives_with_platform_guard(self):
         # DXIL shader blobs are only generated (and declared) on Windows:
-        # rt64's CMake builds them under if(WIN32). Any patch hunk that
-        # references a BlobDXIL symbol must bring its own _WIN32 guard, or
-        # non-Windows builds fail with "not declared in this scope".
+        # rt64's CMake builds them under if(WIN32). Any added BlobDXIL reference
+        # must sit inside an active _WIN32 conditional in its patched file.
         patch = resolve_patch("0024")
         hunks, current = [], []
         for line in patch.read_text(encoding="utf-8").splitlines():
@@ -206,15 +206,28 @@ class DxilGuardTests(unittest.TestCase):
                 current = []
             current.append(line)
         hunks.append(current)
-        unguarded = [
-            i for i, hunk in enumerate(hunks)
-            if any("BlobDXIL" in line for line in hunk if line.startswith("+"))
-            and not any("_WIN32" in line for line in hunk if line.startswith("+"))
-        ]
+        unguarded = []
+        for hunk_index, hunk in enumerate(hunks):
+            stack = []
+            for line in hunk:
+                if line.startswith("-") or line.startswith("---"):
+                    continue
+                if line.startswith("@@"):
+                    continue
+                text = line[1:] if line[:1] in {"+", " "} else line
+                stripped = text.strip()
+                if re.match(r"#\s*(?:if|ifdef|ifndef)\b", stripped):
+                    stack.append("_WIN32" in stripped)
+                elif re.match(r"#\s*else\b", stripped) and stack:
+                    stack[-1] = not stack[-1]
+                elif re.match(r"#\s*endif\b", stripped) and stack:
+                    stack.pop()
+                elif line.startswith("+") and "BlobDXIL" in line and not any(stack):
+                    unguarded.append((hunk_index, line))
         self.assertEqual(
             unguarded,
             [],
-            "patch 0024 adds a BlobDXIL reference without a _WIN32 guard",
+            "patch 0024 adds a BlobDXIL reference outside a _WIN32 guard",
         )
 
 

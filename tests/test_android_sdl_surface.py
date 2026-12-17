@@ -128,7 +128,8 @@ class SdlPatchPreparationTests(unittest.TestCase):
     def test_checkout_prepared_before_0048_is_completed(self):
         # Earlier builds applied only the USB receiver patch.
         usb_receiver = self.patches[0]
-        self.assertTrue(usb_receiver.name.startswith("0015-"))
+        self.assertEqual(usb_receiver.name.count("-"), 3)  # 0015-...patch
+        self.assertIn("usb", usb_receiver.name.lower())
         self.git("-C", str(self.tree), "apply", "--ignore-whitespace", str(usb_receiver))
         notes = self.tree / "notes.txt"
         notes.write_bytes(b"keep my notes\n")

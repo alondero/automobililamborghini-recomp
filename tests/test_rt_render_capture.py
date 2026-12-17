@@ -4,7 +4,10 @@ import copy
 import math
 from pathlib import Path
 import struct
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
@@ -259,6 +262,177 @@ class MaterialTests(unittest.TestCase):
         self.assertTrue(blender_reads_fog(0x30552078))   # Cycle 2 P = fog colour.
         self.assertTrue(blender_reads_fog(0x04552078))   # Cycle 1 A = fog alpha.
         self.assertFalse(blender_reads_fog(0x00552078))
+
+    @unittest.skipUnless(shutil.which("g++"), "g++ needed for material policy fixture")
+    def test_material_policy_matches_the_production_header(self):
+        def f(value):
+            if math.isnan(value):
+                return "std::numeric_limits<float>::quiet_NaN()"
+            return repr(float(value))
+
+        def cpp_material(call):
+            m = call["material"]
+            fog = m["fog_rgba"]
+            return (
+                "ShadowMaterial{0x%Xu, 0x%Xu, 0x%Xu, 0x%Xu, 0x%Xu, 0x%Xu, 0x%Xu, %d, 0x%Xu, 0x%Xu, "
+                "%s, %s, %s, %s, %s, %s, %s, {%s, %s, %s, %s}}" % (
+                    m["other_lo"], m["other_hi"],
+                    call.get("shader_other_lo", m["other_lo"]),
+                    call.get("shader_other_hi", m["other_hi"]),
+                    m["combine_w0"], m["combine_w1"], call.get("shader_flags", 0),
+                    m["alpha_compare"], m["z_mode"], m["z_source"],
+                    "true" if call.get("extended_type", 0) else "false",
+                    "true" if m["coverage_times_alpha"] else "false",
+                    "true" if m["alpha_blend"] else "false",
+                    "true" if m["force_blend"] else "false",
+                    "true" if m["z_compare"] else "false",
+                    "true" if m["z_update"] else "false",
+                    "true" if m["standard_fog"] else "false",
+                    f(fog[0]), f(fog[1]), f(fog[2]), f(fog[3])))
+
+        base = {"material": material(), "shader_other_lo": 0xC8112230,
+                "shader_other_hi": 0x18ACFF, "shader_flags": 0}
+        receiver_cases = [base]
+        for field, value in (("alpha_blend", True), ("z_update", False),
+                             ("fog_rgba", [0, 0, 2, 1]),
+                             ("fog_rgba", [0, 0, math.nan, 1])):
+            changed = copy.deepcopy(base)
+            changed["material"][field] = value
+            receiver_cases.append(changed)
+        unfogged = {"material": dict(material(), other_lo=0x00552078, other_hi=0x0008ACFF,
+                                     standard_fog=False),
+                    "shader_other_lo": 0x00552078, "shader_other_hi": 0x0008ACFF,
+                    "shader_flags": 0}
+        receiver_cases.append(unfogged)
+        for other_lo in (0x30552078, 0x04552078):
+            changed = copy.deepcopy(unfogged)
+            changed["material"]["other_lo"] = changed["shader_other_lo"] = other_lo
+            receiver_cases.append(changed)
+        for other_hi in (0x0028ACFF, 0x0038ACFF):
+            changed = copy.deepcopy(unfogged)
+            changed["material"]["other_hi"] = changed["shader_other_hi"] = other_hi
+            receiver_cases.append(changed)
+        for field, value in (("shader_other_lo", 0), ("shader_flags", 1),
+                             ("extended_type", 1), ("shader_flags", 1 << 30),
+                             ("shader_other_hi", 0x18ACC0)):
+            receiver_cases.append(dict(base, **{field: value}))
+        receiver_cases.append({"material": dict(material(), geometry=0x832205),
+                               "shader_other_lo": 0xC8112230,
+                               "shader_other_hi": 0x18ACFF, "shader_flags": 0})
+        receiver_cases.append({"material": dict(material(), geometry=0x12205),
+                               "shader_other_lo": 0xC8112230,
+                               "shader_other_hi": 0x18ACFF, "shader_flags": 0})
+
+        trail_material = dict(material(), other_lo=0xC8104A50, other_hi=0x18ACFF,
+                              combine_w0=0xFCFFFFFF, combine_w1=0xFFFE7638,
+                              alpha_blend=True, force_blend=True, z_update=False,
+                              z_mode=0x800, geometry=0x810205)
+        trail_base = {"material": trail_material, "indexed": True, "projection_type": 1,
+                      "extended_type": 0, "shader_other_lo": 0xC8104A50,
+                      "shader_other_hi": 0x18ACFF, "shader_flags": 0}
+        trail_cases = [trail_base]
+        for field, value in (("combine_w1", 0xFFFFF238), ("z_update", True),
+                             ("alpha_blend", False), ("coverage_times_alpha", True),
+                             ("z_mode", 0), ("geometry", 0x12005)):
+            changed = copy.deepcopy(trail_base)
+            changed["material"][field] = value
+            trail_cases.append(changed)
+        trail_cases.append(dict(trail_base, shader_other_lo=0))
+        burst = copy.deepcopy(trail_base)
+        burst["material"].update(other_lo=0xC8104B50, combine_w1=0xFFFCF238, geometry=0x810005)
+        burst["shader_other_lo"] = 0xC8104B50
+        trail_cases.append(burst)
+        burst_bad = copy.deepcopy(burst)
+        burst_bad["material"]["geometry"] = 0x810205
+        trail_cases.append(burst_bad)
+
+        glass_material = dict(material(), other_lo=0x504A50, other_hi=0x8ACFF,
+                              combine_w0=0xFC121824, combine_w1=0xFF33FFFF,
+                              alpha_blend=True, force_blend=True, z_update=False,
+                              z_mode=0x800, standard_fog=False, geometry=0x822205)
+        glass_base = {"material": glass_material, "shader_other_lo": 0x504A50,
+                      "shader_other_hi": 0x8ACFF, "shader_flags": 0, "extended_type": 0}
+        glass_cases = [glass_base]
+        for field, value in (("combine_w1", 0xFF33FFFE), ("z_update", True),
+                             ("shader_other_lo", 0), ("extended_type", 1)):
+            changed = copy.deepcopy(glass_base)
+            if field == "shader_other_lo":
+                changed[field] = value
+            else:
+                changed["material"][field] = value
+            glass_cases.append(changed)
+
+        screen_material = dict(material(), z_compare=False, z_update=False, geometry=0)
+        screen_base = {"material": screen_material, "projection_type": 3,
+                       "shader_flags": 1, "extended_type": 0,
+                       "shader_other_lo": 0xC8112230, "shader_other_hi": 0x18ACFF}
+        non_caster_cases = [screen_base,
+                            dict(screen_base, shader_flags=0),
+                            dict(screen_base, projection_type=1, projection_aspect=3),
+                            dict(screen_base, projection_type=1, projection_aspect=0),
+                            dict(screen_base, projection_type=2, projection_address=0xA2C40),
+                            dict(screen_base, projection_type=2, projection_address=0xA2C80),
+                            dict(screen_base, projection_type=2, projection_address=0xA2C40,
+                                 material=dict(screen_material, geometry=0x800000)),
+                            dict(screen_base, projection_type=2, projection_address=0xA2C40,
+                                 material=dict(screen_material, geometry=0x100)),
+                            dict(screen_base, extended_type=1),
+                            dict(screen_base, shader_other_lo=0),
+                            dict(screen_base, material=dict(screen_material, z_compare=True))]
+
+        lines = [r"""
+#include <cstdio>
+#include <limits>
+#include "lambo_rt_material.h"
+using namespace lambo::rt;
+int main() {
+"""]
+        for index, call in enumerate(receiver_cases):
+            geometry = call["material"].get("geometry", 0)
+            lines.append(
+                "  std::printf(\"%%d \", receiver_material_rejection(%s) == 0 && "
+                "!(%d & f3dex_geometry_lighting));\n" % (cpp_material(call), geometry))
+        lines.append('\n  std::printf("\\n");\n')
+        for call in trail_cases:
+            lines.append(
+                "  std::printf(\"%%d \", trail_decal_exclusion(%s, %d) == "
+                "NonCasterTrailDecal);\n" %
+                (cpp_material(call), call["material"].get("geometry", 0)))
+        lines.append('\n  std::printf("\\n");\n')
+        for call in glass_cases:
+            lines.append("  std::printf(\"%%d \", artistic_opaque_car_glass(%s));\n" %
+                         cpp_material(call))
+        lines.append('\n  std::printf("\\n");\n')
+        for call in non_caster_cases:
+            cpp_mat = cpp_material(call)
+            m = call["material"]
+            projection = "ShadowProjection{%d, 0x%Xu, %d, 0x%Xu, %s}" % (
+                call["projection_type"], call.get("projection_address", 0),
+                call.get("projection_aspect", 0), m.get("geometry", 0),
+                "true" if call["shader_flags"] & 1 else "false")
+            lines.append("  std::printf(\"%%d \", non_caster_reason(%s, %s));\n" %
+                         (projection, cpp_mat))
+        lines.append('\n  std::printf("\\n");\n  return 0;\n}\n')
+        expected = [
+            [int(receiver_material(call)) for call in receiver_cases],
+            [int(trail_decal_reason(call) == 5) for call in trail_cases],
+            [int(artistic_car_glass(call)) for call in glass_cases],
+            [non_caster_reason(call) for call in non_caster_cases],
+        ]
+        with tempfile.TemporaryDirectory(prefix="lambo-material-policy-") as directory:
+            tree = Path(directory)
+            cpp = tree / "fixture.cpp"
+            exe = tree / "fixture.exe"
+            cpp.write_text("".join(lines), encoding="utf-8")
+            build = subprocess.run(
+                ["g++", "-std=c++20", "-I", str(Path(__file__).resolve().parents[1] / "src"),
+                 str(cpp), "-o", str(exe)], capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        actual = [[int(value) for value in row.split()]
+                  for row in result.stdout.strip().splitlines()]
+        self.assertEqual(actual, expected)
 
     def test_edge_incidence_is_diagnostic_not_caster_policy(self):
         report = topology([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]])

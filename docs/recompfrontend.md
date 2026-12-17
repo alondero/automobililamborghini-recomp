@@ -277,7 +277,8 @@ where Back has no callback.
 **Unverified** with a physical gamepad: the button-to-`SDLK_F15` hop was not
 played, in the running game or otherwise. `lambo_frontend_settings_tests` covers
 it for the default and a remapped binding, and
-`tests/test_prompt_back_action.py` checks the patch content.
+`tests/test_prompt_back_action.py` compiles the patch's added `PromptWindow`
+against stub RmlUi types to check its Back dispatch.
 
 The header keeps Quit and Close inside the modal at any tab count; see
 [Header layout](#header-layout). The keyboard route is F1 to open the overlay,

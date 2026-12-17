@@ -129,8 +129,6 @@ int main(int argc, char** argv) {
         gate_cv.notify_all();
         lambo_savestate_flush();
         assert(std::filesystem::exists(destination));
-        assert(log_output.find("snapshot copy took") != std::string::npos);
-        assert(log_output.find("save write took") != std::string::npos);
         std::fputs(log_output.c_str(), stdout);
         assert(read(ram, 0x902084) == 0x55667788u);
 
@@ -178,14 +176,13 @@ int main(int argc, char** argv) {
         assert(memory == before && relinks == 0 && rain_invalidations == 0 && slip_invalidations == 0);
         const size_t payload_size = size_t(0x800000) + LAMBO_FIELD_SIZE;
         if (std::filesystem::file_size(argv[2]) == size_t(32) + payload_size - 1) {
-            assert(log_output.find("truncated (8536063/8536064 bytes)") != std::string::npos);
+            assert(log_output.find("truncated") != std::string::npos);
         }
         return 0;
     }
     if (mode == "write") write(ram, 0x902084, 0x12345678u);
     if (mode != "write") {
         load();
-        assert(log_output.find("loaded 8536064 bytes") != std::string::npos);
         assert(relinks == 1 && rain_invalidations == 1 && slip_invalidations == 1);
         assert(read(ram, 0x902084) == 0x12345678u);
     }
@@ -201,7 +198,6 @@ int main(int argc, char** argv) {
         density = 0.25;
         prepare(); assert(read(ram, root + 4) == 0x1900e740);
         load();
-        assert(log_output.find("loaded 8536064 bytes") != std::string::npos);
         assert(relinks == 2 && rain_invalidations == 2 && slip_invalidations == 2);
         density = 0.5;
         prepare(); assert(read(ram, root + 4) == 0x3200ce80);

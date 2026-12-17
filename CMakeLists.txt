@@ -96,6 +96,19 @@ if(BUILD_TESTING)
     target_include_directories(lambo_hud_texture_walk_tests PRIVATE src
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_hud_texture_walk COMMAND lambo_hud_texture_walk_tests)
+    add_executable(lambo_hud_shift_scale_tests tests/test_hud_shift_scale.c)
+    target_include_directories(lambo_hud_shift_scale_tests PRIVATE src)
+    if(NOT MSVC)
+        target_link_libraries(lambo_hud_shift_scale_tests PRIVATE m)
+    endif()
+    add_test(NAME lambo_hud_shift_scale COMMAND lambo_hud_shift_scale_tests)
+    add_executable(lambo_hud_bracket_pairing_tests tests/test_hud_bracket_pairing.c)
+    target_include_directories(lambo_hud_bracket_pairing_tests PRIVATE src lib/rt64/include
+        ${N64MR}/N64Recomp/include)
+    if(NOT MSVC)
+        target_link_libraries(lambo_hud_bracket_pairing_tests PRIVATE m)
+    endif()
+    add_test(NAME lambo_hud_bracket_pairing COMMAND lambo_hud_bracket_pairing_tests)
     add_executable(lambo_fog_benchmark EXCLUDE_FROM_ALL
         tests/benchmark_fog.cpp src/lambo_fog_widescreen.cpp)
     target_include_directories(lambo_fog_benchmark PRIVATE src
@@ -877,8 +890,8 @@ add_subdirectory(${N64MR})
 
 if(BUILD_TESTING AND NOT ANDROID)
     add_executable(lambo_wdc_setup_tests tests/test_wdc_setup.cpp
-        src/lambo_wdc.cpp src/lambo_wdc_track.cpp src/lambo_file.cpp)
-    target_include_directories(lambo_wdc_setup_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include")
+        src/lambo_wdc.cpp src/lambo_wdc_track.cpp src/lambo_wdc_heap.cpp src/lambo_file.cpp)
+    target_include_directories(lambo_wdc_setup_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
     target_link_libraries(lambo_wdc_setup_tests PRIVATE miniz)
     add_test(NAME lambo_wdc_setup COMMAND lambo_wdc_setup_tests "${CMAKE_CURRENT_BINARY_DIR}/wdc-test-profile")
     add_test(NAME lambo_wdc_player_interop COMMAND "${LAMBO_PYTHON_EXECUTABLE}"
@@ -887,12 +900,16 @@ if(BUILD_TESTING AND NOT ANDROID)
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" SKIP_RETURN_CODE 77)
 
     add_executable(lambo_wdc_savestate_tests tests/test_wdc_savestate.cpp
-        src/lambo_savestate.c src/lambo_savestate_io.cpp src/lambo_wdc_track.cpp)
+        src/lambo_savestate.c src/lambo_savestate_io.cpp src/lambo_wdc_track.cpp src/lambo_wdc_heap.cpp)
     target_include_directories(lambo_wdc_savestate_tests PRIVATE src
-        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/librecomp/include ${N64MR}/thirdparty)
     target_link_libraries(lambo_wdc_savestate_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_wdc_savestate
         COMMAND lambo_wdc_savestate_tests "${CMAKE_CURRENT_BINARY_DIR}/wdc-savestate-test.lstate")
+
+    add_executable(lambo_wdc_heap_tests tests/test_wdc_heap.cpp src/lambo_wdc_heap.cpp)
+    target_include_directories(lambo_wdc_heap_tests PRIVATE src "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
+    add_test(NAME lambo_wdc_scene_allocator COMMAND lambo_wdc_heap_tests)
 endif()
 
 if(BUILD_TESTING)

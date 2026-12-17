@@ -14,6 +14,7 @@ int queued_buffers = 0;
 int queue_attempts = 0;
 int closed_devices = 0;
 SDL_AudioStatus device_status = SDL_AUDIO_PLAYING;
+SDL_AudioDeviceID open_device = 0;
 Uint32 queued_bytes = 0;
 
 [[noreturn]] void fail(const char* message) {
@@ -54,28 +55,42 @@ extern "C" SDL_AudioDeviceID SDLCALL SDL_OpenAudioDevice(
     *obtained = *desired;
     device_status = SDL_AUDIO_PLAYING;
     queued_bytes = 0;
+    open_device = 2;
     return 2;
 }
 
-extern "C" void SDLCALL SDL_PauseAudioDevice(SDL_AudioDeviceID, int) {}
-extern "C" void SDLCALL SDL_ClearQueuedAudio(SDL_AudioDeviceID) { queued_bytes = 0; }
+extern "C" void SDLCALL SDL_PauseAudioDevice(SDL_AudioDeviceID device, int) {
+    expect(device == open_device, "pause targets the open device");
+}
 
-extern "C" int SDLCALL SDL_QueueAudio(SDL_AudioDeviceID, const void*, Uint32) {
+extern "C" void SDLCALL SDL_ClearQueuedAudio(SDL_AudioDeviceID device) {
+    expect(device == open_device, "clear targets the open device");
+    queued_bytes = 0;
+}
+
+extern "C" int SDLCALL SDL_QueueAudio(SDL_AudioDeviceID device, const void*, Uint32 len) {
+    expect(device == open_device, "queue targets the open device");
     ++queue_attempts;
     ++queued_buffers;
+    queued_bytes += len;
     return 0;
 }
 
-extern "C" SDL_AudioStatus SDLCALL SDL_GetAudioDeviceStatus(SDL_AudioDeviceID) {
+extern "C" SDL_AudioStatus SDLCALL SDL_GetAudioDeviceStatus(SDL_AudioDeviceID device) {
+    expect(device == open_device, "status targets the open device");
     return device_status;
 }
 
-extern "C" Uint32 SDLCALL SDL_GetQueuedAudioSize(SDL_AudioDeviceID) {
+extern "C" Uint32 SDLCALL SDL_GetQueuedAudioSize(SDL_AudioDeviceID device) {
+    expect(device == open_device, "queue depth targets the open device");
     return queued_bytes;
 }
 
-extern "C" void SDLCALL SDL_CloseAudioDevice(SDL_AudioDeviceID) {
+extern "C" void SDLCALL SDL_CloseAudioDevice(SDL_AudioDeviceID device) {
+    expect(device == open_device, "close targets the open device");
     ++closed_devices;
+    open_device = 0;
+    queued_bytes = 0;
 }
 
 extern "C" SDL_AudioStream* SDLCALL SDL_NewAudioStream(

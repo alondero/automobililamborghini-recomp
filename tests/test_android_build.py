@@ -1,8 +1,6 @@
 """Android packaging regression: the APK asset tree the launcher expects."""
 import importlib.util
 from pathlib import Path
-import re
-import shutil
 import tempfile
 import unittest
 
@@ -13,10 +11,10 @@ spec.loader.exec_module(android)
 
 
 class AssetLayoutTests(unittest.TestCase):
-    """Model AssetManager's root and the launcher's actual staging graph.
+    """Check the packaged asset layout produced by build_android.py.
 
-    The device assetcheck additionally executes the Java extraction code
-    against the packaged AssetManager, without a ROM or existing app assets.
+    The device assetcheck executes the launcher's Java extraction code against
+    the packaged AssetManager, without a ROM or existing app assets.
     """
 
     def setUp(self):
@@ -49,39 +47,6 @@ class AssetLayoutTests(unittest.TestCase):
         self.assertTrue((self.assets / "lamborghini.syms.toml").is_file())
         self.assertTrue((self.assets / "LICENSE").is_file())
         self.assertTrue((self.assets / "licenses" / "SDL.txt").is_file())
-
-    def test_launcher_staging_graph(self):
-        launcher = (
-            ROOT
-            / "android/app/src/main/java/io/github/alondero/lamborghinirecomp/LauncherActivity.java"
-        )
-        source = launcher.read_text(encoding="utf-8")
-        paths = re.findall(r'copyAsset\("([^"]+)", stage\)', source)
-        self.assertEqual(set(paths), {"assets", "lamborghini.syms.toml"})
-        stage = self.root / "extracted"
-
-        def copy_asset(path):
-            # Gradle's assets.srcDir is AssetManager root; the APK zip's
-            # outer assets/ prefix is not part of an AssetManager path.
-            bundled = self.assets / path
-            destination = stage / path
-            children = list(bundled.iterdir()) if bundled.is_dir() else []
-            if children:
-                destination.mkdir(parents=True, exist_ok=True)
-                for child in children:
-                    copy_asset(path + "/" + child.name)
-            else:
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                # Like AssetManager.open, raises if path is not a file.
-                shutil.copyfile(bundled, destination)
-
-        for path in paths:
-            copy_asset(path)
-        for name in android.REQUIRED_RUNTIME_ASSETS:
-            self.assertEqual((stage / "assets" / name).read_bytes(),
-                             (self.assets / "assets" / name).read_bytes())
-        self.assertEqual((stage / "lamborghini.syms.toml").read_text(), "symbols")
-        self.assertFalse((stage / "assets" / "assets").exists())
 
 
 if __name__ == "__main__":

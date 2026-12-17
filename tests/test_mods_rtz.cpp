@@ -1,24 +1,26 @@
-// Regression test for issue #227: exercises the production
-// lambo::mods::register_content() against stub runtime functions and
-// intercepts the container registration call. The runtime rejects extensions
-// containing a dot and prepends the dot itself, so passing ".rtz" registers
-// nothing and texture packs stay invisible in the Mods tab.
+// Regression test for issue #227 and the mod content bridge: exercises the
+// production lambo::mods::register_content() against stub runtime functions
+// and intercepts the container and export registrations. The runtime rejects
+// extensions containing a dot and prepends the dot itself, so passing ".rtz"
+// registers nothing and texture packs stay invisible in the Mods tab.
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "lambo_log.h"
 #include "lambo_mods.h"
 // Test fake (tests/fakes); production builds use the runtime submodule.
 #include "librecomp/mods.hpp"
+#include "librecomp/overlays.hpp"
 
 namespace recomp::mods::stub {
-size_t context_order_index = 0;
-std::filesystem::path context_filename;
+std::map<std::string, size_t> context_order;
+std::map<std::string, std::filesystem::path> context_filenames;
 }
 
 namespace lambo::mods {
@@ -90,6 +92,17 @@ bool register_mod_container_type(const std::string& extension,
 }
 
 int main() {
+    auto context = recomp::mods::ModContext{};
+    auto make_handle = [&](const char* id) {
+        recomp::mods::ModManifest manifest;
+        manifest.mod_id = id;
+        return recomp::mods::ModHandle(context, std::move(manifest), {}, {}, {}, {});
+    };
+    recomp::mods::stub::context_filenames["coolpack"] = "coolpack.rtz";
+    recomp::mods::stub::context_filenames["weather"] = "weather.rtz";
+    recomp::mods::stub::context_order["coolpack"] = 1;
+    recomp::mods::stub::context_order["weather"] = 2;
+
     lambo::mods::register_content();
 
     expect(saw_content, "texture content type is registered");
@@ -106,18 +119,46 @@ int main() {
            "container carries the registered texture content id");
     expect(!seen_requires_manifest, "rtz container needs no manifest");
 
-    recomp::mods::ModContext context;
-    recomp::mods::stub::context_filename = "coolpack.rtz";
-    recomp::mods::ModHandle enabled{{"coolpack"}};
-    seen_content.on_enabled(context, enabled);
-    const auto after_enable = lambo::mods::take_texture_pack_update();
-    expect(after_enable.has_value() && after_enable->size() == 1 &&
-               after_enable->front().string() == "coolpack.rtz",
-           "enabling a pack publishes its path");
-    seen_content.on_disabled(context, enabled);
+    const std::vector<std::string> expected_exports{
+        "lambo_log_v1", "lambo_register_ai_maneuver_cap_v1", "lambo_register_rain_v1"};
+    expect(recomp::overlays::stub::base_exports.size() == expected_exports.size(),
+           "register_content exports every guest bridge");
+    for (size_t i = 0; i < expected_exports.size() &&
+                       i < recomp::overlays::stub::base_exports.size(); ++i) {
+        expect(recomp::overlays::stub::base_exports[i].first == expected_exports[i] &&
+                   recomp::overlays::stub::base_exports[i].second != nullptr,
+               "guest export has the expected name and function pointer");
+    }
+
+    const auto coolpack = make_handle("coolpack");
+    const auto weather = make_handle("weather");
+    seen_content.on_enabled(context, coolpack);
+    seen_content.on_enabled(context, weather);
+    const auto both = lambo::mods::take_texture_pack_update();
+    expect(both.has_value() && both->size() == 2 &&
+               (*both)[0].string() == "weather.rtz" &&
+               (*both)[1].string() == "coolpack.rtz",
+           "enabled packs are published in runtime order");
+    recomp::mods::stub::context_order["weather"] = 0;
+    seen_content.on_reordered(context);
+    const auto reordered = lambo::mods::take_texture_pack_update();
+    expect(reordered.has_value() && reordered->size() == 2 &&
+               (*reordered)[0].string() == "coolpack.rtz" &&
+               (*reordered)[1].string() == "weather.rtz",
+           "reordering republishes paths in the new order");
+    seen_content.on_disabled(context, coolpack);
     const auto after_disable = lambo::mods::take_texture_pack_update();
-    expect(after_disable.has_value() && after_disable->empty(),
-           "disabling a pack publishes an empty snapshot");
+    expect(after_disable.has_value() && after_disable->size() == 1 &&
+               after_disable->front().string() == "weather.rtz",
+           "disabling one pack publishes the remaining path");
+    lambo::mods::discard_failed_load();
+    const auto discarded = lambo::mods::take_texture_pack_update();
+    expect(discarded.has_value() && discarded->empty(),
+           "discarding a failed load publishes an empty snapshot");
+    seen_content.on_reordered(context);
+    const auto after_discard = lambo::mods::take_texture_pack_update();
+    expect(after_discard.has_value() && after_discard->empty(),
+           "discarding a failed load clears enabled pack state");
 
     saw_log = false;
     stub_container_result = false;

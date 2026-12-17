@@ -133,13 +133,22 @@ class VulkanPipelineFailureTests(unittest.TestCase):
     def test_every_pipeline_the_library_creates_is_checked(self):
         with tempfile.TemporaryDirectory(prefix="lambo-rt64-pipelines-") as directory:
             source = patched_file(RT64, "src/render/rt64_shader_library.cpp", Path(directory))
-            lines = source.splitlines()
-            created = [(index, match.group(1)) for index, line in enumerate(lines)
-                       if (match := re.search(r"(\w+)\.pipeline = device->create\w+Pipeline\(", line))]
-            self.assertGreaterEqual(len(created), 36)
-            for index, name in created:
+            created = re.finditer(
+                r"(\w+)\.pipeline\s*=\s*device->create\w+Pipeline\s*\(", source)
+            names = [match.group(1) for match in created]
+            self.assertGreaterEqual(len(names), 36)
+            assignments = list(re.finditer(
+                r"\b\w+\.pipeline\s*=", source))
+            for position, match in enumerate(re.finditer(
+                    r"(\w+)\.pipeline\s*=\s*device->create\w+Pipeline\s*\(", source)):
+                name = match.group(1)
+                next_assignment = next((entry.start() for entry in assignments
+                                        if entry.start() > match.start()), len(source))
+                segment = source[match.end():next_assignment]
                 with self.subTest(pipeline=name):
-                    self.assertRegex(lines[index + 1], rf'notePipeline\(rejected\w+Pipelines, "{name}", {name}\);')
+                    self.assertRegex(
+                        segment,
+                        rf'notePipeline\s*\(\s*rejected\w+Pipelines\s*,\s*"{name}"\s*,\s*{name}\s*\)\s*;')
             for function, rejected in (("setupCommonShaders", "rejectedCommonPipelines"),
                                        ("setupMultisamplingShaders", "rejectedMultisamplingPipelines")):
                 body = method(source, f"void ShaderLibrary::{function}(")

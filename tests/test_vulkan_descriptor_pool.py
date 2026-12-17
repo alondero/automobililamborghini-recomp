@@ -9,19 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-PLUME = ROOT / "lib/rt64/src/contrib/plume"
-
-
-def method(source, signature):
-    start = source.index(signature)
-    opening = source.index("{", start)
-    depth = 1
-    end = opening + 1
-    while depth:
-        depth += (source[end] == "{") - (source[end] == "}")
-        end += 1
-    return source[start:end]
+from tests.patched_source import PLUME, ROOT, method, patched_file
 
 
 @unittest.skipUnless((PLUME / ".git").exists(), "Plume submodule not initialized")
@@ -32,17 +20,8 @@ class DescriptorPoolTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix="lambo-descriptor-pool-")
         cls.addClassCleanup(cls.temporary.cleanup)
         tree = Path(cls.temporary.name)
-        # Replay the same source as CMake without mutating the user's checkout.
-        source = subprocess.check_output(
-            ["git", "show", "HEAD:plume_vulkan.cpp"], cwd=PLUME, text=True)
-        (tree / "plume_vulkan.cpp").write_bytes(source.encode("utf-8"))
-        for number in ("0014", "0023", "0028", "0041"):
-            patches = list((ROOT / "patches").glob(f"{number}-*.patch"))
-            if len(patches) != 1:
-                raise RuntimeError(f"Expected one patch {number}: {patches}")
-            subprocess.run(["git", "apply", "--include=plume_vulkan.cpp", str(patches[0])],
-                           cwd=tree, check=True, capture_output=True)
-        source = (tree / "plume_vulkan.cpp").read_text(encoding="utf-8")
+        # Replay the same platform series as CMake without mutating the checkout.
+        source = patched_file(PLUME, "plume_vulkan.cpp", tree)
         fixture = (ROOT / "tests/fixtures/vulkan_descriptor_pool.cpp").read_text(encoding="utf-8")
         for signature in ("VulkanDescriptorSet::VulkanDescriptorSet(",
                           "VkDescriptorPool VulkanDescriptorSet::createDescriptorPool("):

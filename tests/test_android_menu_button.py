@@ -11,6 +11,11 @@ import re
 import unittest
 from pathlib import Path
 
+try:  # unittest discovery imports this as tests.test_android_menu_button
+    from tests.source_text import function_body
+except ImportError:  # direct execution from tests/
+    from source_text import function_body
+
 ROOT = Path(__file__).resolve().parents[1]
 TOUCH_OVERLAY = ROOT / "android/app/src/main/java/io/github/alondero/lamborghinirecomp/TouchOverlay.java"
 MAIN_CPP = ROOT / "src/main.cpp"
@@ -25,16 +30,19 @@ ANDROID_TO_SDL = {
 
 def read_menu_button_keycode():
     text = TOUCH_OVERLAY.read_text(encoding="utf-8")
-    match = re.search(r"MENU_KEY\s*=\s*KeyEvent\.(KEYCODE_\w+)", text)
+    match = re.search(r"\bMENU_KEY\s*=\s*KeyEvent\.(KEYCODE_\w+)", text)
     assert match is not None, "MENU_KEY declaration not found in TouchOverlay"
     return match.group(1)
 
 
 def read_toggle_keysyms():
     text = MAIN_CPP.read_text(encoding="utf-8")
-    match = re.search(r"const bool menu_button\s*=(.*?);", text, re.DOTALL)
-    assert match is not None, "menu_button predicate not found in src/main.cpp"
-    return set(re.findall(r"SDLK_\w+", match.group(1)))
+    dispatch = function_body(text, "static void dispatch_sdl_event(")
+    match = re.search(r"\bconst\s+bool\s+menu_button\s*=(.*?);", dispatch, re.DOTALL)
+    assert match is not None, "menu_button predicate not found in dispatch_sdl_event"
+    assert re.search(r"\blambo::ui::toggle_settings\s*\(\s*\)", dispatch), \
+        "dispatch_sdl_event must toggle settings for the menu button"
+    return set(re.findall(r"\bSDLK_\w+", match.group(1)))
 
 
 class AndroidMenuButtonTests(unittest.TestCase):

@@ -346,7 +346,7 @@ ctest --test-dir build -R "lambo_(no_lod|track_patch|interpolation)"
 ctest --test-dir build -R "lambo_rt64|lambo_audio"
 ctest --test-dir build -R "lambo_frontend_frame_pump|lambo_audio_lock_scopes"
 ctest --test-dir build -R "lambo_rt_sun_tasks"
-ctest --test-dir build -R "lambo_hud_(texture_walk|hash_padding|rt64_contract|savestate)"
+ctest --test-dir build -R "lambo_hud_(texture_walk|hash_padding|rt64_contract|savestate|shift_scale|bracket_pairing)"
 ctest --test-dir build -R "lambo_mods_rtz_container"
 ctest --test-dir build -R "lambo_mod_menu_refresh"
 ctest --test-dir build -R "lambo_mod_runtime_refresh"
@@ -361,7 +361,13 @@ The save-state case starts separate native processes around the real F7/F8
 file I/O, covering four restart cycles for each of 1P/2P, same-process policy
 changes, authored fog payloads and legacy/truncated rejection. Build
 `lambo_hud_savestate_tests` before running it; the other HUD tests use
-`lambo_hud_texture_walk_tests` and `lambo_hud_hash_padding_tests`.
+`lambo_hud_texture_walk_tests`, `lambo_hud_hash_padding_tests`,
+`lambo_hud_shift_scale_tests` and `lambo_hud_bracket_pairing_tests`.
+
+`lambo_wdc_scene_allocator` exercises the real WDC scene allocator's grow,
+free, allocation-failure and reset behavior. `lambo_wdc_setup` and
+`lambo_wdc_savestate` link that allocator against a fixed RDRAM arena so their
+scene memory comes from the production reservation path.
 
 The frame-pump group checks which main-thread pump phases hold the frontend
 mutex (`lambo_frontend_frame_pump_lock_scopes`) and that `main.cpp` keeps the
@@ -497,10 +503,11 @@ The host `test_android_game_boot.py` verifies polling duration and failure cases
 with a simulated clock; it does not run Android.
 
 `lambo_prompt_back_action` checks the settings quit confirmation's controller
-contract in the build input: the prompt must answer the Back action, that action
-must be the mapped Back rather than a fixed button, and the affirmative quit
-must stay on its own confirmation. The prompt itself needs a live render
-context, so this is a patch-content check, not a played confirmation.
+contract. Its compiled fixture extracts the patch's added `PromptWindow` class
+and drives `process_event` with stub RmlUi types: Back runs cancel only, other
+menu actions do not, and the prompt does not hard-code a physical controller
+button. The prompt itself still needs a live render context, so this is not a
+played confirmation.
 `lambo_frontend_settings_tests` covers the binding side: that the pressing
 controller's default and remapped Back both produce the Back menu action. A
 controller playthrough is still the only way to confirm the prompt visually.

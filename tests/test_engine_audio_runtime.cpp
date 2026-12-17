@@ -50,7 +50,7 @@ int main() {
     require(MEM_H(0x22, ctx->r29) == 9000, "immediate observer must preserve scaled volume");
     require(MEM_W(0x1c, ctx->r29) == std::bit_cast<uint32_t>(0.6f), "preserve guest pitch");
     Controls expected; expected[0].pitch = 0.6f; expected[0].gain = 18000.0f / 32767 * 0.5f;
-    expected[0].pan = 64.0f / 127;
+    expected[0].pan = 64.0f / 127; expected[0].start_revision = 1;
     auto compare = [&](uint64_t generation, const char* why) {
         std::vector<int16_t> actual(44100), reference(44100); Synth synth;
         mix(actual.data(), 22050, 22050, generation);
@@ -145,8 +145,23 @@ int main() {
             "scheduled engine must sound after its delay");
     expected = {};
     expected[0].pitch = 0.25f; expected[0].gain = 18000.0f / 32767 * 0.5f; expected[0].pan = 64.0f / 127;
-    expected[0].delay_seconds = 0.5f; expected[0].start_revision = 1; expected[0].profile = 6;
+    expected[0].delay_seconds = 0.5f; expected[0].start_revision = 2; expected[0].profile = 6;
     compare(12, "delayed start must carry the selected car layout");
+
+    // A second delayed start must restart the silence even after the previous
+    // delayed voice has begun sounding, which requires a fresh start_revision.
+    std::vector<int16_t> running(48000 * 2);
+    mix(running.data(), 48000, 48000, 11);
+    require(std::any_of(running.begin(), running.end(), [](auto s) { return s != 0; }),
+            "first delayed engine must have started before the restart");
+    lambo_engine_sound(rdram, ctx, 3);
+    std::vector<int16_t> restarted(48000 * 2);
+    mix(restarted.data(), 48000, 48000, 11);
+    require(std::all_of(restarted.begin(), restarted.begin() + 48000,
+                        [](auto s) { return s == 0; }),
+            "second delayed start must silence the voice for another half second");
+    require(std::any_of(restarted.begin() + 48000, restarted.end(), [](auto s) { return s != 0; }),
+            "second delayed engine must sound after its delay");
     lambo_engine_sound_reset(); expected = {}; compare(13, "reset after a delayed start");
     std::cout << "engine bridge tests passed\n";
 }
