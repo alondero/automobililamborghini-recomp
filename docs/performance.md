@@ -911,18 +911,35 @@ Frame, GPU and presentation times did not regress. GPU time is reported in
 
 ### Stability and open checks
 
-Three of 35 candidate runs failed and none of 26 baseline runs did. Two 4P
-runs stopped presenting after 293 and 496 updates, and one 1P run aborted
-with an uncaught `std::bad_alloc`. All three happened in the first 17
-candidate runs. The next 18 completed, including eight under a debugger that
-caught no exception. If the failures were unrelated to the binary, all three
-would fall on the candidate about 18% of the time. No mechanism links the
-change to an allocation, and the cause is not established.
+Excluding warmups, 54 of 57 candidate runs and all 48 baseline runs
+completed the replay. Two 4P candidate runs stopped presenting after 293 and
+496 updates, and one 1P candidate run aborted with an uncaught
+`std::bad_alloc`. They were candidate runs 1, 3 and 14, within 33 minutes
+of each other. The next 43 candidate runs completed: eight under a debugger
+that caught no exception, and 24 in a soak that ran baseline and candidate at
+the same time. At the early rate of 3 in 14, 43 clean runs in a row would
+occur about once in 32,000 tries, so the failures are tied to that period
+rather than to every run of the binary. If unrelated to the binary, all
+three would fall on the candidate about 16% of the time, so the data does
+not rule the change out either. No mechanism links the change to an
+allocation, and the cause is not established. The soak repeated the 4P
+result under the doubled load: matching 6.12 to 0.60 ms and workload 13.95
+to 6.35 ms per update.
+
+Per-run results, outcomes and binary identities are in
+[`evidence/sky-panorama-batching-2026-12-17.json`](evidence/sky-panorama-batching-2026-12-17.json).
+
+Capture checks used `rt_render_capture` on the stationary and sky-turning 1P
+replays (tasks 60, 300, 420 and 540). Three baseline runs were byte-identical.
+Candidate geometry matched at every task, and its presented images matched
+except for one run, which differed by 1 to 4 levels on 21 tree and verge
+pixels of task 60. Two repeat runs of the same candidate matched the baseline
+exactly there. The capture tool rejects split-screen frames for both
+binaries, so 4P was not compared pixel by pixel.
 
 Not measured yet: the SM-T720 4P gates of
 [issue 429](https://github.com/alondero/automobililamborghini-recomp/issues/429).
-No Android device was connected. Repeat the A/B there, and run a longer
-desktop soak before treating the failures as unrelated.
+No Android device was connected.
 
 ## Rain geometry cache (2026-11-09)
 
