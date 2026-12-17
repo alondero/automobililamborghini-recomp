@@ -73,7 +73,12 @@ inspected in a previous local RDRAM snapshot.
 | 0x8011F450 / 0x8011F5D0 | normal/mirrored vertex banks, two rows of twelve 16-byte vertices |
 
 Heap storage is keyed by task pointer and viewport. Each buffer reserves 320
-quads (64 vertex bytes and nine commands each), plus a terminator. Less than
+quads (64 vertex bytes and nine commands each), plus a terminator. A strip
+loads its texture only when it differs from the previous strip's. A day
+texture spans sixteen strips and a night texture two. RT64 starts a new draw
+call at each texture load, and frame interpolation pairs every call with each
+previous call of equal hash. Loading once per strip made the sky the largest
+matching group; see [Performance](performance.md#sky-panorama-texture-loads-2026-12-17). Less than
 180 degrees is visible, intersecting at most five tiles. Three replacement
 commands occupy the game's roughly 31 KiB task arena.
 
@@ -140,7 +145,13 @@ Focused host tests:
   guest memory, six circuit mask offsets, eight tile indices, both task buffers,
   all four viewport indices, sub-tile phases, angular geometry, UV mirroring, edge caps, list termination,
   storage isolation and cursor rejection. The real task-address regression
-  fails against the earlier guard and passes after correction.
+  fails against the earlier guard and passes after correction. A frozen copy
+  of the per-strip producer at 68c10ec (`tests/sky_reference.h`) is the
+  behavior reference. Both lists are decoded into triangles, each with its
+  vertices and the texture-memory, tile and other-mode state it draws with.
+  Day, night and storm skies must match exactly on every circuit, viewport,
+  aspect, field of view, vertical offset and phase in the grid, and each
+  texture must load once per run of strips.
 - The 25-test Python host suite and documentation checker pass.
 
 Reproduction after the supported build:

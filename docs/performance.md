@@ -801,7 +801,8 @@ compares builds frame by frame.
 
 The largest group was the same on every track: 224 current and 224 previous
 calls of two triangles under one world matrix, with six to eight textures, in
-the perspective scene. What they draw was not identified. The 50,000 call
+the perspective scene. They are the sky panorama's strips, identified on
+2026-12-17; see [sky panorama texture loads](#sky-panorama-texture-loads-2026-12-17). The 50,000 call
 pairs gave only 24 to 65 distinct transform pairs. The pairing loop and the
 sort that removes duplicates took 92% to 94% of matching (97% in split screen). Two-player split
 screen doubled the group to 448 calls, about 200,000 pairs.
@@ -839,6 +840,89 @@ that cost, but it would rewrite RT64's tile matching loop. That is not done.
 ```sh
 python -m unittest tests.test_rt64_frame_matching -v
 ```
+
+## Sky panorama texture loads (2026-12-17)
+
+The 224-call group in [frame matching pairs](#frame-matching-pairs-2026-10-29)
+is the sky panorama. The port replaces the game's six sky quads with 16 strips
+per tile (`lambo_sky_extend_panorama` in `src/lambo_sky_widescreen.cpp`). Each
+strip loaded its own 4 KiB texture, so RT64 started a new two-triangle call for
+every strip. About 28 strips of each texture are visible per view. Matching
+pairs every call with each previous call of equal hash, and calls with the same
+texture also form tile pairs. That predicts 8 x 28 x 28 = 6,272 tile pairs in
+one view and 8 x 56 x 56 = 25,088 in two, against 6,948 and 24,839 measured.
+The headless renderer keeps the stock sky, so display-list dumps did not show it.
+
+A strip now loads its texture only when it differs from the previous strip's.
+Strip order, vertices, vertex-cache slots and triangles are unchanged. Guest
+logic is not involved: the game's own sky emitter and every guest thread were
+already a small share of the frame.
+
+### Behavior reference
+
+`tests/sky_reference.h` freezes the per-strip producer at 68c10ec. The test
+decodes both lists into triangles. Each carries its vertices and the texture
+memory, tile and other-mode state it draws with. Day, night and storm skies
+must match exactly on all six circuits, four viewports, two aspects, two
+fields of view, two vertical offsets and many phases. Every texture must load
+once per run of strips. Across the grid, day loads fall from 2,454,836 to
+178,444 (92.7%) and night loads from 6,137,090 to 3,134,910 (48.9%). Night
+textures change every two strips.
+
+### Desktop A/B
+
+Thresholds were set before the change: 4P matching at least 60% lower with
+no overlap between runs, 4P workload at least 3 ms lower, no regression above
+5% in frame, GPU or presentation time, and no 1P regression.
+
+Windows 11, Ryzen 9 3900X, RTX 3080, Direct3D 12, a 1280x720 window at
+120 Hz, Original 2x (853x480 internal), no MSAA, Display rate, Expand,
+no-LOD, draw distance 1.5, default sky and fog matching, no packs, mods or
+ray tracing. Input was `recordings/circuit-1-time-trial-car-0.jsonl`: 4P
+`1:3:0:4` mode 2 and 1P `1:1:0:1` mode 0, 1,526 updates. Both executables
+came from one checkout and differ only in this producer. SHA-256:
+baseline `B0E66AAC9245F86CBE06AE1A14D54CFED2776D7CB7B7EE422697EAE15559ABB2`,
+candidate `B36ADDE85C68695DD2E09C2BC6AC40A637657569D220055E2ADF4C1F590C1BED`.
+Each variant had one discarded warmup run. A run's value is the median of its
+five-second `[render-cost]` windows, excluding the first and last. Other work
+used 40% to 80% of the CPU throughout, so ranges are wide.
+
+Primary 4P series, interleaved ABBAABBAAB then BAABBAABBAAB:
+
+| Median per run (range) | Baseline, 11 runs | Candidate, 9 runs |
+| --- | --- | --- |
+| `match_ms` per update | 6.20 (5.55-6.90) | 0.60 (0.60-0.70) |
+| `setup_ms` per update | 6.35 (5.65-7.10) | 0.70 (0.65-0.80) |
+| `workload_ms` per update | 15.25 (14.40-17.70) | 7.70 (7.10-8.30) |
+| `frame_ms` per presentation | 2.30 (2.15-2.75) | 1.75 (1.60-1.95) |
+| `gpu_ms` | 0.30 (0.20-0.50) | 0.30 (0.20-0.30) |
+| Presentations/s | 119.6 | 119.35 |
+| Updates/s | 30.0 | 30.0 |
+
+Matching fell 90%, and workload fell 7.55 ms per update. Removing the 4P sky
+entirely (`widescreen_sky_match=false`) in an earlier pilot gave 0.5 ms
+matching and 7.6 ms workload. Batching therefore recovers nearly all of the
+sky's renderer cost while keeping the sky. Five confirmatory 4P pairs gave
+5.60 to 0.50 ms matching and 13.80 to 7.65 ms workload. In 1P (eight runs
+each), matching fell from 0.50 to 0.18 ms and workload from 6.25 to 5.50 ms.
+Frame, GPU and presentation times did not regress. GPU time is reported in
+0.1 ms steps and did not change measurably. The desktop already updates at
+30 Hz, so these are CPU savings, not a faster game.
+
+### Stability and open checks
+
+Three of 35 candidate runs failed and none of 26 baseline runs did. Two 4P
+runs stopped presenting after 293 and 496 updates, and one 1P run aborted
+with an uncaught `std::bad_alloc`. All three happened in the first 17
+candidate runs. The next 18 completed, including eight under a debugger that
+caught no exception. If the failures were unrelated to the binary, all three
+would fall on the candidate about 18% of the time. No mechanism links the
+change to an allocation, and the cause is not established.
+
+Not measured yet: the SM-T720 4P gates of
+[issue 429](https://github.com/alondero/automobililamborghini-recomp/issues/429).
+No Android device was connected. Repeat the A/B there, and run a longer
+desktop soak before treating the failures as unrelated.
 
 ## Rain geometry cache (2026-11-09)
 
