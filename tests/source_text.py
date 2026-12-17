@@ -44,35 +44,37 @@ def function_body(source, signature, *, keep_strings=False):
     literal-stripped text, but the returned slice comes from source when
     keep_strings is requested (with comments removed).
     """
-    text = strip_comments(source) if keep_strings else strip_non_code(source)
-    start = text.index(signature)
-    opening = text.index("{", start)
+    code = strip_non_code(source)
+    start = code.index(signature)
+    opening = code.index("{", start)
     depth = 0
-    for index in range(opening, len(text)):
-        char = text[index]
+    for index in range(opening, len(code)):
+        char = code[index]
         if char == "{":
             depth += 1
         elif char == "}":
             depth -= 1
             if depth == 0:
+                text = strip_comments(source) if keep_strings else code
                 return text[opening + 1:index]
     raise AssertionError(f"unterminated function: {signature}")
 
 
 def method_body(source, pattern, flags=re.DOTALL, *, keep_strings=False):
     """Return the body of the first method whose opening pattern matches."""
-    text = strip_comments(source) if keep_strings else strip_non_code(source)
-    match = re.search(pattern, text, flags)
+    code = strip_non_code(source)
+    match = re.search(pattern, code, flags)
     if match is None:
         raise AssertionError(f"missing method matching: {pattern}")
-    opening = text.index("{", match.end() - 1)
+    opening = code.index("{", match.end() - 1)
     depth = 0
-    for index in range(opening, len(text)):
-        char = text[index]
+    for index in range(opening, len(code)):
+        char = code[index]
         if char == "{":
             depth += 1
         elif char == "}":
             depth -= 1
             if depth == 0:
+                text = strip_comments(source) if keep_strings else code
                 return text[opening + 1:index]
     raise AssertionError(f"unterminated method matching: {pattern}")
