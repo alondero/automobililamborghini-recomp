@@ -185,6 +185,7 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
     const double left = lambo_sky_panorama_at_x(-radius * 128.0, phase);
     const double right = lambo_sky_panorama_at_x((radius + 1) * 128.0, phase);
     int quads = 0;
+    uint32_t loaded_image = 0;
     for (int band = 0; band < image_rows + 2; ++band) {
         const bool cap = band >= image_rows;
         const int image_row = cap ? (band == image_rows ? 0 : image_rows-1) : band;
@@ -247,13 +248,19 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
             // The night panorama uses 32x32 RGBA32 tiles for fine dark gradients.
             // Both formats use 4 KiB of TMEM and the same triangles as the original
             // emitter (0x8000FA48..0x8000FCDC), using vertex-cache slots 0..3.
-            command(night ? 0xFD180000u : 0xFD100000u, tile_image);
-            command(night ? 0xF5180000u : 0xF5100000u, night ? 0x07094050u : 0x07094060u);
-            command(0xE6000000u, 0);
-            command(0xF3000000u, night ? 0x073FF080u : 0x077FF080u);
-            command(0xE7000000u, 0);
-            command(night ? 0xF5181000u : 0xF5102000u, night ? 0x00094050u : 0x00094060u);
-            command(0xF2000000u, night ? 0x0007C07Cu : 0x000FC07Cu);
+            // RT64 splits a draw call at every texture load and interpolation
+            // pairs same-texture calls quadratically, so load once per run of
+            // slices sharing a texture (docs/performance.md, sky panorama).
+            if (tile_image != loaded_image) {
+                command(night ? 0xFD180000u : 0xFD100000u, tile_image);
+                command(night ? 0xF5180000u : 0xF5100000u, night ? 0x07094050u : 0x07094060u);
+                command(0xE6000000u, 0);
+                command(0xF3000000u, night ? 0x073FF080u : 0x077FF080u);
+                command(0xE7000000u, 0);
+                command(night ? 0xF5181000u : 0xF5102000u, night ? 0x00094050u : 0x00094060u);
+                command(0xF2000000u, night ? 0x0007C07Cu : 0x000FC07Cu);
+                loaded_image = tile_image;
+            }
             command(0x0400103Fu, vertex);
             command(0xB1000204u, 0x00040600u);
             vertex += 64;
