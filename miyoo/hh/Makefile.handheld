@@ -1,0 +1,99 @@
+# Automobili Lamborghini (USA) -> Miyoo Mini, by static recompilation of the player's ROM.
+#
+#   make -f Makefile.handheld GEN=<gen dir> PLAT=miyoo -j4    # Miyoo Mini (ARM, SDL 1.2)
+#   make -f Makefile.handheld GEN=<gen dir> PLAT=pc -j4       # 32-bit x86 proxy (headless): fast tests
+#
+# GEN: what tools/drmrecomp/run_recomp.sh made from the ROM (funcs/*.c from N64Recomp, lambo_functable.c, lambo_hle.h,
+# lambo_layout.h). ROM-derived: it stays in the build tree. This directory (hh/) is the runtime: libultra's OS as
+# coroutine threads (hh_os.c), the devices (hh_hw.c), the replaced libultra calls (hh_recomp.c), the renderer (gfx/),
+# the audio microcode (audio/) and the Miyoo kit (kit/).
+
+PLAT    ?= miyoo
+GEN     ?= gen
+HH_RELEASE ?= 0.1.0
+HH_VERSION ?= $(shell git -C $(HH) rev-parse --short HEAD 2>/dev/null || echo dev)
+HH      := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+.DEFAULT_GOAL := all
+SHELL := /bin/bash
+BUILD_DIR ?= build/hh-$(PLAT)
+ELF       := $(BUILD_DIR)/lamborghini
+
+VERBOSE ?= 0
+ifeq ($(VERBOSE),0)
+  V := @
+endif
+
+ifeq ($(PLAT),miyoo)
+  MIYOO_TOOLCHAIN ?= /opt/miyoomini-toolchain
+  MM_SYSROOT := $(MIYOO_TOOLCHAIN)/usr/arm-linux-gnueabihf/sysroot
+  CC      := $(MIYOO_TOOLCHAIN)/usr/bin/arm-linux-gnueabihf-gcc
+  MARCH   := -march=armv7ve+neon-vfpv4 -mtune=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
+  OPT     := -O2
+  SDL_CFLAGS := -I$(MM_SYSROOT)/usr/include -I$(MM_SYSROOT)/usr/include/SDL -D_REENTRANT
+  SDL_LIBS   := -L$(MM_SYSROOT)/usr/lib -Wl,-rpath-link,$(MM_SYSROOT)/usr/lib -lSDL -lrt
+  PLAT_DEFS  := -DTARGET_HANDHELD=1 -DHANDHELD=1 -DTARGET_MIYOO=1 -DMIYOO=1 -D_FILE_OFFSET_BITS=64
+else
+  CC      := gcc
+  MARCH   := -m32 -msse2 -mfpmath=sse
+  OPT     := -O1
+  SDL_CFLAGS :=
+  SDL_LIBS   := -lrt
+  PLAT_DEFS  := -DTARGET_HANDHELD=1 -DTARGET_PC=1 -DHH_NO_SDL=1
+endif
+
+REC_C     := $(sort $(wildcard $(GEN)/funcs/*.c)) $(GEN)/lambo_functable.c
+HH_C      := $(sort $(wildcard $(HH)/*.c))
+GFX_C     := $(HH)/gfx/gfx_pc.c $(HH)/gfx/gfx_cc.c $(HH)/gfx/gfx_soft.c \
+             $(if $(filter miyoo,$(PLAT)),$(HH)/gfx/gfx_sdl12.c,$(HH)/gfx/gfx_null.c)
+AUDIO_C   := $(HH)/audio/hh_aspclassic.c $(if $(filter miyoo,$(PLAT)),$(HH)/audio/hh_audio_sdl.c,$(HH)/audio/hh_audio_null.c)
+KIT_C     := $(if $(filter miyoo,$(PLAT)),$(HH)/kit/platform/miyoo_menu.c $(HH)/kit/platform/miyoo_worker.c \
+             $(HH)/kit/platform/miyoo_clock.c $(HH)/kit/platform/miyoo_sleepsave.c $(HH)/kit/platform/miyoo_remap.c,) \
+             $(HH)/kit/platform/savestate.c $(HH)/kit/platform/hh_priority.c
+
+obj = $(BUILD_DIR)/$(subst ../,__/,$(patsubst %.c,%.o,$(patsubst %.S,%.o,$(1))))
+REC_O  := $(foreach f,$(REC_C),$(BUILD_DIR)/rec/$(notdir $(f:.c=.o)))
+PORT_O := $(foreach f,$(HH_C) $(GFX_C) $(AUDIO_C) $(KIT_C) $(HH)/hh_ctx.S,$(BUILD_DIR)/hh/$(subst /,_,$(subst $(HH)/,,$(basename $(f)))).o)
+
+REC_CFLAGS := $(MARCH) -O2 -g0 -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-pie -DNDEBUG -w \
+              -I $(HH)/recomp -I $(GEN) -I $(GEN)/funcs $(EXTRA_CFLAGS)
+INCLUDES  := -I $(HH)/include -I $(HH)/include/ultra -I $(HH)/kit/platform -I $(HH) -I $(HH)/gfx -I $(HH)/audio -I $(GEN)
+PORT_CFLAGS := -std=gnu11 $(MARCH) $(OPT) -g -funsigned-char -fno-common -fwrapv -fno-strict-aliasing -fno-pie \
+             -ffp-contract=off -fno-math-errno -D_LANGUAGE_C -D_FINALROM -DNDEBUG -DF3DEX_GBI -DPORT=1 -DLAMBO=1 \
+             -DHH_PORT_LAYER=1 -DHH_XRAM=1 -DPORT_GE_RAWCC=1 -D_GNU_SOURCE $(PLAT_DEFS) $(INCLUDES) -I $(HH)/recomp \
+             $(SDL_CFLAGS) -MMD -MP -include $(HH)/include/hh_game.h -w -fmacro-prefix-map=$(abspath $(HH))/=hh/ $(EXTRA_CFLAGS)
+GFX_CFLAGS := $(subst -funsigned-char,-fsigned-char,$(subst $(OPT),-O2,$(PORT_CFLAGS)))
+LDFLAGS   := $(MARCH) -no-pie -Wl,-Map,$(BUILD_DIR)/lamborghini.map
+LIBS      := $(SDL_LIBS) -lm -lpthread
+
+all: $(ELF)
+
+STAMP_C := $(BUILD_DIR)/build_stamp.c
+$(STAMP_C): $(REC_O) $(PORT_O) FORCE
+	$(V)printf '#include <stdint.h>\nconst uint32_t port_build_stamp = 0x%s;\nconst char port_build_version[] = "%s";\nconst char port_build_release[] = "Automobili Lamborghini %s";\n' \
+	  "$$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n' | sed 's/^./8/')" "$(HH_VERSION)" "$(HH_RELEASE)" > $@
+$(STAMP_C:.c=.o): $(STAMP_C)
+	$(V)$(CC) -c $(MARCH) -o $@ $<
+
+$(ELF): $(REC_O) $(PORT_O) $(STAMP_C:.c=.o)
+	@echo "LD  $@"
+	$(V)$(CC) $(LDFLAGS) -o $@ $(REC_O) $(PORT_O) $(STAMP_C:.c=.o) $(LIBS)
+
+$(BUILD_DIR)/rec/%.o: $(GEN)/funcs/%.c
+	@mkdir -p $(dir $@)
+	$(V)$(CC) $(REC_CFLAGS) -c -o $@ $<
+$(BUILD_DIR)/rec/lambo_functable.o: $(GEN)/lambo_functable.c
+	@mkdir -p $(dir $@)
+	$(V)$(CC) $(REC_CFLAGS) -c -o $@ $<
+
+define port_rule
+$(BUILD_DIR)/hh/$(subst /,_,$(subst $(HH)/,,$(basename $(1)))).o: $(1)
+	@mkdir -p $$(dir $$@)
+	$$(V)$$(CC) $$(if $$(filter %.S,$(1)),$$(MARCH),$$(if $$(findstring /gfx/,$(1))$$(findstring /audio/,$(1))$$(findstring /kit/,$(1)),$$(GFX_CFLAGS),$$(PORT_CFLAGS))) -c -o $$@ $(1)
+endef
+$(foreach f,$(HH_C) $(GFX_C) $(AUDIO_C) $(KIT_C) $(HH)/hh_ctx.S,$(eval $(call port_rule,$(f))))
+
+clean:
+	rm -rf $(BUILD_DIR)
+FORCE:
+.PHONY: all clean FORCE
+-include $(PORT_O:.o=.d)

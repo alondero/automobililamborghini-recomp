@@ -1,0 +1,13 @@
+{
+  "id": "lambo",
+  "title": "Automobili Lamborghini",
+  "folder": "AutomobiliLamborghini",
+  "exe": "lamborghini",
+  "files": ["lamborghini"],
+  "icon": "icon.png",
+  "env": "LAMBO",
+  "data": "data",
+  "rom": {"name": "Automobili Lamborghini (USA)", "sha1": "78b36b48040426478011caef5e11884af2e80375", "size": 4194304},
+  "system": "LAMBORGHINI",
+  "minui_tag": "LAMBO"
+}
