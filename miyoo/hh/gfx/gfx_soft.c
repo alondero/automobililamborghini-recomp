@@ -24,7 +24,7 @@ extern uint32_t port_time_us(void);
 static void pend_flush(void);
 static void pend_flush_at(const char *f);
 #define PEND_FLUSH() pend_flush_at(__func__)
-/* BK_SPLIT (gfx_soft_draw_triangles): the coalesced triangles drawn before any other call */
+/* LAMBO_SPLIT (gfx_soft_draw_triangles): the coalesced triangles drawn before any other call */
 extern void port_log(const char *fmt, ...);
 #define PROF_BEGIN() const u32 _pt0 = port_time_us()
 #define PROF_END(slot) PORT_PROF_ADD(slot, port_time_us() - _pt0)
@@ -43,7 +43,7 @@ extern void port_log(const char *fmt, ...);
 /* Vertex as emitted by gfx_pc.c (must match psp_fast_t byte layout, incl. the
  * non-PSP invw field used for perspective-correct texturing). */
 typedef struct { float u, v; uint8_t r, g, b, a; float x, y, z; float invw; uint8_t kr, kg, kb, ka; } SoftVtx;
-/* kr..ka (GoldenEye, PORT_GE_RAWCC): the combiner's value at texel 0. The pixel is then
+/* kr..ka (GoldenEye, PORT_RAWCC): the combiner's value at texel 0. The pixel is then
  * K + (vertex - K) * texel (vertex = the value at texel 255): fogged and ENV-lerped
  * surfaces. All zero = the plain texture x shade paths. */
 
@@ -117,7 +117,7 @@ static void unpack_lut_init(void) {
  * unpack (bit-identical: the same unpack5551, once per texel), for twice the
  * arena bytes. 1 = every 16-bit texture, 2 = only small ones (<= TEX32_SMALL
  * texels: the room and actor textures most pixels sample; backdrops stay
- * 16-bit). OOT_TEX32=0/1/2 (or debug.cfg tex32=) overrides PORT_TEX32. */
+ * 16-bit). LAMBO_TEX32=0/1/2 (or debug.cfg tex32=) overrides PORT_TEX32. */
 #ifndef PORT_TEX32
 #define PORT_TEX32 2
 #endif
@@ -171,7 +171,7 @@ static void gfx_soft_select_texture(int tile, uint32_t texture_id) {
  * while both sides halve, colour weighted by alpha so cut-out edges don't darken, in the
  * texture's own storage format; raster_tri picks a level per 16-pixel span from the UV
  * derivatives and blends two levels by the fraction where it matters -- trilinear, as the
- * RDP does for GE's floors (BK_MIPS=0: off, BK_MIPBIAS: level bias, + = blurrier). */
+ * RDP does for GE's floors (LAMBO_MIPS=0: off, LAMBO_MIPBIAS: level bias, + = blurrier). */
 static inline uint32_t lerp_argb(uint32_t a, uint32_t b, uint32_t f) { /* f in 0..256 */
     const uint32_t rb = ((((a & 0xFF00FFu) * (256u - f)) + ((b & 0xFF00FFu) * f)) >> 8) & 0xFF00FFu;
     const uint32_t ag = ((((a >> 8) & 0xFF00FFu) * (256u - f)) + (((b >> 8) & 0xFF00FFu) * f)) & 0xFF00FF00u;
@@ -179,20 +179,20 @@ static inline uint32_t lerp_argb(uint32_t a, uint32_t b, uint32_t f) { /* f in 0
 }
 int gfx_soft_mips SAVESTATE_EXCLUDE = -1;
 /* Full trilinear by default (round 43, the user's correct-over-fast audit: +1.0% on the Dam): the two
- * levels blended across the whole step, as the RDP's LOD_FRACTION does. BK_TRILIN=0: the old "brilinear"
+ * levels blended across the whole step, as the RDP's LOD_FRACTION does. LAMBO_TRILIN=0: the old "brilinear"
  * (level L alone for the first and last quarter of each step). */
 static int sTrilin SAVESTATE_EXCLUDE;
 /* Perspective-correct shade (round 43, the user: the floor's baked shadow "changing shape" as the view
- * turns; on by default after the before/after, BK_PSHADE=0: the RDP's rule). The RDP steps the vertex colours linearly on screen, so on a big near floor triangle the shading
+ * turns; on by default after the before/after, LAMBO_PSHADE=0: the RDP's rule). The RDP steps the vertex colours linearly on screen, so on a big near floor triangle the shading
  * slides with the viewing angle -- and more so as the clipper recuts it. Here textured
  * perspective triangles step colour/w and 1/w like their u/v: exact at every 16-pixel span end, linear
  * between (as the texture). Not the RDP's rule: the shading stays put on the surface. Depth-tested
  * scenery only: the no-depth sky keeps the RDP's screen gradient (its clouds changed brightness). */
 static int sPShade SAVESTATE_EXCLUDE = -1;
-static float sMipScale SAVESTATE_EXCLUDE = 1.0f; /* rho^2 scale: BK_MIPBIAS b multiplies it by 4^b */
-static float sMipLin SAVESTATE_EXCLUDE = 1.0f;   /* the same as a rho scale, 2^b (BK_MIPLOD's level choice) */
+static float sMipScale SAVESTATE_EXCLUDE = 1.0f; /* rho^2 scale: LAMBO_MIPBIAS b multiplies it by 4^b */
+static float sMipLin SAVESTATE_EXCLUDE = 1.0f;   /* the same as a rho scale, 2^b (LAMBO_MIPLOD's level choice) */
 /* The RDP's TRILERP, (TEXEL1 - TEXEL0) * LOD_FRACTION + TEXEL0, with the combiner's rounding (angrylion
- * color_combiner_equation: ((a - b) * c + (d << 8) + 0x80) >> 8) per channel; f 0..255. BK_MIPLOD's level blend. */
+ * color_combiner_equation: ((a - b) * c + (d << 8) + 0x80) >> 8) per channel; f 0..255. LAMBO_MIPLOD's level blend. */
 static inline uint32_t rdp_trilerp(uint32_t a, uint32_t b, uint32_t f) {
     uint32_t r = 0;
     for (int sh = 0; sh < 32; sh += 8) {
@@ -328,7 +328,7 @@ static void gfx_soft_upload_texture(const uint8_t *buf, int width, int height, u
     sTex[id].nlev = 1; sTex[id].lev[0] = dst;
     build_mips(&sTex[id]);
     sTexGen[id]++; /* box row cache key */
-    { /* MK64_TEXDUMP=<dir>: every upload as RGB PPM + alpha PGM (debug). */
+    { /* LAMBO_TEXDUMP=<dir>: every upload as RGB PPM + alpha PGM (debug). */
         static const char *sTd; static int sTdInit;
         if (!sTdInit) { sTdInit = 1; sTd = getenv("LAMBO_TEXDUMP"); }
         if (sTd) {
@@ -379,7 +379,7 @@ static inline int pow2mask(int size) { return (size > 0 && (size & (size - 1)) =
  * texel column (strokes vanish or double: jaggy, low-res text and digits), so a
  * shrunk sprite takes the area average of exactly the texels each pixel covers -
  * every column counts, edges antialias. Alpha is premultiplied so transparent
- * texels do not darken the average. OOT_HUDFILTER=0 restores nearest (A/B).
+ * texels do not darken the average. LAMBO_HUDFILTER=0 restores nearest (A/B).
  * (MK64 hud-area-filter cd479d8, from the F-Zero X port ca8ef33.) */
 int gfx_soft_hud_box SAVESTATE_EXCLUDE = -1;
 static inline uint32_t texel_box(const void *px, bool t16, int rowbase, int32_t uf, int32_t duf, int tw, int ws, int mu,
@@ -444,7 +444,7 @@ static void box_row(uint32_t *out, int n, const void *px, bool t16, int rowbase,
  * pointer); the TEXEL1 pre-blend rewrites a texture in place, so it bumps the
  * generation (sTexGen); texman_clear, the arena reset, empties the store.
  * When the store fills, rows not used this frame or the last are dropped
- * (then all but this frame's, then all). OOT_BOXCACHE=0 walks every row. */
+ * (then all but this frame's, then all). LAMBO_BOXCACHE=0 walks every row. */
 #define BOXC_PX   (192u * 1024u) /* filtered texels: 768 KB */
 #define BOXC_ENTS 4096u
 #define BOXC_HASH 8192u          /* power of two, 2x BOXC_ENTS */
@@ -539,7 +539,7 @@ static void fill32(uint32_t *d, uint32_t c, int n) {
 }
 
 /* n pixels under a solid colour at alpha ca (the 2D solid rectangle: the death's red fade, the hit flashes, the pause
- * dim): each channel (c * ca + d * (255 - ca)) / 255, alpha 255. BK_2DFILL (2026-10-02, default on): eight pixels at a
+ * dim): each channel (c * ca + d * (255 - ca)) / 255, alpha 255. LAMBO_2DFILL (2026-10-02, default on): eight pixels at a
  * time in NEON lanes -- the sum is at most 255 * 255, so the u16 lane holds it and floor(x / 255) is
  * (x + (x >> 8) + 1) >> 8 (exact for 0 <= x <= 65,535; rast_test ops checks every c, d and ca). =0: the scalar loop. */
 static int s2dFill SAVESTATE_EXCLUDE = -1;
@@ -573,7 +573,7 @@ static void blend_solid_row(uint32_t *d, int n, int cr, int cg, int cb, int ca) 
 /* R31 (MK64 b2dff40; the lead's round 2): colour steps and starts convert to 16.16 as the ARM
  * does -- saturating, NaN to 0 -- so the desktop proxy's frames match the device's. Where a
  * near-degenerate triangle's step overflows, x86's cvttss2si gives INT_MIN (the proxy's blocky
- * sky rows, round 9) and the ARM saturates. BK_SATI32=0: the plain cast. */
+ * sky rows, round 9) and the ARM saturates. LAMBO_SATI32=0: the plain cast. */
 static int sSatI32 SAVESTATE_EXCLUDE = -1;
 static inline int32_t sat_i32(float f) {
 #if defined(__arm__) && defined(__ARM_FP)
@@ -591,7 +591,7 @@ static inline int32_t sat_i32(float f) {
     return f != f ? 0 : f >= 2147483648.0f ? INT32_MAX : f <= -2147483648.0f ? INT32_MIN : (int32_t)f;
 }
 
-/* BK_NEARW (default on; 0 = the old W_MIN 2 clip and depth path): GoldenEye's F3D clips only at
+/* LAMBO_NEARW (default on; 0 = the old W_MIN 2 clip and depth path): GoldenEye's F3D clips only at
  * w >= 0, so gfx_pc.c's clipToNearW now keeps everything from w = 1/64 on (the user's wall clip
  * at the Dam's first tower: pressed against the block by the outer stairs, the eye came within
  * 2 units of its faces and the old cut opened a hole to the valley). Those faces reach raster_tri
@@ -606,7 +606,7 @@ static inline int32_t sat_i32(float f) {
  * way. The values stay within 98 units (16 steps of 6 from 2), inside the 24.8 int32 range. A
  * span already starting inside [-1, 2] is set up exactly as before. */
 static int sNearW SAVESTATE_EXCLUDE = -1;
-/* BK_PSHADE as gfx_pc's fog split needs it (the colour its cut corners take; raster_tri's pshade rule). */
+/* LAMBO_PSHADE as gfx_pc's fog split needs it (the colour its cut corners take; raster_tri's pshade rule). */
 int gfx_soft_pshade_on(void) {
     if (sPShade < 0) { const char *e = getenv("LAMBO_PSHADE"); sPShade = !(e && e[0] == '0'); }
     return sPShade;
@@ -616,12 +616,12 @@ int gfx_soft_nearw_on(void) {
     return sNearW;
 }
 #define ZQ_SCALE (65535.0f * 256.0f)
-/* the depth slope as 24.8 a pixel: clamped to +-1 (old) or +-6 (BK_NEARW) */
+/* the depth slope as 24.8 a pixel: clamped to +-1 (old) or +-6 (LAMBO_NEARW) */
 static inline int32_t span_zdq(float zdx) {
     const float m = gfx_soft_nearw_on() ? 6.0f : 1.0f;
     return (int32_t)((zdx < -m ? -m : zdx > m ? m : zdx) * ZQ_SCALE);
 }
-/* A span's first depth, zf outside [-1, 2] with BK_NEARW on (above). span: its pixels (<= 16). */
+/* A span's first depth, zf outside [-1, 2] with LAMBO_NEARW on (above). span: its pixels (<= 16). */
 static int32_t __attribute__((noinline)) span_zq_far(float zf, float zdx, int span, int32_t zdq) {
     float k;
     if (zf < -1.0f && zdx > 0.0f) k = (-1.0f - zf) / zdx;
@@ -634,8 +634,8 @@ static int32_t __attribute__((noinline)) span_zq_far(float zf, float zdx, int sp
     zr = zr < -1.0 ? -1.0 : zr > 2.0 ? 2.0 : zr;
     return (int32_t)(zr * (double)ZQ_SCALE) - kc * zdq;
 }
-/* true: span_zq_far sets this span up (zf outside [-1, 2], not NaN, BK_NEARW on) */
-/* BK_ZOUTINT (default on): the range test on the float's bits, no VFP compare and status transfer a span (NaN: false, as
+/* true: span_zq_far sets this span up (zf outside [-1, 2], not NaN, LAMBO_NEARW on) */
+/* LAMBO_ZOUTINT (default on): the range test on the float's bits, no VFP compare and status transfer a span (NaN: false, as
  * the compares). =0: the float compares. */
 int gfx_soft_zoutint SAVESTATE_EXCLUDE = -1;
 static inline bool span_z_out(float zf) {
@@ -660,7 +660,7 @@ static inline int32_t to_fix16(float f) {
  * seen from the boat (round 14; the user: "water glitches as it moves"): whenever the bobbing
  * boat took the horizon corner's W under ~1, its near pixels started 38,000 texels out, were
  * clamped to 16000 and drew the band of sea 15-90 rows under the horizon wrong for that frame.
- * Only spans that were clamped change. BK_SPANWRAP=0: off. */
+ * Only spans that were clamped change. LAMBO_SPANWRAP=0: off. */
 static int sSpanWrap SAVESTATE_EXCLUDE = -1;
 static inline float wrap_far(float x, int period, int mode) {
     if (x <= 16000.0f && x >= -16000.0f) return x;
@@ -676,7 +676,7 @@ int gfx_soft_bilinear SAVESTATE_EXCLUDE = 1; /* default SMOOTH (bilinear); 0 = S
 /* 0 = every textured pixel bilinear, as the N64 filters (default since round 12: P17, DKR
  * 467ad1e -- the magnified-only gate drew floors sharp beyond a border along triangle edges
  * that jumped as the camera moved, half of the user's floor flash); 1 = bilinear only when
- * magnified (BK_MAGBILIN=1) */
+ * magnified (LAMBO_MAGBILIN=1) */
 int gfx_soft_magbilin SAVESTATE_EXCLUDE = 0;
 /* (internal area) / (native area): the magnified-only test measures screen
  * area in the 3D target's pixels, but what the eye sees is the native upscale,
@@ -722,7 +722,7 @@ bilerp(const void *px, bool i16, int w, int h, int ws, int wt, int32_t uf, int32
     const uint32_t ue = lerp2(c & 0x00FF00FFu, d & 0x00FF00FFu, fu), uo = lerp2((c >> 8) & 0x00FF00FFu, (d >> 8) & 0x00FF00FFu, fu);
     return lerp2(te, ue, fv) | (lerp2(to, uo, fv) << 8);
 }
-/* BK_MIPLOD's texel between two levels: level L and L+1 each filtered as level 0 is (bilerp; the RDP filters
+/* LAMBO_MIPLOD's texel between two levels: level L and L+1 each filtered as level 0 is (bilerp; the RDP filters
  * every tile it reads), then the RDP's TRILERP by the LOD fraction. uf, vf are level L's pixel centre (16.16);
  * level L+1's is half of it. Level L+1 is (w / 2) x (h / 2), its masks halved with it. */
 static inline __attribute__((always_inline)) uint32_t
@@ -745,7 +745,7 @@ static int sNumShaders;
 static struct ShaderProgram *sCurShader SAVESTATE_EXCLUDE;
 
 static bool gfx_soft_z_is_from_0_to_1(void) { return true; }
-/* With draws held (BK_SPLIT): an unload is applied at the next flush, and a load of the same program after it is no
+/* With draws held (LAMBO_SPLIT): an unload is applied at the next flush, and a load of the same program after it is no
  * change -- gfx_pc unloads and reloads the program between draws that share it (Click Clock Wood's snowflakes). */
 static bool sUnloadPend SAVESTATE_EXCLUDE;
 static int sHoldN SAVESTATE_EXCLUDE;
@@ -805,7 +805,7 @@ static bool sUiMode;       /* HUD/menu triangles (game UI tags): never bilinear;
 static bool sN64Filter, sTexLod;
 static int sMaxLevel; /* gSPTexture's level (mip levels - 1) of a G_TL_LOD draw, 0 otherwise (gfx_scegu_set_lod_level) */
 
-/* BK_MIPLOD (2026-10-03, the reference sweep's Runway shutter and Depot containers): which mip level a span reads.
+/* LAMBO_MIPLOD (2026-10-03, the reference sweep's Runway shutter and Depot containers): which mip level a span reads.
  * The old pick (0) took log2 of the longer texel-step vector a 16-pixel span and read the NEAREST texel of each level
  * (only a span at level 0 alone was bilinear); a wall's fine stripes, 1.5 - 4 texels a pixel there, broke into
  * ragged dashes that crawled as the view turned. The RDP (angrylion tex.c tclod_2cycle, lodfrac_lodtile_signals):
@@ -818,10 +818,10 @@ static int sMaxLevel; /* gSPTexture's level (mip levels - 1) of a G_TL_LOD draw,
  *      the turning tests, about the crispness of a 4x supersampled render; the other draws (the sky, characters,
  *      the gun) keep the old pick.
  *   3: as 2 at the RDP's level, but from the SMALLER of the x and y steps (an oblique wall keeps its finer level).
- * BK_MIPBIAS (quarter levels, - = sharper) scales lod in every mode; BK_TRILIN=0 blends two levels only across the
+ * LAMBO_MIPBIAS (quarter levels, - = sharper) scales lod in every mode; LAMBO_TRILIN=0 blends two levels only across the
  * middle half of each step in every mode (cheaper: the Bench's "brilinear"). */
 static int sMipLod SAVESTATE_EXCLUDE = -1;
-/* BK_MIPFAR=n (2026-10-05, experimental, default off): with BK_MIPLOD 1-3, a G_TL_LOD span whose level is n or more
+/* LAMBO_MIPFAR=n (2026-10-05, experimental, default off): with LAMBO_MIPLOD 1-3, a G_TL_LOD span whose level is n or more
  * reads that level's nearest texel alone (no bilinear, no blend into the next level), as the old pick did; levels
  * below n keep the full filter. Far levels cover a few pixels at 240. Off (unset or 0): 99, no level is far. */
 static int sMipFar SAVESTATE_EXCLUDE = 99;
@@ -867,7 +867,7 @@ static __attribute__((noinline)) void mip_pick_n64(const SoftTex *tex, int tw_l0
     n64_lod_tiles(lod, sMaxLevel, &t1, &t2, fr);
     if (t1 > top) t1 = top;
     if (t2 > top) t2 = top;
-    if (!sTrilin && t2 != t1) { /* BK_TRILIN=0 ("brilinear"): one level for the outer quarters of the step, cheaper */
+    if (!sTrilin && t2 != t1) { /* LAMBO_TRILIN=0 ("brilinear"): one level for the outer quarters of the step, cheaper */
         if (*fr < 64u) t2 = t1;
         else if (*fr >= 192u) t1 = t2;
         else *fr = (*fr - 64u) * 2u;
@@ -875,7 +875,7 @@ static __attribute__((noinline)) void mip_pick_n64(const SoftTex *tex, int tw_l0
     *lvl = t1;
     *tri = t2 != t1 && *fr != 0u && t1 < sMipFar;
 }
-/* BK_LODFAST (2026-10-04, the device Bench: the new walls cost +3.6 ms on the Dam): mip_pick_n64 inline, with the
+/* LAMBO_LODFAST (2026-10-04, the device Bench: the new walls cost +3.6 ms on the Dam): mip_pick_n64 inline, with the
  * same float steps and every comparison on the core. mip_pick_n64 was a call a span (ten floats, three pointers,
  * the results through memory) whose |x| and max/min were nine VFP compares, each a VMRS that waits for the VFP
  * pipeline on the A7; in the Dam's ~70-px triangles it was most of the new path's extra instructions. Here:
@@ -891,8 +891,8 @@ static __attribute__((noinline)) void mip_pick_n64(const SoftTex *tex, int tw_l0
  *     as before; n64_lod_tiles and the clamps unchanged.
  * Checked against mip_pick_n64 over random and edge inputs (rast_test lod) and by every R_LOD run. */
 static int sLodFast SAVESTATE_EXCLUDE = -1;
-static int sTbilPair SAVESTATE_EXCLUDE = -1; /* BK_TBILPAIR (see LEAN_TBIL32P) */
-static int sBilPair SAVESTATE_EXCLUDE = -1;  /* BK_BILPAIR (see LEAN_BIL32P) */
+static int sTbilPair SAVESTATE_EXCLUDE = -1; /* LAMBO_TBILPAIR (see LEAN_TBIL32P) */
+static int sBilPair SAVESTATE_EXCLUDE = -1;  /* LAMBO_BILPAIR (see LEAN_BIL32P) */
 static inline __attribute__((always_inline)) uint32_t lod_fbits(float f) { union { float f; uint32_t u; } x = { f }; return x.u; }
 static inline __attribute__((always_inline)) void mip_pick_fast(const SoftTex *tex, int tw_l0, int th_l0, float ftw,
                                                                 float fth, float du, float dv, float u_a, float v_a,
@@ -931,12 +931,12 @@ static inline __attribute__((always_inline)) void mip_pick_fast(const SoftTex *t
     *tri = t2 != t1 && f != 0u && t1 < sMipFar;
 }
 
-/* BK_LODLEAN (2026-10-05, BK_MIPLOD=2's price on the Dam: ~95M qemu instructions of the 345M are this pick, once a
+/* LAMBO_LODLEAN (2026-10-05, LAMBO_MIPLOD=2's price on the Dam: ~95M qemu instructions of the 345M are this pick, once a
  * 16-pixel span, ~4,600 spans a frame): mip_pick_fast with
  *   - the largest magnitude on NEON: the four steps' bits & 0x7fffffff (vbic), then two pairwise unsigned maxima
  *     (vpmax: max(aux, avx), max(auy, avy), then their max; mode 3 the pairwise minimum of the two) -- the same unsigned
  *     compares as mip_pick_fast's, one transfer to the core where it made four transfers and seven compares;
- *   - the switches (BK_MIPLOD's mode, BK_MIPBIAS's scale, the draw's last level, BK_TRILIN, BK_MIPFAR) from the caller's
+ *   - the switches (LAMBO_MIPLOD's mode, LAMBO_MIPBIAS's scale, the draw's last level, LAMBO_TRILIN, LAMBO_MIPFAR) from the caller's
  *     MipSet, read once a row, not from the globals every span;
  *   - n64_lod_tiles for the lods the pick can make: lod is (int32_t)(rho * 32) with 0 <= rho < 512 (rho's sign bit is
  *     clear, the scales positive), so 0..0x3fff, or 0x7fff. There (lod & 0x6000) != 0 is lod >= 0x2000 (and 0x4000
@@ -945,7 +945,7 @@ static inline __attribute__((always_inline)) void mip_pick_fast(const SoftTex *t
  *     below 0x2000 (lod | 32 keeps lod's top bit when lod >= 32). dis (past the last level or lod >= 0x2000) before mag
  *     (lod < 32), as there. Checked for every lod 0..0x7fff and last level 0..7 (rast_test lod, n64_lod_tiles_lean),
  *     and the whole pick against mip_pick_n64 over random and edge inputs.
- * BK_LODLEAN=0: mip_pick_fast. */
+ * LAMBO_LODLEAN=0: mip_pick_fast. */
 static int sLodLean SAVESTATE_EXCLUDE = -1;
 typedef struct { float lin; int mode, maxlev, trilin, far; } MipSet;
 static inline __attribute__((always_inline)) void mip_set_get(MipSet *m) {
@@ -963,23 +963,18 @@ static inline __attribute__((always_inline)) void n64_lod_tiles_lean(int32_t lod
 static void gfx_soft_set_depth_test(bool d) { if (d != sDepthTest) PEND_FLUSH(); sDepthTest = d; }
 static void gfx_soft_set_depth_mask(bool m) { if (m != sDepthMask) PEND_FLUSH(); sDepthMask = m; }
 static void gfx_soft_set_zmode_decal(bool d) { PEND_FLUSH(); sZDecal = d; }
-/* The decal depth window (16-bit depth units). 4 suits most ports; Pilotwings 64's runway markings are separate meshes
- * over far-away runways, where depth steps are coarse: PW64 widens it (LAMBO_DECALBIAS=<n> here). */
+/* The decal depth window (16-bit depth units). Default 4; LAMBO_DECALBIAS=<n> overrides it. */
 static int gfx_soft_decal_bias(void) {
     static int b = -1;
     if (b < 0) {
         const char *e = getenv("LAMBO_DECALBIAS");
-#if defined(PW64)
-        b = e ? atoi(e) : 48;
-#else
         b = e ? atoi(e) : 4;
-#endif
     }
     return b;
 }
 static void gfx_soft_set_use_alpha(bool a) { PEND_FLUSH(); sUseAlpha = a; }
-static bool sOwnTri SAVESTATE_EXCLUDE; /* gfx_soft_set_own_edges (BK_FILLRULE, see own_edge) */
-/* BK_FILLRULE: gfx_pc says when the draw is blended or alpha-tested without AA_EN (see own_edge) */
+static bool sOwnTri SAVESTATE_EXCLUDE; /* gfx_soft_set_own_edges (LAMBO_FILLRULE, see own_edge) */
+/* LAMBO_FILLRULE: gfx_pc says when the draw is blended or alpha-tested without AA_EN (see own_edge) */
 void gfx_soft_set_own_edges(bool on) { PEND_FLUSH(); sOwnTri = on; }
 extern int gfx_trace_frames;
 static bool sSkyPass; /* half-resolution sky (gfx_scegu_set_sky_pass) */
@@ -1035,7 +1030,7 @@ static inline int div255(int x) { return (x + 1 + (x >> 8)) >> 8; }
  * drops it before any colour or depth write; raster_tri takes the skip only there (blended,
  * texture alpha, no per-vertex K, level 0 of a non-mipmapped texture, bilinear).
  * Per texture, each row's first and last texel with alpha != 0, keyed by id and generation
- * (every texel write bumps sTexGen, and texman_clear never resets it). BK_SPANSKIP=0: off. */
+ * (every texel write bumps sTexGen, and texman_clear never resets it). LAMBO_SPANSKIP=0: off. */
 /* 64 textures (round 18, MK64's finding): at 16 the Dam's explosions rescanned a sprite on 4.8%
  * of lookups (6,494 of 134,882); at 64, 176. ~66 KB. */
 #define AROWS_N 64
@@ -1043,7 +1038,7 @@ typedef struct AlphaRowsTag { uint32_t id, gen; int w, h, full; int16_t lo[256],
 static AlphaRows sARows[AROWS_N] SAVESTATE_EXCLUDE;
 static unsigned sARowsNext SAVESTATE_EXCLUDE;
 static int sSpanSkip SAVESTATE_EXCLUDE = -1;
-uint32_t gfx_soft_spanskip_spans SAVESTATE_EXCLUDE, gfx_soft_spanskip_px SAVESTATE_EXCLUDE; /* BK_TILECENSUS */
+uint32_t gfx_soft_spanskip_spans SAVESTATE_EXCLUDE, gfx_soft_spanskip_px SAVESTATE_EXCLUDE; /* LAMBO_TILECENSUS */
 #if defined(MIYOO)
 /* The Mini's second core (miyoo_worker.c; notes/miyoo.md "The second core"). raster_tri_body hands the bottom share
  * of a big triangle's rows to the worker, which runs raster_tri_body on the same triangle with tlSplit set: the same
@@ -1070,7 +1065,7 @@ typedef struct {
 static __thread SplitJob *tlSplit; /* the worker's job while it draws a share; NULL on the game thread */
 /* The rows this thread draws (a y scissor, raster_tri_body's box): the whole target, or a batch share's band. */
 static __thread int tlRowLo, tlRowHi = 0x7fffffff;
-/* raster_tri's BK_CVGALPHA choices for the body, per thread (the batch share's worker makes them too): the
+/* raster_tri's LAMBO_CVGALPHA choices for the body, per thread (the batch share's worker makes them too): the
  * alpha off for an opaque triangle, the mixed cut. The game thread's globals sUseAlpha / sCvgMixed are left
  * alone while the body runs. */
 static __thread bool tlAlphaOff, tlCvgMixed;
@@ -1144,7 +1139,7 @@ static bool span_clear(const AlphaRows *r, int32_t uf, int32_t vf, int32_t duf, 
     return true;
 }
 
-/* BK_MIPLOD's spans away from level 0: every bilinear tap of level lvl (and of lvl + 1 when tri, at half the
+/* LAMBO_MIPLOD's spans away from level 0: every bilinear tap of level lvl (and of lvl + 1 when tri, at half the
  * coordinates) mapped to the level-0 texels its box filter covers, checked as span_clear_mip does. Conservative:
  * a level texel built from alpha-0 texels only is alpha 0. */
 static bool span_clear_lv(const AlphaRows *r, int64_t ua, int64_t ub, int64_t va, int64_t vb, int ws, int wt, int tw,
@@ -1188,7 +1183,7 @@ static bool span_clear_mipb(const AlphaRows *r, int32_t uf, int32_t vf, int32_t 
  * between levels (FETCH_TRILIN: the L index halved). A level-L texel box-filters 2^L x 2^L
  * texels of level 0 (mip_down), so it is alpha 0 when they all are: the span's texels at L
  * (L+1 for the blend), mapped to level 0, are checked against the level-0 row extents. Exact
- * as span_clear is; a 2^n + 1 texture (cropped for its levels) is not tried. BK_MIPSKIP=0: off. */
+ * as span_clear is; a 2^n + 1 texture (cropped for its levels) is not tried. LAMBO_MIPSKIP=0: off. */
 static bool span_clear_mip(const AlphaRows *r, int32_t uf, int32_t vf, int32_t duf, int32_t dvf, int n, int ws, int wt,
                            int tw, int th, int lvl, bool tri) {
     const int64_t ua = uf, ub = (int64_t)uf + (int64_t)duf * (n - 1);
@@ -1222,7 +1217,7 @@ static bool span_clear_mip(const AlphaRows *r, int32_t uf, int32_t vf, int32_t d
     return true;
 }
 static int sMipSkip SAVESTATE_EXCLUDE = -1;
-static int sXluTile0 SAVESTATE_EXCLUDE = -1; /* BK_XLUTILE0 (raster_tri_body) */
+static int sXluTile0 SAVESTATE_EXCLUDE = -1; /* LAMBO_XLUTILE0 (raster_tri_body) */
 
 /* The mip block's level and fraction from rb's bits on the core, as the float code computes them:
  *   l2 = ((float)e + (float)m * 2^-23) * 0.5f;  if (l2 > 0) { lvl = l2 < 7 ? (int)l2 : 7; fr = (l2 - lvl) * 256; }
@@ -1250,7 +1245,7 @@ static inline __attribute__((always_inline, unused)) void lean_mip_lf(uint32_t u
 static inline float edge(const SoftVtx *a, const SoftVtx *b, float px, float py) {
     return (px - a->x) * (b->y - a->y) - (py - a->y) * (b->x - a->x);
 }
-/* BK_FILLRULE (2026-10-03, ported from the OoT port's OOT_FILLRULE, the Deku Tree's flame line): the row solve below is
+/* LAMBO_FILLRULE (2026-10-03, ported from the OoT port's LAMBO_FILLRULE, the Deku Tree's flame line): the row solve below is
  * biased toward inclusion, and a pixel centre exactly on an edge counts as inside, so a pixel on the edge two
  * triangles share is drawn by both. Opaque, that is invisible; blended, the pixel is blended twice: a one-pixel
  * bright (or dark) line along the shared edge -- a see-through quad's diagonal wherever it runs through pixel
@@ -1264,10 +1259,10 @@ static inline float edge(const SoftVtx *a, const SoftVtx *b, float px, float py)
  * order (the lower y, then the lower x, first), so the two triangles of a shared edge compute the same float there
  * and only its sign differs; a centre exactly on the edge goes to the triangle the edge is a left (or top) edge of.
  * With AA_EN both triangles write the pixel they share on the N64 too (partial coverage each): left as it was.
- * Both row loops take it (raster_tri_body's and hot_tri_lean_body's, BK_LEANTRI), so a quad drawn half by each
+ * Both row loops take it (raster_tri_body's and hot_tri_lean_body's, LAMBO_LEANTRI), so a quad drawn half by each
  * still draws each pixel once; a row whose first pixel moved starts its interpolation there (+-1 on a few of its
  * pixels). A deferred background is resolved with the rule it was marked with (RastState.own). Other draws keep
- * the inclusive solve, bit-identical. BK_FILLRULE=0: every draw. */
+ * the inclusive solve, bit-identical. LAMBO_FILLRULE=0: every draw. */
 typedef struct { float px, py, ex, ey, sg; bool tie; float sey, sex; uint32_t lo; } OwnEdge;
 typedef struct { OwnEdge e[3]; } OwnTri;
 static inline void own_edge(OwnEdge *o, const SoftVtx *a, const SoftVtx *b, float s) {
@@ -1276,7 +1271,7 @@ static inline void own_edge(OwnEdge *o, const SoftVtx *a, const SoftVtx *b, floa
     o->px = p->x; o->py = p->y; o->ex = q->x - p->x; o->ey = q->y - p->y;
     o->sg = fwd ? s : -s; /* the triangle's inside is where sg * e > 0 */
     o->tie = o->sg * o->ey > 0.0f || (o->ey == 0.0f && o->sg * o->ex < 0.0f); /* left edge, or top (y down) */
-    o->sey = o->sg * o->ey; o->sex = o->sg * o->ex; o->lo = o->tie ? 0u : 1u; /* own_row (BK_OWNFAST) */
+    o->sey = o->sg * o->ey; o->sex = o->sg * o->ex; o->lo = o->tie ? 0u : 1u; /* own_row (LAMBO_OWNFAST) */
 }
 static inline bool own_px(const OwnTri *t, int x, float py) {
     const float fx = (float)x + 0.5f;
@@ -1287,7 +1282,7 @@ static inline bool own_px(const OwnTri *t, int x, float py) {
     }
     return true;
 }
-/* BK_OWNFAST (2026-10-04; the device Bench: the rule cost 0.9 ms in the explosions): own_px's ends of a row with no
+/* LAMBO_OWNFAST (2026-10-04; the device Bench: the rule cost 0.9 ms in the explosions): own_px's ends of a row with no
  * VFP compare. own_px took sg * e > 0 || (e == 0 && tie) per edge -- one or two VMRS each (the A7 waits for the VFP
  * pipeline at every one), up to twelve edges a row -- and the row's (py - y) * ex at every pixel. With sg = +-1:
  *   - sg * e = (fx - px) * (sg * ey) - (py - py0) * (sg * ex): rounding to nearest is symmetric, so negating an
@@ -1373,7 +1368,7 @@ static inline uint16x4_t cm_div255(uint16x4_t m) {
 #define CM_FETCH16(WU, WV) CM_FETCH_ADDR(WU, WV)                                                        \
         a = texel_at(t->px, true, b0 + iu0); b = texel_at(t->px, true, b0 + iu1);                       \
         c = texel_at(t->px, true, b1 + iu0); d = texel_at(t->px, true, b1 + iu1);
-static int sCmNeon SAVESTATE_EXCLUDE = 1; /* BK_CMNEON=0 (a BK_CMNEON=0 line in debug.cfg): the scalar loop, for A/B */
+static int sCmNeon SAVESTATE_EXCLUDE = 1; /* LAMBO_CMNEON=0 (a LAMBO_CMNEON=0 line in debug.cfg): the scalar loop, for A/B */
 static void __attribute__((noinline))
 cm_bilin_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32_t vf, int32_t duf, int32_t dvf,
                    int32_t zq, int32_t zdq, int zbias, bool dmask, const CmTex *t, int32x4_t acc, int32x4_t dacc) {
@@ -1391,7 +1386,7 @@ cm_bilin_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32_t vf,
     }
 }
 /* The same without a depth test (round 27: the scalar bilinear loop was ~15% of raster_tri in the
- * Frigate -- its sea, the sky, the deferred sky's resolves -- ~8k pixels a frame). BK_CMNOZ=0: scalar. */
+ * Frigate -- its sea, the sky, the deferred sky's resolves -- ~8k pixels a frame). LAMBO_CMNOZ=0: scalar. */
 static int sCmNoZ SAVESTATE_EXCLUDE = -1;
 static void __attribute__((noinline))
 cm_bilin_span_neon_noz(uint32_t *fb, int span, int32_t uf, int32_t vf, int32_t duf, int32_t dvf,
@@ -1449,7 +1444,7 @@ static inline int32x4_t vk_div255_trunc(int32x4_t x) {
 /* The same with the alpha test and blend (SPAN_LOOP_VK with ALPHA: fa = K + (S - K) * T / 255 in
  * alpha when the texture supplies alpha, else the shade's; below amin nothing is drawn; under 255
  * div255(F * fa + D * (255 - fa)) per channel, as cm_bilin_blend_span_neon). Round 19: the
- * Jungle's foliage, a third of its raster_tri. Exact. BK_VKANEON=0: the scalar loops. */
+ * Jungle's foliage, a third of its raster_tri. Exact. LAMBO_VKANEON=0: the scalar loops. */
 #define VKA_SPAN_BODY(ZT, FETCH)                                                                          \
     for (; fb < end; fb++, zp++, uf += duf, vf += dvf, zq += zdq,                                       \
                      acc = vaddq_s32(acc, dacc), kacc = vaddq_s32(kacc, dkacc)) {                       \
@@ -1511,7 +1506,7 @@ static inline int32x4_t vk_div255_trunc(int32x4_t x) {
         vst1_lane_u32(fb, vreinterpret_u32_u8(vmovn_u16(vcombine_u16(M, M))), 0);                         \
         if (dmask) *zp = (uint16_t)uz;                                                                  \
     }
-static int sCmbNeon SAVESTATE_EXCLUDE = -1; /* BK_CMBNEON=0: the scalar loop, for A/B */
+static int sCmbNeon SAVESTATE_EXCLUDE = -1; /* LAMBO_CMBNEON=0: the scalar loop, for A/B */
 static void __attribute__((noinline))
 cm_bilin_blend_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32_t vf, int32_t duf, int32_t dvf,
                          int32_t zq, int32_t zdq, int zbias, bool dmask, const CmTex *t, int32x4_t acc, int32x4_t dacc,
@@ -1530,7 +1525,7 @@ cm_bilin_blend_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32
     }
 }
 #undef CMB_SPAN_BODY
-static int sVkNeon SAVESTATE_EXCLUDE = -1; /* BK_VKNEON=0: the scalar loop, for A/B */
+static int sVkNeon SAVESTATE_EXCLUDE = -1; /* LAMBO_VKNEON=0: the scalar loop, for A/B */
 static void __attribute__((noinline))
 vk_bilin_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32_t vf, int32_t duf, int32_t dvf,
                    int32_t zq, int32_t zdq, int zbias, bool dmask, bool ztest, bool texa, const CmTex *t,
@@ -1577,13 +1572,13 @@ vk_bilin_blend_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32
  * and those opaque loops were scalar -- a third of raster_tri on the Dam and the Caverns, the
  * lerp and the wraps most of it. The texel is fetched and lerped exactly as the macros do; the
  * combine is cm_bilin_span_neon's (texture x shade) or vk_bilin_span_neon's (K + (S - K) * T / 255).
- * Plain nearest spans (no mips, not the HUD box) take the same loops. BK_MIPNEON=0: the scalar loops. */
-/* BK_TBILNEON (2026-10-04, the heavy-scene scan: the Jungle's blended fronds and the Aztec hangar's walls spend 12-18%
+ * Plain nearest spans (no mips, not the HUD box) take the same loops. LAMBO_MIPNEON=0: the scalar loops. */
+/* LAMBO_TBILNEON (2026-10-04, the heavy-scene scan: the Jungle's blended fronds and the Aztec hangar's walls spend 12-18%
  * in these span functions, most of it in tribil_texel): tribil_texel for 32-bit texels in NEON lanes. The same taps
  * (wrapf on each axis and level, as bilerp's general path; on a repeating power-of-two texture wrapf is bilerp's mask),
  * the same lerps as the lean rows' LEAN_LERP2 (lerp2's (x (256 - f) + y f) >> 8 is (x 256 + (y - x) f) >> 8, the true
  * value <= 65,280 in u16 lanes) and LEAN_TBIL32's TRILERP (rdp_trilerp's ((y - x) f + x 256 + 0x80) >> 8, <= 65,408).
- * The texel comes back packed as tribil_texel's. BK_TBILNEON=0: tribil_texel. */
+ * The texel comes back packed as tribil_texel's. LAMBO_TBILNEON=0: tribil_texel. */
 static int sTbilNeon SAVESTATE_EXCLUDE = -1;
 static inline __attribute__((always_inline)) uint16x4_t tbn_level(const uint32_t *p, int w, int h, int ws, int wt, int mu,
                                                                   int mv, int32_t uf, int32_t vf) {
@@ -1606,7 +1601,7 @@ static inline __attribute__((always_inline)) uint32_t tribil_n32(const void *px,
                                              vdup_n_u16((uint16_t)f)), 8);
     return vget_lane_u32(vreinterpret_u32_u8(vmovn_u16(vcombine_u16(T, T))), 0);
 }
-/* bil (BK_MIPLOD, two levels): both levels filtered and TRILERPed, tribil_texel -- as the scalar FETCH_TRILIN */
+/* bil (LAMBO_MIPLOD, two levels): both levels filtered and TRILERPed, tribil_texel -- as the scalar FETCH_TRILIN */
 #define MIP_FETCH_N(WU, WV, TEXEL0, TEXEL1)                                                            \
         uint32_t tx;                                                                                    \
         if (bil) tx = !t->t16 && sTbilNeon > 0                                                          \
@@ -1707,7 +1702,7 @@ static inline __attribute__((always_inline)) uint32_t tribil_n32(const void *px,
 #define MIP_VK_BODY_Z0(WU, WV, T0, T1) MIP_VK_BODY(0, WU, WV, T0, T1)
 #define MIP_VKA_BODY_Z1(WU, WV, T0, T1) MIP_VKA_BODY(1, WU, WV, T0, T1)
 #define MIP_VKA_BODY_Z0(WU, WV, T0, T1) MIP_VKA_BODY(0, WU, WV, T0, T1)
-static int sMipNeon SAVESTATE_EXCLUDE = -1; /* BK_MIPNEON=0: the scalar loops, for A/B */
+static int sMipNeon SAVESTATE_EXCLUDE = -1; /* LAMBO_MIPNEON=0: the scalar loops, for A/B */
 static void __attribute__((noinline))
 cm_mip_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32_t vf, int32_t duf, int32_t dvf,
                  int32_t zq, int32_t zdq, int zbias, bool dmask, const CmTex *t, bool tri, const void *px2, int tw2,
@@ -1810,7 +1805,7 @@ vk_mip_blend_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32_t
 enum { DEF_OP_NONE, DEF_OP_MARK, DEF_OP_COVER, DEF_OP_DIRECT, DEF_OP_RESOLVE };
 static int sDefOp SAVESTATE_EXCLUDE;
 static bool def_row(int y, int xs, int xe); /* true: draw nothing on this row */
-/* BK_TJFILL (see tj_fill): the pixels of the draws that may leave one unwritten or write it without depth, marked a
+/* LAMBO_TJFILL (see tj_fill): the pixels of the draws that may leave one unwritten or write it without depth, marked a
  * byte a pixel (sTjMask) by tj_mark_batch -- each triangle's rows by the pixel-centre rule, computed there, nothing in
  * the span loops; sTjRow: the rows to clear. */
 static bool sPhase3D SAVESTATE_EXCLUDE; /* (the frame section) */
@@ -1818,19 +1813,19 @@ extern bool gfx_soft_depth_written;     /* (the deferred backgrounds) */
 static uint8_t *sTjMask SAVESTATE_EXCLUDE, *sTjRow SAVESTATE_EXCLUDE;
 static int sTjMaskW SAVESTATE_EXCLUDE, sTjMaskH SAVESTATE_EXCLUDE;
 #define TJ_MARKED(x, y) (sTjMask[(y) * sTjMaskW + (x)])
-static bool sDbgBilin SAVESTATE_EXCLUDE; static float sDbgScr SAVESTATE_EXCLUDE, sDbgUvc SAVESTATE_EXCLUDE; /* see OOT_PICK */
+static bool sDbgBilin SAVESTATE_EXCLUDE; static float sDbgScr SAVESTATE_EXCLUDE, sDbgUvc SAVESTATE_EXCLUDE; /* see LAMBO_PICK */
 
 #if defined(HH_CM_NEON)
 /* A whole row of the world's hot case -- opaque, z-tested texture x shade, no K, not the HUD --
  * in one call (round 19; FZX 1b73772 / the OoT port c935b73's per-row entry): raster_tri's span
  * setup for it, the same float steps in the same order (perspective ends, the mip level, the
  * NEON to_fix16, the fixed-point colours), with the per-triangle constants in one struct. Inside
- * raster_tri that setup spilled around its ~60 live values every span. BK_HOTROW=0: the spans
+ * raster_tri that setup spilled around its ~60 live values every span. LAMBO_HOTROW=0: the spans
  * from raster_tri's own loop. */
 typedef struct {
     uint32_t *fbuf; uint16_t *zb;
     int zbias; bool dmask, persp, mip, t16, bilin_l0, tbil, nlod;
-    bool lodfast, tbilpair, bilpair, lodlean;     /* BK_LODFAST: mip_pick_fast; BK_TBILPAIR; BK_BILPAIR; BK_LODLEAN */
+    bool lodfast, tbilpair, bilpair, lodlean;     /* LAMBO_LODFAST: mip_pick_fast; LAMBO_TBILPAIR; LAMBO_BILPAIR; LAMBO_LODLEAN */
     float ftw_l0, fth_l0;                         /* (float)tw_l0, th_l0 (mip_pick_fast) */
     const SoftTex *tex;
     int ws, wt, tw_l0, th_l0, tmu_l0, tmv_l0;
@@ -1839,12 +1834,12 @@ typedef struct {
     int32_t zdq, rdq, gdq, bdq, adq;
     bool ztest, texa;                             /* the VK rows (hot_row_vk) */
     bool alpha, a_tex; int amin;                  /* blended VK rows */
-    bool a_in; const struct AlphaRowsTag *arows;  /* the lean blended rows (BK_LEANBLEND): the alpha input, span skip */
+    bool a_in; const struct AlphaRowsTag *arows;  /* the lean blended rows (LAMBO_LEANBLEND): the alpha input, span skip */
     float ckrdx, ckgdx, ckbdx, ckadx;
     int32_t kdq_r, kdq_g, kdq_b, kdq_a;
     bool pshade;                                  /* colours are c/w: perspective-correct per span */
-    float32x4_t dp, dc, dk;                       /* BK_SPANVEC: { uwdx, vwdx, swdx, zdx }, { cbdx, cgdx, crdx, cadx }, K's */
-    int zsk;                                      /* BK_ZSKIP: tests left this triangle (see hot_row_lean_body); 0: none */
+    float32x4_t dp, dc, dk;                       /* LAMBO_SPANVEC: { uwdx, vwdx, swdx, zdx }, { cbdx, cgdx, crdx, cadx }, K's */
+    int zsk;                                      /* LAMBO_ZSKIP: tests left this triangle (see hot_row_lean_body); 0: none */
 } HotTri;
 static int sHotRow SAVESTATE_EXCLUDE = -1;
 static inline __attribute__((always_inline)) void hot_row_body(const HotTri *h, const bool vk, const bool nl, int idx, int x, int xe,
@@ -1914,7 +1909,7 @@ static inline __attribute__((always_inline)) void hot_row_body(const HotTri *h, 
                 tw2 = tw >> 1;
                 mfrac = (nl || sTrilin) ? fr : (fr - 64u) * 2u;
             }
-            use_bilin = h->bilin_l0 && (lvl == 0 || (nl && lvl < sMipFar)) && !mtri; /* BK_MIPFAR */
+            use_bilin = h->bilin_l0 && (lvl == 0 || (nl && lvl < sMipFar)) && !mtri; /* LAMBO_MIPFAR */
         }
         const float fin[4] = { wrap_far(u_a * su, tw, ws), du * su, wrap_far(v_a * sv, th, wt), dv * sv };
         const int32x4_t fx = vcvtq_s32_f32(vmulq_n_f32(vminq_f32(vmaxq_f32(vld1q_f32(fin), vdupq_n_f32(-16000.0f)),
@@ -1984,10 +1979,10 @@ static void __attribute__((noinline)) hot_row_vk(const HotTri *h, int idx, int x
     if (h->nlod) hot_row_body(h, true, true, idx, x, xe, zf, cr, cg, cb, ca, uw, vw, sw, rw, ckr, ckg, ckb, cka);
     else hot_row_body(h, true, false, idx, x, xe, zf, cr, cg, cb, ca, uw, vw, sw, rw, ckr, ckg, ckb, cka);
 }
-/* BK_LEANROW (2026-10-01, the FPS hunt; OoT's lean opaque rows, the OoT port fabace3/bfe7b5d, in GoldenEye's shape):
+/* LAMBO_LEANROW (2026-10-01, the FPS hunt; OoT's lean opaque rows, the OoT port fabace3/bfe7b5d, in GoldenEye's shape):
  * hot_row's and hot_row_vk's rows -- opaque texture x shade, and K + (S - K) * T -- with the span setup and the
  * pixel loops in one function, for the same values in the same order (and, below, the same rows without the depth
- * test: BK_LEANNOZ; the blended ones: BK_LEANBLEND; the whole row loop: BK_LEANTRI). hot_row_body hands each 16-pixel span to a
+ * test: LAMBO_LEANNOZ; the blended ones: LAMBO_LEANBLEND; the whole row loop: LAMBO_LEANTRI). hot_row_body hands each 16-pixel span to a
  * span function: ~15 arguments through the stack, the CmTex built on the stack, the colour vectors stored and
  * reloaded, and inside the span the invariants reloaded from the stack every pixel (zbias, dmask, the masks, the row
  * stride, the steps, the end), the trilinear lerp on the core (lerp_argb). Here:
@@ -2014,13 +2009,13 @@ static void __attribute__((noinline)) hot_row_vk(const HotTri *h, int idx, int x
  *     same value for every float; NaN gives 0 after the convert either way); the mip level and fraction from the
  *     bits on the core (lean_mip_lf, equal to the float code for all 2^32 inputs) -- eight FPSCR transfers a span
  *     fewer.
- * BK_LEANROW=0: hot_row and hot_row_vk as before; BK_LEANVK=0: hot_row_vk as before (the lean hot_row stays).
- * Bit-exact: port/hh/tools/rast_test.sh (ARM under qemu against the scalar loops, BK_HOTROW=0 and the old rows; random
+ * LAMBO_LEANROW=0: hot_row and hot_row_vk as before; LAMBO_LEANVK=0: hot_row_vk as before (the lean hot_row stays).
+ * Bit-exact: port/hh/tools/rast_test.sh (ARM under qemu against the scalar loops, LAMBO_HOTROW=0 and the old rows; random
  * triangles in every mode; each inline loop caught by a mutation run). */
-static int sLeanRow SAVESTATE_EXCLUDE = -1; /* BK_LEANROW=0: hot_row / hot_row_vk as before */
-static int sLeanVk SAVESTATE_EXCLUDE = -1;  /* BK_LEANVK=0: the lean rows for hot_row only (hot_row_vk as before) */
-static int sLeanNoz SAVESTATE_EXCLUDE = -1; /* BK_LEANNOZ=0: hot_row's case without depth stays in raster_tri's spans */
-static int sLeanBlend SAVESTATE_EXCLUDE = -1; /* BK_LEANBLEND=0: the blended texture x shade rows stay in raster_tri's spans */
+static int sLeanRow SAVESTATE_EXCLUDE = -1; /* LAMBO_LEANROW=0: hot_row / hot_row_vk as before */
+static int sLeanVk SAVESTATE_EXCLUDE = -1;  /* LAMBO_LEANVK=0: the lean rows for hot_row only (hot_row_vk as before) */
+static int sLeanNoz SAVESTATE_EXCLUDE = -1; /* LAMBO_LEANNOZ=0: hot_row's case without depth stays in raster_tri's spans */
+static int sLeanBlend SAVESTATE_EXCLUDE = -1; /* LAMBO_LEANBLEND=0: the blended texture x shade rows stay in raster_tri's spans */
 static inline uint16x4_t lean_div255(uint16x4_t m) { /* cm_div255: (m + (m >> 8) + 1) >> 8 */
     return vshr_n_u16(vadd_u16(vsra_n_u16(m, m, 8), vdup_n_u16(1)), 8);
 }
@@ -2068,7 +2063,7 @@ static inline uint8x8_t lean_pair(uint32_t lo, uint32_t hi) {
         const int iu = (uf >> 16) & mu, iv = (vf >> 16) & mv;                                           \
         LEAN_TRI_LERP(vreinterpret_u8_u32(vld1_lane_u32(p32b + (iv >> 1) * tw2 + (iu >> 1),             \
                                                         vld1_dup_u32(p32 + iv * mu + iv + iu), 1)))
-/* BK_MIPLOD's two levels, each filtered (tribil_texel, as the span functions and the scalar loops): LEAN_TBIL32 the
+/* LAMBO_MIPLOD's two levels, each filtered (tribil_texel, as the span functions and the scalar loops): LEAN_TBIL32 the
  * 32-bit masked case in lanes -- level L's quad and level L+1's (half the coordinates, half the masks, stride tw / 2)
  * through LEAN_LERP2's lerps, then the TRILERP (T1 - T0) * f + T0 * 256 + 0x80 >> 8 in u16 lanes (the true value is
  * 0..65,408, so the wrapping subtract and multiply-add land on it); LEAN_TBIL any texture, on the core */
@@ -2091,7 +2086,7 @@ static inline uint8x8_t lean_pair(uint32_t lo, uint32_t hi) {
             const int32_t uf = uf_, vf = vf_; uint16x4_t T; LEAN_LERP2(X8, Y8) T1_ = T; }               \
         T = vshr_n_u16(vmla_u16(vadd_u16(vshl_n_u16(T0_, 8), vdup_n_u16(0x80)), vsub_u16(T1_, T0_), vmf), 8); \
         }
-/* BK_TBILPAIR / BK_BILPAIR (2026-10-04): LEAN_TBIL32's two levels and LEAN_BIL32's one with fewer loads and less
+/* LAMBO_TBILPAIR / LAMBO_BILPAIR (2026-10-04): LEAN_TBIL32's two levels and LEAN_BIL32's one with fewer loads and less
  * address arithmetic. A quad's taps u0, u0 + 1 are adjacent in memory unless u0 is the level's last column (then
  * u0 + 1 wraps to column 0): there {a, b} and {c, d} come in one vld1 each, and one vtrn makes the {a, c}, {b, d}
  * pairs LEAN_LERP2 takes -- two loads and a permute for four single-lane loads; the last column takes the four loads
@@ -2179,7 +2174,7 @@ static inline uint8x8_t lean_pair(uint32_t lo, uint32_t hi) {
             LEAN_TBL(F) LEAN_STORE(F)                                                                   \
             if (ZT) ze[i] = (uint16_t)uz;                                                               \
         }
-/* The blended texture x shade rows (BK_LEANBLEND; cm_bilin_blend_span_neon's / cm_mip_blend_span_neon's pixel):
+/* The blended texture x shade rows (LAMBO_LEANBLEND; cm_bilin_blend_span_neon's / cm_mip_blend_span_neon's pixel):
  * the alpha fa from the shade (FA 0), the texel (1) or their product (2); below amin nothing is drawn; under 255
  * div255(M * fa + D * (255 - fa)) per channel (each sum <= 255 * 255: 16-bit lanes). The bilinear taps are loaded on
  * the core, as there, for the four-alpha-0 early out (an alpha-0 quad lerps to texel alpha 0, so fa 0 < amin when
@@ -2192,7 +2187,7 @@ static inline uint8x8_t lean_pair(uint32_t lo, uint32_t hi) {
         if (fa_src != 0 && !((a | b | c | d) >> 24)) continue;                                          \
         const uint8x8_t X8 = lean_pair(a, c), Y8 = lean_pair(b, d);                                     \
         LEAN_LERP2(X8, Y8)
-/* LEAN_BIL32S on a texture whose span's taps all lie inside it (BK_LEANNP2, lean_np2_inside): no wrap, stride tws */
+/* LEAN_BIL32S on a texture whose span's taps all lie inside it (LAMBO_LEANNP2, lean_np2_inside): no wrap, stride tws */
 #define LEAN_BIL32N                                                                                     \
         const int iu0 = uf >> 16, b0 = (vf >> 16) * tws, b1 = b0 + tws;                                 \
         const uint32_t a = p32[b0 + iu0], b = p32[b0 + iu0 + 1], c = p32[b1 + iu0], d = p32[b1 + iu0 + 1]; \
@@ -2217,7 +2212,7 @@ static inline uint8x8_t lean_pair(uint32_t lo, uint32_t hi) {
             LEAN_TBL(M) LEAN_STORE(M)                                                                   \
             if (dmask) ze[i] = (uint16_t)uz;                                                            \
         }
-/* The blended K rows (VKA_SPAN_BODY's pixel, BK_LEANBLEND): F as LEAN_VK_LOOP (alpha lane included), fa the
+/* The blended K rows (VKA_SPAN_BODY's pixel, LAMBO_LEANBLEND): F as LEAN_VK_LOOP (alpha lane included), fa the
  * texture's (FA 1: F's alpha) or the shade's (FA 0); below amin nothing is drawn; under 255 div255(F * fa + D *
  * (255 - fa)) per channel. */
 #define LEAN_VKA_LOOP(ZT, FA, ...)                                                                      \
@@ -2240,7 +2235,7 @@ static inline uint8x8_t lean_pair(uint32_t lo, uint32_t hi) {
             LEAN_TBL(F) LEAN_STORE(F)                                                                   \
             if (ZT && dmask) ze[i] = (uint16_t)uz;                                                      \
         }
-/* BK_TBILSPAN (2026-10-05; BK_MIPLOD=2 costs 3.1 ms on the Dam, most of it the two-level pixel loops): the lean rows'
+/* LAMBO_TBILSPAN (2026-10-05; LAMBO_MIPLOD=2 costs 3.1 ms on the Dam, most of it the two-level pixel loops): the lean rows'
  * two-level span (LEAN_TBIL32P in LEAN_LOOP, LEAN_VK_LOOP, LEAN_CMB_LOOP, LEAN_VKA_LOOP) as one loop (TBQ_LOOP) that
  * needs fewer core registers. Those loops kept ~20 values for 14 core registers: 12-15 stack loads and stores a pixel
  * (the eight level constants, the three steps, the loop count, even a tap's offset), ~96 instructions a pixel. Here:
@@ -2259,11 +2254,11 @@ static inline uint8x8_t lean_pair(uint32_t lo, uint32_t hi) {
  *     of row 0 into lane 0 of X and Y, c, d of row 1 into lane 1), no vtrn; on the last column the four single loads
  *     into the same register pair (tbq_ld2, tbq_ld4: in asm, GCC copied each intrinsic load's pair).
  * The same texels, the same lerps, TRILERP, combine, alpha test, blend and depth as the inline loops (rast_test).
- * BK_TBILSPAN=0: LEAN_TBIL32P's loops. BK_BILSPAN (the same loop for LEAN_BIL32P's one-level bilinear spans of the
- * opaque and K rows, TBQ_FETCH1): BK_BILSPAN=0: LEAN_BIL32P's loops. */
+ * LAMBO_TBILSPAN=0: LEAN_TBIL32P's loops. LAMBO_BILSPAN (the same loop for LEAN_BIL32P's one-level bilinear spans of the
+ * opaque and K rows, TBQ_FETCH1): LAMBO_BILSPAN=0: LEAN_BIL32P's loops. */
 static int sTbilSpan SAVESTATE_EXCLUDE = -1;
 static int sBilSpan SAVESTATE_EXCLUDE = -1;
-static int sClampSpan SAVESTATE_EXCLUDE = -1; /* BK_CLAMPSPAN (see TBQ_LOOPC) */
+static int sClampSpan SAVESTATE_EXCLUDE = -1; /* LAMBO_CLAMPSPAN (see TBQ_LOOPC) */
 /* {a, b} at p0 and {c, d} at p1 (two adjacent texels of two rows) as {a, c} in the low half, {b, d} in the high half */
 static inline __attribute__((always_inline)) uint8x16_t tbq_ld2(const uint32_t *p0, const uint32_t *p1) {
     uint8x16_t q;
@@ -2320,7 +2315,7 @@ static inline __attribute__((always_inline)) void tbq_uv(int32x4_t uvz, int32_t 
             uint16x4_t T; TBQ_LERP2(X8, Y8, (ub_ >> 9) & 0xff, (vb_ >> 9) & 0xff) T1_ = T; }           \
         T = vshr_n_u16(vmla_u16(vadd_u16(vshl_n_u16(T0_, 8), vdup_n_u16(0x80)), vsub_u16(T1_, T0_), vmf), 8); \
         }
-/* BK_CLAMPSPAN's two-level texel: level L from uf, vf as TBQ_FETCH1, level L + 1 from its own biased coordinates u1,
+/* LAMBO_CLAMPSPAN's two-level texel: level L from uf, vf as TBQ_FETCH1, level L + 1 from its own biased coordinates u1,
  * v1 with LEAN_TBIL32P's formulas (both clamped, TBQ_LOOP) */
 #define TBQ_FETCHC()                                                                                    \
         {                                                                                               \
@@ -2344,10 +2339,10 @@ static inline __attribute__((always_inline)) void tbq_uv2(int32x2_t uv, int32_t 
  * (KIND 2, 3). In scope: uvz, duvz, acc, dacc, kacc, dkacc, the level constants (LEAN_PAIR_K, qk2), vmf, v255, lean_ix,
  * zbias, amin, dmask (KIND 0, 1: zbias 0 and dmask true, as the lean opaque rows are only taken then). */
 #define TBQ_LOOP(KIND, ZT, FA, FETCH) TBQ_LOOPC(KIND, ZT, FA, FETCH, 0, 0)
-/* BK_CLAMPSPAN (2026-10-05; Aztec storage spent 12% of its instructions in the span functions): a texture clamped on an
- * axis took the lean loops only for a span whose taps all lie inside the image (lean_span_in, BK_LEANCLAMP); every
+/* LAMBO_CLAMPSPAN (2026-10-05; Aztec storage spent 12% of its instructions in the span functions): a texture clamped on an
+ * axis took the lean loops only for a span whose taps all lie inside the image (lean_span_in, LAMBO_LEANCLAMP); every
  * other span -- a wall's edge texels, the rows near a clamped top or bottom, more of them at the small levels
- * BK_MIPLOD's two-level spans read -- went to cm_bilin_span_neon / cm_mip_span_neon / vk_* (wrapf on every tap, a call
+ * LAMBO_MIPLOD's two-level spans read -- went to cm_bilin_span_neon / cm_mip_span_neon / vk_* (wrapf on every tap, a call
  * with 15-20 arguments). Here those spans run TBQ_LOOPC with CL: each pixel's coordinate clamped before the taps (the
  * same wrapping 32-bit steps; uvz holds the unbiased uf, vf). On a clamped axis wrapf reads taps c0 = clamp(t) and
  * c1 = clamp(t + 1) of t = b >> 16 (b the biased coordinate) and lerps them by f = (b >> 8) & 0xff; clamping b itself
@@ -2364,8 +2359,8 @@ static inline __attribute__((always_inline)) void tbq_uv2(int32x2_t uv, int32_t 
  * spans: power-of-two levels, 32-bit texels, the lean rows' other conditions (clampok); bilinear in the opaque and K
  * rows (the blended texture x shade rows keep cm_bilin_blend_span_neon: their loop drops a quad of four alpha-0 taps
  * before the depth write), two-level in all four. Out of line (tbqc_span, tbqc_*): inline, the extra loops cost the
- * repeating rows a few registers (+0.3% on the Dam). They extend BK_BILSPAN's and BK_TBILSPAN's loops: the bilinear
- * spans need BK_BILSPAN, the two-level ones BK_TBILSPAN (and the pair loads, BK_BILPAIR / BK_TBILPAIR). BK_CLAMPSPAN=0:
+ * repeating rows a few registers (+0.3% on the Dam). They extend LAMBO_BILSPAN's and LAMBO_TBILSPAN's loops: the bilinear
+ * spans need LAMBO_BILSPAN, the two-level ones LAMBO_TBILSPAN (and the pair loads, LAMBO_BILPAIR / LAMBO_TBILPAIR). LAMBO_CLAMPSPAN=0:
  * the span functions. */
 #define TBQ_LOOPC(KIND, ZT, FA, FETCH, CL, TRI)                                                         \
     for (int i = -span; i < 0; i++, uvz = vaddq_s32(uvz, duvz), acc = vaddq_s32(acc, dacc),             \
@@ -2401,7 +2396,7 @@ static inline __attribute__((always_inline)) void tbq_uv2(int32x2_t uv, int32_t 
         LEAN_TBL(M) LEAN_STORE(M)                                                                       \
         if ((ZT) && dmask) ze[i] = (uint16_t)uz;                                                        \
     }
-/* BK_CLAMPSPAN's loops, out of line (a clamped span is the rarer case: inline, the extra loops cost the repeating
+/* LAMBO_CLAMPSPAN's loops, out of line (a clamped span is the rarer case: inline, the extra loops cost the repeating
  * rows' code a few registers); the depth test and alpha source at run time */
 typedef struct {
     const uint8_t *q8, *q8b;
@@ -2437,7 +2432,7 @@ TBQC_FN(tbqc_cmb_tri, 2, TBQ_FETCHC, 1)
 TBQC_FN(tbqc_vka_bil, 3, TBQ_FETCH1, 0)
 TBQC_FN(tbqc_vka_tri, 3, TBQ_FETCHC, 1)
 #undef TBQC_FN
-/* BK_CLAMPSPAN's span: the level constants and the clamp bounds, then the loop (out of line, see above) */
+/* LAMBO_CLAMPSPAN's span: the level constants and the clamp bounds, then the loop (out of line, see above) */
 typedef struct {
     const void *texpx, *texpx2;
     int mu, mv, kind, span;
@@ -2482,7 +2477,7 @@ static inline __attribute__((always_inline)) float32x4_t lean_f4(float a, float 
     __asm__("" : "=w"(q) : "t"(r0), "t"(r1), "t"(r2), "t"(r3));
     return q;
 }
-/* BK_LODLEAN's pick (see n64_lod_tiles_lean) */
+/* LAMBO_LODLEAN's pick (see n64_lod_tiles_lean) */
 static inline __attribute__((always_inline)) void mip_pick_lean(const SoftTex *tex, int tw_l0, int th_l0, float ftw,
                                                                 float fth, float du, float dv, float u_a, float v_a,
                                                                 float uwdy, float vwdy, float swdy, float rw, float rw_b,
@@ -2530,10 +2525,10 @@ static inline __attribute__((always_inline)) float lean_rcp_w(float x) {
     const float r = 1.0f / x;
     return vget_lane_f32(vbsl_f32(vcgt_f32(vdup_n_f32(x), vdup_n_f32(1e-12f)), vdup_n_f32(r), vdup_n_f32(0.0f)), 0);
 }
-/* BK_LEANNP2 (2026-10-02, the explosions): every bilinear tap of span pixels 0..n-1 -- at u = (uf + i duf - 0x8000) >> 16
+/* LAMBO_LEANNP2 (2026-10-02, the explosions): every bilinear tap of span pixels 0..n-1 -- at u = (uf + i duf - 0x8000) >> 16
  * and u + 1, v likewise, i < n, as the span functions compute them -- inside [0, tw - 1] x [0, th - 1]? The end points
  * in 32 bits with overflow checks (a span whose steps would wrap is not taken); between them u and v are monotonic. */
-static int sLeanNp2 SAVESTATE_EXCLUDE = -1; /* BK_LEANNP2=0: cm_bilin_blend_span_neon for every non-power-of-two span */
+static int sLeanNp2 SAVESTATE_EXCLUDE = -1; /* LAMBO_LEANNP2=0: cm_bilin_blend_span_neon for every non-power-of-two span */
 static inline __attribute__((always_inline)) bool lean_np2_inside(int32_t uf, int32_t vf, int32_t duf, int32_t dvf, int n,
                                                                   int tw, int th) {
     int32_t ua, ub, va, vb, du, dv;
@@ -2545,7 +2540,7 @@ static inline __attribute__((always_inline)) bool lean_np2_inside(int32_t uf, in
     const int vlo = (va < vb ? va : vb) >> 16, vhi = ((va < vb ? vb : va) >> 16) + 1;
     return ulo >= 0 && uhi < tw && vlo >= 0 && vhi < th;
 }
-/* BK_LEANCLAMP (2026-10-04, the final speed sweep): the lean rows' loops above were taken only for textures that repeat
+/* LAMBO_LEANCLAMP (2026-10-04, the final speed sweep): the lean rows' loops above were taken only for textures that repeat
  * on both axes; a clamped texture's spans went to the span functions (cm_*_span_neon, vk_*_span_neon: a call with 15-20
  * arguments a span, wrapf with its mode tests on every tap) -- the Aztec's walls (repeat across, clamped up and down),
  * the Jungle's fronds and the Frigate's grates (clamped both ways): 5-11% of those frames. On a power-of-two level the
@@ -2557,11 +2552,11 @@ static inline __attribute__((always_inline)) bool lean_np2_inside(int32_t uf, in
  *   nearest and two-level nearest (LEAN_NEAR32, LEAN_TRI32): f >> 16 at level L, and (f >> 16) >> 1 at L + 1, which is
  *     inside L + 1 whenever f >> 16 is inside L;
  *   bilinear (LEAN_BIL32, the pair loads, LEAN_BIL32S): (f - 0x8000) >> 16 and + 1 at level L;
- *   BK_MIPLOD's two levels (LEAN_TBIL32, the pair loads): those, and ((f >> 1) - 0x8000) >> 16 and + 1 at L + 1,
+ *   LAMBO_MIPLOD's two levels (LEAN_TBIL32, the pair loads): those, and ((f >> 1) - 0x8000) >> 16 and + 1 at L + 1,
  *     (size >> 1) wide (tribil_texel / tribil_n32: level L + 1 is half of L, its mask halved with it).
  * A pair load's second tap is never the last column's wrap here (inside: the first tap is <= size - 2). The
- * non-power-of-two blended sprites (BK_LEANNP2) are tested on both axes by lean_np2_inside, which holds for clamp as
- * for repeat, so they need no repeat either. BK_LEANCLAMP=0: repeating textures only, as before. */
+ * non-power-of-two blended sprites (LAMBO_LEANNP2) are tested on both axes by lean_np2_inside, which holds for clamp as
+ * for repeat, so they need no repeat either. LAMBO_LEANCLAMP=0: repeating textures only, as before. */
 static int sLeanClamp SAVESTATE_EXCLUDE = -1;
 static inline __attribute__((always_inline)) bool lean_axis_in(int32_t f, int32_t df, int n, int size, int filt) {
     int32_t d, e;
@@ -2572,14 +2567,14 @@ static inline __attribute__((always_inline)) bool lean_axis_in(int32_t f, int32_
     if (filt == 1) return true;
     return lo >= 0x10000 && (size >> 1) > 0 && (hi >> 1) < (((size >> 1) - 1) << 16) + 0x8000; /* the same at L + 1 */
 }
-/* BK_LEANCLAMP's span test: each clamped axis inside (a repeating axis needs nothing: the loops' mask is its wrap).
+/* LAMBO_LEANCLAMP's span test: each clamped axis inside (a repeating axis needs nothing: the loops' mask is its wrap).
  * filt: the taps the loop reads -- 0 nearest / two-level nearest, 1 bilinear, 2 both levels bilinear. Out of line: the
  * repeating textures' rows (most of every frame) keep their code as it was. */
 static bool __attribute__((noinline)) lean_span_in(int32_t uf, int32_t vf, int32_t duf, int32_t dvf, int n, int tw, int th,
                                                    int ws, int wt, int filt) {
     return (ws == WRAP_REPEAT || lean_axis_in(uf, duf, n, tw, filt)) && (wt == WRAP_REPEAT || lean_axis_in(vf, dvf, n, th, filt));
 }
-/* BK_LEANASM (2026-10-03, the final exact speed check: the explosions): BK_LEANNP2's span for the explosions' and
+/* LAMBO_LEANASM (2026-10-03, the final exact speed check: the explosions): LAMBO_LEANNP2's span for the explosions' and
  * the smoke's alpha source (texture x shade on colour and alpha, FA 2) as one hand-scheduled ARM/NEON loop. Compiled
  * from C, LEAN_CMB_LOOP(2, LEAN_BIL32N) inside hot_row_lean_body kept ~17 values for 14 core registers: six stack
  * reloads a pixel (zbias, zdq, amin, dmask, duf, dvf), the 255 and the store's table rebuilt, three register copies,
@@ -2591,7 +2586,7 @@ static bool __attribute__((noinline)) lean_span_in(int32_t uf, int32_t vf, int32
  * early out, the one-multiply lerp (u then v, 16-bit lanes), S = min(vqshrun(acc, 16), 255), M = div255(T * S),
  * fa = M's alpha, the amin reject, the blend div255(M * fa + D * (255 - fa)) under 255, the store, the z write under
  * dmask; zq, u, v and the colour step every pixel, drawn or not. Default OFF since the t6 device Bench (2026-10-03:
- * explosions 52.05 ms with it, 51.87 ms with the C loop, both runs); BK_LEANASM=1 turns it on. Bit-exact:
+ * explosions 52.05 ms with it, 51.87 ms with the C loop, both runs); LAMBO_LEANASM=1 turns it on. Bit-exact:
  * port/hh/tools/rast_test.sh (variant noasm; ARM against the C loop, the scalar loops and x86). */
 typedef struct {
     uint32_t *fe;          /*  0: the span's end in the colour buffer */
@@ -2721,8 +2716,8 @@ __asm__(
     "5:	ge_np2px 0\n"
     "9:	pop {r4-r11, pc}\n"
     "	.size ge_lean_np2_cmb2, .-ge_lean_np2_cmb2\n");
-static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and BK_LEANASM=0): LEAN_CMB_LOOP(2, LEAN_BIL32N) as compiled */
-/* BK_TBILSPAN / BK_BILSPAN: the span's level constants (LEAN_PAIR_K) and TBQ_LOOP. UB: uf, vf's bias (0x8000 for the
+static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and LAMBO_LEANASM=0): LEAN_CMB_LOOP(2, LEAN_BIL32N) as compiled */
+/* LAMBO_TBILSPAN / LAMBO_BILSPAN: the span's level constants (LEAN_PAIR_K) and TBQ_LOOP. UB: uf, vf's bias (0x8000 for the
  * two-level spans; 0 for the bilinear ones, biased already) */
 #define TBQ_GO(KIND, ZT, FA, FETCH, UB)                                                                 \
         {   LEAN_PAIR_K                                                                                 \
@@ -2734,7 +2729,7 @@ static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and BK_LEANASM=0): LEAN_
             const int32x4_t duvz = { duf, dvf, zdq, 0 };                                                \
             { const int zbias = zbias_, amin = amin_; const bool dmask = dmask_; (void)amin; (void)dmask; \
               TBQ_LOOP(KIND, ZT, FA, FETCH) } }
-/* BK_SPANVEC (2026-10-07, the cross-port speed round; SM64_SPANVEC, the SM64 port 03b1f32..e914b1a; default 1): the lean
+/* LAMBO_SPANVEC (2026-10-07, the cross-port speed round; LAMBO_SPANVEC, the SM64 port 03b1f32..e914b1a; default 1): the lean
  * rows' span set-up with the row's float state as NEON vectors -- P = { u/w, v/w, 1/w, z }, C = { b, g, r, a } (the
  * shade, in the pixel's byte order) and, in the K rows, K = { b, g, r, a } -- each stepped to the next span's start
  * by one multiply-add (P + dP * n: vmla rounds the product, then the sum, as the VFP's multiply and add do), where
@@ -2746,8 +2741,8 @@ static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and BK_LEANASM=0): LEAN_
  * a product that is exact; a denormal x gives 0 either way); the divides (1/w and a short span's du, dv) stay VFP
  * divides. NEON flushes denormals where the VFP keeps them: no value here comes near one (texture coordinates,
  * 1/w, colours 0..255 and their products with 1/w, depth and their per-pixel steps are each 0 or far above 1e-30).
- * The mip pick, the depth and the pixel loops are untouched. BK_SPANVEC=0: the scalar set-up. Same pixels.
- * BK_ZSKIP (2026-10-07; SM64_ZSKIP; default 1): a depth-tested span whose nearest depth is further than the
+ * The mip pick, the depth and the pixel loops are untouched. LAMBO_SPANVEC=0: the scalar set-up. Same pixels.
+ * LAMBO_ZSKIP (2026-10-07; LAMBO_ZSKIP; default 1): a depth-tested span whose nearest depth is further than the
  * farthest depth stored under it (plus the decal window) fails the depth test at every pixel, so it writes nothing:
  * it is skipped before its set-up (perspective, mip pick, conversions) and its pixel loop. The depth is linear
  * along the span in 24.8 (zq + i * zdq, the loops' own values), clamp16_sh8 is monotonic, so the nearest pixel is
@@ -2756,12 +2751,12 @@ static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and BK_LEANASM=0): LEAN_
  * span is drawn as before. The next span starts from the stepped state as a row's first span does (u/w * 1/w at
  * its start: the very floats the carried ends were, the same operations on the same values; its 1/w as the skipped
  * span's end 1/w, computed when a span is drawn). A triangle stops testing after four misses running (speed only).
- * 15-30% of the depth-tested lean spans of the bench views are wholly behind (Dam 21%). BK_ZSKIP=0: off. Same
+ * 15-30% of the depth-tested lean spans of the bench views are wholly behind (Dam 21%). LAMBO_ZSKIP=0: off. Same
  * pixels. (SM64's round had three more: SHADEPX -- one { b, g, r, a } 16.16 vector a pixel -- and WRAPRR -- a texture
  * repeating on both axes wrapped by the AND alone -- are how the lean loops already work; NEONNOTO's case, the texel
  * alone without a depth test, draws no span here: BUILDLOG 2026-10-07.) */
-static int sSpanVec SAVESTATE_EXCLUDE = -1; /* BK_SPANVEC */
-static int sZSkip SAVESTATE_EXCLUDE = -1;   /* BK_ZSKIP */
+static int sSpanVec SAVESTATE_EXCLUDE = -1; /* LAMBO_SPANVEC */
+static int sZSkip SAVESTATE_EXCLUDE = -1;   /* LAMBO_ZSKIP */
 static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri *h, const int kind, const bool nl, const int PV,
                                                                     int idx, int x, int xe,
                                                                     float zf, float cr, float cg, float cb, float ca,
@@ -2772,32 +2767,32 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
     const uint16x4_t v255 = vdup_n_u16(255);
     const uint8x8_t lean_ix = vcreate_u8(0x0f0f0f0f0f040200ull); /* B G R from lanes 0..2, A from the 0xFF register */
     /* the inline loops: both axes repeating (+ the masks, per span); the opaque rows with no decal bias and z written
-     * when tested (or untested: the sky's K layers, BK_LEANNOZ's rows), the blended ones with any bias and z write;
+     * when tested (or untested: the sky's K layers, LAMBO_LEANNOZ's rows), the blended ones with any bias and z write;
      * the VK rows 32-bit with the texel's own colour (no rgb_texa), the blended texture x shade rows 32-bit */
     const bool fast = ws == WRAP_REPEAT && wt == WRAP_REPEAT &&
                       (blend ? !h->t16 : vk ? !h->texa && !h->t16 && (h->alpha ? sLeanBlend > 0 : !h->ztest || (h->zbias == 0 && h->dmask))
                                             : !h->ztest || (h->zbias == 0 && h->dmask));
-    /* BK_LEANCLAMP: fast's conditions but the wrap (a span's clamped axes then need their taps inside: lean_axis_in) */
+    /* LAMBO_LEANCLAMP: fast's conditions but the wrap (a span's clamped axes then need their taps inside: lean_axis_in) */
     const bool clampok = sLeanClamp > 0 && !fast &&
                          (blend ? !h->t16 : vk ? !h->texa && !h->t16 && (h->alpha ? sLeanBlend > 0 : !h->ztest || (h->zbias == 0 && h->dmask))
                                             : !h->ztest || (h->zbias == 0 && h->dmask));
-    /* the CM rows with and without the depth test (BK_LEANNOZ: the no-depth ones -- the first-person gun and hands,
+    /* the CM rows with and without the depth test (LAMBO_LEANNOZ: the no-depth ones -- the first-person gun and hands,
      * the Frigate's sea -- come here only when every span is fast, see raster_tri_body) */
 #define LEAN_LOOP_Z(...) if (h->ztest) { LEAN_LOOP(1, __VA_ARGS__) } else { LEAN_LOOP(0, __VA_ARGS__) }
     int32x4_t dacc = { h->bdq, h->gdq, h->rdq, h->adq };
     int32x4_t dkacc = { h->kdq_b, h->kdq_g, h->kdq_r, h->kdq_a };
     bool first = true;
-    MipSet mset; /* BK_LODLEAN: the pick's switches, once a row */
+    MipSet mset; /* LAMBO_LODLEAN: the pick's switches, once a row */
     mip_set_get(&mset);
     const bool lodlean = nl && h->lodlean;
     float ua_n = 0.0f, va_n = 0.0f;                                         /* the next span's u_a, v_a */
     float an_r = 0.0f, an_g = 0.0f, an_b = 0.0f, an_a = 0.0f;               /* and PSHADE colour/w */
     float kn_r = 0.0f, kn_g = 0.0f, kn_b = 0.0f, kn_a = 0.0f;               /* and K/w */
-    /* BK_SPANVEC's state (PV): P = { u/w, v/w, 1/w, z }, C and K = { b, g, r, a }; the carried ends uvn, cn, kn */
+    /* LAMBO_SPANVEC's state (PV): P = { u/w, v/w, 1/w, z }, C and K = { b, g, r, a }; the carried ends uvn, cn, kn */
     float32x4_t P = { uw, vw, sw, zf }, C = { cb, cg, cr, ca }, K = { ckb, ckg, ckr, cka };
     float32x2_t uvn = vdup_n_f32(0.0f);
     float32x4_t cn = vdupq_n_f32(0.0f), kn = cn;
-    bool rw_stale = false; /* BK_ZSKIP: rw is the skipped spans' end 1/w, not computed yet */
+    bool rw_stale = false; /* LAMBO_ZSKIP: rw is the skipped spans' end 1/w, not computed yet */
     while (x < xe) {
         int span = xe - x;
         if (span > PERSP_SPAN) span = PERSP_SPAN;
@@ -2812,8 +2807,8 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
         /* (int32_t)(clamp(zf, -1, 2) * (65535 * 256)): the clamp as vmax/vmin, the same value but for NaN (then both 0) */
         int32_t zq = vget_lane_s32(vcvt_s32_f32(vmul_n_f32(vmin_f32(vmax_f32(vdup_n_f32(zf), vdup_n_f32(-1.0f)),
                                                                      vdup_n_f32(2.0f)), 65535.0f * 256.0f)), 0);
-        if (span_z_out(zf)) zq = span_zq_far(zf, h->zdx, span, h->zdq); /* BK_NEARW (span_zq_far) */
-        if (h->zsk > 0) { /* BK_ZSKIP (above): h->zsk > 0 only for depth-tested rows */
+        if (span_z_out(zf)) zq = span_zq_far(zf, h->zdx, span, h->zdq); /* LAMBO_NEARW (span_zq_far) */
+        if (h->zsk > 0) { /* LAMBO_ZSKIP (above): h->zsk > 0 only for depth-tested rows */
             const int64_t zl = (int64_t)zq + (int64_t)(span - 1) * h->zdq;
             const uint16_t *const zp = h->zb + idx;
             int zmax;
@@ -2923,7 +2918,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
                 tw2 = tw >> 1;
                 mfrac = (nl || sTrilin) ? fr : (fr - 64u) * 2u;
             }
-            use_bilin = h->bilin_l0 && (lvl == 0 || (nl && lvl < sMipFar)) && !mtri; /* BK_MIPFAR */
+            use_bilin = h->bilin_l0 && (lvl == 0 || (nl && lvl < sMipFar)) && !mtri; /* LAMBO_MIPFAR */
         }
         const float fu0 = u_a * su, fdu = du * su, fv0 = v_a * sv, fdv = dv * sv;
         float32x4_t fv4 = lean_f4(fu0, fdu, fv0, fdv);
@@ -3001,7 +2996,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             uint32_t *const fe = h->fbuf + idx + span;
             uint16_t *const ze = h->zb + idx + span;
             const uint32_t *const p32 = (const uint32_t *)texpx, *const p32b = (const uint32_t *)texpx2;
-            /* BK_TBILPAIR (a level L at least 2 wide), BK_BILPAIR: LEAN_TBIL32P, LEAN_BIL32P */
+            /* LAMBO_TBILPAIR (a level L at least 2 wide), LAMBO_BILPAIR: LEAN_TBIL32P, LEAN_BIL32P */
             const bool tpair = h->tbilpair && mu > 0, bpair = h->bilpair; (void)tpair; (void)bpair;
             if (blend) {
                 const int zbias = h->zbias, amin = h->amin; const bool dmask = h->dmask;
@@ -3012,7 +3007,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
                     else { LEAN_CMB_LOOP(2, LEAN_BIL32S) }
                 } else if (mtri && (nl && h->tbil)) {
                     const uint16x4_t vmf = vdup_n_u16((uint16_t)mfrac);
-                    if (tpair && sTbilSpan > 0) { /* BK_TBILSPAN */
+                    if (tpair && sTbilSpan > 0) { /* LAMBO_TBILSPAN */
                         if (fsrc == 0) TBQ_GO(2, 1, 0, TBQ_FETCH, 0x8000) else if (fsrc == 1) TBQ_GO(2, 1, 1, TBQ_FETCH, 0x8000) else TBQ_GO(2, 1, 2, TBQ_FETCH, 0x8000)
                     } else if (tpair) { LEAN_PAIR_K
                         if (fsrc == 0) { LEAN_CMB_LOOP(0, LEAN_TBIL32P) } else if (fsrc == 1) { LEAN_CMB_LOOP(1, LEAN_TBIL32P) }
@@ -3029,19 +3024,19 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
                     if (fsrc == 0) { LEAN_CMB_LOOP(0, LEAN_NEAR32) } else if (fsrc == 1) { LEAN_CMB_LOOP(1, LEAN_NEAR32) }
                     else { LEAN_CMB_LOOP(2, LEAN_NEAR32) }
                 }
-            } else if (vk && h->alpha) { /* blended K rows: the Jungle's foliage (BK_LEANBLEND) */
+            } else if (vk && h->alpha) { /* blended K rows: the Jungle's foliage (LAMBO_LEANBLEND) */
                 const int zbias = h->zbias, amin = h->amin; const bool dmask = h->dmask;
 #define LEAN_VKA_Z(FA, ...) if (h->ztest) { LEAN_VKA_LOOP(1, FA, __VA_ARGS__) } else { LEAN_VKA_LOOP(0, FA, __VA_ARGS__) }
 #define LEAN_VKA_F(...) if (h->a_tex) { LEAN_VKA_Z(1, __VA_ARGS__) } else { LEAN_VKA_Z(0, __VA_ARGS__) }
                 if (use_bilin) {
                     uf -= 0x8000; vf -= 0x8000;
-                    if (bpair && sBilSpan > 0) { /* BK_BILSPAN */
+                    if (bpair && sBilSpan > 0) { /* LAMBO_BILSPAN */
                         if (h->ztest) { if (h->a_tex) TBQ_GO(3, 1, 1, TBQ_FETCH1, 0) else TBQ_GO(3, 1, 0, TBQ_FETCH1, 0) }
                         else { if (h->a_tex) TBQ_GO(3, 0, 1, TBQ_FETCH1, 0) else TBQ_GO(3, 0, 0, TBQ_FETCH1, 0) }
                     } else if (bpair) { LEAN_PAIR_K LEAN_VKA_F(LEAN_BIL32P) } else { LEAN_VKA_F(LEAN_BIL32) }
                 } else if (mtri && (nl && h->tbil)) {
                     const uint16x4_t vmf = vdup_n_u16((uint16_t)mfrac);
-                    if (tpair && sTbilSpan > 0) { /* BK_TBILSPAN */
+                    if (tpair && sTbilSpan > 0) { /* LAMBO_TBILSPAN */
                         if (h->ztest) { if (h->a_tex) TBQ_GO(3, 1, 1, TBQ_FETCH, 0x8000) else TBQ_GO(3, 1, 0, TBQ_FETCH, 0x8000) }
                         else { if (h->a_tex) TBQ_GO(3, 0, 1, TBQ_FETCH, 0x8000) else TBQ_GO(3, 0, 0, TBQ_FETCH, 0x8000) }
                     } else if (tpair) { LEAN_PAIR_K LEAN_VKA_F(LEAN_TBIL32P) } else { LEAN_VKA_F(LEAN_TBIL32) }
@@ -3056,12 +3051,12 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             } else if (vk) {
                 if (use_bilin) {
                     uf -= 0x8000; vf -= 0x8000;
-                    if (bpair && sBilSpan > 0) { if (h->ztest) TBQ_GO(1, 1, 0, TBQ_FETCH1, 0) else TBQ_GO(1, 0, 0, TBQ_FETCH1, 0) } /* BK_BILSPAN */
+                    if (bpair && sBilSpan > 0) { if (h->ztest) TBQ_GO(1, 1, 0, TBQ_FETCH1, 0) else TBQ_GO(1, 0, 0, TBQ_FETCH1, 0) } /* LAMBO_BILSPAN */
                     else if (bpair) { LEAN_PAIR_K if (h->ztest) { LEAN_VK_LOOP(1, LEAN_BIL32P) } else { LEAN_VK_LOOP(0, LEAN_BIL32P) } }
                     else { if (h->ztest) { LEAN_VK_LOOP(1, LEAN_BIL32) } else { LEAN_VK_LOOP(0, LEAN_BIL32) } }
                 } else if (mtri && (nl && h->tbil)) {
                     const uint16x4_t vmf = vdup_n_u16((uint16_t)mfrac);
-                    if (tpair && sTbilSpan > 0) { if (h->ztest) TBQ_GO(1, 1, 0, TBQ_FETCH, 0x8000) else TBQ_GO(1, 0, 0, TBQ_FETCH, 0x8000) } /* BK_TBILSPAN */
+                    if (tpair && sTbilSpan > 0) { if (h->ztest) TBQ_GO(1, 1, 0, TBQ_FETCH, 0x8000) else TBQ_GO(1, 0, 0, TBQ_FETCH, 0x8000) } /* LAMBO_TBILSPAN */
                     else if (tpair) { LEAN_PAIR_K if (h->ztest) { LEAN_VK_LOOP(1, LEAN_TBIL32P) } else { LEAN_VK_LOOP(0, LEAN_TBIL32P) } }
                     else { if (h->ztest) { LEAN_VK_LOOP(1, LEAN_TBIL32) } else { LEAN_VK_LOOP(0, LEAN_TBIL32) } }
                 } else if (mtri) {
@@ -3073,13 +3068,13 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             } else if (use_bilin) {
                 uf -= 0x8000; vf -= 0x8000;
                 if (h->t16) { LEAN_LOOP_Z(LEAN_BIL16) }
-                else if (bpair && sBilSpan > 0) { if (h->ztest) TBQ_GO(0, 1, 0, TBQ_FETCH1, 0) else TBQ_GO(0, 0, 0, TBQ_FETCH1, 0) } /* BK_BILSPAN */
+                else if (bpair && sBilSpan > 0) { if (h->ztest) TBQ_GO(0, 1, 0, TBQ_FETCH1, 0) else TBQ_GO(0, 0, 0, TBQ_FETCH1, 0) } /* LAMBO_BILSPAN */
                 else if (bpair) { LEAN_PAIR_K LEAN_LOOP_Z(LEAN_BIL32P) }
                 else        { LEAN_LOOP_Z(LEAN_BIL32) }
             } else if (mtri && (nl && h->tbil)) {
                 const uint16x4_t vmf = vdup_n_u16((uint16_t)mfrac);
                 if (h->t16) { LEAN_LOOP_Z(LEAN_TBIL) }
-                else if (tpair && sTbilSpan > 0) { if (h->ztest) TBQ_GO(0, 1, 0, TBQ_FETCH, 0x8000) else TBQ_GO(0, 0, 0, TBQ_FETCH, 0x8000) } /* BK_TBILSPAN */
+                else if (tpair && sTbilSpan > 0) { if (h->ztest) TBQ_GO(0, 1, 0, TBQ_FETCH, 0x8000) else TBQ_GO(0, 0, 0, TBQ_FETCH, 0x8000) } /* LAMBO_TBILSPAN */
                 else if (tpair) { LEAN_PAIR_K LEAN_LOOP_Z(LEAN_TBIL32P) }
                 else        { LEAN_LOOP_Z(LEAN_TBIL32) }
             } else if (mtri) {
@@ -3091,7 +3086,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
                 else        { LEAN_LOOP_Z(LEAN_NEAR32) }
             }
         } else if (blend && (fast || clampok) && use_bilin && sLeanNp2 > 0 && lean_np2_inside(uf, vf, duf, dvf, span, tw, th)) {
-            /* BK_LEANNP2: a non-power-of-two repeating texture (explosion.c's 56x56 sprites) whose span reads only
+            /* LAMBO_LEANNP2: a non-power-of-two repeating texture (explosion.c's 56x56 sprites) whose span reads only
              * texels inside the image: wrapf returns every tap as it is there, so the taps are read directly -- the
              * lean blended loop with the row stride tw and no masks, in place of cm_bilin_blend_span_neon (the same
              * fetch, lerp, combine, alpha source, reject, blend and z, as the power-of-two rows above) */
@@ -3103,7 +3098,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             const int fsrc = !h->a_tex ? 0 : !h->a_in ? 1 : 2;
             const int tws = tw;
             uf -= 0x8000; vf -= 0x8000;
-            if (fsrc == 2 && sLeanAsm > 0) { /* BK_LEANASM: the same loop, hand-scheduled (ge_lean_np2_cmb2) */
+            if (fsrc == 2 && sLeanAsm > 0) { /* LAMBO_LEANASM: the same loop, hand-scheduled (ge_lean_np2_cmb2) */
                 LeanAsmRow ar;
                 ar.fe = fe; ar.ze = ze; ar.i2 = -2 * span; ar.zq = zq; ar.zdq = zdq; ar.zbias = zbias; ar.p32 = p32;
                 ar.tws4 = tws * 4; ar.amin = amin; ar.dmask = dmask; ar.uf = uf; ar.vf = vf; ar.duf = duf; ar.dvf = dvf;
@@ -3114,7 +3109,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
         } else if (sClampSpan > 0 && clampok && tmask_u >= 0 && tmask_v >= 0 && !h->t16 &&
                    (use_bilin ? h->bilpair && sBilSpan > 0 && !blend
                               : mtri && nl && h->tbil && h->tbilpair && tmask_u > 0 && sTbilSpan > 0)) {
-            /* BK_CLAMPSPAN (see TBQ_LOOPC): a clamped texture's span whose taps leave the image, in the lean loops with
+            /* LAMBO_CLAMPSPAN (see TBQ_LOOPC): a clamped texture's span whose taps leave the image, in the lean loops with
              * its coordinates clamped -- the bilinear spans of the opaque and K rows, the two-level spans of all */
             TbqS sp;
             sp.texpx = texpx; sp.texpx2 = texpx2; sp.mu = tmask_u; sp.mv = tmask_v; sp.mfrac = mfrac; sp.bil = use_bilin;
@@ -3186,16 +3181,16 @@ static void __attribute__((noinline)) hot_row_vk_lean##SUF(const HotTri *h, int 
     else hot_row_lean_body(h, 1, false, PV, idx, x, xe, zf, cr, cg, cb, ca, uw, vw, sw, rw, ckr, ckg, ckb, cka); \
 }
 HOT_ROW_LEAN_FNS(, 0)
-HOT_ROW_LEAN_FNS(_v, 1) /* BK_SPANVEC */
+HOT_ROW_LEAN_FNS(_v, 1) /* LAMBO_SPANVEC */
 #undef HOT_ROW_LEAN_FNS
-/* BK_LEANTRI (2026-10-01): a hot triangle's whole row loop in one function as well. raster_tri_body called
+/* LAMBO_LEANTRI (2026-10-01): a hot triangle's whole row loop in one function as well. raster_tri_body called
  * hot_row_lean once a row -- thirteen arguments moved, the callee's prologue (nine core and eight VFP registers
  * saved), the HotTri's fields reloaded -- and GoldenEye's triangles are small (the Dam: ~1,500 a frame at ~65 px,
  * rows of ~8 px), so that was a good part of each row. Here the rows are raster_tri_body's, statement for statement:
  * the same row bases, edge solves (EDGE_SOLVE), snap, deferral hook, start values and 1/w, then the lean row body
  * inline. The per-triangle values come in a LeanTri. Default OFF since the device Bench of 2026-10-02 (the Dam, 2 runs:
  * all on 34.47 ms wall, "lean triangles OFF" 34.15 -- the bigger function costs more than the calls it saves, likely
- * register spills and I-cache); BK_LEANTRI=1 turns it on. Both ways draw the same pixels (rast_test.sh). */
+ * register spills and I-cache); LAMBO_LEANTRI=1 turns it on. Both ways draw the same pixels (rast_test.sh). */
 typedef struct {
     int minx, maxx, miny, maxy, ek0, ek1, ek2, sw;
     float inv_area, w0dx, w1dx, w2dx, e0c, e0x, e0y, e1c, e1x, e1y, e2c, e2x, e2y;
@@ -3203,9 +3198,9 @@ typedef struct {
     float uw0, uw1, uw2, vw0, vw1, vw2, iw0, iw1, iw2;
     float kr0, kr1, kr2, kg0, kg1, kg2, kb0, kb1, kb2, ka0, ka1, ka2;
     bool flat, persp;
-    bool own; OwnTri oe; /* BK_FILLRULE (see own_edge) */
+    bool own; OwnTri oe; /* LAMBO_FILLRULE (see own_edge) */
 } LeanTri;
-static int sLeanTri SAVESTATE_EXCLUDE = -1; /* default 0 (hot_row_lean / hot_row_vk_lean a row); BK_LEANTRI=1: the row loop here */
+static int sLeanTri SAVESTATE_EXCLUDE = -1; /* default 0 (hot_row_lean / hot_row_vk_lean a row); LAMBO_LEANTRI=1: the row loop here */
 /* The edge solve's clamp and ceil / floor without FPSCR transfers (lean triangles): the same int as
  *   if (q > 1e6f) q = 1e6f; iceilf(q)  /  ifloorf(q)      (port.h: (int)q +- (q >/< (float)(int)q))
  * with the clamp as vmin, the conversions as NEON vcvt (toward zero, saturating, NaN -> 0: VFP's) and the compare as
@@ -3254,7 +3249,7 @@ static inline __attribute__((always_inline)) int hot_tri_lean_body(const HotTri 
         EDGE_SOLVE(b2, ek2, w2dx)
 #undef EDGE_SOLVE
         if (xs >= xe) continue;
-        if (own) { /* BK_FILLRULE: raster_tri_body's owned-edge ends (see own_edge) */
+        if (own) { /* LAMBO_FILLRULE: raster_tri_body's owned-edge ends (see own_edge) */
             xs = xs > minx ? xs - 1 : minx; xe = xe < maxx ? xe + 1 : maxx;
             if (sOwnFast > 0) own_row(&t->oe, py, &xs, &xe);
             else {
@@ -3295,10 +3290,10 @@ static inline __attribute__((always_inline)) int hot_tri_lean_body(const HotTri 
 static int __attribute__((noinline)) hot_tri_lean(const HotTri *h, const LeanTri *t) { return hot_tri_lean_body(h, t, 0); }
 static int __attribute__((noinline)) hot_tri_vk_lean(const HotTri *h, const LeanTri *t) { return hot_tri_lean_body(h, t, 1); }
 static int __attribute__((noinline)) hot_tri_blend_lean(const HotTri *h, const LeanTri *t) { return hot_tri_lean_body(h, t, 2); }
-/* BK_FASTROWS (2026-10-07, the cross-port speed round; SM64_FASTROWS, the SM64 port 03b1f32; default 0 since the device
+/* LAMBO_FASTROWS (2026-10-07, the cross-port speed round; LAMBO_FASTROWS, the SM64 port 03b1f32; default 0 since the device
  * Benches of 2026-10-10): a lean
  * triangle's row loop in a small function of its own (fast_rows_*), each row still drawn by its own lean row call
- * (hot_row_lean & co.: BK_LEANTRI's inline row body was slower on the device, as SM64's ROWLOOP). raster_tri_body kept
+ * (hot_row_lean & co.: LAMBO_LEANTRI's inline row body was slower on the device, as SM64's ROWLOOP). raster_tri_body kept
  * ~60 values live across its row loop and reloaded or spilled most of them every row: the loop was ~62% of its
  * instructions on the Dam (~290 a row, ~12% of the frame). Here, raster_tri_body's rows statement for statement:
  * the same row bases, the edge solves with the slope signs once a triangle (as hot_tri_lean_body: the clamp and
@@ -3311,11 +3306,11 @@ static int __attribute__((noinline)) hot_tri_blend_lean(const HotTri *h, const L
  *     w2 * v2 per lane, multiply then two multiply-adds, each rounded as the VFP rounds them; a flat triangle's
  *     shade the vertex colour.
  * NEON flushes denormals: no value here comes near one (barycentrics and their steps are 0 or above ~1e-15, the
- * vertex values are colours, depths, 1/w and texture coordinates). Not with BK_EDGESKIP=1 (raster_tri_body's loop
- * then) or BK_LEANTRI=1. Same pixels either way. Default OFF since the device Benches of 2026-10-10 (raster_tri_body's
+ * vertex values are colours, depths, 1/w and texture coordinates). Not with LAMBO_EDGESKIP=1 (raster_tri_body's loop
+ * then) or LAMBO_LEANTRI=1. Same pixels either way. Default OFF since the device Benches of 2026-10-10 (raster_tri_body's
  * own loop: Bench 1's Dam 34.47 ms off vs 35.20 on, Bench 2's Jungle start 73.12 vs 73.72; qemu had it 1.8% cheaper on
- * the Dam); BK_FASTROWS=1 turns it on. */
-static int sFastRows SAVESTATE_EXCLUDE = -1; /* BK_FASTROWS (default off) */
+ * the Dam); LAMBO_FASTROWS=1 turns it on. */
+static int sFastRows SAVESTATE_EXCLUDE = -1; /* LAMBO_FASTROWS (default off) */
 typedef struct {
     float32x4_t va0, va1, va2, vb0, vb1, vb2; /* each vertex's { z, r, g, b } and { a, u/w, v/w, 1/w } */
     float32x4_t vk0, vk1, vk2;                /* and its K { r, g, b, a } (the K rows) */
@@ -3364,7 +3359,7 @@ static inline __attribute__((always_inline)) uint32_t fast_rows_t(const HotTri *
         if (xs >= xe) continue;
         const float32x4_t B3 = lean_f4(b0, b1, b2, 0.0f);
         float32x4_t W;
-        if (own) { /* BK_FILLRULE: raster_tri_body's owned-edge ends (see own_edge) */
+        if (own) { /* LAMBO_FILLRULE: raster_tri_body's owned-edge ends (see own_edge) */
             xs = xs > minx ? xs - 1 : minx; xe = xe < maxx ? xe + 1 : maxx;
             if (sOwnFast > 0) own_row(T->oe, py, &xs, &xe);
             else {
@@ -3458,7 +3453,7 @@ static uint32_t __attribute__((noinline)) fast_rows_blend(const HotTri *h, const
 /* Deferred backgrounds (round 24; see def_record below): raster_tri's per-row hook. With sDefOp set,
  * every row's final span [xs, xe) -- the pixels the row draws, exactly -- goes to def_row first. */
 static const SoftTex *sTexOverride SAVESTATE_EXCLUDE; /* a resolve's copy of its batch's texture */
-/* The RDP's detail texture (round 32, BK_DETAILGRAIN; gfx_pc.c gfx_tri_rebuild_state_detail): GoldenEye's
+/* The RDP's detail texture (round 32, LAMBO_DETAILGRAIN; gfx_pc.c gfx_tri_rebuild_state_detail): GoldenEye's
  * ground (the Runway, the Dam, both Surfaces, the Depot) draws in detail mode with the TRILERP combiner,
  * (TEXEL1 - TEXEL0) * LOD_FRACTION + TEXEL0, where magnified TEXEL0 is tile 0 (the grain: the Runway's
  * and the Dam's own image at twice the frequency, the Surfaces' and the Depot's a texture of its own)
@@ -3475,7 +3470,7 @@ void gfx_soft_set_grain(uint32_t id, float ks, float kt, float os, float ot, flo
     sGrain.os = (int32_t)(os * 65536.0f); sGrain.ot = (int32_t)(ot * 65536.0f);
     sGrain.minf = minf;
 }
-/* BK_CVGALPHA (default 1): a texture-edge draw (CVG_X_ALPHA) whose combined alpha does not come from the
+/* LAMBO_CVGALPHA (default 1): a texture-edge draw (CVG_X_ALPHA) whose combined alpha does not come from the
  * texture -- GoldenEye's destroyed objects: modelApplyRenderModeType3/4 with an env alpha of 150/200/250
  * added to the shade alpha, G_RM_AA_ZB_TEX_EDGE2, no FORCE_BL. The RDP (angrylion combiner.c / zbuffer.c /
  * blender.c) multiplies the pixel's coverage by that alpha, cvg = ((a * 8 + 4) >> 3) >> 5 (a 255 as 256),
@@ -3486,11 +3481,11 @@ void gfx_soft_set_grain(uint32_t id, float ks, float kt, float os, float ot, flo
  * three vertex alphas >= 32 draws opaque, all < 32 draws nothing (the alpha is a convex mix of the three,
  * so the whole triangle is on one side), a mixed triangle tests each pixel (>= 32 drawn, never blended).
  * Texture-alpha edges (foliage, fences) keep the old blend, which stands in for the VI's edge filter there.
- * BK_CVGALPHA=0: the old path. */
+ * LAMBO_CVGALPHA=0: the old path. */
 static bool sCvgMixed SAVESTATE_EXCLUDE;
 static int sCvgAlpha SAVESTATE_EXCLUDE = -1;
 unsigned long gfx_soft_cvg_tris[3] SAVESTATE_EXCLUDE; /* triangles taken opaque, dropped, mixed (cvgalpha_test) */
-/* BK_EDGESKIP (2026-10-05, the Cradle's lattice): raster_tri_body's right-hand edge solve (K < 0) skipped on a row whose
+/* LAMBO_EDGESKIP (2026-10-05, the Cradle's lattice): raster_tri_body's right-hand edge solve (K < 0) skipped on a row whose
  * last pixel of the box is clearly inside that edge -- the solve could only give xe >= maxx there, which changes
  * nothing. The edge's row base is B (b0..b2), its x step D < 0, n = maxx - 1 - minx; the solve's
  *   a = minx + 1 + floor(fl(fl(-B / D) + 1e-5))   (q clamped to 1e6, n < 1e6)
@@ -3503,9 +3498,9 @@ unsigned long gfx_soft_cvg_tris[3] SAVESTATE_EXCLUDE; /* triangles taken opaque,
  * "edge" checks the claim on random and adversarial rows against the solve itself. The left edges (K > 0) need no
  * test: their solve already runs only when B < 0, where the pixel at minx is outside.
  * Default OFF since the device Bench 2 of 2026-10-05 (railings 69.83 ms off vs 69.97 on, bridge 57.14 vs 57.22: the
- * row test costs more than the divides it saves there); BK_EDGESKIP=1 turns it on. */
+ * row test costs more than the divides it saves there); LAMBO_EDGESKIP=1 turns it on. */
 static int sEdgeSkip SAVESTATE_EXCLUDE = -1;
-static int sEmptyTri SAVESTATE_EXCLUDE = -1; /* BK_EMPTYTRI: see raster_tri_body */
+static int sEmptyTri SAVESTATE_EXCLUDE = -1; /* LAMBO_EMPTYTRI: see raster_tri_body */
 static inline void edge_end_setup(int n, float d, float *p, float *m) {
     *p = (float)n * d;
     const float t = -*p * (1.0f / 1048576.0f);
@@ -3558,10 +3553,10 @@ static int raster_tri(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, b
     return n;
 }
 
-uint32_t gfx_soft_t_wait SAVESTATE_EXCLUDE, gfx_soft_t_shared SAVESTATE_EXCLUDE, gfx_soft_t_solo SAVESTATE_EXCLUDE, gfx_soft_n_solo SAVESTATE_EXCLUDE; /* BK_REPLAY's split accounting (us) */
+uint32_t gfx_soft_t_wait SAVESTATE_EXCLUDE, gfx_soft_t_shared SAVESTATE_EXCLUDE, gfx_soft_t_solo SAVESTATE_EXCLUDE, gfx_soft_n_solo SAVESTATE_EXCLUDE; /* LAMBO_REPLAY's split accounting (us) */
 #if defined(MIYOO)
-/* The split's size: a triangle is split when it spans at least sSplitRows rows (BK_SPLITROWS) and its rows hold
- * about sSplitPx pixels or more (BK_SPLITPX). The handover costs ~0.5 us and the worker repeats the triangle's
+/* The split's size: a triangle is split when it spans at least sSplitRows rows (LAMBO_SPLITROWS) and its rows hold
+ * about sSplitPx pixels or more (LAMBO_SPLITPX). The handover costs ~0.5 us and the worker repeats the triangle's
  * setup (~1,000 instructions) beside the game thread's rows; a GoldenEye pixel costs ~0.2 us (the Mini Plus's PERF
  * lines: r3d 25 ms over ~115 kpx), so a few dozen pixels already pay. */
 static int sSplitPx SAVESTATE_EXCLUDE = -1, sSplitRows SAVESTATE_EXCLUDE = 4;
@@ -3699,7 +3694,7 @@ static int split_row(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, fl
 
 static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, bool use_z) {
 #if defined(MIYOO)
-    /* raster_tri's BK_CVGALPHA choices, this thread's (tlAlphaOff, tlCvgMixed): read once, the body uses these */
+    /* raster_tri's LAMBO_CVGALPHA choices, this thread's (tlAlphaOff, tlCvgMixed): read once, the body uses these */
     const bool rtUseAlpha = sUseAlpha && !tlAlphaOff, rtCvgMixed = tlCvgMixed;
 #define sUseAlpha rtUseAlpha
 #define sCvgMixed rtCvgMixed
@@ -3751,16 +3746,16 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const float e0c = (fx - v1->x) * (v2->y - v1->y), e0x = v2->x - v1->x, e0y = v1->y; /* edge(v1,v2) */
     const float e1c = (fx - v2->x) * (v0->y - v2->y), e1x = v0->x - v2->x, e1y = v2->y; /* edge(v2,v0) */
     const float e2c = (fx - v0->x) * (v1->y - v0->y), e2x = v1->x - v0->x, e2y = v0->y; /* edge(v0,v1) */
-    OwnTri oe; /* BK_FILLRULE: the owned-edge test (see own_edge) */
+    OwnTri oe; /* LAMBO_FILLRULE: the owned-edge test (see own_edge) */
     const bool own = sOwnTri;
     if (sOwnFast < 0) { const char *e = getenv("LAMBO_OWNFAST"); sOwnFast = e && e[0] == '1'; } /* off since the t10 Bench (0.25 ms slower on) */
-    const bool ownfast = sOwnFast > 0; /* BK_OWNFAST: own_row */
+    const bool ownfast = sOwnFast > 0; /* LAMBO_OWNFAST: own_row */
     if (own) {
         const float s = area > 0.0f ? 1.0f : -1.0f;
         own_edge(&oe.e[0], v1, v2, s); own_edge(&oe.e[1], v2, v0, s); own_edge(&oe.e[2], v0, v1, s);
     }
     if (sEdgeSkip < 0) { const char *e = getenv("LAMBO_EDGESKIP"); sEdgeSkip = e && e[0] == '1'; } /* default off (Bench 2) */
-    /* BK_EDGESKIP: per right-hand edge, P and M of edge_end_inside (unused when off or a left edge) */
+    /* LAMBO_EDGESKIP: per right-hand edge, P and M of edge_end_inside (unused when off or a left edge) */
     const bool eskip = sEdgeSkip > 0;
     float ep0 = 0.0f, em0 = 0.0f, ep1 = 0.0f, em1 = 0.0f, ep2 = 0.0f, em2 = 0.0f;
     if (eskip) {
@@ -3769,7 +3764,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         if (ek1 < 0) edge_end_setup(en, w1dx, &ep1, &em1);
         if (ek2 < 0) edge_end_setup(en, w2dx, &ep2, &em2);
     }
-    /* The row ends: the same in the scan for the first covered row (BK_EMPTYTRI) and the row loop. */
+    /* The row ends: the same in the scan for the first covered row (LAMBO_EMPTYTRI) and the row loop. */
 #define EDGE_SOLVE(B, K, D, EP, EM)                                                                      \
         if (K > 0) {                                                                                    \
             if (B < 0.0f) {                                                                             \
@@ -3778,7 +3773,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                 if (a > xs) xs = a;                                                                     \
             }                                                                                           \
         } else if (K < 0) {                                                                             \
-            if (!eskip || !edge_end_inside(B, EP, EM)) { /* BK_EDGESKIP: the box's last pixel inside */ \
+            if (!eskip || !edge_end_inside(B, EP, EM)) { /* LAMBO_EDGESKIP: the box's last pixel inside */ \
                 float q = -B / D + 1e-5f; if (q > 1e6f) q = 1e6f;                                       \
                 int a = minx + 1 + ifloorf(q);                                                          \
                 if (a < xe) xe = a;                                                                     \
@@ -3810,7 +3805,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         if (xs >= xe) continue;                                                                                        \
         /* Snap against rounding from the divisions above so the first pixel                                           \
          * really is inside per the linear edge functions. */                                                          \
-        if (own) { /* BK_FILLRULE: the row's ends by the owned-edge test, one pixel either side (see own_edge) */      \
+        if (own) { /* LAMBO_FILLRULE: the row's ends by the owned-edge test, one pixel either side (see own_edge) */      \
             xs = xs > minx ? xs - 1 : minx; xe = xe < maxx ? xe + 1 : maxx;                                            \
             if (ownfast) own_row(&oe, py, &xs, &xe);                                                                   \
             else {                                                                                                     \
@@ -3830,7 +3825,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     if (tex && !tex->valid) {
         /* A textured draw without a texture comes out as a flat block of the combiner's colour (OoT's
          * v35 sunset bar, a texture cache reset under the draw's own imports). Said on the console a few
-         * times a session, so a device run catches it; BK_UNTEXCOUNT=1 counts them all (the stress sweeps). */
+         * times a session, so a device run catches it; LAMBO_UNTEXCOUNT=1 counts them all (the stress sweeps). */
         static int sUntexLogs SAVESTATE_EXCLUDE, sCountAll = -1;
         static unsigned long sUntexTotal SAVESTATE_EXCLUDE;
 #if defined(MIYOO)
@@ -3848,14 +3843,14 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
 #endif
         tex = NULL;
     }
-    /* BK_EMPTYTRI (2026-10-05, the Cradle's lattice): find the first row with a pixel BEFORE the rest of the setup (the
+    /* LAMBO_EMPTYTRI (2026-10-05, the Cradle's lattice): find the first row with a pixel BEFORE the rest of the setup (the
      * filter, colours, gradients, the lean rows' block: ~1,000 instructions). A quarter of the triangles the Cradle's
      * platform sends here draw no pixel (rails and wires thinner than a pixel, between pixel centres): they return
      * here, after the untextured-draw count above (per draw, as before). Exact: rows before y0 end in "continue" in
      * the row loop before anything is written or marked (def_row runs only on a row with pixels), the loop then
      * starts at y0, and the rest of the setup leaves nothing behind for a triangle that draws nothing (alpha_rows is
      * a cache, mip_lod_init and the switches read the environment once, sDbg* are read only after a pixel changed).
-     * BK_EMPTYTRI=0: the old order. */
+     * LAMBO_EMPTYTRI=0: the old order. */
     if (sEmptyTri < 0) { const char *e = getenv("LAMBO_EMPTYTRI"); sEmptyTri = !(e && e[0] == '0'); }
     int y0 = miny;
     if (sEmptyTri) {
@@ -3902,7 +3897,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     if (!tlSplit)
 #endif
     sDbgBilin = use_bilin;
-    const bool cvg_nb = sCvgMixed; /* BK_CVGALPHA's mixed triangle: cut at 32, never blended (see raster_tri) */
+    const bool cvg_nb = sCvgMixed; /* LAMBO_CVGALPHA's mixed triangle: cut at 32, never blended (see raster_tri) */
     const int amin = cvg_nb ? 32 : tex_edge ? 0x55 : 8; /* alpha reject: texture-edge or near-zero (only under sUseAlpha) */
     const bool rgb_tex = tex && sCurShader && sCurShader->rgb_tex, rgb_in = !sCurShader || sCurShader->rgb_in || sForceIn;
     const bool a_tex = tex && sCurShader && sCurShader->a_tex, a_in = !sCurShader || sCurShader->a_in || sForceIn;
@@ -3977,18 +3972,18 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
      * chosen per span from the larger of the x and y texel steps (the RDP's LOD rule), so
      * the y gradients of u/w, v/w and 1/w are needed too. */
     mip_lod_init();
-    /* BK_MIPLOD 1: only the RDP's LOD draws, with more than one level (as the N64: the rest read tile 0) */
-    /* BK_XLUTILE0 (2026-10-15, the angrylion reference sweep: the Runway's dark ovals on the snow): a blended draw
+    /* LAMBO_MIPLOD 1: only the RDP's LOD draws, with more than one level (as the N64: the rest read tile 0) */
+    /* LAMBO_XLUTILE0 (2026-10-15, the angrylion reference sweep: the Runway's dark ovals on the snow): a blended draw
      * whose alpha comes from its texture, without the RDP's LOD (no G_TL_LOD), reads tile 0 alone on the N64 --
-     * bilinear however far it is minified. Under BK_MIPLOD 2 and 3 such a draw took the old pick: the nearest texel of
+     * bilinear however far it is minified. Under LAMBO_MIPLOD 2 and 3 such a draw took the old pick: the nearest texel of
      * a coarse level, and a decal seen edge-on (the Runway's 32x64 oval, 64 texels in ~10 rows) lost its soft rim and
-     * drew as a stepped dark trapezoid. Those draws now read level 0 as the RDP does (and BK_MIPLOD=1); alpha-tested
-     * (texture-edge) and opaque draws keep the old pick. BK_XLUTILE0=0: the old pick. */
+     * drew as a stepped dark trapezoid. Those draws now read level 0 as the RDP does (and LAMBO_MIPLOD=1); alpha-tested
+     * (texture-edge) and opaque draws keep the old pick. LAMBO_XLUTILE0=0: the old pick. */
     if (sXluTile0 < 0) { const char *e = getenv("LAMBO_XLUTILE0"); sXluTile0 = !(e && e[0] == '0'); }
     const bool xlu_tile0 = sXluTile0 && sMipLod != 1 && !sTexLod && sUseAlpha && !tex_edge && a_tex;
     const bool mip = tex && tex->nlev > 1 && persp && !sUiMode && !xlu_tile0 &&
                      (sMipLod == 1 ? sTexLod && sMaxLevel > 0 : (!sN64Filter || sTexLod));
-    /* the RDP's rule for this draw's level (mip_pick_n64): BK_MIPLOD on and a G_TL_LOD draw; 2 and 3 leave the
+    /* the RDP's rule for this draw's level (mip_pick_n64): LAMBO_MIPLOD on and a G_TL_LOD draw; 2 and 3 leave the
      * other draws (the sky, characters, the gun) on the old pick */
     const bool nlod = sMipLod > 0 && sTexLod;
     /* the sprite span skip (span_clear): blended, alpha from the texture, no K, level 0 */
@@ -4007,9 +4002,9 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const int tmu_l0 = mip ? pow2mask(tex->mw) : tmask_u, tmv_l0 = mip ? pow2mask(tex->mh) : tmask_v;
     float su = (float)tw, sv = (float)th; /* texels per unit u/v at this span's level: the full image's, halved per level */
     const bool bilin_l0 = use_bilin;
-    const bool tbil = nlod && bilin_l0; /* BK_MIPLOD: a two-level span filters both levels (tribil_texel) */
+    const bool tbil = nlod && bilin_l0; /* LAMBO_MIPLOD: a two-level span filters both levels (tribil_texel) */
     if (sLodFast < 0) { const char *e = getenv("LAMBO_LODFAST"); sLodFast = !(e && e[0] == '0'); }
-    const bool lodfast = sLodFast > 0;                  /* BK_LODFAST: mip_pick_fast */
+    const bool lodfast = sLodFast > 0;                  /* LAMBO_LODFAST: mip_pick_fast */
     const float ftw_l0 = (float)tw_l0, fth_l0 = (float)th_l0;
     bool mtri = false; /* this span blends level L (texpx..) with L+1 (texpx2..) by mfrac/256 */
     int mlvl = 0;      /* this span's level L (span_clear_mip) */
@@ -4046,13 +4041,13 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     /* VK rows: raster_tri's vk branch takes vk_bilin/vk_mip_span_neon for every span of these */
     if (sVkaNeon < 0) { const char *e = getenv("LAMBO_VKANEON"); sVkaNeon = !(e && e[0] == '0'); }
     const bool hotvk = sHotRow && vk && (!sUseAlpha || (sVkaNeon && !cvg_nb)) && rgb_tex && sVkNeon && sMipNeon && !gtex;
-    /* BK_LEANNOZ (2026-10-01): hot_row's case without the depth test -- raster_tri's spans called
+    /* LAMBO_LEANNOZ (2026-10-01): hot_row's case without the depth test -- raster_tri's spans called
      * cm_bilin_span_neon_noz, or the scalar loops for the nearest and two-level mip texels -- through the lean rows,
      * when both axes repeat on a power of two (every span then takes their inline loops: no fallback needed) */
     if (sLeanNoz < 0) { const char *e = getenv("LAMBO_LEANNOZ"); sLeanNoz = !(e && e[0] == '0'); }
     const bool hotnoz = sLeanNoz && sLeanRow && sHotRow && tex && !ztest && cm_mod && !vk && !sUseAlpha && !sUiMode &&
                         sCmNeon && sMipNeon && !gtex && ws == WRAP_REPEAT && wt == WRAP_REPEAT && tmu_l0 >= 0 && tmv_l0 >= 0;
-    /* BK_LEANBLEND (2026-10-01): the blended texture x shade rows (explosions and smoke, cut-outs at a distance) --
+    /* LAMBO_LEANBLEND (2026-10-01): the blended texture x shade rows (explosions and smoke, cut-outs at a distance) --
      * raster_tri's spans called the span skip and cm_bilin_blend_span_neon / cm_mip_blend_span_neon a span */
     if (sLeanBlend < 0) { const char *e = getenv("LAMBO_LEANBLEND"); sLeanBlend = !(e && e[0] == '0'); }
     if (sLeanNp2 < 0) { const char *e = getenv("LAMBO_LEANNP2"); sLeanNp2 = !(e && e[0] == '0'); }
@@ -4085,7 +4080,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         if (sZSkip < 0) { const char *e = getenv("LAMBO_ZSKIP"); sZSkip = !(e && e[0] == '0'); }
         ht.dp = (float32x4_t){ uwdx, vwdx, swdx, zdx }; ht.dc = (float32x4_t){ cbdx, cgdx, crdx, cadx };
         ht.dk = (float32x4_t){ ckbdx, ckgdx, ckrdx, ckadx };
-        ht.zsk = sZSkip > 0 && ztest ? 4 : 0; /* BK_ZSKIP: depth-tested rows only */
+        ht.zsk = sZSkip > 0 && ztest ? 4 : 0; /* LAMBO_ZSKIP: depth-tested rows only */
     }
 #endif
     uint32_t tri_px = 0; /* span pixels of this triangle (<= 57,600); folded into the global once below */
@@ -4095,7 +4090,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
 #endif
 #if defined(HH_CM_NEON)
     if (sLeanTri < 0) { const char *e = getenv("LAMBO_LEANTRI"); sLeanTri = e && e[0] == '1'; }
-    if (sLeanTri && sLeanRow && (hotrow || hotnoz || hotblend || (hotvk && sLeanVk))) { /* the row loop in hot_tri_lean (BK_LEANTRI) */
+    if (sLeanTri && sLeanRow && (hotrow || hotnoz || hotblend || (hotvk && sLeanVk))) { /* the row loop in hot_tri_lean (LAMBO_LEANTRI) */
         const LeanTri lt = { minx, maxx, miny, maxy, ek0, ek1, ek2, sW,
                              inv_area, w0dx, w1dx, w2dx, e0c, e0x, e0y, e1c, e1x, e1y, e2c, e2x, e2y,
                              z0, z1, z2, r0, r1, r2, g0, g1, g2, bl0, bl1, bl2, a0, a1, a2,
@@ -4103,9 +4098,9 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                              kr0, kr1, kr2, kg0, kg1, kg2, kb0, kb1, kb2, ka0, ka1, ka2, flat, persp, own, oe };
         return hotvk ? hot_tri_vk_lean(&ht, &lt) : hotblend ? hot_tri_blend_lean(&ht, &lt) : hot_tri_lean(&ht, &lt);
     }
-    const bool spanvec = sSpanVec > 0; /* BK_SPANVEC: the lean rows' _v set-up (set with the HotTri, read with it) */
+    const bool spanvec = sSpanVec > 0; /* LAMBO_SPANVEC: the lean rows' _v set-up (set with the HotTri, read with it) */
     if (sFastRows < 0) { const char *e = getenv("LAMBO_FASTROWS"); sFastRows = e && e[0] == '1'; } /* default off (2026-10-10) */
-    if (sFastRows > 0 && !eskip && sLeanRow && (hotrow || hotnoz || hotblend || (hotvk && sLeanVk))) { /* BK_FASTROWS */
+    if (sFastRows > 0 && !eskip && sLeanRow && (hotrow || hotnoz || hotblend || (hotvk && sLeanVk))) { /* LAMBO_FASTROWS */
         FastRows fr;
         fr.va0 = (float32x4_t){ z0, r0, g0, bl0 }; fr.vb0 = (float32x4_t){ a0, uw0, vw0, iw0 };
         fr.va1 = (float32x4_t){ z1, r1, g1, bl1 }; fr.vb1 = (float32x4_t){ a1, uw1, vw1, iw1 };
@@ -4259,7 +4254,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                     tw2 = tw >> 1;
                     mfrac = (nlod || sTrilin) ? fr : (fr - 64u) * 2u;
                 }
-                use_bilin = bilin_l0 && (lvl == 0 || (nlod && lvl < sMipFar)) && !mtri; /* BK_MIPLOD: every level filtered */
+                use_bilin = bilin_l0 && (lvl == 0 || (nlod && lvl < sMipFar)) && !mtri; /* LAMBO_MIPLOD: every level filtered */
             }
             int grain_f = 256; /* < 256: this span lerps the detail grain in (gtex) */
             if (gtex) {
@@ -4588,9 +4583,9 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
  * with this thread's y scissor, tlRowLo / tlRowHi). The rows are each triangle's own as in a split triangle, so
  * every pixel is the one the batch drawn whole gives; each band sees the triangles in the batch's order, and the
  * bands are disjoint. Small triangles, whose setup a triangle split leaves on the game thread, are shared too: one
- * in the worker's band is set up there only. raster_tri's BK_CVGALPHA choices are per thread (tlAlphaOff,
+ * in the worker's band is set up there only. raster_tri's LAMBO_CVGALPHA choices are per thread (tlAlphaOff,
  * tlCvgMixed), its counts the game thread's, the worker's skipped spans merged after the wait, the alpha_rows
- * lookup done once beforehand (the batch has one texture: every triangle then finds that entry). BK_BATCHPX: a
+ * lookup done once beforehand (the batch has one texture: every triangle then finds that entry). LAMBO_BATCHPX: a
  * batch's estimated work (span pixels, a triangle's setup taken as 12) below which it is drawn whole; 0: never. */
 #define BATCH_MAX 512
 static int sBatchPxW[BATCH_MAX] SAVESTATE_EXCLUDE, sBatchPxC[BATCH_MAX] SAVESTATE_EXCLUDE;
@@ -4696,10 +4691,10 @@ static void nat_ready(void);
 static void target_ready(void);
 int gfx_soft_last_frame_had_3d = 1;           /* read by the WM's res ladder */
 
-/* OOT_PICK=x,y (debug): log every 3D triangle that changes that pixel of the
- * current target, inline in the OOT_TRACE_AT trace (so the display-list command
+/* LAMBO_PICK=x,y (debug): log every 3D triangle that changes that pixel of the
+ * current target, inline in the LAMBO_TRACE_AT trace (so the display-list command
  * above it is the one that drew it), and dump the texture it sampled as
- * pick_tex_<id>.ppm into $OOT_DUMP when set. */
+ * pick_tex_<id>.ppm into $LAMBO_DUMP when set. */
 static int sPickX SAVESTATE_EXCLUDE = -2, sPickY SAVESTATE_EXCLUDE = -1;
 /* (sDbgBilin/Scr/Uvc: raster_tri's last filter decision, for the PICK line) */
 static void pick_dump_texture(uint32_t id) {
@@ -4749,7 +4744,7 @@ static void pick_dump_texture(uint32_t id) {
  *    drawn into a scratch buffer and only their pending pixels copied (DEF_OP_RESOLVE).
  * Every pixel ends as the last opaque write over it, or the sky's own colour: bit-identical.
  * The row spans come from raster_tri itself (def_row), so marks, covers and draws agree exactly.
- * BK_DEFER=0 draws every batch at once (the A/B). */
+ * LAMBO_DEFER=0 draws every batch at once (the A/B). */
 #define DEF_MAX 8               /* batches deferred a frame: bit k of sPendRow */
 #define DEF_VTX (3 * 64)        /* vertices kept across them */
 #define DEF_TEXB (256 * 1024)   /* texel bytes kept across them (the sky: 64x64 x 4 + levels, ~22 KB) */
@@ -4800,7 +4795,7 @@ static uint32_t *sDefScratch SAVESTATE_EXCLUDE; /* resolves rasterize here */
 static uint32_t *sDefFB SAVESTATE_EXCLUDE;      /* the target the batches were deferred on */
 static int sDefCap SAVESTATE_EXCLUDE, sDefRows SAVESTATE_EXCLUDE, sDefW SAVESTATE_EXCLUDE;
 static uint8_t sDefId SAVESTATE_EXCLUDE;        /* DEF_OP_MARK / DEF_OP_RESOLVE: the batch's id */
-int gfx_soft_defer SAVESTATE_EXCLUDE = -1;      /* BK_DEFER=0: draw every batch at once (A/B) */
+int gfx_soft_defer SAVESTATE_EXCLUDE = -1;      /* LAMBO_DEFER=0: draw every batch at once (A/B) */
 uint32_t gfx_soft_defer_px SAVESTATE_EXCLUDE;   /* sky pixels a resolve drew (tests) */
 /* Where the world covers little of the sky (the Cradle: nearly all of it shows) deferring only
  * costs: a frame whose resolves drew over 3/4 of the pixels it marked turns deferral off for the
@@ -4832,7 +4827,7 @@ static bool def_row(int y, int xs, int xe) {
     }
     return false;
 }
-/* ------------------------------------------------------- T-junction cracks (BK_TJFILL) --- */
+/* ------------------------------------------------------- T-junction cracks (LAMBO_TJFILL) --- */
 /* GoldenEye's level meshes have T-junctions: a vertex shared by two triangles should sit on the long edge of a third
  * but misses it by about a model unit (the s16 vertex grid). Up close the gap between that edge and the two short ones
  * is a sliver under a pixel wide, and the port, which samples each pixel at its centre, leaves the pixel centres inside
@@ -4851,7 +4846,7 @@ static bool def_row(int y, int xs, int xe) {
  *  - and closed: every unwritten pixel joined to it side by side passes the same test. A notch in an outline, or a slit
  *    between two separate objects (the Cradle's girders far off), opens onto the sky and is left alone.
  * Such a pixel takes its neighbours' colour and depth: the mean for a 1-px gap, the nearer side's in a wider one.
- * Every other pixel is untouched (port/hh/tools/tjfill_test.sh). BK_TJFILL=0: off (the old frames); =2: each filled
+ * Every other pixel is untouched (port/hh/tools/tjfill_test.sh). LAMBO_TJFILL=0: off (the old frames); =2: each filled
  * pixel drawn red, its depth's high byte in blue (census). */
 static int sTjFill SAVESTATE_EXCLUDE = -1;
 uint32_t gfx_soft_tj_px SAVESTATE_EXCLUDE; /* pixels filled since start (tests, census) */
@@ -5191,7 +5186,7 @@ void gfx_scegu_set_sky_pass(bool on);
  * They are opaque, drawn without depth and can fill much of the screen -- the half-resolution sky's test
  * below took them for sky (round 38, the user: "bonds hand and arm have seams" in the pause's watch
  * raise: the arm's pieces drawn at half resolution, dotted lines where the upscale met them; since
- * 6e5152d). BK_FPSKYCOUNT=1: the batches that would have been taken, counted at exit. */
+ * 6e5152d). LAMBO_FPSKYCOUNT=1: the batches that would have been taken, counted at exit. */
 static bool sFpModel SAVESTATE_EXCLUDE;
 static unsigned long sFpSkyN SAVESTATE_EXCLUDE;
 static void fp_sky_report(void) { fprintf(stderr, "[soft] BK_FPSKYCOUNT: %lu first-person batches kept off the sky pass\n", sFpSkyN); }
@@ -5202,7 +5197,7 @@ void gfx_soft_set_fpmodel(bool on) { PEND_FLUSH();
 }
 extern uint32_t hh_rsp_poll(void) __attribute__((weak));
 static uint32_t sPollWork SAVESTATE_EXCLUDE;
-/* BK_TJFILL: a batch that can leave a pixel of its triangles unwritten while writing depth around it -- z-tested,
+/* LAMBO_TJFILL: a batch that can leave a pixel of its triangles unwritten while writing depth around it -- z-tested,
  * depth-writing and alpha-tested (cut-outs: a fence's holes) -- or draw over unwritten pixels without a z test once the
  * frame has depth (the gun), marks its triangles' pixels by the pixel-centre rule (gfx_soft_draw_triangles, once a
  * batch: nothing in raster_tri). See-through draws that write no depth (water, smoke, glass) are not marked: a crack
@@ -5236,12 +5231,9 @@ static void __attribute__((noinline)) tj_mark_batch(const SoftVtx *v, size_t num
         }
     }
 }
-/* PW64's shadows (gfx_pc.c sets gfx_soft_stencil): mode 3 is what the game does (uvGfxStateDrawDL: the volume's back
- * faces drawn into the depth image set the depth to 0 where they pass; the front faces then draw normally). Modes 1/2
- * (an earlier guess, unused now): the game draws a shadow volume twice with colour written only on
- * coverage overflow (CLR_ON_CVG, coverage wrapping) and then paints with CVG_DST_FULL: a stencil made of the RDP's
- * coverage bits. Here: a parity stencil -- each volume face nearer than the surface toggles the pixel (mode 1); the
- * painting pass (mode 2) darkens the toggled pixels and clears them. LAMBO_SHADOWS=0: not drawn. */
+/* Stencil-volume shadow pass (unused by Automobili Lamborghini; gfx_soft_stencil stays 0). From Pilotwings 64: mode 3
+ * draws the volume's back faces into the depth image to set depth to 0 where they pass; front faces then draw normally.
+ * Modes 1/2 (an earlier guess, unused): parity stencil toggling pixels nearer than the surface, then darkening them. */
 int gfx_soft_stencil;
 bool gfx_soft_depth_test(int32_t x, int32_t y, float projectedZ);
 static uint8_t *sStencil SAVESTATE_EXCLUDE;
@@ -5336,12 +5328,12 @@ static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, siz
     /* The half-resolution sky (round 24; NOT exact, the user saw the before/after sheets: "looks fine
      * to me"): a large textured opaque no-depth batch -- the sky, and the Dam's backdrop cliff -- is
      * drawn at half resolution and bilinearly doubled (OoT's sky pass, gfx_scegu_set_sky_pass), a
-     * quarter of its pixels. Softer clouds. BK_HALFSKY=0: the full-resolution sky (then deferred).
+     * quarter of its pixels. Softer clouds. LAMBO_HALFSKY=0: the full-resolution sky (then deferred).
      * Not on the Runway (round 30, the user: its snowy mountains lost their detail at half res; full
      * res costs it ~0.8%): 2 = every stage but the Runway, 1 = every stage.
      * Round 43: OFF by default (the user, 2026-09-30: "half res sky causes more issues than it solves"):
      * the Dam's backdrop cliffs went through it too, stair-stepped against the sky with a dotted crack
-     * line across the mountains (IMG_0225). Unset/0 = full resolution everywhere; BK_HALFSKY=2 or 1 to opt in. */
+     * line across the mountains (IMG_0225). Unset/0 = full resolution everywhere; LAMBO_HALFSKY=2 or 1 to opt in. */
     static int sHalfSky SAVESTATE_EXCLUDE = -1;
     if (sHalfSky < 0) { const char *e = getenv("LAMBO_HALFSKY"); sHalfSky = !e || !e[0] || e[0] == '0' ? 0 : e[0] == '2' ? 2 : 1; }
 
@@ -5386,11 +5378,11 @@ static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, siz
         def_resolve_all();
     }
     if (cover) sDefOp = DEF_OP_COVER;
-    tj_mark_batch(v, num_tris); /* BK_TJFILL */
+    tj_mark_batch(v, num_tris); /* LAMBO_TJFILL */
     if (writes_depth) gfx_soft_depth_written = true;
-    uint32_t away = 0; /* BK_RSPYIELD (hh_os.c): time the kernel ran during the polls below, out of this timer */
+    uint32_t away = 0; /* LAMBO_RSPYIELD (hh_os.c): time the kernel ran during the polls below, out of this timer */
 #if defined(MIYOO)
-    /* the second core: the batch's rows shared (batch_raster), chunk by chunk; not with BK_PICK, the trace or the
+    /* the second core: the batch's rows shared (batch_raster), chunk by chunk; not with LAMBO_PICK, the trace or the
      * half-resolution sky pass (their per-triangle code below) */
     if (!sSkyPass && sPickX < 0 && !(gfx_trace_frames > 0) && num_tris >= 2 && miyoo_worker_ready()) {
         static int res[BATCH_MAX] SAVESTATE_EXCLUDE;
@@ -5416,7 +5408,7 @@ static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, siz
         if (sSkyPass) { /* screen coordinates to the half-resolution sky target */
             for (int k = 0; k < 3; k++) { h[k] = v[i*3+k]; h[k].x *= 0.5f; h[k].y *= 0.5f; }
         }
-        static int sPickFrom SAVESTATE_EXCLUDE = -1; /* BK_PICK_FRAME: log from that rendered frame on */
+        static int sPickFrom SAVESTATE_EXCLUDE = -1; /* LAMBO_PICK_FRAME: log from that rendered frame on */
         if (sPickFrom < 0) sPickFrom = getenv("LAMBO_PICK_FRAME") ? atoi(getenv("LAMBO_PICK_FRAME")) : 0;
         const bool pick = sPickX >= 0 && sPickX < sW && sPickY >= 0 && sPickY < sH && gfx_soft_frames_rendered >= (u32)sPickFrom;
         const uint32_t pick_c0 = pick ? sFB[sPickY * sW + sPickX] : 0;
@@ -5443,7 +5435,7 @@ static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, siz
          * (2D-phase) batches, whose time lands in PROF_R2D, and counting their
          * pixels here understated the GFX3D line's ns/px (round 13). */
         if (sPhase3D && px >= 0) { gfx_soft_tris++; gfx_soft_span_px += (uint32_t)px; }
-        { /* BK_PXCENSUS=1 (tests): 3D pixels by bound texture, reported with each PERF line (gfx_soft_census_report) */
+        { /* LAMBO_PXCENSUS=1 (tests): 3D pixels by bound texture, reported with each PERF line (gfx_soft_census_report) */
             extern int gfx_soft_census_on; extern uint32_t gfx_soft_census_px[4096];
             if (gfx_soft_census_on && px > 0) gfx_soft_census_px[(sCurShader && sCurShader->cc.used_textures[0]) ? ((sBoundTex[0] & 2047) | (sUseAlpha ? 2048 : 0)) : 2047 + (sUseAlpha ? 2048 : 0)] += (uint32_t)px;
         }
@@ -5481,7 +5473,7 @@ typedef struct __attribute__((aligned(16))) {
  * a pixel across and 1.375 down, and point samples down dropped every fourth row of the text
  * (MK64's menus are 320x240: only across, which box_row already filters). Colour weighted by
  * alpha x coverage as in texel_box; each texel row is still filtered across once and cached.
- * BK_TEXTV=0: rows point-sampled again (A/B). */
+ * LAMBO_TEXTV=0: rows point-sampled again (A/B). */
 static int sTextV SAVESTATE_EXCLUDE = -1;
 static const uint32_t *box_rows_v(uint32_t *out, int n, uint32_t texid, const void *px, bool t16, float vc, float dv,
                                   int th, int wt, int mv, int32_t uf, int32_t duf, int tw, int ws, int mu, bool premul) {
@@ -5551,10 +5543,10 @@ bool gfx_soft_rect_flip SAVESTATE_EXCLUDE; /* gfx_pc: the next rectangle is a G_
  * texture stretched over the screen, came out in square blocks). gfx_pc sets gfx_soft_2d_bilin
  * from the draw's G_TF_BILERP per sprite; a sprite magnified along either axis then takes the 3D
  * path's bilerp at the pixel centre. Shrunk sprites (the HUD at 240) keep the area filter, 1:1 ones
- * the copy. As Smash 872636f. BK_2DBILIN=0: nearest, as before. */
+ * the copy. As Smash 872636f. LAMBO_2DBILIN=0: nearest, as before. */
 bool gfx_soft_2d_bilin SAVESTATE_EXCLUDE;
 static int sBilin2DOn SAVESTATE_EXCLUDE = -1;
-static int s2dSkip SAVESTATE_EXCLUDE = -1; /* BK_2DSKIP (see the sprite loop) */
+static int s2dSkip SAVESTATE_EXCLUDE = -1; /* LAMBO_2DSKIP (see the sprite loop) */
 void gfx_scegu_draw_triangles_2d(float buf_vbo[], size_t buf_vbo_len, size_t num_sprites) { PEND_FLUSH();
     def_resolve_all(); /* deferred backgrounds: before anything drawn outside raster_tri */
     (void)buf_vbo_len;
@@ -5618,8 +5610,8 @@ void gfx_scegu_draw_triangles_2d(float buf_vbo[], size_t buf_vbo_len, size_t num
         /* A textured sprite whose alpha is the constant alone or constant x texel (<= the constant: ta*ca/255 <= ca)
          * with the constant already under the reject writes no pixel: every pixel's fa < amin, in the flipped loop,
          * the general loop and the box loops alike (the plain and texel-is-pixel paths need ca 255 or no alpha
-         * input). Skipped whole (the OoT port round 53's OOT_2DSKIP: a sprite drawn every frame at alpha 0). Exact.
-         * BK_2DSKIP=0: every pixel walked, as before. */
+         * input). Skipped whole (the OoT port round 53's LAMBO_2DSKIP: a sprite drawn every frame at alpha 0). Exact.
+         * LAMBO_2DSKIP=0: every pixel walked, as before. */
         if (s2dSkip < 0) { const char *e = getenv("LAMBO_2DSKIP"); s2dSkip = !(e && e[0] == '0'); }
         if (s2dFill < 0) { const char *e = getenv("LAMBO_2DFILL"); s2dFill = !(e && e[0] == '0'); }
         if (s2dSkip && tex && use_alpha && (!a_tex || a_in) && ca < amin) continue;
@@ -5642,7 +5634,7 @@ void gfx_scegu_draw_triangles_2d(float buf_vbo[], size_t buf_vbo_len, size_t num
         const int ws2 = tex ? tex->wrap_s : 0, wt2 = tex ? tex->wrap_t : 0; /* pinned: the row[] stores are an aliasing barrier */
         const int32_t duf = tex ? to_fix16(dudx) : 0;
         const int32_t uf_row = tex ? to_fix16(u0 + (cx0 - x0 + 0.5f) * dudx) : 0; /* every row starts here */
-        if (sPickX >= cx0 && sPickX < cx1 && sPickY >= cy0 && sPickY < cy1 && sPickY >= 0) /* BK_PICK: the 2D sprites over the pixel */
+        if (sPickX >= cx0 && sPickX < cx1 && sPickY >= cy0 && sPickY < cy1 && sPickY >= 0) /* LAMBO_PICK: the 2D sprites over the pixel */
             port_log("  PICK2D (%d,%d) %08X: rect x %d..%d y %d..%d u %.3f..%.3f v %.3f..%.3f dudx %.4f dvdy %.4f tex %u %dx%d%s wrap %d/%d uf %d duf %d box %d boxc? plain %d alpha %d flip %d col %02X%02X%02X%02X\n",
                      sPickX, sPickY, (unsigned)sFB[sPickY * sW + sPickX], x0, x1, y0, y1, u0, u1, v0, v1, dudx, dvdy,
                      tex ? (unsigned)sBoundTex[0] : 0u, tw, th, t16 ? " 16b" : "", ws2, wt2, (int)uf_row, (int)duf, (int)boxf,
@@ -5696,7 +5688,7 @@ void gfx_scegu_draw_triangles_2d(float buf_vbo[], size_t buf_vbo_len, size_t num
                 if (!use_alpha || ca >= 255) {
                     fill32(row + cx0, argb((uint8_t)cr, (uint8_t)cg, (uint8_t)cb2, 255), cx1 - cx0);
                 } else if (ca >= amin) {
-                    blend_solid_row(row + cx0, cx1 - cx0, cr, cg, cb2, ca); /* BK_2DFILL: NEON, the same values */
+                    blend_solid_row(row + cx0, cx1 - cx0, cr, cg, cb2, ca); /* LAMBO_2DFILL: NEON, the same values */
                 }
                 continue;
             }
@@ -6042,15 +6034,9 @@ static void seed_internal_from_native(void) {
 
 /* gfx_pc direct-call: switch the draw target for the next batch. */
 void gfx_scegu_set_sky_pass(bool on);
-#if defined(PW64)
-static void keep_snapshot(void);
-#endif
 void gfx_scegu_set_phase(int is3d) { PEND_FLUSH();
     def_resolve_all();
     if ((bool)is3d == sPhase3D) return;
-#if defined(PW64)
-    if (!is3d && sPhase3D && sUnified) keep_snapshot(); /* the first switch to 2D: the frame's 3D image */
-#endif
     if (sSkyPass) { sPhase3D = (bool)is3d; return; } /* unified: one target, stay on the sky buffer */
     if (!sUnified) { /* unified: everything is already on native, nothing to move */
         if (!is3d) tj_fill(); /* the 3D target, before it is composited */
@@ -6116,32 +6102,6 @@ void gfx_soft_set_pause_background_active(bool on) { PEND_FLUSH();
     if (!on) sPauseValid = false;
 }
 
-#if defined(PW64)
-static int gfx_soft_keepfb(void) {
-    static int k = -1;
-    if (k < 0) { const char *e = getenv("LAMBO_KEEPFB"); k = !(e && e[0] == '0'); }
-    return k;
-}
-#endif
-#if defined(PW64)
-/* The kept frame without its 2D layer: the colour buffer as the 3D phase left it, so the next frame's sky blends over
- * the scene but not over last frame's text and HUD (menu text ghosting). */
-static uint32_t *sKeep SAVESTATE_EXCLUDE;
-static int sKeepW SAVESTATE_EXCLUDE, sKeepH SAVESTATE_EXCLUDE, sKeepTaken SAVESTATE_EXCLUDE, sKeepValid SAVESTATE_EXCLUDE;
-static void keep_snapshot(void) {
-    if (sKeepTaken || !gfx_soft_keepfb() || !sNatFB) return;
-    if (!sKeep || sKeepW != sNatW || sKeepH != sNatH) {
-        free(sKeep);
-        sKeep = malloc((size_t)sNatW * sNatH * 4);
-        sKeepW = sNatW; sKeepH = sNatH;
-        if (!sKeep) return;
-    }
-    def_resolve_all();
-    memcpy(sKeep, sNatFB, (size_t)sNatW * sNatH * 4);
-    sKeepTaken = 1;
-    sKeepValid = 1;
-}
-#endif
 static void gfx_soft_start_frame(void) {
     if (gfx_soft_zoutint < 0) { const char *e = getenv("LAMBO_ZOUTINT"); gfx_soft_zoutint = !(e && e[0] == '0'); } PEND_FLUSH();
 #if defined(MIYOO)
@@ -6153,15 +6113,6 @@ static void gfx_soft_start_frame(void) {
         memcpy(sNatFB, sPauseFB, (size_t)sNatW * sNatH * 4);
         sNatStale = false;
     } else
-#if defined(PW64)
-    /* Pilotwings 64 never clears the colour buffer: its sky blends a cloud layer over what the buffer held (the N64's
-     * frame two swaps back), converging to the sky colour. The last frame stands in for it (LAMBO_KEEPFB=0: cleared). */
-    if (gfx_soft_keepfb() && sNatFB) {
-        if (sKeepValid && sKeep && sKeepW == sNatW && sKeepH == sNatH) memcpy(sNatFB, sKeep, (size_t)sNatW * sNatH * 4);
-        sKeepTaken = 0;
-        sNatStale = false;
-    } else
-#endif
     {
         sNatStale = true; /* cleared lazily, or never if the frame's first draw covers it */
         sNatFill = 0;
@@ -6182,7 +6133,7 @@ static void gfx_soft_start_frame(void) {
  * 240 screen it is a 3-px black strip. When a menu frame ends in 1-4 fully black columns and the
  * column before them is not, the rows are stretched over the full width (linear), so the strip is
  * cropped away. Frames that are black there anyway (the logos) and the 320-wide game are left
- * alone. BK_FILLEDGE=0: the strip stays. */
+ * alone. LAMBO_FILLEDGE=0: the strip stays. */
 static int sFillEdge SAVESTATE_EXCLUDE = -1;
 static void fill_edge_strip(void) {
     extern int gfx_pc_frame_w(void);
@@ -6215,9 +6166,6 @@ static void fill_edge_strip(void) {
     }
 }
 static void gfx_soft_end_frame(void) { PEND_FLUSH();
-#if defined(PW64)
-    if (sUnified) keep_snapshot(); /* a frame with no 2D phase */
-#endif
     def_resolve_all();
     if (sDefRest > 0) sDefRest--;
     else if (sDefMarkPx && sDefDrawPx * 4u > sDefMarkPx * 3u) sDefRest = DEF_REST;
@@ -6363,7 +6311,7 @@ static void sky_upscale(void) {
         const uint32_t *ra = sSkyFB + ca * sw, *rb = sSkyFB + cb * sw;
         int i0 = 0;
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
-        /* NEON (round 24): the same integer sums four columns / eight pixels at a time. BK_SKYNEON=0: scalar */
+        /* NEON (round 24): the same integer sums four columns / eight pixels at a time. LAMBO_SKYNEON=0: scalar */
         static int sSkyNeon SAVESTATE_EXCLUDE = -1;
         if (sSkyNeon < 0) { const char *e = getenv("LAMBO_SKYNEON"); sSkyNeon = !(e && e[0] == '0'); }
         const uint32x4_t mrb = vdupq_n_u32(0xFF00FFu), mg = vdupq_n_u32(0x00FF00u);
@@ -6747,12 +6695,12 @@ void gfx_soft_dump_ppm(const char *path) { PEND_FLUSH();
     fclose(f);
 }
 
-/* BK_SPLIT (2026-10-29, CCW winter): consecutive draws with nothing else called between them (the same state: every
+/* LAMBO_SPLIT (2026-10-29, CCW winter): consecutive draws with nothing else called between them (the same state: every
  * other entry point here draws the held ones first, pend_flush) are held and drawn as one batch, so the second core
  * shares them (batch_raster takes batches of two or more). Click Clock Wood's snowflakes are one triangle a draw,
  * ~300 a frame, all on the game thread before. The same triangles in the same order with the same state: the same
  * pixels. Only 3D, depth-tested or blended draws outside the deferred-background and sky paths (those keep their
- * per-draw handling). BK_SPLIT=old: every draw at once, as before. */
+ * per-draw handling). LAMBO_SPLIT=old: every draw at once, as before. */
 static SoftVtx sHold[512 * 3] SAVESTATE_EXCLUDE;
 static int sHoldOn SAVESTATE_EXCLUDE = -1;
 unsigned gfx_soft_pend_draws SAVESTATE_EXCLUDE, gfx_soft_pend_batches SAVESTATE_EXCLUDE;
@@ -6773,7 +6721,7 @@ static void pend_flush(void) {
     if (sUnloadPend) { sUnloadPend = false; sCurShader = NULL; } /* the unload the held draws came before */
 }
 static void gfx_soft_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t num_tris) {
-    if (gfx_soft_stencil) { /* PW64 shadow passes: never held; held draws go first, as normal draws */
+    if (gfx_soft_stencil) { /* stencil shadow passes (unused by Automobili Lamborghini): never held; held draws go first */
         const int m = gfx_soft_stencil;
         gfx_soft_stencil = 0;
         pend_flush();

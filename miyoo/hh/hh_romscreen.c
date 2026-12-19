@@ -10,13 +10,13 @@
  * tables' fill (80..99%), then "Done" at 100% only when everything is finished (hh_romscreen_finish
  * from hh_boot.c). It then ends on a black frame and leaves SDL initialised, so gfx_sdl12.c's
  * SDL_Init is a no-op and its mode switch starts from black, as the other ports' ui_end(0) does
- * (the Star Fox 64 port, the DKR port, the SSB64 port); BK_ROMSCREEN=0 is the old order (the screen closed with
+ * (the Star Fox 64 port, the DKR port, the SSB64 port); LAMBO_ROMSCREEN=0 is the old order (the screen closed with
  * SDL_Quit when the card work ends, the fill unseen). Elsewhere (the desktop proxy, a screen that
  * can't be opened) the lines go to the log only.
  *
- * Test knob: BK_SPLASH_DUMP=<dir> writes each drawn screen as a PPM there (SDL_ttf draws into the
- * surface under SDL_VIDEODRIVER=dummy too) and never waits for a button; BK_EXIT_AT and a bench run
- * (BK_BENCH_CHILD) never wait either. */
+ * Test knob: LAMBO_SPLASH_DUMP=<dir> writes each drawn screen as a PPM there (SDL_ttf draws into the
+ * surface under SDL_VIDEODRIVER=dummy too) and never waits for a button; LAMBO_EXIT_AT and a bench run
+ * (LAMBO_BENCH_CHILD) never wait either. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,14 +24,14 @@
 #include <unistd.h>
 #include "hh_romscreen.h"
 
-#define HH_LAZY_MS 1500 /* a later start's fill shows the screen only past this (BK_LAZY_MS=<ms>: a test knob) */
+#define HH_LAZY_MS 1500 /* a later start's fill shows the screen only past this (LAMBO_LAZY_MS=<ms>: a test knob) */
 
 #if defined(TARGET_MIYOO)
 /* The Miyoo Mini: the same screens drawn at 640x480, 32 bpp, in the menu's 8x8 font (miyoo_font.h; the
  * Mini has no handheld OS fonts), every coordinate the handheld's doubled, and turned 180 degrees as the
- * game is (gfx_miyoo_rotate: BK_ROTATE). The screen is opened as the game opens it (gfx_miyoo_open_panel,
+ * game is (gfx_miyoo_rotate: LAMBO_ROTATE). The screen is opened as the game opens it (gfx_miyoo_open_panel,
  * the mode gfx_sdl12.c then keeps): 640x480 on a Mini; on a Mini v4 / Flip the panel's own 752x560, the
- * picture at its full height as the game's (BK_FLIPFILL). */
+ * picture at its full height as the game's (LAMBO_FLIPFILL). */
 #include <SDL/SDL.h>
 #include "miyoo_font.h"
 #define MW 640
@@ -257,7 +257,7 @@ static long now_ms(void)
     return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-/* SDL is left up after the screen unless BK_ROMSCREEN=0 */
+/* SDL is left up after the screen unless LAMBO_ROMSCREEN=0 */
 static int keep_sdl(void)
 {
     const char *e = getenv("LAMBO_ROMSCREEN");
@@ -317,7 +317,7 @@ void hh_romscreen_fill(const char *stage, int p)
 }
 
 /* Everything is built: 100% and "Done", a beat to read it, then a black frame and the fonts down. SDL
- * stays up (BK_ROMSCREEN=0: the screen was closed already, nothing to do). */
+ * stays up (LAMBO_ROMSCREEN=0: the screen was closed already, nothing to do). */
 void hh_romscreen_finish(void)
 {
     char sub[64], l1[96], l2[96], foot[64];
@@ -360,7 +360,7 @@ void hh_romscreen_close(void)
     ui_end(1);
 }
 
-/* the card work is over: the screen stays up for the fill, except under BK_ROMSCREEN=0 (the old order) */
+/* the card work is over: the screen stays up for the fill, except under LAMBO_ROMSCREEN=0 (the old order) */
 void hh_romscreen_card_done(void)
 {
     if (!keep_sdl())

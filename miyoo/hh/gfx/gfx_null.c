@@ -1,5 +1,5 @@
 /* gfx_null.c: the window manager of the headless x86 proxy (PLAT=pc): no window, no input; the renderer draws into
- * its own frame and hh_gfx.c dumps it (BK_DUMP). Same interface as gfx_sdl12.c. */
+ * its own frame and hh_gfx.c dumps it (LAMBO_DUMP). Same interface as gfx_sdl12.c. */
 #include <stdbool.h>
 #include <stdint.h>
 #include <time.h>
@@ -18,8 +18,8 @@ static bool n_start_frame(void) { return true; }
 extern uint32_t *gfx_soft_get_framebuffer(int *w, int *h);
 extern const uint32_t *gfx_soft_display(const uint32_t *fb, int w, int h);
 extern unsigned int hh_vicount;
-/* BK_DUMP=<dir>: every BK_DUMP_EVERY'th frame (default 60) from BK_DUMP_FROM, as <dir>/f<frame>_v<vi>.ppm;
- * BK_DUMP_AT=<frame>,<frame>,...: just those */
+/* LAMBO_DUMP=<dir>: every LAMBO_DUMP_EVERY'th frame (default 60) from LAMBO_DUMP_FROM, as <dir>/f<frame>_v<vi>.ppm;
+ * LAMBO_DUMP_AT=<frame>,<frame>,...: just those */
 static void n_swap_begin(void)
 {
     { extern void hh_gfx_vi_black_apply(void); hh_gfx_vi_black_apply(); }
@@ -30,7 +30,7 @@ static void n_swap_begin(void)
     { static long t = -2; extern int gfx_trace_frames;
       if (t == -2) t = getenv("LAMBO_TRACE_AT") ? atol(getenv("LAMBO_TRACE_AT")) : -1;
       if (t >= 0 && f + 1 == t) gfx_trace_frames = 1;
-      { static long tv = -2, fired; /* BK_TRACE_VI=<vi>: the first frame at or after that VI */
+      { static long tv = -2, fired; /* LAMBO_TRACE_VI=<vi>: the first frame at or after that VI */
         if (tv == -2) tv = getenv("LAMBO_TRACE_VI") ? atol(getenv("LAMBO_TRACE_VI")) : -1;
         if (tv >= 0 && !fired && (long)hh_vicount >= tv) { gfx_trace_frames = 1; fired = 1; } } }
     { /* LAMBO_MEMDUMP=<vi>:<file> (tests): the 4 MB of N64 RAM (host order where the port swapped data) at that VI */
@@ -49,7 +49,7 @@ static void n_swap_begin(void)
         from = getenv("LAMBO_DUMP_FROM") ? atol(getenv("LAMBO_DUMP_FROM")) : 0;
         if (every <= 0) every = 1;
     }
-    { /* BK_DUMP_VI=<first>:<step>: the first frame at or after each VI target, as <dir>/vi<target>.ppm (to pair
+    { /* LAMBO_DUMP_VI=<first>:<step>: the first frame at or after each VI target, as <dir>/vi<target>.ppm (to pair
        * with mupen64plus --testshots, which counts VIs) */
         static long vnext = -2, vstep;
         if (vnext == -2) {

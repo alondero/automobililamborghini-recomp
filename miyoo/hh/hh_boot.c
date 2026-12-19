@@ -210,7 +210,7 @@ static void hh_install_crash_handler(void)
     sigemptyset(&sa.sa_mask);
     for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++)
         sigaction(sigs[i], &sa, NULL);
-    /* BK_WATCHDOG=<seconds>: report where the process is after that long (hangs) */
+    /* LAMBO_WATCHDOG=<seconds>: report where the process is after that long (hangs) */
     if (getenv("LAMBO_WATCHDOG") != NULL) {
         sigaction(SIGALRM, &sa, NULL);
         alarm((unsigned)atoi(getenv("LAMBO_WATCHDOG")));

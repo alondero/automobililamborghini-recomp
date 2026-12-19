@@ -6,7 +6,7 @@
  *
  * Headless (SDL_VIDEODRIVER=dummy): renderer creation may fail; that is
  * non-fatal — frames are still rasterized and can be dumped to PPM via
- * gfx_soft_dump_ppm() (see MK64_DUMP handling below).
+ * gfx_soft_dump_ppm() (see LAMBO_DUMP handling below).
  */
 #ifndef HANDHELD /* the handheld build uses the SDL 1.2 backend in gfx_sdl12.c */
 
@@ -36,10 +36,10 @@ static SDL_Texture  *sTexture  SAVESTATE_EXCLUDE;
 static int sW = 320, sH = 240;      /* internal render resolution (N64 4:3) */
 static int sScale = 2;              /* desktop window zoom */
 static int sTexW SAVESTATE_EXCLUDE, sTexH SAVESTATE_EXCLUDE; /* texture size = rasterizer FB size */
-static const char *sDumpDir SAVESTATE_EXCLUDE; /* MK64_DUMP: dir to write frame PPMs into */
+static const char *sDumpDir SAVESTATE_EXCLUDE; /* LAMBO_DUMP: dir to write frame PPMs into */
 static long sDumpEvery SAVESTATE_EXCLUDE, sFrame SAVESTATE_EXCLUDE; /* dump counter must not rewind on load */
-static long sDumpFrom SAVESTATE_EXCLUDE;   /* MK64_DUMP_FROM: first frame eligible for a dump */
-static int sIntPct SAVESTATE_EXCLUDE = 100;    /* MK64_INTRES=<pct>: 3D internal size, for testing the 2D-native composite */
+static long sDumpFrom SAVESTATE_EXCLUDE;   /* LAMBO_DUMP_FROM: first frame eligible for a dump */
+static int sIntPct SAVESTATE_EXCLUDE = 100;    /* LAMBO_INTRES=<pct>: 3D internal size, for testing the 2D-native composite */
 extern void gfx_soft_set_render_res(int nat_w, int nat_h, int int_w, int int_h);
 
 static void gfx_sdl_init(const char *game_name, bool start_in_fullscreen) {
@@ -128,7 +128,7 @@ static void gfx_sdl_swap_buffers_begin(void) {
         snprintf(path, sizeof(path), "%s/frame_%06ld.ppm", sDumpDir, sFrame);
         gfx_soft_dump_ppm(path);
     }
-    { /* MK64_TRACE_AT=<frame>: arm gfx_pc's per-draw trace for 2 frames there */
+    { /* LAMBO_TRACE_AT=<frame>: arm gfx_pc's per-draw trace for 2 frames there */
         static long sTraceAt = -2;
         if (sTraceAt == -2) { const char *e = getenv("LAMBO_TRACE_AT"); sTraceAt = e ? atol(e) : -1; }
         if (sTraceAt >= 0 && sFrame == sTraceAt) { extern int gfx_trace_frames; gfx_trace_frames = 2; }

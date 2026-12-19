@@ -59,7 +59,7 @@ REC_CFLAGS := $(MARCH) -O2 -g0 -fno-strict-aliasing -fwrapv -ffp-contract=off -f
 INCLUDES  := -I $(HH)/include -I $(HH)/include/ultra -I $(HH)/kit/platform -I $(HH) -I $(HH)/gfx -I $(HH)/audio -I $(GEN)
 PORT_CFLAGS := -std=gnu11 $(MARCH) $(OPT) -g -funsigned-char -fno-common -fwrapv -fno-strict-aliasing -fno-pie \
              -ffp-contract=off -fno-math-errno -D_LANGUAGE_C -D_FINALROM -DNDEBUG -DF3DEX_GBI -DPORT=1 -DLAMBO=1 \
-             -DHH_PORT_LAYER=1 -DHH_XRAM=1 -DPORT_GE_RAWCC=1 -D_GNU_SOURCE $(PLAT_DEFS) $(INCLUDES) -I $(HH)/recomp \
+             -DHH_PORT_LAYER=1 -DHH_XRAM=1 -DPORT_RAWCC=1 -D_GNU_SOURCE $(PLAT_DEFS) $(INCLUDES) -I $(HH)/recomp \
              $(SDL_CFLAGS) -MMD -MP -include $(HH)/include/hh_game.h -w -fmacro-prefix-map=$(abspath $(HH))/=hh/ $(EXTRA_CFLAGS)
 GFX_CFLAGS := $(subst -funsigned-char,-fsigned-char,$(subst $(OPT),-O2,$(PORT_CFLAGS)))
 LDFLAGS   := $(MARCH) -no-pie -Wl,-Map,$(BUILD_DIR)/lamborghini.map

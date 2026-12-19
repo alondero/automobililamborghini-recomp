@@ -8,7 +8,7 @@
 
 /* sub: the ROM's file name (or ""), l1/l2: the job's two lines, stage: the third; pct 0..80 (the card work) */
 void hh_romscreen_progress(const char *sub, const char *l1, const char *l2, const char *stage, int pct, const char *foot);
-/* the card work is over: the screen stays up for the tables' fill (BK_ROMSCREEN=0: closed, the old order) */
+/* the card work is over: the screen stays up for the tables' fill (LAMBO_ROMSCREEN=0: closed, the old order) */
 void hh_romscreen_card_done(void);
 /* hh_romtables_load: the fill's start, and its steps (p 0..100 of its share, the bar's 80..99) */
 void hh_romscreen_fill_begin(void);

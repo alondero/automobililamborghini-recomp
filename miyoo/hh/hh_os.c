@@ -18,7 +18,7 @@
  * so frame deltas are whole retraces, as on the N64 where frames start at a retrace.
  * Paced (default): an event is delivered once the host clock reaches its time, so game
  * time follows real time, including when the host is too slow for 30 fps. Unpaced
- * (BK_NOPACE=1): an event is delivered only when every thread is blocked, and time jumps
+ * (LAMBO_NOPACE=1): an event is delivered only when every thread is blocked, and time jumps
  * straight to it: runs are deterministic and as fast as the host.
  */
 #include <ultra64.h>
@@ -116,7 +116,7 @@ static u32 g_stack_used;
  * (hh_checkpoint -> hh_event_due), a raw syscall each time -- ~1% of the device frame. At the first
  * read both are timed against each other; the vDSO one is used only if it returns the same clock and
  * costs under half the syscall (a vDSO whose timer the kernel cannot read from user space falls back
- * to the syscall inside). BK_CLOCK=syscall: never. The choice is logged once. */
+ * to the syscall inside). LAMBO_CLOCK=syscall: never. The choice is logged once. */
 typedef int (*HhCgt32)(int, void *);
 static HhCgt32 hh_vdso_cgt SAVESTATE_EXCLUDE;
 static int hh_clock_mode SAVESTATE_EXCLUDE = -1; /* 0 syscall, 1 vDSO */
@@ -242,7 +242,7 @@ static u64 hh_counts_to_ns(u64 c) { return c * 64 / 3; }
  * request (measured on the Mini Plus), so a sub-retrace gap slept was a frame's worth of time lost. Only the part of a
  * wait above HH_SPIN_NS is slept; the rest is a sched_yield loop on the monotonic clock, to the same deadline (Perfect
  * Dark's pacer, pdmain.c). On a kernel whose sleeps are exact the deadline, and so the timing, is the same.
- * BK_SPINWAIT=0: sleep the whole wait, as before. The PERF line's sleep bucket gets the time actually waited. */
+ * LAMBO_SPINWAIT=0: sleep the whole wait, as before. The PERF line's sleep bucket gets the time actually waited. */
 #define HH_SPIN_NS 12000000ull
 static void hh_sleep_ns(u64 ns)
 {
@@ -393,7 +393,7 @@ static void hh_check_threads(HhThread *ran)
     }
 }
 
-/* Debug bisection from game code (BK_OSCHECK=1): hhDebugCheck("label"). */
+/* Debug bisection from game code (LAMBO_OSCHECK=1): hhDebugCheck("label"). */
 void hhDebugCheck(const char *where)
 {
     if (getenv("LAMBO_OSCHECK") != NULL && g_cur != NULL) {
@@ -415,7 +415,7 @@ void hh_thread_main(void)
 {
     HhThread *self = g_cur;
     if (self == NULL)
-        hh_rsp_main(); /* the graphics task's own stack (BK_RSPYIELD): entered from the kernel */
+        hh_rsp_main(); /* the graphics task's own stack (LAMBO_RSPYIELD): entered from the kernel */
     { extern void hh_recomp_thread(u32 entry, u32 arg, u32 sp); hh_recomp_thread(self->entry, self->arg, self->sp); }
     /* returning from a thread's entry = __osCleanupThread -> osDestroyThread(NULL) */
     if (hh_os_trace)
@@ -435,7 +435,7 @@ static void hh_set_state(HhThread *f, int state)
         f->seq = ++g_seq;
 }
 
-/* BK_RSPYIELD: a graphics task in flight on its own stack (see hh_rsp_run) -- while it is, only threads above the
+/* LAMBO_RSPYIELD: a graphics task in flight on its own stack (see hh_rsp_run) -- while it is, only threads above the
  * main thread's priority run (the scheduler, the audio thread, the system threads). */
 static OSTask *g_rsp_cur SAVESTATE_EXCLUDE;
 #define HH_RSP_FLOOR 107 /* the game thread (BootLoadInitialAssets, priority 0x6B): its logic and display lists */
@@ -685,7 +685,7 @@ u32 hh_os_where(int *where, int *thread)
 }
 
 /* ------------------------------------------------------------------------------------ */
-/* the graphics task on its own stack: the sound keeps up with a slow frame (BK_RSPYIELD)  */
+/* the graphics task on its own stack: the sound keeps up with a slow frame (LAMBO_RSPYIELD)  */
 
 /* 2026-10-02, the user: blowing up barrels at the Dam and dying, "the explosions and smoke are so slow and dropped
  * fps that it started to skip sound". The kernel ran a frame's graphics task in one piece: for its whole 100-240 ms
@@ -693,17 +693,17 @@ u32 hh_os_where(int *where, int *thread)
  * card's ring (~150-220 ms ahead) ran dry -- "aud dry" in the PERF line, a refill of silence each time.
  * On the N64 the RSP and RDP draw in parallel with the CPU: retraces arrive, the audio thread mixes on time, while a
  * frame is still being drawn. Here the task now runs on a stack of its own (a coroutine, as the game threads are);
- * once it has run BK_RSPYIELD ms (default 50) it hands the host back to the kernel at the renderer's next poll
+ * once it has run LAMBO_RSPYIELD ms (default 50) it hands the host back to the kernel at the renderer's next poll
  * (hh_rsp_poll: between display-list commands and triangles) whenever an event is due. The kernel delivers it and
  * runs the threads above the main thread's priority -- the scheduler (retraces, the pad, the music fade) and the
  * audio thread (its frame mixed and queued to the AI at once: BK_AUDDIRECT) -- and resumes the task when they block.
  * The main thread (the game's logic and its display lists) stays parked until the task is done, as before, so the
  * frame draws the same display list over the same memory: the same pixels. The sound is the game's own mixer's,
  * now produced on time; nothing is resampled. A frame shorter than the threshold runs in one piece, exactly as
- * before. BK_RSPYIELD=0: the task in one piece always (the old kernel); unpaced runs (BK_NOPACE) never yield. */
+ * before. LAMBO_RSPYIELD=0: the task in one piece always (the old kernel); unpaced runs (LAMBO_NOPACE) never yield. */
 static hh_ctx g_rsp_ctx SAVESTATE_EXCLUDE;
 static HhThread g_rsp_thr SAVESTATE_EXCLUDE;      /* only its stack and context are used */
-static int g_rsp_yield SAVESTATE_EXCLUDE = -1;    /* BK_RSPYIELD: -1 not read, 0 off, else on */
+static int g_rsp_yield SAVESTATE_EXCLUDE = -1;    /* LAMBO_RSPYIELD: -1 not read, 0 off, else on */
 static u64 g_rsp_after_ns SAVESTATE_EXCLUDE;      /* run this long before yielding */
 static int g_rsp_in SAVESTATE_EXCLUDE;            /* the coroutine is running */
 static int g_rsp_done SAVESTATE_EXCLUDE;          /* it finished g_rsp_cur */
@@ -863,14 +863,14 @@ static HhThread *hh_pick_next(void)
     return best;
 }
 
-/* Uncapped frames (default ON since 2026-10-10, the user's choice after the device test; BK_UNCAP=0 / debug.cfg uncap=0:
+/* Uncapped frames (default ON since 2026-10-10, the user's choice after the device test; LAMBO_UNCAP=0 / debug.cfg uncap=0:
  * off; the Miyoo Mini build's, the GoldenEye port 0b2140c): a frame's graphics task starts when the game submits it (sched.c
  * __scHandleKick) instead of at the next retrace, and need not wait for the retrace that shows the last frame
  * (__scTaskReady). The game's time is unchanged: osGetCount still moves in whole retraces, to each one as the host
  * clock passes it, and the game's frame step (frametiming.c) is the retraces since its last frame -- 2, 2, 3, 2, 3 ...
  * at 2.4 retraces a frame, adding up to the real time; the game's floor of one retrace a frame stays. What changes is
  * only when a frame starts: as soon as the last one is submitted, not at the next retrace (the handheld's paced PERF
- * lines show 6-10 ms of that wait, "sleep", in a 40-55 ms frame). BK_UNCAP=0: the N64's pickup at the retrace. */
+ * lines show 6-10 ms of that wait, "sleep", in a 40-55 ms frame). LAMBO_UNCAP=0: the N64's pickup at the retrace. */
 int hh_uncap(void)
 {
     static int on SAVESTATE_EXCLUDE = -1;
@@ -883,7 +883,7 @@ int hh_uncap(void)
 }
 
 /* The host clock in retraces since the game's clock base (a continuous count, where osGetCount moves in whole
- * retraces), for the fractional frame step (hh_plat.c hhFracStep, BK_FRACSTEP); -1 when unpaced (BK_NOPACE: no real
+ * retraces), for the fractional frame step (hh_plat.c hhFracStep, BK_FRACSTEP); -1 when unpaced (LAMBO_NOPACE: no real
  * time). Pauses and state loads move the base (hh_os_pause_end, hh_os_state_loaded); the step resyncs on a jump. */
 double hh_os_real_retraces(void)
 {

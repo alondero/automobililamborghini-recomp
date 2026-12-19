@@ -25,7 +25,7 @@ enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_B, K_X, K_Y, K_L, K_R, K_START, K_L
 
 static bool sKey[K_COUNT] SAVESTATE_EXCLUDE;
 static bool sTap[K_COUNT] SAVESTATE_EXCLUDE; /* pressed since the last poll (a tap shorter than the gap between polls) */
-static int sScriptN SAVESTATE_EXCLUDE = -1; /* BK_PADSCRIPT entries (below); -1 until read */
+static int sScriptN SAVESTATE_EXCLUDE = -1; /* LAMBO_PADSCRIPT entries (below); -1 until read */
 
 static void hh_input_key(int key, bool down)
 {
@@ -97,7 +97,7 @@ const struct miyoo_remap_row miyoo_remap_rows[] = {
 const int miyoo_remap_nrows = (int)(sizeof(miyoo_remap_rows) / sizeof(miyoo_remap_rows[0]));
 #endif
 
-/* BK_PADSCRIPT (tests): "<vi>:<keys>,<vi>:<keys>,..." holds <keys> (the letters above) from VI tick <vi> until the
+/* LAMBO_PADSCRIPT (tests): "<vi>:<keys>,<vi>:<keys>,..." holds <keys> (the letters above) from VI tick <vi> until the
  * next entry; "<vi>:" lets go of everything. Example: "400:s,410:,700:a,710:" presses START, then A. */
 #define HH_SCRIPT_MAX 512
 static struct {
