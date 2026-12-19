@@ -52,7 +52,6 @@ extern void port_profile_add(int slot, uint32_t us);
 #define sceKernelLibcClock() port_time_us() /* microsecond profiling clock */
 uint32_t gfx_prof_cmds, gfx_prof_tris;
 uint32_t gfx_prof_vtx, gfx_prof_cullclip, gfx_prof_state, gfx_prof_emit, gfx_prof_flush;
-uint32_t gfx_prof_neareye;
 uint32_t gfx_prof_tri1calls, gfx_prof_clipcalls, gfx_prof_vtxcount;
 uint32_t gfx_prof_opcount[256];
 extern void port_log(const char* fmt, ...);
@@ -820,12 +819,10 @@ void gfx_clip_single_vert( struct LoadedVertex *p_p_vertices, size_t *p_num_vert
 //******************* End Clipping things
 
 
-static uint32_t gfx_flush_index;
 static bool gfx_ui_mode; /* true between HH_TAG_UI_BEGIN / HH_TAG_UI_END display-list tags (unused by this game) */
 static void gfx_flush(void) {
     if (buf_vbo_len > 0) {
 
-        gfx_flush_index++;
         if (gfx_vh_enabled()) gfx_vh[4] = gfx_vh_fnv(gfx_vh[4], buf_vbo, buf_vbo_len);
 #ifdef PORT_PROFILE_DL
         { uint32_t _f0 = port_time_us(); gfx_rapi->draw_triangles((float *)buf_vbo, buf_vbo_len, buf_vbo_num_tris); gfx_prof_flush += port_time_us() - _f0; }
@@ -6075,7 +6072,6 @@ void gfx_start_frame(void) {
     gfx_frame_counter++;
     memset(rsp_segments, 0, sizeof(rsp_segments));
     gfx_ge_hud = 0;
-    gfx_flush_index = 0;
     // Recycle the texture arena between frames (the previous frame's display
     // list has fully executed) rather than in the middle of one.
     if (tex_cache_flush_pending) {
