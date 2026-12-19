@@ -237,7 +237,7 @@ int main(int argc, char **argv)
     }
     { /* kit k1.6: nice -10 before any thread or child exists, so all inherit it (an OS helper script
        * stole a frame every 2 s); after the card setup so the log has the line and
-       * debug.cfg's LAMBO_PRIO counts. LAMBO_PRIO=0: off. */
+       * debug.cfg's prio= (LAMBO_PRIO) counts. LAMBO_PRIO=0: off. */
         extern void hh_game_priority(void);
         hh_game_priority();
     }

@@ -72,10 +72,8 @@ static SDL_mutex *sPresentLock SAVESTATE_EXCLUDE;
 static SDL_cond *sPresentCond SAVESTATE_EXCLUDE;
 static SDL_Thread *sPresentThread SAVESTATE_EXCLUDE;
 static volatile int sPresentPending SAVESTATE_EXCLUDE, sPresentBusy SAVESTATE_EXCLUDE;
-/* The present (round 19, FZX 1b73772..bbeb879 / its round-12 device bench: staging 2.0-2.1 ms,
- * direct 1.6, direct + prefetch 1.5): default 2 converts a native picture straight into
- * the 16-bit screen surface with the source prefetched ahead; BK_PRES=0: through sStage as
- * before, 1: direct without the prefetch. The same pixels either way. */
+/* Presentation mode for native frames. Currently sPresMode is never assigned (stays -1),
+ * so the sPresMode == 2 prefetch branches below are inactive and never run. */
 static int sPresMode SAVESTATE_EXCLUDE = -1;
 static volatile int sPresentDirect SAVESTATE_EXCLUDE; /* the pending picture is already in the surface */
 
@@ -509,9 +507,7 @@ static void argb_row_to_565_d(uint16_t *dst, const uint32_t *src, int n, int y) 
     const uint8_t d5a[8] = { row[0] >> 1, row[1] >> 1, row[2] >> 1, row[3] >> 1, row[0] >> 1, row[1] >> 1, row[2] >> 1, row[3] >> 1 };
     const uint8_t d6a[8] = { row[0] >> 2, row[1] >> 2, row[2] >> 2, row[3] >> 2, row[0] >> 2, row[1] >> 2, row[2] >> 2, row[3] >> 2 };
     const uint8x8_t d5 = vld1_u8(d5a), d6 = vld1_u8(d6a);
-    /* BK_PRES=2 (the default): the source prefetched 512 bytes ahead, as argb_row_to_565 does (round 19: 0.1 ms a
-     * frame on the device); the dither path (round 39, on by default) had lost it. A prefetch reads nothing into
-     * the pixels. */
+    /* Prefetch path is inactive: sPresMode is never assigned and stays -1. */
     const int pf = sPresMode == 2;
     for (; x + 8 <= n; x += 8) {
         if (pf) __builtin_prefetch(src + x + 128);

@@ -827,16 +827,7 @@ void gfx_clip_single_vert( struct LoadedVertex *p_p_vertices, size_t *p_num_vert
 
 
 static uint32_t gfx_flush_index;
-/* HUD anchoring.  Between the HUD_ON/HUD_OFF display-list markers
- * (gDPNoOpTag from render_hud) every 2D element is scaled uniformly (the 4:3
- * layout keeps its proportions) and anchored to the screen edge it was
- * designed against: elements in the left third of the 320-wide layout stay
- * flush left, the right third flush right, the middle stays centred.
- * Full-width fills keep the plain stretch so they never leave side bars.
- * Built for PSP widescreen (spare width > 0); the handheld CONVERT square
- * screen reuses it with spare width < 0 -- right-anchored elements pull IN
- * to the 240-px edge instead of out. */
-static bool gfx_ui_mode;
+static bool gfx_ui_mode; /* true between HH_TAG_UI_BEGIN / HH_TAG_UI_END display-list tags (unused by this game) */
 static void gfx_flush(void) {
     if (buf_vbo_len > 0) {
 
@@ -1174,10 +1165,10 @@ static inline int gfx_tex_slot(int tile) {
  * as fine: the user preferred the cliffs without it (2026-09-24), so GoldenEye keeps it OFF
  * -- shifts ignored except tile 1's own, as before. LAMBO_TILESHIFT=1 applies R29 (A/B). */
 static int gfx_tileshift SAVESTATE_EXCLUDE = -1;
-/* Pilotwings 64 (2026-10-31): the RDP applies a tile's shift to S/T before its corner, always. PW64's non-mipmapped
- * draws rely on it (the Class B rain curtains' tile 0 is S x4); its texture-LOD draws (the terrain: tile 0 is a detail
- * texture with its own shift over the main texture in tile 1, chosen by gfx_rtile) keep the port's detail/mip path,
- * which already matches angrylion there. Default (2) = shifts on for G_TL_TILE draws only; 1 = all; 0 = none. */
+/* Vendored runtime (2026-10-31): the RDP applies a tile's shift to S/T before its corner, always. Non-mipmapped
+ * draws rely on it (upstream comment cites Class B rain curtains with tile 0 S x4); texture-LOD draws (terrain: tile 0
+ * is a detail texture with its own shift over the main texture in tile 1, chosen by gfx_rtile) keep the detail/mip path.
+ * Default (2) = shifts on for G_TL_TILE draws only; 1 = all; 0 = none. */
 static inline bool gfx_tileshift_on(void) {
     if (gfx_tileshift < 0) {
         const char *e = getenv("LAMBO_TILESHIFT");
