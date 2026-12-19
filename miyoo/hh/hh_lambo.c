@@ -39,6 +39,7 @@ int hh_dbg_env(const char *name)
 #include "recomp.h"
 #include "lambo_hle.h"
 #include "hh_xram.h"
+#include "hh_joybus.h"
 #include "savestate.h"
 
 extern uint16_t hh_pad_buttons;
@@ -55,8 +56,7 @@ const char *hh_plat_save_dir(void);
 #define RET(v) (ctx->r2 = (gpr)(int64_t)(int32_t)(v))
 
 /* ---- Controller Pak: a 32 KB image in <save dir>/mempak.mpk ---------------------------------------------------- */
-#define PAK_SIZE 0x8000u
-#define PAK_BLOCK 32
+#define PAK_SIZE JOYBUS_PAK_SIZE
 static uint8_t sPak[PAK_SIZE] SAVESTATE_EXCLUDE; /* the player's saves: a state load never rolls them back */
 static int sPakLoaded SAVESTATE_EXCLUDE, sPakDirty SAVESTATE_EXCLUDE;
 static unsigned sPakDirtyVi SAVESTATE_EXCLUDE;
@@ -174,97 +174,20 @@ void hh_lambo_pak_exit(void)
 }
 
 /* ---- Joybus ---------------------------------------------------------------------------------------------------- */
-static uint8_t joybus_data_crc(uint32_t addr)
+static void joybus_answer_guest(uint32_t buf)
 {
-    uint8_t crc = 0;
-    int i, b;
-    for (i = 0; i <= 32; i++)
-        for (b = 7; b >= 0; b--) {
-            const uint8_t x = (crc & 0x80) ? 0x85 : 0;
-            crc = (uint8_t)(crc << 1);
-            if (i < 32 && (hh_rd8(addr + i) & (1u << b)))
-                crc |= 1;
-            crc ^= x;
-        }
-    return crc;
-}
-
-/* Answer a 64-byte PIF command buffer in place, as the PIF does: 0x00 skips a channel, 0xFF pads, 0xFE ends, 0xFD
- * resets a channel, anything else is [tx][rx][command and arguments][response]. Port 1 holds a standard controller
- * with a Controller Pak; ports 2 to 4 hold controllers with nothing in them and no input. */
-static void joybus_answer(uint32_t buf)
-{
-    int pos = 0, channel = 0;
+    const struct joybus_pad pad = { hh_pad_buttons, hh_pad_stick_x, hh_pad_stick_y };
+    uint8_t frame[JOYBUS_FRAME];
+    int i;
     pak_load();
-    while (pos < 0x40) {
-        const unsigned t = hh_rd8(buf + pos);
-        int tx, rx, k;
-        unsigned cmd;
-        uint32_t resp;
-        if (t == 0xFE)
-            break;
-        if (t == 0xFF) { pos++; continue; }
-        if (t == 0x00 || t == 0xFD) { pos++; channel++; continue; }
-        tx = (int)(t & 0x3F);
-        rx = (int)(hh_rd8(buf + pos + 1) & 0x3F);
-        if (pos + 2 + tx + rx > 0x40)
-            break;
-        cmd = hh_rd8(buf + pos + 2);
-        hh_wr8(buf + pos + 1, (uint8_t)rx); /* clear stale error bits */
-        resp = buf + pos + 2 + tx;
-        if (channel >= 4) {
-            hh_wr8(buf + pos + 1, (uint8_t)(rx | 0x80));
-        } else switch (cmd) {
-        case 0x00: case 0xFF: /* status / reset */
-            if (rx > 0) hh_wr8(resp, 0x05);
-            if (rx > 1) hh_wr8(resp + 1, 0x00);
-            if (rx > 2) hh_wr8(resp + 2, channel == 0 ? 0x01 : 0x00); /* bit 0: a pak is present */
-            break;
-        case 0x01: /* read: buttons high, low, stick x, y */
-            if (rx > 0) hh_wr8(resp, channel == 0 ? (uint8_t)(hh_pad_buttons >> 8) : 0);
-            if (rx > 1) hh_wr8(resp + 1, channel == 0 ? (uint8_t)hh_pad_buttons : 0);
-            if (rx > 2) hh_wr8(resp + 2, channel == 0 ? (uint8_t)hh_pad_stick_x : 0);
-            if (rx > 3) hh_wr8(resp + 3, channel == 0 ? (uint8_t)hh_pad_stick_y : 0);
-            break;
-        case 0x02: /* pak read: 32 bytes and their CRC */
-            if (channel == 0 && rx == 33) {
-                const unsigned addr = (hh_rd8(buf + pos + 3) << 8 | hh_rd8(buf + pos + 4)) & 0xFFE0u;
-                for (k = 0; k < PAK_BLOCK; k++)
-                    hh_wr8(resp + k, addr >= 0x8000u ? 0 : sPak[(addr + k) & 0x7FFFu]);
-                if (addr >= 0x8000u)
-                    hh_wr8(resp + 31, 0x80); /* the bank register's echo */
-                hh_wr8(resp + 32, joybus_data_crc(resp));
-            } else { /* an empty socket answers zeroes and an inverted CRC */
-                for (k = 0; k + 1 < rx; k++)
-                    hh_wr8(resp + k, 0);
-                if (rx > 0)
-                    hh_wr8(resp + rx - 1, 0xFF);
-            }
-            break;
-        case 0x03: { /* pak write: two address bytes, 32 bytes; the answer is their CRC */
-            const uint32_t data = buf + pos + 5;
-            const uint8_t crc = tx >= 3 ? joybus_data_crc(data) : 0;
-            if (channel == 0 && tx >= 3) {
-                const unsigned addr = (hh_rd8(buf + pos + 3) << 8 | hh_rd8(buf + pos + 4)) & 0xFFE0u;
-                if (addr < 0x8000u) {
-                    for (k = 0; k < PAK_BLOCK; k++)
-                        sPak[addr + k] = hh_rd8(data + k);
-                    sPakDirty = 1;
-                    sPakDirtyVi = hh_vicount;
-                }
-                if (rx > 0) hh_wr8(resp, crc);
-            } else if (rx > 0 && tx >= 3) {
-                hh_wr8(resp, (uint8_t)(crc ^ 0xFF));
-            }
-            break;
-        }
-        default:
-            hh_wr8(buf + pos + 1, (uint8_t)(rx | 0x80));
-            break;
-        }
-        pos += 2 + tx + rx;
-        channel++;
+    for (i = 0; i < JOYBUS_FRAME; i++)
+        frame[i] = hh_rd8(buf + i);
+    if (joybus_answer(frame, sPak, &pad)) {
+        sPakDirty = 1;
+        sPakDirtyVi = hh_vicount;
     }
+    for (i = 0; i < JOYBUS_FRAME; i++)
+        hh_wr8(buf + i, frame[i]);
 }
 
 /* The game's SI routine (a1 = the PIF buffer). The SI event completes at once. The controller-probe routine that
@@ -283,7 +206,7 @@ void func_8007F780(uint8_t *rdram, recomp_context *ctx)
         hh_wr32(s, 0xFF010401u);
         hh_wr32(s + 4, 0);
     }
-    joybus_answer(buf);
+    joybus_answer_guest(buf);
     hh_os_post_event(5 /* OS_EVENT_SI */);
     RET(0);
 }

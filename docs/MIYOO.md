@@ -140,8 +140,10 @@ after it and is **unverified** on the device:
   odd rows with their two halves swapped. The importer now does the same.
 
 `python -m unittest tests.test_miyoo_renderer` checks the gamma curve, the
-palette slots, the texture fold and the odd-row swap. The race and menu frames were compared by eye with
-`docs/images/releases/v0.9.0/race-stock.png`.
+palette slots, the texture fold and the odd-row swap.
+`python -m unittest tests.test_miyoo_joybus` checks the controller and
+Controller Pak answers, including malformed requests. The race and menu
+frames were compared by eye with `docs/images/releases/v0.9.0/race-stock.png`.
 
 Checked on 2026-12-19, on a PC only:
 

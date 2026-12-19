@@ -132,7 +132,8 @@ file picker for importing the ROM. Android 9 or later is required. Device and
 driver compatibility varies. See the [Android guide](docs/ANDROID.md).
 
 An experimental build of the stock game for Miyoo Mini handhelds is described
-in the [Miyoo Mini guide](docs/MIYOO.md). It has not been confirmed on a device.
+in the [Miyoo Mini guide](docs/MIYOO.md). An early build ran on a Miyoo Mini.
+The guide lists which later fixes are still unconfirmed on a device.
 
 ## Launcher and command-line integration
 

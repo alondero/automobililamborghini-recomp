@@ -3,7 +3,7 @@
 #   make -f Makefile.handheld GEN=<gen dir> PLAT=miyoo -j4    # Miyoo Mini (ARM, SDL 1.2)
 #   make -f Makefile.handheld GEN=<gen dir> PLAT=pc -j4       # 32-bit x86 proxy (headless): fast tests
 #
-# GEN: what tools/drmrecomp/run_recomp.sh made from the ROM (funcs/*.c from N64Recomp, lambo_functable.c, lambo_hle.h,
+# GEN: what miyoo/tools/setup.sh (scripts/gen_miyoo_recomp.py, then N64Recomp) made from the ROM (funcs/*.c from N64Recomp, lambo_functable.c, lambo_hle.h,
 # lambo_layout.h). ROM-derived: it stays in the build tree. This directory (hh/) is the runtime: libultra's OS as
 # coroutine threads (hh_os.c), the devices (hh_hw.c), the replaced libultra calls (hh_recomp.c), the renderer (gfx/),
 # the audio microcode (audio/) and the Miyoo kit (kit/).
@@ -11,8 +11,8 @@
 PLAT    ?= miyoo
 GEN     ?= gen
 HH_RELEASE ?= 0.1.0
-HH_VERSION ?= $(shell git -C $(HH) rev-parse --short HEAD 2>/dev/null || echo dev)
 HH      := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+HH_VERSION ?= $(shell git -C $(HH) rev-parse --short HEAD 2>/dev/null || echo dev)
 .DEFAULT_GOAL := all
 SHELL := /bin/bash
 BUILD_DIR ?= build/hh-$(PLAT)
