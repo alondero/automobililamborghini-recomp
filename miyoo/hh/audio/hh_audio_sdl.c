@@ -9,12 +9,12 @@
  * device's slower levels), while the card consumes steadily. Playback starts only once the ring
  * holds a cushion (CUSHION_MS), and a ring that runs dry waits for the cushion again rather
  * than clicking through every gap (the user: "sound crackles", round 18). A full ring drops
- * the oldest frames. BK_AUDIOCUSHION=<ms> overrides the cushion.
+ * the oldest frames. LAMBO_AUDIOCUSHION=<ms> overrides the cushion.
  * The card is opened at OUT_FREQ (32 kHz, as DKR's port on the same hardware; 48 kHz on the Miyoo,
  * LAMBO_OUTFREQ) and the AI's rate
  * resampled here, linear and stateful across buffers: SDL 1.2's own conversion of 22,047 Hz is
  * crude (round 18).
- * BK_AUDIO=0: no device (the frames are mixed and dropped). BK_WAVOUT=<file>: every frame the
+ * LAMBO_AUDIO=0: no device (the frames are mixed and dropped). LAMBO_WAVOUT=<file>: every frame the
  * game hands the AI, as raw s16 stereo (tests: the proxy runs headless).
  */
 #include <stdint.h>
@@ -64,7 +64,7 @@ void port_audio_backstop_enable(int on) { (void)on; }
 void port_audio_out_set_muted(int muted) { sMuted = muted != 0; }
 
 /* statefix B (the port kit k1.8, hh_declick.h): no click after the menu or a load. The primed rule above
- * (round 18) is now hhd_ready's, with the same cushion (sCushion, BK_AUDIOCUSHION); on top of it the card
+ * (round 18) is now hhd_ready's, with the same cushion (sCushion, LAMBO_AUDIOCUSHION); on top of it the card
  * fades in over 10 ms after every gap (the first sound, a dry ring, a load), and muting (the menu, EXIT
  * GAME), a load's hold and a ring running dry fade out over 3 ms (a dry ring fades the last frames it
  * had), where the card used to stop or start mid-waveform. Muted, the ring drains as before; a ring that
@@ -72,7 +72,7 @@ void port_audio_out_set_muted(int muted) { sMuted = muted != 0; }
  * At full gain the samples pass untouched. hhd's 100 ms stall guard is off: this producer is paced by the
  * game's own DAC clock (hh_hw.c's osAiGetLength), never by this ring, so it never stops short of the
  * cushion, and the wait ends where the old rule's did. Rate control and stretch are unchanged.
- * BK_DECLICK=0: as before (tests). */
+ * LAMBO_DECLICK=0: as before (tests). */
 #include "hh_declick.h"
 static HhDeclick sDk SAVESTATE_EXCLUDE;
 static int sDeclick SAVESTATE_EXCLUDE = 1;
@@ -267,7 +267,7 @@ void hh_audio_push(const void *pcm, uint32_t bytes, uint32_t rate)
          * the cushion until it runs dry. The step moves by up to 0.5% (RetroArch's default dynamic rate
          * control delta, inaudible)
          * toward holding the ring at the cushion: below it each input frame makes slightly
-         * more output. BK_AUDIORATECTL=0: a fixed step. */
+         * more output. LAMBO_AUDIORATECTL=0: a fixed step. */
         if (sRateCtl < 0) { const char *e = getenv("LAMBO_AUDIORATECTL"); sRateCtl = !(e && e[0] == '0'); }
         if (sRateCtl && primed()) {
             const int32_t err = (int32_t)fill - (int32_t)sCushion;       /* frames above the target */
@@ -279,7 +279,7 @@ void hh_audio_push(const void *pcm, uint32_t bytes, uint32_t rate)
              * game's mixer can't lengthen its frames enough to cover real time, the ring drains, runs dry
              * and waits out a 150 ms refill in silence -- again and again. Below half the cushion the
              * step keeps shrinking, to -4% at empty: the sound slows by a few percent while the game lags
-             * instead of cutting out. BK_AUDIOSTRETCH=0: +-0.5% only. */
+             * instead of cutting out. LAMBO_AUDIOSTRETCH=0: +-0.5% only. */
             {
                 static int sStretch SAVESTATE_EXCLUDE = -1;
                 if (sStretch < 0) { const char *e = getenv("LAMBO_AUDIOSTRETCH"); sStretch = !(e && e[0] == '0'); }

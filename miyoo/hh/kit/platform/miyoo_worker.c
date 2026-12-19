@@ -24,7 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* The A/B switch's name: the port's own prefix (-DMIYOO_WORKER_ENV='"MK64_THREADS"'), else HH_ENV's. */
+/* The A/B switch's name: the port's own prefix (-DMIYOO_WORKER_ENV='"LAMBO_THREADS"'), else HH_ENV's. */
 #ifndef MIYOO_WORKER_ENV
 #if defined(HH_ENV)
 #define MIYOO_WORKER_ENV HH_ENV("THREADS")

@@ -1,4 +1,4 @@
-#if defined(TARGET_PSP) || defined(TARGET_HANDHELD)
+#if defined(TARGET_HANDHELD)
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
 #endif
@@ -15,12 +15,6 @@
 #endif
 #include <PR/gbi.h>
 
-#if defined(TARGET_PSP)
-#include <pspgu.h>
-#include <pspgum.h>
-#include <pspkernel.h>
-#include "pspmath.h"
-#else
 /* GU pixel-format constants the N64->backend importer passes as upload_texture `type`
  * (same numeric values pspgu.h uses). The software rasterizer normalizes on upload. */
 #define GU_PSM_5650 0
@@ -31,7 +25,6 @@
 #define GU_PSM_T8   5
 #define GU_PSM_T16  6
 #define GU_PSM_T32  7
-#endif
 
 #if defined(HH_XRAM)
 #include "hh_xram.h"
@@ -52,34 +45,18 @@
 #define SAVESTATE_EXCLUDE
 #endif
 
-/* Full GE hardware transform+light+cull offload. Implies PORT_GE_CULL (no CPU
- * cull/clip): additionally feeds OBJECT-space vertices and sets GU_MODEL to the
- * N64 modelview, so the GE does modelview*projection*clip*cull like a native
- * PSP game. Frees the CPU of ~11ms transform + ~8ms cull per heavy frame. */
-#if defined(PORT_GE_TL) && !defined(PORT_GE_CULL)
-#define PORT_GE_CULL
-#endif
 extern int gfx_trace_frames;
 extern int gfx_debug_frame;
-extern int gfx_dump_textures;
-int gfx_colorflush; /* debug frame: paint every GE batch in a unique flat colour (PORT_GFX_DEBUG) */
 extern uint32_t port_time_us(void);
 extern void port_profile_add(int slot, uint32_t us);
-#if !defined(TARGET_PSP)
 #define sceKernelLibcClock() port_time_us() /* microsecond profiling clock */
-#endif
 uint32_t gfx_prof_cmds, gfx_prof_tris;
 uint32_t gfx_prof_vtx, gfx_prof_cullclip, gfx_prof_state, gfx_prof_emit, gfx_prof_flush;
-uint32_t gfx_prof_neareye;
 uint32_t gfx_prof_tri1calls, gfx_prof_clipcalls, gfx_prof_vtxcount;
 uint32_t gfx_prof_opcount[256];
-extern uint16_t gDebugKartTex[2][64 * 32];
-extern int gDebugKartTexCount;
-extern uint16_t gDebugTex32[32 * 32];
-extern int gDebugTex32Valid;
 extern void port_log(const char* fmt, ...);
 
-/* BK_VHASH=<file> (debug; the lead's x86 = ARM check): one line per frame of FNV-1a hashes --
+/* LAMBO_VHASH=<file> (debug; the lead's x86 = ARM check): one line per frame of FNV-1a hashes --
  * the vertex input (Vtx), the matrices (raw Mtx), the raw RDP triangles, the transformed
  * vertices and the rasterizer's triangle buffer -- to find where the desktop proxy and the
  * device part. */
@@ -91,7 +68,7 @@ static uint32_t gfx_vh_fnv(uint32_t h, const void *p, size_t n) {
     while (n--) { h ^= *b++; h *= 16777619u; }
     return h;
 }
-static int gfx_vh_dumpframe(void) { /* BK_VHASH_DUMP=<n>: frame n's matrices and vertices word by word */
+static int gfx_vh_dumpframe(void) { /* LAMBO_VHASH_DUMP=<n>: frame n's matrices and vertices word by word */
     static int f = -2;
     if (f == -2) { const char *e = getenv("LAMBO_VHASH_DUMP"); f = e ? atoi(e) : -1; }
     return f;
@@ -242,7 +219,7 @@ static struct RSP {
     Light_t current_lights[MAX_LIGHTS + 1];
     float current_lights_coeffs[MAX_LIGHTS][3];
     float current_lookat_coeffs[2][3]; // lookat_x, lookat_y
-    Light_t current_lookat[2]; // [0] = G_MV_LOOKATY, [1] = G_MV_LOOKATX, as the F3D DMEM holds them (BK_LOOKAT)
+    Light_t current_lookat[2]; // [0] = G_MV_LOOKATY, [1] = G_MV_LOOKATX, as the F3D DMEM holds them (LAMBO_LOOKAT)
     uint8_t current_num_lights; // includes ambient light
     bool lights_changed;
 
@@ -329,23 +306,21 @@ static struct RenderingState {
     bool tex_add; // backend texture function is ADD (texel + vertex colour)
     bool force_in; // backend always modulates by the vertex colour (cycle 2 lives there)
     bool tex_lerp; struct RGBA lerp_k; // backend lerps K -> vertex colour by the texel
-    bool own_edges; // BK_FILLRULE: blended / alpha-tested without AA_EN, each pixel to one triangle of an edge
+    bool own_edges; // LAMBO_FILLRULE: blended / alpha-tested without AA_EN, each pixel to one triangle of an edge
 } rendering_state __attribute__((aligned(16)));
 
 struct GfxDimensions gfx_current_dimensions __attribute__((aligned(4)));
 
 static bool dropped_frame;
 
-#if defined(TARGET_PSP) || defined(TARGET_HANDHELD)
+#if defined(TARGET_HANDHELD)
 typedef struct psp_fast_t {
   float u,v;
   struct RGBA color;
   float x,y,z;
-#if !defined(TARGET_PSP)
   float invw; /* 1/clip.w — the soft rasterizer does perspective-correct UVs
                  (the GE was affine; the N64 RDP was not, hence "PS1 wobble") */
-  struct RGBA k; /* the combiner at texel 0 (PORT_GE_RAWCC; gfx_soft.c SoftVtx) */
-#endif
+  struct RGBA k; /* the combiner at texel 0 (PORT_RAWCC; gfx_soft.c SoftVtx) */
 } psp_fast_t;
 static psp_fast_t buf_vbo[MAX_BUFFERED  * 3] __attribute__ ((aligned (32))); // 3 vertices in a triangle and 26 floats per vtx
 #else
@@ -370,7 +345,7 @@ static struct {
     uint8_t mirror;                        // the bound texture was imported doubled (see gfx_mirror_flags)
     uint8_t cms, cmt;                      // the render tile's wrap at the rebuild (tile 1 in detail mode): the UV drop's
     bool use_fog;                          // cycle-1 blender is CLR_FOG * A_SHADE: lerp the colour to the fog colour
-    uint8_t fog_a;                         // its A input: G_BL_A_IN / A_FOG / A_SHADE / 0 (PORT_GE_RAWCC)
+    uint8_t fog_a;                         // its A input: G_BL_A_IN / A_FOG / A_SHADE / 0 (PORT_RAWCC)
     bool tex_add;                          // GE ADD: texel + const_color (see the tint combiner in gfx_tri_rebuild_state)
     struct RGBA const_color;
 } tri_state;
@@ -382,19 +357,12 @@ static size_t buf_vbo_num_tris;
 static struct GfxWindowManagerAPI *gfx_wapi SAVESTATE_EXCLUDE;
 static struct GfxRenderingAPI *gfx_rapi SAVESTATE_EXCLUDE;
 
-#if defined(TARGET_PSP)
-#include <pspthreadman.h>
-static unsigned long get_time(void) {
-    return sceKernelGetSystemTimeWide();
-}
-#else
 #include <time.h>
 static unsigned long get_time(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (unsigned long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
-#endif
 
 
 //******************* Clipping things
@@ -429,7 +397,7 @@ static unsigned long get_time(void) {
  * w < 0 (gmain.s clip mask 0x4343; round 9) and a triangle goes to the clipper when a vertex
  * crosses one of those. The kit also cut at the exact screen edges, but only once a near or
  * far test had fired, so a big floor triangle's shading jumped the frame that started.
- * BK_CLIPEDGES: 2 = the RSP's (default), 1 = the kit's screen edges on its old trigger,
+ * LAMBO_CLIPEDGES: 2 = the RSP's (default), 1 = the kit's screen edges on its old trigger,
  * 0 = no side planes (A/B). */
 static float gfx_clip_ratio SAVESTATE_EXCLUDE = 2.0f;
 static int gfx_clipedges SAVESTATE_EXCLUDE = -1;
@@ -590,12 +558,12 @@ static uint32_t clipToHyperPlane( struct LoadedVertex *dest, const struct Loaded
  * this -- a vertex behind the eye has w < 0 and z >= -w tests as "inside" -- so
  * behind-camera road/checkered polygons project to stretched garbage unless
  * clipped here first. */
-/* BK_NEARW (default on; gfx_soft.c, with the depth path it needs): the N64's plane, w >= 0, as w >=
+/* LAMBO_NEARW (default on; gfx_soft.c, with the depth path it needs): the N64's plane, w >= 0, as w >=
  * 1/64 -- the sliver nearer than 1/64 of a unit is the only difference, and the guard band below
  * keeps the projection of anything near w = 0 inside +-2 screens. 1/64 bounds 1/w at 64: a
  * perspective-shaded colour times 1/w stays inside 16.16 (255 * 64 * 65536 < 2^31). The kit's 2.0
  * (MK64's units) cut whatever came within 2 units of the eye: the Dam tower's block by the outer
- * stairs, explosions' smoke at the camera. BK_NEARW=0: 2.0. */
+ * stairs, explosions' smoke at the camera. LAMBO_NEARW=0: 2.0. */
 extern int gfx_soft_nearw_on(void);
 static float sWMin SAVESTATE_EXCLUDE = -1.0f;
 static inline float gfx_wmin(void) {
@@ -609,15 +577,7 @@ static inline float gfx_wmin(void) {
  * rest.  So the port must clip at the game's real near plane (z_ndc = -1,
  * gCourseNearPersp = 9 units on most courses), not merely "behind the eye" --
  * otherwise a big road triangle with one vertex closer than 9 units vanishes
- * whole and the backdrop shows through (Turnpike / DK Jungle foreground gap).
- * BK_DEPTH_EPS pulls the planes fractionally inward so a CPU-clipped vertex
- * re-transformed by the GE never rounds to just outside the range. */
-#ifndef BK_DEPTH_EPS
-#define BK_DEPTH_EPS 0.001f
-#endif
-#ifndef BK_TL_NEAR
-#define BK_TL_NEAR 0.05f   /* BK_TL near-clip plane (clip.w); as small as possible to keep road under the kart, above the clip.w->0 blow-up */
-#endif
+ * whole and the backdrop shows through (Turnpike / DK Jungle foreground gap). */
 static uint32_t clipToNearW( struct LoadedVertex *dest, const struct LoadedVertex *source, uint32_t inCount )
 {
 	uint32_t outCount = 0;
@@ -658,7 +618,7 @@ static uint32_t clipToNearW( struct LoadedVertex *dest, const struct LoadedVerte
  * for other microcodes) cut holes in whatever passed close to the camera: the Dam intro's
  * truck (its cab, bumper and wheels at 11-34 units, the near plane at 30) showed the cliff
  * through it where the z64 LLE reference draws it whole. So GoldenEye clips only behind the
- * eye (clipToNearW, w >= W_MIN). BK_NEARCLIP=1 restores the z = -w plane (A/B). */
+ * eye (clipToNearW, w >= W_MIN). LAMBO_NEARCLIP=1 restores the z = -w plane (A/B). */
 static int gfx_nearclip SAVESTATE_EXCLUDE = -1;
 static inline bool gfx_nearclip_on(void) {
     if (gfx_nearclip < 0) { const char *e = getenv("LAMBO_NEARCLIP"); gfx_nearclip = (e != NULL && e[0] == '1'); }
@@ -706,7 +666,7 @@ uint32_t clip_to_frustum( struct LoadedVertex * v0, struct LoadedVertex * v1, ui
  * asked for). A fogged triangle whose corners straddle 0 or 255 is cut there -- the planes
  * z * mul + (offset - k) * w = 0 in clip space -- and each piece's corners get the exact factor, so the
  * per-vertex fold is the per-pixel fog: clear, the ramp, or full fog. Edges are cut from a canonical
- * endpoint so neighbours share bit-identical cut points. BK_FOGPX: unset = Surface 1 and 2 only, 1 = every
+ * endpoint so neighbours share bit-identical cut points. LAMBO_FOGPX: unset = Surface 1 and 2 only, 1 = every
  * level, 0 = none (the game's own look). */
 static int sFogPx = -1;
 static inline float fog_raw(const struct LoadedVertex *v) {
@@ -724,7 +684,7 @@ static inline bool fog_vless(const struct LoadedVertex *a, const struct LoadedVe
     return a->_z < b->_z;
 }
 /* keep the part with fog_raw * sg <= k * sg (sg = +1: f <= k, -1: f >= k); pcut: the triangle's shade is stepped
- * perspective-correct (BK_PSHADE), so a cut corner takes the clip-space colour */
+ * perspective-correct (LAMBO_PSHADE), so a cut corner takes the clip-space colour */
 static int fog_clip(struct LoadedVertex *out, const struct LoadedVertex *in, int n, float k, float sg, bool pcut) {
     int m = 0;
     for (int i = 0; i < n; i++) {
@@ -741,12 +701,12 @@ static int fog_clip(struct LoadedVertex *out, const struct LoadedVertex *in, int
             gfx_clip_interpolate_vert(&out[m], p, q, t);
             /* The cut corner takes the colour the unsplit triangle has there, so each piece carries its
              * gradient and no crease shows along the cut (round 43, the user: "the hard seams of each lit
-             * triangle"). Where the shade is stepped linearly on screen (the RDP's rule: BK_PSHADE=0, or an
+             * triangle"). Where the shade is stepped linearly on screen (the RDP's rule: LAMBO_PSHADE=0, or an
              * untextured or no-depth draw) that is the colour at its screen position (s); where gfx_soft
-             * steps it perspective-correct (BK_PSHADE, textured depth-tested: the snow) it is the
+             * steps it perspective-correct (LAMBO_PSHADE, textured depth-tested: the snow) it is the
              * clip-space one (t) -- the screen-position colour there bent each piece's gradient toward its
              * far corner, and the error moved with every step: Surface 2's snow waved in brightness with
-             * the split on (2026-10-04, BK_FOGPXSHADE=0: the old rule). Position and u/v stay clip-space. */
+             * the split on (2026-10-04, LAMBO_FOGPXSHADE=0: the old rule). Position and u/v stay clip-space. */
             const float den = (1.0f - t) * p->_w + t * q->_w;
             const float s = pcut ? t : den > 0.0f ? t * q->_w / den : t;
             out[m].color.r = (uint8_t)(p->color.r + (q->color.r - p->color.r) * s + 0.5f);
@@ -761,7 +721,7 @@ static int fog_clip(struct LoadedVertex *out, const struct LoadedVertex *in, int
 static struct LoadedVertex sFogOut[288];
 static struct LoadedVertex *sFogPtr[288];
 static unsigned long sFogSplitN;
-static void fog_split_report(void) { fprintf(stderr, "[gfx] BK_FOGPX: %lu triangles split\n", sFogSplitN); }
+static void fog_split_report(void) { fprintf(stderr, "[gfx] LAMBO_FOGPX: %lu triangles split\n", sFogSplitN); }
 /* tris: n vertices, 3 a triangle. Returns the new count (sFogPtr), or 0 when nothing was split. */
 static size_t fog_split(struct LoadedVertex **tris, size_t n, bool pcut) {
     size_t o = 0;
@@ -771,7 +731,7 @@ static size_t fog_split(struct LoadedVertex **tris, size_t n, bool pcut) {
         bool split = false;
         if (v[0]->_w > 0.0f && v[1]->_w > 0.0f && v[2]->_w > 0.0f) {
             /* only triangles big on screen: on a small one the clamp's error covers a few pixels, and
-             * the Cradle's thousands of small fogged triangles cost +13% to split; 32 px: +3.6% (BK_FOGPXMIN=<px>) */
+             * the Cradle's thousands of small fogged triangles cost +13% to split; 32 px: +3.6% (LAMBO_FOGPXMIN=<px>) */
             static float sMinPx = -1.0f;
             if (sMinPx < 0.0f) { const char *e = getenv("LAMBO_FOGPXMIN"); sMinPx = e ? (float)atof(e) : 32.0f; }
             const float sx = 0.5f * (float)rdp.viewport.width, sy = 0.5f * (float)rdp.viewport.height;
@@ -859,163 +819,18 @@ void gfx_clip_single_vert( struct LoadedVertex *p_p_vertices, size_t *p_num_vert
 //******************* End Clipping things
 
 
-static uint32_t gfx_flush_index;
-/* HUD anchoring.  Between the HUD_ON/HUD_OFF display-list markers
- * (gDPNoOpTag from render_hud) every 2D element is scaled uniformly (the 4:3
- * layout keeps its proportions) and anchored to the screen edge it was
- * designed against: elements in the left third of the 320-wide layout stay
- * flush left, the right third flush right, the middle stays centred.
- * Full-width fills keep the plain stretch so they never leave side bars.
- * Built for PSP widescreen (spare width > 0); the handheld CONVERT square
- * screen reuses it with spare width < 0 -- right-anchored elements pull IN
- * to the 240-px edge instead of out. */
-int gfx_hud_anchor;                 /* 0 stretch (legacy), 1 race HUD (anchor by side), 2 menus (centre) */
-/* OoT UI (HUD, pause screen, file select), bracketed by HH_TAG_UI_* tags the
- * game emits: its perspective views (the A button, the pause pages) map like
- * the 2D HUD -- the 320-wide layout squeezed uniformly onto the screen, not the
- * world's aspect-correct crop -- and are never bilinear-filtered. */
-static bool gfx_ui_mode;
-#define HUD_CLASS_LEFT 0
-#define HUD_CLASS_CENTRE 1
-#define HUD_CLASS_RIGHT 2
-#define HUD_CLASS_FULL 3
-static float hud_scale(void) { return (float) gfx_current_dimensions.height / (2.0f * HALF_SCREEN_HEIGHT); }
-static float hud_shift(int cls) {
-    float spare = (float) gfx_current_dimensions.width - (2.0f * HALF_SCREEN_WIDTH) * hud_scale();
-    return cls == HUD_CLASS_LEFT ? 0.0f : cls == HUD_CLASS_RIGHT ? spare : spare * 0.5f;
-}
-/* The previous element's extent and class: an element drawn over or against
- * it belongs to it (a rank digit on a results-screen portrait, the dots on
- * the map) and must go to the same side, whatever side its own centre says.
- * Issue #14: Toad's "5" on the results screen was classed RIGHT while his
- * portrait stayed CENTRE and landed a slot away, next to Bowser. */
-static float hud_prev_x0, hud_prev_x1;
-static int hud_prev_class = -1;
-/* x0/x1: horizontal extent in the game's 320-wide layout space. */
-static int hud_class(float x0, float x1) {
-    float c;
-    int cls;
-    if (x0 <= 1.0f && x1 >= 2.0f * HALF_SCREEN_WIDTH - 1.0f) {
-        cls = HUD_CLASS_FULL;
-    } else if (gfx_hud_anchor == 2) {
-        cls = HUD_CLASS_CENTRE; /* menus: the 4:3 layout centred over the stretched background */
-    } else if (hud_prev_class >= 0 && hud_prev_class != HUD_CLASS_FULL && x0 < hud_prev_x1 - 2.0f && x1 > hud_prev_x0 + 2.0f) {
-        cls = hud_prev_class; /* drawn over the previous element: stay with it */
-    } else {
-        /* Only elements sitting on the centre line (item box, GO!/FINISH) stay
-         * centred; everything else follows its side.  A narrow band keeps
-         * multi-sprite elements (LAP + digits, TIME + digits) together and lets the
-         * lap counter slide in from off-screen without changing class. */
-        c = 0.5f * (x0 + x1) - HALF_SCREEN_WIDTH;
-        cls = c < -24.0f ? HUD_CLASS_LEFT : c > 24.0f ? HUD_CLASS_RIGHT : HUD_CLASS_CENTRE;
-    }
-    hud_prev_x0 = x0;
-    hud_prev_x1 = x1;
-    hud_prev_class = cls;
-    return cls;
-}
-#ifdef PORT_GE_TL
-static int hud_batch_class = -1;    /* anchor class of the pending GE batch */
-static int hud_load_class = -1;     /* anchor class of the last gSPVertex load */
-static float ge_last_mp[4][4];
-static uint32_t ge_list_used; /* bytes written to the GE list since the last (re)start */
-#ifndef BK_LIST_RECYCLE
-#define BK_LIST_RECYCLE (400u * 1024u) /* recycle before the 512KB list fills (max batch ~73KB) */
-#endif /* recycle well before GU_LIST_BYTES (1MB); a per-batch max ~73KB fits the margin */
-extern void gfx_scegu_sync_pending(void);
-#endif
-#if defined(PW64)
-/* GFX_STATE_10000000 (dobjs flagged 0x20, the rocket belt's): Z_UPD, CLR_ON_CVG with CVG_DST_SAVE and a blender that
- * gives the memory colour back -- a depth-only draw (gfx_soft_stencil 4) */
-static inline int gfx_pw64_zonly(uint32_t l) {
-    return (l & 0x03A0) == 0x03A0 && ((l >> 28) & 3) == 1 && ((l >> 20) & 3) == 1;
-}
-#endif
+static bool gfx_ui_mode; /* true between HH_TAG_UI_BEGIN / HH_TAG_UI_END display-list tags (unused by this game) */
 static void gfx_flush(void) {
-#if defined(PW64)
-    { /* the PW64 shadow passes, from the batch's render mode (gfx_sp_set_other_mode flushes on every change) */
-        extern int gfx_soft_stencil;
-        const uint32_t l = rdp.other_mode_l;
-        const uint32_t l16 = l & 0xFFFF;
-        (void)l16;
-        /* 3: the shadow volume's back faces drawn into the depth image (uvGfxStateDrawDL): they clear the depth of
-         * the pixels where the volume ends in front of the surface (outside the shadow) */
-        gfx_soft_stencil = (rdp.color_image_address == rdp.z_buf_address && rdp.z_buf_address != NULL) ? 3
-                           : gfx_pw64_zonly(l) ? 4 : 0;
-    }
-#endif
     if (buf_vbo_len > 0) {
-#ifdef PORT_GE_TL
-        // GE-list overflow guard: a heavy intro (e.g. Toad's Turnpike GP) can
-        // exceed the command list; overflowing corrupts memory -> white-screen
-        // crash on real hardware (the emulator hides it).  Recycle the list
-        // (execute what's queued, start fresh) before it fills.
-        if (ge_list_used + buf_vbo_len + 4096u > BK_LIST_RECYCLE) {
-            gfx_scegu_sync_pending();
-            ge_list_used = 0;
-            memset(ge_last_mp, 0, sizeof(ge_last_mp)); // force GU_PROJECTION re-push below
-        }
-        ge_list_used += buf_vbo_len + 128u; // vertex data + matrix/command overhead
-        // The GE applies MP as GU_PROJECTION to object-space vertices.  Only push
-        // it when it actually changed (the course keeps a constant MP for many
-        // batches) -- redundant pushes bloat the GE list ~2x.
-        float hud_mp[4][4] __attribute__((aligned(16)));
-        const float (*use_mp)[4] = rsp.MP_matrix;
-        if (gfx_hud_anchor && !rsp.is_persp && hud_batch_class >= 0 && hud_batch_class != HUD_CLASS_FULL) {
-            /* Ortho HUD quads: fold the anchor into the projection's x column,
-             * ndc.x' = a * ndc.x + b, so the GE lands them where a uniformly
-             * scaled, edge-anchored 320x240 layout puts them. */
-            float half_w = 0.5f * (float) gfx_current_dimensions.width;
-            float a = hud_scale() * HALF_SCREEN_WIDTH / half_w;
-            float b = (hud_scale() * HALF_SCREEN_WIDTH + hud_shift(hud_batch_class)) / half_w - 1.0f;
-            int i;
-            memcpy(hud_mp, rsp.MP_matrix, sizeof(hud_mp));
-            for (i = 0; i < 4; i++) hud_mp[i][0] = a * rsp.MP_matrix[i][0] + b * rsp.MP_matrix[i][3];
-            use_mp = hud_mp;
-        }
-        if (memcmp(ge_last_mp, use_mp, sizeof(rsp.MP_matrix)) != 0) {
-            void *mp = (void *) ALIGN((unsigned int) sceGuGetMemory(sizeof(rsp.MP_matrix) + 15), 16);
-            memcpy(mp, use_mp, sizeof(rsp.MP_matrix));
-            sceGuSetMatrix(GU_PROJECTION, (const ScePspFMatrix4 *) mp);
-            memcpy(ge_last_mp, use_mp, sizeof(rsp.MP_matrix));
-            ge_list_used += sizeof(rsp.MP_matrix) + 32u;
-        }
-#endif
-
-#ifdef PORT_GFX_DEBUG
-        if (gfx_debug_frame && gfx_colorflush) {
-            // Paint this batch in a unique flat colour so a screenshot identifies it.
-            uint32_t idx = gfx_flush_index;
-            struct RGBA col = { (uint8_t) (32 + (idx * 37) % 224), (uint8_t) (32 + (idx * 91) % 224), (uint8_t) (32 + (idx * 53) % 224), 255 };
-            size_t k;
-            for (k = 0; k < buf_num_vert; k++) buf_vbo[k].color = col;
-            sceGuDisable(GU_TEXTURE_2D);
-            sceGuDisable(GU_BLEND);
-            sceGuDisable(GU_ALPHA_TEST);
-            port_log("  flush %u colour %02X%02X%02X tris %u tex %d cc %08X\n", (unsigned) idx, col.r, col.g, col.b, (unsigned) buf_vbo_num_tris,
-                     rendering_state.textures[0] ? (int) rendering_state.textures[0]->texture_id : -1, (unsigned) tri_state.cc_id);
-        }
-#endif
-        gfx_flush_index++;
         if (gfx_vh_enabled()) gfx_vh[4] = gfx_vh_fnv(gfx_vh[4], buf_vbo, buf_vbo_len);
 #ifdef PORT_PROFILE_DL
         { uint32_t _f0 = port_time_us(); gfx_rapi->draw_triangles((float *)buf_vbo, buf_vbo_len, buf_vbo_num_tris); gfx_prof_flush += port_time_us() - _f0; }
 #else
         gfx_rapi->draw_triangles((float *)buf_vbo, buf_vbo_len, buf_vbo_num_tris);
 #endif
-#ifdef PORT_GFX_DEBUG
-        if (gfx_debug_frame && gfx_colorflush) {
-            sceGuEnable(GU_TEXTURE_2D);
-            rendering_state.shader_program = NULL; // force state re-apply
-            tri_state.valid = false;
-        }
-#endif
         buf_vbo_len = 0;
         buf_num_vert = 0;
         buf_vbo_num_tris = 0;
-#ifdef PORT_GE_TL
-        hud_batch_class = -1;
-#endif
         //unsigned long t1 = get_time();
         /*if (t1 - t0 > 1000) {
             printf("f: %d %d\n", num, (int)(t1 - t0));
@@ -1124,7 +939,7 @@ extern void gfx_scegu_sync_pending(void);
 static void gfx_flush(void);
 static void gfx_set_phase(bool is3d);
 /* Far cull threshold in clip.w. 1e30 = off (the shipped default; no menu
- * wiring). Desktop tuning only: MK64_DRAWDIST=<units>, validated and parsed
+ * wiring). Desktop tuning only: LAMBO_DRAWDIST=<units>, validated and parsed
  * once in gfx_init. SAVESTATE_EXCLUDE: a state saved with the env set must not
  * restore a cull distance into a session without it (round 13). */
 float gfx_draw_dist_w SAVESTATE_EXCLUDE = 1e30f;
@@ -1154,23 +969,19 @@ static struct {
  * up already holds: importing tile 1 could reset the cache and leave rendering_state.textures[0] on a
  * zeroed pool node -- or, the soft backend's ids restarting at 1, on an id a new texture now owns: the
  * draw went out untextured or with the wrong texture. The reset drops both bindings, and the import
- * loops run again when the epoch changes under them. BK_EPOCHFIX=0: before (A/B). */
+ * loops run again when the epoch changes under them. LAMBO_EPOCHFIX=0: before (A/B). */
 static uint32_t gfx_cache_epoch SAVESTATE_EXCLUDE;
 static int gfx_epochfix SAVESTATE_EXCLUDE = -1;
 static bool gfx_epochfix_on(void) {
     if (gfx_epochfix < 0) { const char *e = getenv("LAMBO_EPOCHFIX"); gfx_epochfix = !(e && e[0] == '0'); }
     return gfx_epochfix != 0;
 }
-static int gfx_tex_stress_hold; /* the re-run pass: BK_TEXSTRESS forces no reset (a real one can't fire on an empty arena) */
+static int gfx_tex_stress_hold; /* the re-run pass: LAMBO_TEXSTRESS forces no reset (a real one can't fire on an empty arena) */
 
 static void gfx_texture_cache_reset(bool midframe) {
     if (midframe) {
         gfx_flush();
         gfx_scegu_sync_pending();
-#ifdef PORT_GE_TL
-        memset(ge_last_mp, 0, sizeof(ge_last_mp)); // list restarted -> re-push GU_PROJECTION
-        ge_list_used = 0;
-#endif
         gfx_midframe_resets++;
     }
     texman_clear();
@@ -1321,12 +1132,12 @@ static inline int gfx_tex_slot(int tile) {
  * at its shift RELATIVE to the render tile's (the OoT port 5c60b2c, R29). The Dam draws 9%
  * of its textured triangles at shift 15/15 (x2), and with R29 its cliff rock came out twice
  * as fine: the user preferred the cliffs without it (2026-09-24), so GoldenEye keeps it OFF
- * -- shifts ignored except tile 1's own, as before. BK_TILESHIFT=1 applies R29 (A/B). */
+ * -- shifts ignored except tile 1's own, as before. LAMBO_TILESHIFT=1 applies R29 (A/B). */
 static int gfx_tileshift SAVESTATE_EXCLUDE = -1;
-/* Automobili Lamborghini (2026-10-31): the RDP applies a tile's shift to S/T before its corner, always. PW64's non-mipmapped
- * draws rely on it (the Class B rain curtains' tile 0 is S x4); its texture-LOD draws (the terrain: tile 0 is a detail
- * texture with its own shift over the main texture in tile 1, chosen by gfx_rtile) keep the port's detail/mip path,
- * which already matches angrylion there. Default (2) = shifts on for G_TL_TILE draws only; 1 = all; 0 = none. */
+/* Vendored runtime (2026-10-31): the RDP applies a tile's shift to S/T before its corner, always. Non-mipmapped
+ * draws rely on it (upstream comment cites Class B rain curtains with tile 0 S x4); texture-LOD draws (terrain: tile 0
+ * is a detail texture with its own shift over the main texture in tile 1, chosen by gfx_rtile) keep the detail/mip path.
+ * Default (2) = shifts on for G_TL_TILE draws only; 1 = all; 0 = none. */
 static inline bool gfx_tileshift_on(void) {
     if (gfx_tileshift < 0) {
         const char *e = getenv("LAMBO_TILESHIFT");
@@ -1352,7 +1163,7 @@ static float gfx_tile_shift_scale(uint8_t shift) {
     return shift <= 10 ? 1.0f / (float) (1u << shift) : (float) (1u << (16 - shift));
 }
 
-static int gfx_tilemask SAVESTATE_EXCLUDE = -1; /* OOT_TILEMASK=0: the old whole-tile import (A/B) */
+static int gfx_tilemask SAVESTATE_EXCLUDE = -1; /* LAMBO_TILEMASK=0: the old whole-tile import (A/B) */
 static inline bool gfx_tilemask_on(void) {
     if (gfx_tilemask < 0) { const char *e = getenv("LAMBO_TILEMASK"); gfx_tilemask = !(e && e[0] == '0'); }
     return gfx_tilemask != 0;
@@ -1389,7 +1200,7 @@ static inline void gfx_render_tile_cm(void) {
 }
 
 static inline void gfx_tile_extent(int tile, uint32_t *width, uint32_t *height);
-/* BK_TILECENSUS=1: how often gfx_tile_size's scroll rule below changes a size, and on
+/* LAMBO_TILECENSUS=1: how often gfx_tile_size's scroll rule below changes a size, and on
  * which textures (printed at exit). */
 static int gfx_tilecensus SAVESTATE_EXCLUDE = -1;
 static uint32_t gfx_tilecensus_n SAVESTATE_EXCLUDE;
@@ -1411,7 +1222,7 @@ static void gfx_tilecensus_report(void) {
     fprintf(stderr, "[clip] %u triangles clipped; %u sent by the guard band alone, %u by the near plane alone (R33)\n",
             (unsigned) gfx_clipcensus[0], (unsigned) gfx_clipcensus[1], (unsigned) gfx_clipcensus[2]);
     fprintf(stderr, "[ztexrect] %u texrects into the Z image (R34)\n", (unsigned) gfx_ztexrect_n);
-    fprintf(stderr, "[blend] %u two-tile pre-blends built; %u of tile 0's own image at tile 1's corner (BK_BLENDSAME), %u at a fractional tile-1 offset (BK_BLENDFRAC)\n",
+    fprintf(stderr, "[blend] %u two-tile pre-blends built; %u of tile 0's own image at tile 1's corner (LAMBO_BLENDSAME), %u at a fractional tile-1 offset (LAMBO_BLENDFRAC)\n",
             (unsigned) gfx_blend_census[0], (unsigned) gfx_blend_census[1], (unsigned) gfx_blend_census[2]);
     { extern uint32_t gfx_soft_spanskip_spans, gfx_soft_spanskip_px;
       fprintf(stderr, "[spanskip] %u sprite spans skipped, all taps alpha 0 (%u px; gfx_soft.c span_clear)\n",
@@ -1448,7 +1259,7 @@ static inline void gfx_tile_size(int tile, uint32_t *width, uint32_t *height) {
      * it scrolled (the Star Fox 64 port 7725ecc). Only while the loaded block holds the whole period.
      * Parked 2026-09-24; on since round 12 for GoldenEye's sea (the Frigate's two water
      * tiles have zero-size corners and 32x32 masks: the port drew one texel of it, green).
-     * BK_TILESCROLL=0: off. */
+     * LAMBO_TILESCROLL=0: off. */
     static int sTileScroll SAVESTATE_EXCLUDE = -1;
     if (sTileScroll < 0) { const char *e = getenv("LAMBO_TILESCROLL"); sTileScroll = !(e && e[0] == '0'); }
     if (gfx_tilecensus < 0) {
@@ -1519,7 +1330,7 @@ static inline void gfx_tile_extent(int tile, uint32_t *width, uint32_t *height) 
 /* With the TLUT on, the RDP looks every texel up in it whatever the tile's format says; a
  * 16-bit texel by its high byte (MAME n64 fetch_rgba16_tlut0/1). GoldenEye's sea reads its
  * CI8 water through two RGBA16 tiles that way: the palette's dark blues -- decoded as colour
- * the raw index bytes drew it green (the user's Frigate report, round 12). BK_TLUT16=0: off. */
+ * the raw index bytes drew it green (the user's Frigate report, round 12). LAMBO_TLUT16=0: off. */
 static inline bool gfx_tlut16(uint32_t siz) {
     static int on SAVESTATE_EXCLUDE = -1;
     if (on < 0) { const char *e = getenv("LAMBO_TLUT16"); on = !(e && e[0] == '0'); }
@@ -1593,7 +1404,7 @@ extern int texman_can_hold(unsigned int num, unsigned int bytes);
  * repeats (MIRROR|WRAP) or clamps (MIRROR|CLAMP) the doubled image; the UV
  * scale accounts for the doubling.  Returns the doubling that fits the
  * import buffer (bit 0: S, bit 1: T); 0 falls back to plain repeat. */
-#define GFX_MAX_IMPORT_TEXELS 16384 /* PW64: the 64x256 runway strips */
+#define GFX_MAX_IMPORT_TEXELS 16384 /* largest imported texture (64x256 texels) */
 #define GFX_MAX_MIRROR_TEXELS 16384
 static uint8_t gfx_mirror_flags(uint32_t width, uint32_t height) {
     uint8_t m = 0;
@@ -1618,7 +1429,7 @@ static uint32_t gfx_texture_upload_bytes(int tile, uint32_t fmt, uint32_t siz, u
     return pw * ph * bpp;
 }
 
-/* BK_TEXSTRESS=<n> (tests): reset the texture cache every n new imports, as a long session's full
+/* LAMBO_TEXSTRESS=<n> (tests): reset the texture cache every n new imports, as a long session's full
  * arena does (OoT 2b69f7b's gfx_tex_stress) -- a reset only forces re-imports, so a stressed sweep
  * must draw the same frames as a normal one. */
 static bool gfx_tex_stress(void) {
@@ -1711,59 +1522,6 @@ static bool gfx_texture_cache_lookup(int tile, struct TextureHashmapNode **n, co
 /* (No odd-row swap for dxt-0 block loads: GoldenEye's texSwapAltRowBytes, which pre-swaps
  * them for the RDP, is off under PORT, so textures stay linear in memory. DKR be3afca's
  * sampler swap would scramble them: the file select's photos.) */
-
-#ifdef PORT_GFX_DEBUG
-#include <stdio.h>
-#include "port.h"
-/* On a debug frame, write every imported texture (as converted for the GE)
- * to PORT_SAVE_DIR/tex/ so broken textures can be inspected by eye. */
-static void gfx_debug_dump_texture(const uint16_t *p16, const uint32_t *p32, uint32_t width, uint32_t height, uint8_t fmt, uint8_t siz, const uint8_t *src) {
-    static int sCount;
-    char name[96];
-    FILE *fp;
-    uint32_t x, y;
-    { static long want = -2; /* BK_TEXDUMP=<hex source address>: that texture's imports (tests) */
-      if (want == -2) { const char *e = getenv("LAMBO_TEXDUMP"); want = e ? (long) strtoul(e, NULL, 16) : -1; }
-      if (want >= 0 && (uintptr_t) src == (uintptr_t) want) gfx_dump_textures = 1; else if (want >= 0) return; }
-    if (!gfx_dump_textures || sCount >= 600) {
-        return;
-    }
-    if (sCount == 0) {
-        extern void port_fs_mkdir(const char *path);
-        port_fs_mkdir(port_save_path("tex"));
-    }
-    {
-        extern unsigned int psp_tex_bound;
-        snprintf(name, sizeof(name), "%s" "tex/t%03d_id%u_fmt%u_siz%u_%ux%u_%08x.ppm", port_save_dir(), sCount++, psp_tex_bound, fmt, siz, (unsigned) width, (unsigned) height, (unsigned) (uintptr_t) src);
-    }
-    fp = fopen(name, "wb");
-    if (fp == NULL) {
-        return;
-    }
-    fprintf(fp, "P6\n%u %u\n255\n", (unsigned) width, (unsigned) height);
-    for (y = 0; y < height; y++) {
-        for (x = 0; x < width; x++) {
-            uint8_t rgb[3];
-            if (p16 != NULL) {
-                uint16_t p = p16[y * width + x]; // PSP 5551: r low
-                rgb[0] = (p & 0x1F) << 3;
-                rgb[1] = ((p >> 5) & 0x1F) << 3;
-                rgb[2] = ((p >> 10) & 0x1F) << 3;
-                if (!(p & 0x8000)) { rgb[0] = 255; rgb[1] = 0; rgb[2] = 255; } // alpha 0 -> magenta
-            } else {
-                uint32_t p = p32[y * width + x];
-                rgb[0] = p & 0xFF; rgb[1] = (p >> 8) & 0xFF; rgb[2] = (p >> 16) & 0xFF;
-                if ((p >> 24) == 0) { rgb[0] = 255; rgb[1] = 0; rgb[2] = 255; }
-            }
-            fwrite(rgb, 1, 3, fp);
-        }
-    }
-    fclose(fp);
-    port_log("  dumped %s\n", name);
-}
-#else
-#define gfx_debug_dump_texture(a, b, c, d, e, f, g) ((void) 0)
-#endif
 
 static uint32_t tex_bytes_per_row(uint32_t width, uint32_t siz) {
     switch (siz) {
@@ -1882,7 +1640,7 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
             stride = tex_bytes_per_row(width, siz);
         }
     }
-#if defined(PW64) || defined(LAMBO)
+#if defined(LAMBO)
     /* A LoadBlock with dxt 0 leaves every row in TMEM as it is in DRAM, and the RDP samples the odd rows with their
      * 32-bit words swapped (the TMEM interleave): the data is stored pre-swapped for that (Pilotwings 64's HUD labels,
      * Automobili Lamborghini's track textures). Read the odd rows the way the RDP does. LAMBO_ODDSWAP=0: linear (as before). */
@@ -1932,7 +1690,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
                 }
             }
             gfx_upload_maybe_mirrored(out32, width, height, 4, GU_PSM_8888, mirror);
-            gfx_debug_dump_texture(NULL, out32, width, height, fmt, siz, src);
             return;
         }
         for (y = 0; y < height; y++) {
@@ -1942,7 +1699,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
             }
         }
         gfx_upload_maybe_mirrored(out16, width, height, 2, GU_PSM_5551, mirror);
-        gfx_debug_dump_texture(out16, NULL, width, height, fmt, siz, src);
         return;
     }
     if (fmt == G_IM_FMT_RGBA && siz == G_IM_SIZ_16b) {
@@ -1953,14 +1709,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
             }
         }
         gfx_upload_maybe_mirrored(out16, width, height, 2, GU_PSM_5551, mirror);
-        gfx_debug_dump_texture(out16, NULL, width, height, fmt, siz, src);
-#ifdef PORT_INPUT_SCRIPT
-        if (gfx_dump_textures && width == 32 && height == 32 && !gDebugTex32Valid) {
-            memcpy(gDebugTex32, out16, 32 * 32 * 2);
-            gDebugTex32Valid = 1;
-            port_log("debug: captured 32x32 texture from %p\n", src);
-        }
-#endif
         return;
     }
     if (fmt == G_IM_FMT_CI) {
@@ -1976,7 +1724,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
                 }
             }
             gfx_upload_maybe_mirrored(out32, width, height, 4, GU_PSM_8888, mirror);
-            gfx_debug_dump_texture(NULL, out32, width, height, fmt, siz, src);
             return;
         }
         for (y = 0; y < height; y++) {
@@ -1987,12 +1734,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
             }
         }
         gfx_upload_maybe_mirrored(out16, width, height, 2, GU_PSM_5551, mirror);
-#ifdef PORT_INPUT_SCRIPT
-        if (gfx_dump_textures && width == 64 && height == 32 && siz == G_IM_SIZ_8b && gDebugKartTexCount < 2) {
-            memcpy(gDebugKartTex[gDebugKartTexCount++], out16, 64 * 32 * 2);
-        }
-#endif
-        gfx_debug_dump_texture(out16, NULL, width, height, fmt, siz, src);
         return;
     }
     {
@@ -2041,7 +1782,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
         }
     }
     gfx_upload_maybe_mirrored(out32, width, height, 4, GU_PSM_8888, mirror);
-    gfx_debug_dump_texture(NULL, out32, width, height, fmt, siz, src);
 }
 
 #if defined(HH_XRAM)
@@ -2135,7 +1875,6 @@ static void import_texture_any(int tile, uint8_t mirror) {
         if (rdp.loaded_texture[slot].size_bytes + 64 > span) span = rdp.loaded_texture[slot].size_bytes + 64;
         if (span > sizeof(xbuf)) span = sizeof(xbuf);
     }
-    { extern int gfx_dump_textures; static int on = -1; if (on < 0) on = getenv("LAMBO_TEXDUMPALL") != NULL; if (on) gfx_dump_textures = 1; }
     hh_xram_get(xbuf, (uint32_t)(uintptr_t) src, span);
     rdp.loaded_texture[slot].addr = xbuf;
     hh_mask_alpha = (tile == 0 && hh_tile1_alpha_mask(width, height)) ? hh_mask_buf : NULL;
@@ -2159,7 +1898,7 @@ static void import_texture_fmt(int tile);
 /* With the TLUT on, the RDP reads a 4- or 8-bit texel as a palette index whatever the tile's format says
  * (angrylion fetch_texel: tlut_en takes the CI path). BK's pause menu draws its item icons (egg, feathers,
  * jinjo, skull, the B button) from RGBA4/I8-tagged tiles with a TLUT loaded: decoded as RGBA4 they came out
- * as stripes or clear. BK_TLUTANY=0: off. */
+ * as stripes or clear. LAMBO_TLUTANY=0: off. */
 static void import_texture(int tile) {
     static int on SAVESTATE_EXCLUDE = -1;
     if (on < 0) { const char *e = getenv("LAMBO_TLUTANY"); on = !(e && e[0] == '0'); }
@@ -2214,7 +1953,7 @@ static bool gfx_tile1_importable(void) {
  * The Frigate's sea (the sky code, fixed corners), the Dam's and Complex's water (texture
  * 1511) and the Caverns' (1508), both corners scrolling. Tile 1 could not be imported apart,
  * so the port skipped the pre-blend and drew tile 0 alone: still water (round 14, the
- * Frigate). The palette is not compared (the port keeps one). BK_BLENDSAME=0: skip it (A/B). */
+ * Frigate). The palette is not compared (the port keeps one). LAMBO_BLENDSAME=0: skip it (A/B). */
 static int gfx_blendsame SAVESTATE_EXCLUDE = -1;
 static bool gfx_tile1_same_image(void) {
     const __typeof__(rdp.tiles[1]) *t1 = &rdp.tiles[1];
@@ -2310,7 +2049,7 @@ extern bool gfx_soft_blend_textures(uint32_t dst, uint32_t id0, uint32_t id1, in
 /* Tile 1's corner past tile 0's in quarter texels beyond the whole ones (the corners are
  * U10.2). The pre-blend is built on tile 0's texels, so tile 1 was read at the whole-texel
  * offset: the sea's tile 1 sits half a texel off in both axes. Used where it is exact to
- * sample tile 1 bilinearly there: filtered and unshifted. BK_BLENDFRAC=0: whole texels (A/B). */
+ * sample tile 1 bilinearly there: filtered and unshifted. LAMBO_BLENDFRAC=0: whole texels (A/B). */
 static int gfx_blendfrac SAVESTATE_EXCLUDE = -1;
 
 /* Cycle 1 mixes TEXEL0 and TEXEL1 (OoT's room/water/effect combiners): bind a
@@ -2472,7 +2211,7 @@ static inline float dot(const float a[3], const float b[3])
 /* The RSP normalizes a light or lookat direction at any length. The directions are taken into model
  * space through the modelview, so for a model drawn at a small scale they come out ~0.003 long; the
  * old 1e-5 floor on the squared length then skipped the normalize and n.l came out ~0: no directional
- * light and no texgen shine, one flat colour (OoT 6f1ac0e, the lead's X31). BK_NORMALIZE=0: the old floor. */
+ * light and no texgen shine, one flat colour (OoT 6f1ac0e, the lead's X31). LAMBO_NORMALIZE=0: the old floor. */
 static int gfx_norm_any SAVESTATE_EXCLUDE = -1;
 static void gfx_normalize_vector(float v[3]) {
     float dot = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
@@ -2501,7 +2240,6 @@ static void calculate_normal_dir(const Light_t *light, float coeffs[3]) {
     gfx_normalize_vector(coeffs);
 }
 
-#if !defined(TARGET_PSP)
 static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4][4]) {
     float tmp[4][4];
     for (int i = 0; i < 4; i++) {
@@ -2514,31 +2252,6 @@ static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4
     }
     memcpy(res, tmp, sizeof(tmp));
 }
-#else
-static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4][4]) {
-	__asm__ volatile (
-        ".set			push\n"					// save assember option
-        ".set			noreorder\n"			// suppress reordering
-		"lv.q   R000, 0  + %1\n"
-		"lv.q   R001, 16 + %1\n"
-		"lv.q   R002, 32 + %1\n"
-		"lv.q   R003, 48 + %1\n"
-
-		"lv.q   R100, 0  + %2\n"
-		"lv.q   R101, 16 + %2\n"
-		"lv.q   R102, 32 + %2\n"
-		"lv.q   R103, 48 + %2\n"
-
-		"vmmul.q   M700, M000, M100\n"
-
-		"sv.q   R700, 0  + %0\n"
-		"sv.q   R701, 16 + %0\n"
-		"sv.q   R702, 32 + %0\n"
-		"sv.q   R703, 48 + %0\n"
-        ".set			pop\n"					// restore assember option
-		: "=m" (*res) : "m" (*a) ,"m" (*b) : "memory" );
-}
-#endif
 
 static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
     float matrix[4][4] __attribute__((aligned(16)));
@@ -2576,31 +2289,8 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
             float wx = rsp.P_matrix[0][3], wy = rsp.P_matrix[1][3], wz = rsp.P_matrix[2][3];
             rsp.is_persp = (wx * wx + wy * wy + wz * wz) > 0.01f;
         }
-#if defined(TARGET_PSP)
-        /* Allocate space in DL for current proj matrix */
-        void *matrix_inline = (void *)ALIGN((unsigned int)sceGuGetMemory(sizeof(rsp.P_matrix)+15), 16);
-        memcpy(matrix_inline, rsp.P_matrix, sizeof(rsp.P_matrix));
-#if defined(PORT_GE_TL) && defined(PORT_GE_TL_ASPECT)
-        {
-            float k = (4.0f / 3.0f) / ((float) gfx_current_dimensions.width / (float) gfx_current_dimensions.height);
-            float (*Pm)[4] = (float (*)[4]) matrix_inline;
-            Pm[0][0] *= k; Pm[1][0] *= k; Pm[2][0] *= k; Pm[3][0] *= k;
-        }
-#endif
-#ifdef PORT_GE_TL
-        (void) matrix_inline;
         gfx_flush(); // triangles buffered so far belong to the previous matrix
-#else
-        gfx_flush(); // triangles buffered so far belong to the previous matrix
-        sceGuSetMatrix(GU_PROJECTION, (const ScePspFMatrix4 *)matrix_inline);
-#endif
-#else  /* !TARGET_PSP: software rasterizer — CPU transform uses rsp.MP_matrix directly, no GE upload */
-        gfx_flush(); // triangles buffered so far belong to the previous matrix
-#endif
     } else { // G_MTX_MODELVIEW
-#ifdef PORT_GE_TL
-        gfx_flush(); // draw pending verts with the CURRENT modelview before it changes
-#endif
         if ((parameters & G_MTX_PUSH) && rsp.modelview_matrix_stack_size < 11) {
             ++rsp.modelview_matrix_stack_size;
             memcpy(rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1], rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 2], sizeof(matrix));
@@ -2613,15 +2303,10 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
         rsp.lights_changed = 1;
     }
     gfx_matrix_mul(rsp.MP_matrix, rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1], rsp.P_matrix);
-    // Under BK_TL the GE applies MP as GU_PROJECTION on object-space vertices;
-    // it is (re)set per batch in gfx_flush from the current rsp.MP_matrix.
 }
 
 static void gfx_sp_pop_matrix(uint32_t count) {
     if (gfx_debug_frame) port_log("  popmtx %u stack %d\n", (unsigned) count, (int) rsp.modelview_matrix_stack_size);
-#ifdef PORT_GE_TL
-    gfx_flush(); // draw pending verts with the current modelview before popping
-#endif
     /* The RSP never pops its last matrix (F3DEX2: a pop at the bottom of the stack does nothing). Popping to 0
      * made the next G_MTX load write modelview_matrix_stack[-1], the 64 bytes before it in rsp, and a pop at 0
      * left MP_matrix stale (Majora's Mask 1.0.0: the renderer's texture pointers became matrix floats and the
@@ -2688,20 +2373,13 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
     // matrix is constant across a gSPVertex load); the per-vertex asm below
     // only loads the vertex and multiplies.  The lighting path calls helpers
     // that may touch the VFPU, so it reloads afterwards (see below).
-#if defined(TARGET_PSP)
-    __asm__ volatile (
-        "lv.q  c700,  0 + %0\n" "lv.q  c710, 16 + %0\n" "lv.q  c720, 32 + %0\n" "lv.q  c730, 48 + %0\n"
-        "lv.q  c400,  0 + %1\n" "lv.q  c410, 16 + %1\n" "lv.q  c420, 32 + %1\n" "lv.q  c430, 48 + %1\n"
-        :: "m"(*rsp.MP_matrix), "m"(*rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1])
-    );
-#endif
-#if (defined(__ARM_NEON) || defined(__ARM_NEON__)) && !defined(PORT_GE_CULL)
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
     /* the batch's two matrices, row by row in NEON registers (see the transform below) */
     const float (*const _MPn)[4] = rsp.MP_matrix;
     const float (*const _MVn)[4] = rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1];
     const float32x4_t mp0 = vld1q_f32(_MPn[0]), mp1 = vld1q_f32(_MPn[1]), mp2 = vld1q_f32(_MPn[2]), mp3 = vld1q_f32(_MPn[3]);
     const float32x4_t mv0 = vld1q_f32(_MVn[0]), mv1 = vld1q_f32(_MVn[1]), mv2 = vld1q_f32(_MVn[2]), mv3 = vld1q_f32(_MVn[3]);
-    static int sVtxNeon = -1; /* BK_VTXNEON=0: the scalar transform and clip flags (the device bench) */
+    static int sVtxNeon = -1; /* LAMBO_VTXNEON=0: the scalar transform and clip flags (the device bench) */
     if (sVtxNeon < 0) { const char *e = getenv("LAMBO_VTXNEON"); sVtxNeon = !(e && e[0] == '0'); }
 #endif
     for (size_t i = 0; i < n_vertices; i++, dest_index++) {
@@ -2715,15 +2393,6 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
         temp_vec[2] = v->ob[2];
         temp_vec[3] = 1.0f;
 
-#ifndef PORT_GE_CULL
-#if defined(TARGET_PSP)
-        __asm__ volatile (
-            "lv.q  c200, %2\n"
-            "vtfm4.q c000, e700, c200\n" "vtfm4.q c100, e400, c200\n"
-            "sv.q  c000, %0\n" "sv.q  c100, %1\n"
-            : "=m"(*proj_vec), "=m"(*view_vec) : "m"(*temp_vec)
-        );
-#else
         /* proj = MP * v (clip), view = MV * v.  N64 row-vector convention:
          * out[c] = sum_j v[j] * M[j][c] (matches the C reference at gfx_debug_frame). */
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
@@ -2743,7 +2412,6 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
                 view_vec[_c] = temp_vec[0]*_MV[0][_c] + temp_vec[1]*_MV[1][_c] + temp_vec[2]*_MV[2][_c] + temp_vec[3]*_MV[3][_c];
             }
         }
-#endif
         /* Aspect widening is only meaningful for the perspective 3D world
          * (it trades a wider FOV for the square screen). Ortho draws -- the
          * whole MK64 HUD is ortho quads via set_matrix_hud_screen() -- already
@@ -2751,7 +2419,7 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
          * widening them just overspills the screen edges: on a square output the item
          * box, position number and corner portraits clipped off. No-op at 4:3
          * (desktop 320x240), so it only changes the narrow CONVERT screen. */
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
         const float x = proj_vec[0]; /* GE builds its perspectives for the output (hh_screen.c) */
 #else
         const float x = (rsp.is_persp && !gfx_ui_mode) ? gfx_adjust_x_for_aspect_ratio(proj_vec[0]) : proj_vec[0];
@@ -2761,11 +2429,7 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
         float w = proj_vec[3];
         if (rsp.geometry_mode & G_FOG) {
             /* RSP fog: replace the shade alpha with the distance fog factor
-             * (fog_z = z/w * mul + offset, 0..255). Was only computed on the
-             * PORT_GE_TL path -- without it the fog blend in gfx_emit_vertex
-             * used the model's baked alpha as a constant fog amount, pulling
-             * whole fogged courses toward the fog colour (Toad's Turnpike
-             * rendered near-black, device round 3). */
+             * (fog_z = z/w * mul + offset, 0..255). */
             float winv = (w > -0.001f && w < 0.001f) ? 32767.0f : 1.0f / w;
             float fog_z;
             if (winv < 0.0f) winv = 32767.0f;
@@ -2774,16 +2438,6 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
             if (fog_z > 255.0f) fog_z = 255.0f;
             fog_alpha = (int) fog_z;
         }
-#else
-#ifndef PORT_GE_TL
-        __asm__ volatile (
-            "lv.q  c200, %1\n"
-            "vtfm4.q c100, e400, c200\n"
-            "sv.q  c100, %0\n"
-            : "=m"(*view_vec) : "m"(*temp_vec)
-        );
-#endif
-#endif
 
         short U = v->tc[0] * rsp.texture_scaling_factor.s >> 16;
         short V = v->tc[1] * rsp.texture_scaling_factor.t >> 16;
@@ -2799,7 +2453,7 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
                 /* Texgen axes: the task's lookat (the DMEM default, or gSPLookAt), s from LOOKATX
                  * and t from LOOKATY -- what the console's own F3D microcode does (checked against
                  * the z64 LLE reference running GE's microcode: the Nintendo logo's chrome ends
-                 * light up; the fixed axes left them dark). BK_LOOKAT=0: the SM64 port's fixed
+                 * light up; the fixed axes left them dark). LAMBO_LOOKAT=0: the SM64 port's fixed
                  * eye-space axes, s from x (transposed against its own guLookAtReflect(up = x));
                  * 2: s from LOOKATY. Texgen lives inside the lighting path, as in F3D: the RSP
                  * generates s/t only with G_LIGHTING on, so the coefficients update with the lights. */
@@ -2813,13 +2467,6 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
                 rsp.lights_changed = false;
             }
             // calculate_normal_dir may have used the VFPU; reload the matrices.
-#if defined(TARGET_PSP)
-            __asm__ volatile (
-                "lv.q  c700,  0 + %0\n" "lv.q  c710, 16 + %0\n" "lv.q  c720, 32 + %0\n" "lv.q  c730, 48 + %0\n"
-                "lv.q  c400,  0 + %1\n" "lv.q  c410, 16 + %1\n" "lv.q  c420, 32 + %1\n" "lv.q  c430, 48 + %1\n"
-                :: "m"(*rsp.MP_matrix), "m"(*rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1])
-            );
-#endif
 
             unsigned int r = rsp.current_lights[rsp.current_num_lights - 1].col[0];
             unsigned int g = rsp.current_lights[rsp.current_num_lights - 1].col[1];
@@ -2869,11 +2516,8 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
         // screen-sized coords that would spuriously flag as far off-screen and
         // get trivially rejected (deleting the whole skybox).
         d->clip_rej = 0;
-#ifndef PORT_GE_CULL
         // Clip-space coords: the CPU winding cull (gfx_sp_tri1) and the homogeneous
         // clipper (clipToHyperPlane reads &_x as a vec4) both operate on these.
-        // beckerd's shipping GE config sets them in the PORT_GE_TL branch; the
-        // pure-CPU config (our software build) must set them here.
         d->_x = proj_vec[0];
         d->_y = proj_vec[1];
         d->_z = proj_vec[2];
@@ -2938,73 +2582,11 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
             if (z > w) rej |= Z_NEG;
             d->clip_rej = rej;
         }
-#endif
 
-#ifdef PORT_GE_TL
-        d->x = v->ob[0]; // object space; the GE does modelview*projection
-        d->y = v->ob[1];
-        d->z = v->ob[2];
-        d->w = 1.0f;
-        // The GE can't near-clip MK64's non-standard projection (its large w
-        // offset keeps clip.w > 0 behind the eye), so behind-camera geometry
-        // would project to stretched garbage.  Compute just the view-space Z
-        // cheaply (one dot product, not a full transform) and flag verts at or
-        // behind the near plane so tri1 can drop those triangles.
-        d->clip_rej = 0;
-        if (rsp.is_persp) {
-            // MK64 folds the camera into the projection: clip = MP * obj, and the
-            // modelview is identity for the static course.  One VFPU vtfm4 (c700
-            // holds MP, loaded once per batch) computes clip.x/y/z/w -- much
-            // cheaper than 3 scalar dot products.  x/y/w give the homogeneous
-            // winding for CPU back-face culling; w is the near-plane distance.
-            __asm__ volatile (
-                "lv.q  c200, %1\n"
-                "vtfm4.q c100, e700, c200\n"
-                "sv.q  c100, %0\n"
-                : "=m"(*proj_vec) : "m"(*temp_vec)
-            );
-            d->_x = proj_vec[0];
-            d->_y = proj_vec[1];
-            d->_z = proj_vec[2];
-            d->_w = proj_vec[3]; // clip.w = signed near-plane distance
-            if (rsp.geometry_mode & G_FOG) {
-                // The RSP overwrites the shade alpha with the fog factor
-                // (fog_z = z/w * mul + offset, 0..255 = none..full fog); the
-                // fog render modes then blend toward the fog colour by it
-                // (see tri_state.use_fog in gfx_emit_vertex).
-                float w = proj_vec[3];
-                float winv = (w > -0.001f && w < 0.001f) ? 32767.0f : 1.0f / w;
-                float fog_z;
-                if (winv < 0.0f) winv = 32767.0f;
-                fog_z = proj_vec[2] * winv * rsp.fog_mul + rsp.fog_offset;
-                if (fog_z < 0.0f) fog_z = 0.0f;
-                if (fog_z > 255.0f) fog_z = 255.0f;
-                fog_alpha = (int) fog_z;
-            }
-            {
-                float wz = (1.0f - BK_DEPTH_EPS) * proj_vec[3];
-                // Behind the eye, or nearer than the game's near plane (z_ndc < -1).
-                if (proj_vec[3] < BK_TL_NEAR || proj_vec[2] + wz < 0.0f) d->clip_rej = Z_POS;
-                // Beyond the far plane (z_ndc > 1): the GE would drop the whole triangle.
-                if (wz - proj_vec[2] < 0.0f) d->clip_rej |= Z_NEG;
-            }
-        } else if (gfx_hud_anchor) {
-            /* Ortho HUD element: clip.x (w == 1) tells which screen edge it belongs to. */
-            __asm__ volatile (
-                "lv.q  c200, %1\n"
-                "vtfm4.q c100, e700, c200\n"
-                "sv.q  c100, %0\n"
-                : "=m"(*proj_vec) : "m"(*temp_vec)
-            );
-            d->_x = proj_vec[3] != 0.0f ? proj_vec[0] / proj_vec[3] : proj_vec[0];
-            d->_w = proj_vec[3];
-        }
-#else
         d->x = view_vec[0]; // view space; the GE applies the projection
         d->y = view_vec[1];
         d->z = view_vec[2];
         d->w = -view_vec[2]; // camera distance, for LOD
-#endif
         if (gfx_debug_frame) {
             static int n;
             if (proj_vec[3] != 1.0f && n++ < 6) {
@@ -3028,12 +2610,10 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
             }
         }
 
-#ifndef PORT_GE_CULL
         d->_x = x;
         d->_y = y;
         d->_z = z;
         d->_w = w;
-#endif
 
         /*@Note: this is a trainwreck*/
         /*if (rsp.geometry_mode & G_FOG) {
@@ -3086,18 +2666,6 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
 #ifdef PORT_PROFILE_DL
     gfx_prof_vtx += port_time_us() - _pv0;
     gfx_prof_vtxcount += n_vertices;
-#endif
-#ifdef PORT_GE_TL
-    if (gfx_hud_anchor && !rsp.is_persp) {
-        float x0 = 1e9f, x1 = -1e9f;
-        size_t i;
-        for (i = 0; i < n_vertices; i++) {
-            float x = (rsp.loaded_vertices[dest_index - n_vertices + i]._x + 1.0f) * HALF_SCREEN_WIDTH;
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-        }
-        hud_load_class = hud_class(x0, x1);
-    }
 #endif
 }
 
@@ -3192,7 +2760,7 @@ static void gfx_eval_cycle2(const struct RGBA *shade, int lod, struct RGBA *out)
     }
 }
 
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
 /* GoldenEye: the whole RDP combiner, both cycles, per vertex from the raw muxes. The compiled
  * cc_id has 3-bit slots (0, TEXEL0/1, PRIM, SHADE, ENV, TEXEL0_ALPHA, LOD) and read GE's
  * gun/character combiner, lerp(ENV, TEXEL0, SHADE_ALPHA) * SHADE, as plain ENV: black
@@ -3260,7 +2828,7 @@ static void raw_cycle_ref(const uint8_t *m, const struct RGBA *shade, int lod, c
 
 /* One RGB input as three bytes: raw_rgb_in's cases once per slot instead of once per channel (round 34:
  * raw_cycle was 2% of the device frame). A per-channel input points at its colour, a single-value one
- * at bc[slot], filled with that value. The same values as raw_rgb_in, so the same results. BK_RAWFAST=0:
+ * at bc[slot], filled with that value. The same values as raw_rgb_in, so the same results. LAMBO_RAWFAST=0:
  * raw_cycle_ref. */
 static inline const uint8_t *raw_rgb_src(uint8_t mux, int slot, const uint8_t *shade, int lod, const uint8_t *comb,
                                          int tc, int ta, uint8_t *bc) {
@@ -3330,8 +2898,8 @@ static void gfx_eval_raw_ref(const struct RGBA *shade, int lod, int tc, int ta, 
 /* The combiner compiled per state (round 37, the other ports' vc_* form): raw_rgb_in / raw_a_in turned
  * into byte offsets into one input array, once per cc1/cc2/prim/env/lod-frac/cycle state; a vertex then
  * runs 8 (a - b) * c / 255 + d lines per cycle straight from the array. The same inputs and the same
- * arithmetic as raw_cycle_ref, so the same bytes. BK_RAWFAST=2 (default) this, 1 the per-slot sources
- * (round 34), 0 raw_cycle_ref; BK_RAWCHK=1: every result also from the reference, mismatches counted. */
+ * arithmetic as raw_cycle_ref, so the same bytes. LAMBO_RAWFAST=2 (default) this, 1 the per-slot sources
+ * (round 34), 0 raw_cycle_ref; LAMBO_RAWCHK=1: every result also from the reference, mismatches counted. */
 enum { RI_SHADE = 0, RI_COMB = 4, RI_TC = 8, RI_TA = 9, RI_LOD = 10, RI_ZERO = 11, RI_ONE = 12, RI_HALF = 13,
        RI_PRIM = 14, RI_ENV = 18, RI_PLF = 22, RI_N = 24 };
 static uint8_t raw_rgb_idx(uint8_t mux, int slot, int ch) { /* raw_rgb_in, as an offset */
@@ -3379,7 +2947,7 @@ static struct {
 static int sRawChk SAVESTATE_EXCLUDE = -1;
 static unsigned long sRawChkN SAVESTATE_EXCLUDE, sRawChkBad SAVESTATE_EXCLUDE;
 static void raw_chk_report(void) {
-    fprintf(stderr, "[gfx] BK_RAWCHK: %lu combiner results checked, %lu differ\n", sRawChkN, sRawChkBad);
+    fprintf(stderr, "[gfx] LAMBO_RAWCHK: %lu combiner results checked, %lu differ\n", sRawChkN, sRawChkBad);
 }
 static void raw_prog_build(const uint32_t *st) {
     const uint8_t *m[2] = { rdp.cc1, rdp.cc2 };
@@ -3444,7 +3012,7 @@ static void gfx_eval_raw(const struct RGBA *shade, int lod, int tc, int ta, stru
  * raw_cycle was 12% of the Cradle's instructions, ~770 a vertex, and a vertex is emitted once
  * for every triangle it is in). Both results -- C (texel 255) and K (texel 0) -- depend only on
  * the shade, the lod and the combiner state snapshotted here, so an entry is reused while that
- * state is unchanged: exact by construction, whichever code path wrote the state. BK_RAWMEMO=0:
+ * state is unchanged: exact by construction, whichever code path wrote the state. LAMBO_RAWMEMO=0:
  * off (A/B). */
 static uint32_t sRawMemoState[7] SAVESTATE_EXCLUDE; /* cc1, cc2, prim, env, lod frac + 2-cycle: word compares, no libc */
 static struct { uint32_t shade, gen; int lod; bool tex; struct RGBA c, k; } sRawMemo[256] SAVESTATE_EXCLUDE;
@@ -3531,7 +3099,7 @@ static void gfx_eval_vertex_color(uint32_t cc_id, const struct RGBA *shade, int 
 
 uint32_t gfx_prof_rebuilds;
 
-static int gfx_seamfix(void) { /* the scissor and texrect edge rules; BK_SEAMFIX=0 turns them off (A/B) */
+static int gfx_seamfix(void) { /* the scissor and texrect edge rules; LAMBO_SEAMFIX=0 turns them off (A/B) */
     static int s = -1;
     if (s < 0) { const char *e = getenv("LAMBO_SEAMFIX"); s = !(e && e[0] == '0'); }
     return s;
@@ -3545,7 +3113,7 @@ static int gfx_seamfix(void) { /* the scissor and texrect edge rules; BK_SEAMFIX
  * against the world and went behind walls when walking into them (device round 10; more often
  * once the near plane stopped clipping close walls, which now reach depth 0 as on the RDP).
  * Writes stay Z_UPD under a passed test (the rasterizer writes only where it tests; GoldenEye
- * sets no Z_UPD without Z_CMP -- BK_TILECENSUS counts it). BK_ZCMP=0: the old rule (A/B). */
+ * sets no Z_UPD without Z_CMP -- LAMBO_TILECENSUS counts it). LAMBO_ZCMP=0: the old rule (A/B). */
 static int gfx_zcmp SAVESTATE_EXCLUDE = -1;
 static inline bool gfx_depth_test_on(void) {
     if (gfx_zcmp < 0) { const char *e = getenv("LAMBO_ZCMP"); gfx_zcmp = !(e && e[0] == '0'); }
@@ -3562,7 +3130,7 @@ static inline bool gfx_depth_test_on(void) {
 /* Set by the game each task (hh_gfx.c): this frame is a front-end screen of 2D-like images on
  * 3D models, drawn with the N64's own texture filter (gfx_soft sN64Filter). */
 int gfx_front_n64filter;
-/* gSPTexture's level (the mip levels the draw may read, minus 1): the RDP's last LOD tile (BK_MIPLOD) */
+/* gSPTexture's level (the mip levels the draw may read, minus 1): the RDP's last LOD tile (LAMBO_MIPLOD) */
 static uint8_t gfx_tex_level;
 
 static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
@@ -3616,7 +3184,7 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
         rdp.viewport_or_scissor_changed = false;
     }
     uint32_t cc_id = rdp.combine_mode;
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     /* The shader only picks the per-pixel texel use (texel x vertex, texel alpha as colour,
      * none); the colours come from gfx_eval_raw per vertex (colour mode 3). */
     {
@@ -3641,7 +3209,7 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
     // ground gradient show through as green patches (issue #1).
     bool two_cycle = (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_2CYCLE;
     bool use_alpha = two_cycle ? ((rdp.other_mode_l >> 16) & 3) == G_BL_1MA : ((rdp.other_mode_l >> 18) & 3) == G_BL_1MA;
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     /* Without FORCE_BL the RDP blends only partly covered (edge) pixels: a fully covered
      * pixel takes the blender's first input as is (angrylion z_compare: blend_en =
      * force_blend || (!overflow && antialias_en && farther)). GE's room geometry uses
@@ -3687,11 +3255,11 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
         gfx_rapi->set_use_alpha(use_alpha);
         rendering_state.alpha_blend = use_alpha;
     }
-    {   /* BK_FILLRULE (gfx_soft.c own_edge): a blended or alpha-tested draw without AA_EN -- the RDP writes such a
+    {   /* LAMBO_FILLRULE (gfx_soft.c own_edge): a blended or alpha-tested draw without AA_EN -- the RDP writes such a
          * pixel only when one fixed sample of it is covered, so each pixel along an edge two triangles share is drawn
          * once (a see-through quad's diagonal through pixel centres was blended twice: a one-pixel line across it).
          * With AA_EN both triangles write the pixel they share (partial coverage each): left as it was.
-         * BK_FILLRULE=0: every draw takes the inclusive row solve, as before. */
+         * LAMBO_FILLRULE=0: every draw takes the inclusive row solve, as before. */
         static int sFillRule = -1;
         extern void gfx_soft_set_own_edges(bool on);
         if (sFillRule < 0) { const char *e = getenv("LAMBO_FILLRULE"); sFillRule = !(e != NULL && e[0] == '0'); }
@@ -3705,11 +3273,11 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
     uint8_t num_inputs;
     bool used_textures[2];
     gfx_rapi->shader_get_info(prg, &num_inputs, used_textures);
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     /* With the RDP's LOD on (G_TL_LOD), GoldenEye's TEXEL1 is the next mip level of TEXEL0's
      * image (drawn from level 0 and gfx_soft's own mips). With it off, TEXEL1 is a texture of
      * its own: the explosions multiply their IA8 flame by a 16x14 RGBA16 colour map on tile 1
-     * -- without it they drew grey (device round 10). BK_TEXEL1=0: never (A/B). */
+     * -- without it they drew grey (device round 10). LAMBO_TEXEL1=0: never (A/B). */
     static int sTexel1 = -1;
     if (sTexel1 < 0) { const char *e = getenv("LAMBO_TEXEL1"); sTexel1 = !(e && e[0] == '0'); }
     bool uses_t1 = sTexel1 && !(rdp.other_mode_h & G_TL_LOD) && (used_textures[0] || used_textures[1]) && gfx_cc1_uses_texel1();
@@ -3760,12 +3328,6 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
         gfx_rapi->select_texture(0, rendering_state.textures[0]->texture_id);
     }
 
-#if defined(PORT_GE_CULL) && !defined(PORT_GE_TL)
-    {
-        extern void gfx_scegu_set_cull_mode(uint32_t cull);
-        gfx_scegu_set_cull_mode(rsp.geometry_mode & G_CULL_BOTH);
-    }
-#endif
     tri_state.cc_id = cc_id;
     tri_state.comb = comb;
     tri_state.use_fog = use_fog;
@@ -3840,7 +3402,7 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
         }
     }
     tri_state.cc2 = two_cycle && !rdp.cc2_pass;
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     tri_state.cc2 = false; /* gfx_eval_raw evaluates both cycles */
 #endif
     // Cycle 2 is folded into the vertex colour, so the rasterizer must modulate
@@ -3854,7 +3416,7 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
     }
     gfx_update_tex_lerp(cc_id, tri_state.cc2);
     tri_state.color_mode = tri_state.cc2 ? 2 : comb->color_mode;
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     tri_state.color_mode = 3;
     tri_state.fog_a = (uint8_t) ((rdp.other_mode_l >> 26) & 3);
 #endif
@@ -3904,11 +3466,6 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
 /* Emit one vertex of the current triangle into the GE buffer. */
 static inline void gfx_emit_vertex(const struct LoadedVertex *cv, uint32_t cc_id, int lod) {
     psp_fast_t *out = &buf_vbo[buf_num_vert];
-#if defined(TARGET_PSP)
-    out->x = cv->x; // view space: the GE applies only the projection
-    out->y = cv->y;
-    out->z = cv->z;
-#else
     /* Software rasterizer: the GE is gone, so project here. cv->_x.._w are clip
      * space (set in gfx_sp_vertex, interpolated by the clipper). Perspective
      * divide -> NDC, then the viewport maps NDC to screen pixels (y flipped). */
@@ -3924,7 +3481,6 @@ static inline void gfx_emit_vertex(const struct LoadedVertex *cv, uint32_t cc_id
         out->z = cv->_z * inv * 0.5f + 0.5f;
         out->invw = (inv > 0.0f) ? inv : 0.0f; // <=0: rasterizer falls back to affine
     }
-#endif
     if (tri_state.use_texture) {
         out->u = cv->u * tri_state.u_scale + tri_state.u_off;
         out->v = cv->v * tri_state.v_scale + tri_state.v_off;
@@ -3940,7 +3496,7 @@ static inline void gfx_emit_vertex(const struct LoadedVertex *cv, uint32_t cc_id
         case 1:
             out->color = tri_state.const_color;
             break;
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
         case 3:
             gfx_eval_raw_vertex(&cv->color, lod, tri_state.use_texture, &out->color, &out->k);
             break;
@@ -3949,12 +3505,10 @@ static inline void gfx_emit_vertex(const struct LoadedVertex *cv, uint32_t cc_id
             gfx_eval_vertex_color(cc_id, &cv->color, lod, &out->color);
             break;
     }
-#if !defined(TARGET_PSP)
     if (tri_state.color_mode != 3) {
         out->k.r = out->k.g = out->k.b = out->k.a = 0;
     }
-#endif
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     if (tri_state.use_fog && gfx_tilecensus > 0)
         gfx_fogcensus_v[tri_state.color_mode == 3][(rdp.fog_color.r | rdp.fog_color.g | rdp.fog_color.b) != 0]++;
     if (tri_state.use_fog && tri_state.color_mode == 3) {
@@ -4014,22 +3568,6 @@ static void gfx_emit_triangle(const struct LoadedVertex *a, const struct LoadedV
     if (buf_vbo_num_tris == MAX_BUFFERED) {
         gfx_flush();
     }
-#ifdef PORT_GE_TL
-    if (gfx_hud_anchor && !rsp.is_persp) {
-        if (buf_vbo_num_tris > 0 && hud_batch_class != hud_load_class) gfx_flush();
-        hud_batch_class = hud_load_class;
-    }
-#endif
-#ifdef PORT_GFX_DEBUG
-    if (gfx_debug_frame && (a->_w < 2.0f || b->_w < 2.0f || c->_w < 2.0f)) {
-        extern uint32_t gfx_prof_neareye;
-        gfx_prof_neareye++;
-        if (gfx_prof_neareye <= 8)
-            port_log("  near-eye tri: w %.2f/%.2f/%.2f  view z %.1f/%.1f/%.1f  cc %08X tex %d\n",
-                     a->_w, b->_w, c->_w, a->z, b->z, c->z, (unsigned) cc_id,
-                     rendering_state.textures[0] ? (int) rendering_state.textures[0]->texture_id : -1);
-    }
-#endif
     gfx_emit_vertex(a, cc_id, lod);
     gfx_emit_vertex(b, cc_id, lod);
     gfx_emit_vertex(c, cc_id, lod);
@@ -4048,7 +3586,7 @@ static void gfx_emit_triangle(const struct LoadedVertex *a, const struct LoadedV
             /* the wrap of the tile the draw samples, as recorded at its state rebuild: in the RDP's detail
              * mode that is tile 1 (clamped in the Depot), and rdp.texture_tile is tile 0 again by now (round 25,
              * OoT's two-tile rebase check: the drop had used tile 0's repeat on tile 1's clamp) */
-            static int sDropTile SAVESTATE_EXCLUDE = -1; /* BK_DROPTILE=0: tile 0's wrap as before (A/B) */
+            static int sDropTile SAVESTATE_EXCLUDE = -1; /* LAMBO_DROPTILE=0: tile 0's wrap as before (A/B) */
             if (sDropTile < 0) { const char *e = getenv("LAMBO_DROPTILE"); sDropTile = !(e && e[0] == '0'); }
             const unsigned cms = sDropTile ? tri_state.cms : rdp.texture_tile.cms, cmt = sDropTile ? tri_state.cmt : rdp.texture_tile.cmt;
             float offu = (cms & G_TX_CLAMP) ? 0.0f : ((cms & G_TX_MIRROR) && !(tri_state.mirror & 1)) ? 2.0f * port_floorf(minu * 0.5f) : port_floorf(minu);
@@ -4065,132 +3603,20 @@ static void gfx_emit_triangle(const struct LoadedVertex *a, const struct LoadedV
     buf_vbo_num_tris++;
 }
 
-#ifdef PORT_GE_TL
-/* Clip a triangle against the near plane (clip.w >= W_MIN) in OBJECT space, so
- * the GE still transforms the result normally.  clip.w is linear in object
- * space (v->_w holds it), so the crossing point interpolates linearly.  Emits
- * the clipped polygon; the GE never sees a near-zero-w vertex (no blow-up), and
- * spanning road triangles keep their visible part (no gap/flicker behind the
- * kart). */
-/* Guard-band NDC limit.  A vertex whose |clip.x/clip.w| or |clip.y/clip.w|
- * exceeds the PSP GE's guard band is WRAPPED (garbage / dropped) on real
- * hardware; PPSSPP silently clamps it, which is why the "road replaced by the
- * backdrop behind the kart" bug only appeared on-device.  So we clip the
- * near-straddling triangle against the near plane AND the four screen-side
- * guard planes -- every emitted vertex then projects on-screen. */
-#ifndef BK_GUARD_NDC
-#define BK_GUARD_NDC 1.0f
-#endif
 
-static inline void nclip_lerp(struct LoadedVertex *o, const struct LoadedVertex *a, const struct LoadedVertex *b, float t) {
-    o->x = a->x + t * (b->x - a->x);
-    o->y = a->y + t * (b->y - a->y);
-    o->z = a->z + t * (b->z - a->z);
-    o->_x = a->_x + t * (b->_x - a->_x);
-    o->_y = a->_y + t * (b->_y - a->_y);
-    o->_z = a->_z + t * (b->_z - a->_z);
-    o->_w = a->_w + t * (b->_w - a->_w);
-    o->u = a->u + t * (b->u - a->u);
-    o->v = a->v + t * (b->v - a->v);
-    o->color.r = (uint8_t) (a->color.r + t * (b->color.r - a->color.r));
-    o->color.g = (uint8_t) (a->color.g + t * (b->color.g - a->color.g));
-    o->color.b = (uint8_t) (a->color.b + t * (b->color.b - a->color.b));
-    o->color.a = (uint8_t) (a->color.a + t * (b->color.a - a->color.a));
-    o->clip_rej = 0;
-}
-
-/* Clip convex polygon `in` (n verts) against the half-space
- * ax*clip.x + ay*clip.y + az*clip.z + aw*clip.w >= 0.  Writes up to n+1 verts to `out`. */
-static int nclip_plane(const struct LoadedVertex *in, int n, struct LoadedVertex *out,
-                       float ax, float ay, float az, float aw, int cap) {
-    int nout = 0, i;
-    for (i = 0; i < n; i++) {
-        const struct LoadedVertex *cur = &in[i];
-        const struct LoadedVertex *nxt = &in[(i + 1) % n];
-        float dc = ax * cur->_x + ay * cur->_y + az * cur->_z + aw * cur->_w;
-        float dn = ax * nxt->_x + ay * nxt->_y + az * nxt->_z + aw * nxt->_w;
-        int cin = dc >= 0.0f, nin = dn >= 0.0f;
-        if (cin && nout < cap) out[nout++] = *cur;
-        if (cin != nin && nout < cap) {
-            float t = dc / (dc - dn);
-            nclip_lerp(&out[nout++], cur, nxt, t);
-        }
-    }
-    return nout;
-}
-
-static void gfx_ge_tl_near_clip(const struct LoadedVertex *a, const struct LoadedVertex *b, const struct LoadedVertex *c, uint32_t cc_id, int lod) {
-    // Reject non-finite geometry up front (a bad matrix would feed garbage).
-    if (!(a->_w == a->_w) || !(b->_w == b->_w) || !(c->_w == c->_w)) {
-        return;
-    }
-    struct LoadedVertex bufA[10], bufB[10];
-    int n = 3, i;
-    bufA[0] = *a; bufA[1] = *b; bufA[2] = *c;
-
-    // Near plane: keep the portion with clip.w >= BK_TL_NEAR.
-    {
-        int nout = 0;
-        for (i = 0; i < n; i++) {
-            const struct LoadedVertex *cur = &bufA[i];
-            const struct LoadedVertex *nxt = &bufA[(i + 1) % n];
-            int cin = cur->_w >= BK_TL_NEAR, nin = nxt->_w >= BK_TL_NEAR;
-            if (cin && nout < 10) bufB[nout++] = *cur;
-            if (cin != nin && nout < 10) {
-                float t = (BK_TL_NEAR - cur->_w) / (nxt->_w - cur->_w);
-                nclip_lerp(&bufB[nout++], cur, nxt, t);
-            }
-        }
-        n = nout;
-    }
-    if (n < 3) return; // fully behind the eye
-
-    // The game's real near and far planes (what the RSP clips against), pulled
-    // in by BK_DEPTH_EPS: the GE rejects a whole triangle if any vertex lands
-    // outside its depth range, so every emitted vertex must satisfy
-    //   clip.z >= -(1-eps)*w   and   clip.z <= (1-eps)*w.
-    const float D = 1.0f - BK_DEPTH_EPS;
-    n = nclip_plane(bufB, n, bufA, 0.0f, 0.0f,  1.0f, D, 10); if (n < 3) return;
-    n = nclip_plane(bufA, n, bufB, 0.0f, 0.0f, -1.0f, D, 10); if (n < 3) return;
-
-    // Four guard-band side planes (all verts now have clip.w >= BK_TL_NEAR > 0):
-    //   clip.x <=  G*w,  clip.x >= -G*w,  clip.y <=  G*w,  clip.y >= -G*w
-    const float G = BK_GUARD_NDC;
-    n = nclip_plane(bufB, n, bufA, -1.0f,  0.0f, 0.0f, G, 10); if (n < 3) return;
-    n = nclip_plane(bufA, n, bufB,  1.0f,  0.0f, 0.0f, G, 10); if (n < 3) return;
-    n = nclip_plane(bufB, n, bufA,  0.0f, -1.0f, 0.0f, G, 10); if (n < 3) return;
-    n = nclip_plane(bufA, n, bufB,  0.0f,  1.0f, 0.0f, G, 10); if (n < 3) return;
-    struct LoadedVertex *out = bufB;
-
-    // Back-face cull the clipped polygon (every vertex has w > 0 => exact winding).
-    uint32_t cull = rsp.geometry_mode & G_CULL_BOTH;
-    if (cull) {
-        float w1 = out[0]._w, w2 = out[1]._w, w3 = out[2]._w;
-        float cross = (out[0]._x * w2 - out[1]._x * w1) * (out[2]._y * w2 - out[1]._y * w3)
-                    - (out[0]._y * w2 - out[1]._y * w1) * (out[2]._x * w2 - out[1]._x * w3);
-        if (cull == G_CULL_FRONT && cross <= 0.0f) return;
-        if (cull == G_CULL_BACK && cross >= 0.0f) return;
-        if ((cull & G_CULL_BOTH) == G_CULL_BOTH) return;
-    }
-    for (i = 1; i + 1 < n; i++) {
-        gfx_emit_triangle(&out[0], &out[i], &out[i + 1], cc_id, lod, 0);
-    }
-}
-#endif
-
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
 /* The RDP's detail mode (G_TD_DETAIL with the LOD on; the Depot's ground): tile 0 holds a detail
  * texture and the image is tile 1 up -- TEXEL0 reads the detail tile only while the texture is
  * magnified past level 0, blended in by the LOD fraction. The port draws level 0 of every
  * mipmapped texture, so here tile 1 is the render tile for the draw and the detail grain is
  * left out. Drawn from tile 0, the Depot's gravel came out as its 16x16 detail strip (masks
  * 128x4) through a palette left over from the draw before: a blue and purple hatch (round 12).
- * BK_DETAIL=0: tile 0 as before. */
-static uint32_t gfx_detail_census SAVESTATE_EXCLUDE; /* state rebuilds in detail mode (BK_TILECENSUS) */
+ * LAMBO_DETAIL=0: tile 0 as before. */
+static uint32_t gfx_detail_census SAVESTATE_EXCLUDE; /* state rebuilds in detail mode (LAMBO_TILECENSUS) */
 /* The detail grain (round 32; gfx_soft.c sGrain): with the TRILERP combiner in detail mode, tile 0 is
  * imported into unit 1 and the rasterizer lerps it into the base where the base is magnified.
  * Off by default (the user, 2026-09-30, after the 240 before/after: barely visible, ~3 ms on the Dam);
- * BK_DETAILGRAIN=1: on. */
+ * LAMBO_DETAILGRAIN=1: on. */
 extern void gfx_soft_set_grain(uint32_t id, float ks, float kt, float os, float ot, float minf);
 static int gfx_grain SAVESTATE_EXCLUDE = -1;
 static uint32_t gfx_grain_bound SAVESTATE_EXCLUDE;
@@ -4281,62 +3707,10 @@ static bool gfx_cull_proj(void) {
 }
 
 static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
-#if defined(PW64)
-    /* Pilotwings 64's projected shadows (uvGfxStateDrawDL): the shadow volume's back faces are drawn into the depth
-     * image (colour 0, depth compare, no depth update) -- the depth of every pixel where the volume ends in front of
-     * the surface becomes 0 (nearest) -- then its front faces are drawn into the frame (shade colour, ZB_XLU_SURF2,
-     * depth compare): only pixels whose surface lies inside the volume still pass. Emulated as such in gfx_soft
-     * (gfx_soft_stencil 3: depth kill). LAMBO_SHADOWS=0: not drawn. AA translucent surfaces (CLR_ON_CVG with
-     * CVG_DST_WRAP: 0x45D8/0x49D8/0x4DD8/0x41C8...) are ordinary draws (rain curtains, the water spout, ...). */
-    {
-        static int sShadows = -1;
-        if (sShadows < 0) { const char *e = getenv("LAMBO_SHADOWS"); sShadows = !(e && e[0] == '0'); }
-        const int zimg = rdp.color_image_address == rdp.z_buf_address && rdp.z_buf_address != NULL;
-        const uint32_t l16 = rdp.other_mode_l & 0xFFFF;
-        /* colour on coverage overflow with coverage clamp/full/save: depth-only or never-visible draws (the rocket
-         * belt's and the gyrocopter's coverage volumes) */
-        if ((rdp.other_mode_l & 0x0380) == 0x0380 && gfx_pw64_zonly(rdp.other_mode_l)) {
-            if (!sShadows) return;
-        } else if ((rdp.other_mode_l & 0x0380) == 0x0380 || (rdp.other_mode_l & 0x0380) == 0x0080 || (rdp.other_mode_l & 0x0380) == 0x0280) return;
-        if (zimg || l16 == 0x4A50) {
-            if (!sShadows) return;
-        } else if ((rdp.other_mode_l & 0x4330) == 0x4210) {
-            return;
-        }
-    }
-#endif
     /* A tri command's index (index * 2 in a byte) reaches 127; the vertex buffer holds MAX_VERTICES. The RSP would
      * read whatever DMEM follows its buffer: here the triangle is dropped rather than read past loaded_vertices. */
     if (vtx1_idx >= MAX_VERTICES || vtx2_idx >= MAX_VERTICES || vtx3_idx >= MAX_VERTICES) return;
     { extern const void *gfx_cur_cmd, *gfx_last_tri_cmd; gfx_last_tri_cmd = gfx_cur_cmd; }
-#if defined(PW64)
-    { /* LAMBO_BIGTRI=1 (debug): the state of each triangle spanning most of the screen */
-        static int on = -1;
-        if (on < 0) { const char *e = getenv("LAMBO_BIGTRI"); on = e && e[0] == '1'; }
-        if (on) {
-            const struct LoadedVertex *a = &rsp.loaded_vertices[vtx1_idx], *b = &rsp.loaded_vertices[vtx2_idx],
-                                      *c = &rsp.loaded_vertices[vtx3_idx];
-            if (on && (a->color.r | a->color.g | a->color.b | b->color.r | b->color.g | b->color.b) == 0 && (a->w <= 0 || b->w <= 0 || c->w <= 0))
-                port_log("BLACKTRI idx %d %d %d oml %08X omh %08X cc %08X geo %08X a %02X w %.1f %.1f %.1f\n", vtx1_idx, vtx2_idx, vtx3_idx, (unsigned) rdp.other_mode_l,
-                         (unsigned) rdp.other_mode_h, (unsigned) rdp.combine_mode, (unsigned) rsp.geometry_mode, a->color.a, a->w, b->w, c->w);
-            if (on && a->w == 0 && b->w == 0 && c->w == 0) {
-                const float (*P)[4] = rsp.P_matrix, (*M)[4] = rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1];
-                for (int r = 0; r < 4; r++)
-                    port_log("  P %8.4f %8.4f %8.4f %8.4f   MV %8.3f %8.3f %8.3f %8.3f\n", P[r][0], P[r][1], P[r][2], P[r][3], M[r][0], M[r][1], M[r][2], M[r][3]);
-                port_log("  V %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f | %.2f %.2f %.2f %.2f\n", a->x, a->y, a->_x, a->_w, b->x, b->y, b->_x, b->_w, c->x, c->y, c->_x, c->_w);
-            }
-            if (a->w > 0 && b->w > 0 && c->w > 0) {
-                float x0 = a->x / a->w, x1 = b->x / b->w, x2 = c->x / c->w, y0 = a->y / a->w, y1 = b->y / b->w, y2 = c->y / c->w;
-                float sx = fmaxf(x0, fmaxf(x1, x2)) - fminf(x0, fminf(x1, x2)), sy = fmaxf(y0, fmaxf(y1, y2)) - fminf(y0, fminf(y1, y2));
-                if (sx > 1.5f && sy > 1.2f)
-                    port_log("BIGTRI oml %08X omh %08X cc %08X geo %08X col %02X%02X%02X%02X %02X%02X%02X%02X ndc %.2f..%.2f\n",
-                             (unsigned) rdp.other_mode_l, (unsigned) rdp.other_mode_h, (unsigned) rdp.combine_mode,
-                             (unsigned) rsp.geometry_mode, a->color.r, a->color.g, a->color.b, a->color.a, c->color.r,
-                             c->color.g, c->color.b, c->color.a, fminf(y0, fminf(y1, y2)), fmaxf(y0, fmaxf(y1, y2)));
-            }
-        }
-    }
-#endif
 #ifdef PORT_EXP_NOTRI
     return;
 #endif
@@ -4348,7 +3722,7 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
     struct LoadedVertex *v3 = &rsp.loaded_vertices[vtx3_idx];
     struct LoadedVertex *v_arr[3] = {v1, v2, v3};
 
-    if (gfx_trace_frames > 0 && rsp.is_persp) /* BK_TRACE_AT: every perspective triangle, clip space */
+    if (gfx_trace_frames > 0 && rsp.is_persp) /* LAMBO_TRACE_AT: every perspective triangle, clip space */
         port_log("  tri1 (%.2f %.2f %.2f %.2f) (%.2f %.2f %.2f %.2f) (%.2f %.2f %.2f %.2f) rej %X %X %X geo %08X\n",
                  v1->_x, v1->_y, v1->_z, v1->_w, v2->_x, v2->_y, v2->_z, v2->_w, v3->_x, v3->_y, v3->_z, v3->_w,
                  (unsigned) v1->clip_rej, (unsigned) v2->clip_rej, (unsigned) v3->clip_rej, (unsigned) rsp.geometry_mode);
@@ -4397,7 +3771,6 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 
     bool culled_early = false;
     bool is_persp_e = gfx_cull_proj();
-#ifndef PORT_GE_CULL
     if (is_persp_e && (rsp.geometry_mode & G_CULL_BOTH) != 0 && v1->_w > 0.0f && v2->_w > 0.0f && v3->_w > 0.0f) {
         // All in front of the eye: the winding test is exact before clipping,
         // and rejecting here saves clipping back faces.
@@ -4421,9 +3794,6 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
         }
         culled_early = true;
     }
-#else
-    if ((rsp.geometry_mode & G_CULL_BOTH) == G_CULL_BOTH) return; // GE culls front/back; both = nothing
-#endif
     /* Clip only when a vertex is outside the frustum; otherwise pass the three
      * pointers straight through.  The clip scratch is static (single-threaded)
      * so the common path keeps a tiny stack frame. */
@@ -4447,10 +3817,7 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
     // frame (road wrapping behind the kart during turns), unlike flagging all
     // distant geometry.
     bool span_clip = false;
-#ifndef PORT_GE_CULL
-    /* CPU near/far span clip for the CPU-transform path.  Under GE offload the
-     * near/far/guard planes are handled by gfx_ge_tl_near_clip below (the GE
-     * itself never clips: with GU_CLIP_PLANES it drops whole triangles). */
+    /* CPU near/far span clip for the CPU-transform path. */
     {
         // Orthographic draws (the screen-space skybox gradient, HUD) have w==1
         // for every vertex and never straddle the eye or far plane -- never
@@ -4476,7 +3843,6 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
             }
         }
     }
-#endif
     if (span_clip || ((v1->clip_rej || v2->clip_rej || v3->clip_rej) & CLIP_TEST_FLAGS)) {
 #ifdef PORT_PROFILE_DL
         gfx_prof_clipcalls++;
@@ -4497,44 +3863,8 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
 #ifdef PORT_EXP_NOCACHE
     tri_state.valid = false;
 #endif
-#ifdef PORT_GE_TL
-    // A vertex whose |clip.x| or |clip.y| exceeds BK_GUARD_NDC*clip.w projects
-    // outside the GE guard band and WRAPS on real hardware (brief flashes as you
-    // drive past near-camera walls/edges) -- route the whole triangle through the
-    // guard-band clipper, same as near-plane straddlers.  Perspective only.
-    // span_clip triangles (near-camera / far-spanning) are otherwise emitted via
-    // the frustum clipper below, whose output can still carry a near-zero-w
-    // vertex projecting far outside the GE guard band (measured NDC x up to 155
-    // on Toad's Turnpike at speed -> wraps to black on real hardware).  Route
-    // them through gfx_ge_tl_near_clip too, which clips the 4 guard planes and
-    // guarantees every emitted vertex projects on-screen.
-    bool ge_needs_clip = (v1->clip_rej | v2->clip_rej | v3->clip_rej) != 0;
-    // A vertex whose |clip.x| or |clip.y| exceeds BK_GUARD_NDC*clip.w projects
-    // outside the GE guard band and WRAPS on real hardware -- route the whole
-    // triangle through the guard-band clipper.  Perspective only.
-    if (!ge_needs_clip && (rsp.is_persp)) {
-        const struct LoadedVertex *gv[3] = { v1, v2, v3 };
-        int gk;
-        for (gk = 0; gk < 3; gk++) {
-            float gw = BK_GUARD_NDC * gv[gk]->_w;
-            if (gv[gk]->_x > gw || gv[gk]->_x < -gw || gv[gk]->_y > gw || gv[gk]->_y < -gw) {
-                ge_needs_clip = true;
-                break;
-            }
-        }
-    }
-
-#endif
-#if !defined(PORT_GE_CULL) || defined(PORT_GE_TL)
     bool is_persp_cull = gfx_cull_proj();
     if (is_persp_cull && (rsp.geometry_mode & G_CULL_BOTH) != 0 && !culled_early
-#ifdef PORT_GE_TL
-        // Skip the winding cull for triangles straddling the near plane: with a
-        // vertex behind the eye (mixed-sign w) the homogeneous winding test is
-        // unreliable and would flicker the road behind the kart.  gfx_ge_tl_near_clip
-        // handles them instead (also skip guard-band violators -> the clipper).
-        && !ge_needs_clip
-#endif
         ) {
         // Winding test on the (possibly clipped) polygon: every vertex now has
         // w > 0, so the sign of the homogeneous cross product is exact.  The
@@ -4560,13 +3890,12 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
                 return;
         }
     }
-#endif
 #ifdef PORT_PROFILE_DL
     gfx_prof_cullclip += port_time_us() - _pt0;
     _pt0 = port_time_us();
 #endif
     if (!tri_state.valid) {
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
         gfx_tri_rebuild_state_detail(v1);
 #else
         gfx_tri_rebuild_state(v1);
@@ -4579,13 +3908,13 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
         sFogPx = !e || !e[0] || e[0] == '0' ? 0 : e[0] == '2' ? 2 : 1;
         if (getenv("LAMBO_FOGPXCOUNT")) atexit(fog_split_report);
     }
-    /* 2 (BK_FOGPX=2): only the levels whose fog flickered (the user: "only on levels that have had flicker
+    /* 2 (LAMBO_FOGPX=2): only the levels whose fog flickered (the user: "only on levels that have had flicker
      * like surface") -- Surface 1 and 2, the snowfields; 1: every level; 0: none */
 
     const bool fogpx_here = sFogPx == 1 || (sFogPx == 2 && ((-1) == 36 || (-1) == 43));
     if (fogpx_here && rsp.is_persp && (rsp.geometry_mode & G_FOG) && (rdp.other_mode_l >> 30) == G_BL_CLR_FOG &&
         ((rdp.other_mode_l >> 26) & 3) == G_BL_A_SHADE && rsp.fog_mul != 0.0f) {
-        /* BK_FOGPXSHADE (default on; 0 = round 43's screen-position colour at every cut): the cut corners
+        /* LAMBO_FOGPXSHADE (default on; 0 = round 43's screen-position colour at every cut): the cut corners
          * follow the shade rule gfx_soft will step this triangle with (raster_tri's pshade: textured, depth
          * tested; the split runs here, after the state rebuild, to know) */
         static int sFogPxShade = -1;
@@ -4620,14 +3949,6 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
         lod = (int) (distance_frac * 255.0f);
     }
     size_t i;
-#ifdef PORT_GE_TL
-    if (ge_needs_clip) {
-        // Triangle reaches at/behind the near plane, or a vertex falls outside
-        // the GE guard band: clip it (near + 4 side planes) so the GE never sees
-        // a near-zero-w or off-guard vertex -> no blow-up, no wrap-flash, no gap.
-        gfx_ge_tl_near_clip(v1, v2, v3, cc_id, lod);
-    } else
-#endif
     for (i = 0; i + 2 < clipped_vertices_num; i += 3) {
         gfx_emit_triangle(clipped_vertices[i], clipped_vertices[i + 1], clipped_vertices[i + 2], cc_id, lod, 0);
     }
@@ -4683,7 +4004,7 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
     (void) use_texture;
 }
 
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
 /* GE's sky (sky.c skyRenderTri) builds RDP triangle commands on the CPU and streams them
  * through the RSP 64 bits at a time: G_RDPHALF_1 carries the high word, G_RDPHALF_CONT
  * (G_RDPHALF_2 for the last one) the low word. A complete G_TRI_* command is turned back
@@ -4875,7 +4196,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
     // ground gradient show through as green patches (issue #1).
     bool two_cycle = (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_2CYCLE;
     bool use_alpha = two_cycle ? ((rdp.other_mode_l >> 16) & 3) == G_BL_1MA : ((rdp.other_mode_l >> 18) & 3) == G_BL_1MA;
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     /* Without FORCE_BL the RDP blends only partly covered (edge) pixels: a fully covered
      * pixel takes the blender's first input as is (angrylion z_compare: blend_en =
      * force_blend || (!overflow && antialias_en && farther)). GE's room geometry uses
@@ -4922,15 +4243,15 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
         cc_id &= ~0xfff000;
     }
 
-#ifdef PORT_GE_RAWCC
-    /* BK_2DCOMB (2026-10-03, the reference sweep: SELECT FILE's gun-barrel swirl missing). The compiled cc_id has
+#ifdef PORT_RAWCC
+    /* LAMBO_2DCOMB (2026-10-03, the reference sweep: SELECT FILE's gun-barrel swirl missing). The compiled cc_id has
      * no slot for a constant alpha in the RGB C input (PRIM_ALPHA, SHADE_ALPHA, ENV_ALPHA, PRIM_LOD_FRAC), so
      * color_comb_component reads it as 0: the folder screen's background, 300 one-line texture rectangles under
      * (TEXEL0 - PRIM) * ENV_ALPHA + PRIM with env alpha 20 (front.c constructor_menu05_fileselect), drew as flat PRIM
      * -- the grey gradient without the swirl. With such a C (1-cycle, so the result is affine in the texel) the
      * rectangle's colour comes from the raw combiner as the triangles' does (gfx_eval_raw): C at texel 255 as the
      * vertex colour, K at texel 0 as the tex lerp's K (out = K + (C - K) * texel), the alpha as before.
-     * BK_2DCOMB=0: the compiled form (flat PRIM). */
+     * LAMBO_2DCOMB=0: the compiled form (flat PRIM). */
     static int s2dComb = -1;
     if (s2dComb < 0) { const char *e = getenv("LAMBO_2DCOMB"); s2dComb = !(e && e[0] == '0'); }
     const uint8_t c2d = rdp.cc1[2];
@@ -4946,7 +4267,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
 #endif
     if (gfx_trace_frames > 0) port_log("  2d: cc %08X\n", (unsigned) cc_id);
     gfx_update_tex_lerp(cc_id, false);
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     if (raw2d) {
         extern void gfx_scegu_set_tex_lerp(bool on, uint8_t r, uint8_t g, uint8_t b);
         gfx_flush();
@@ -5062,8 +4383,8 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
         }
         */
         gfx_eval_vertex_color(cc_id, &v_arr[i]->color, 0, &tri_buf[tri_num_vert].color);
-#ifdef PORT_GE_RAWCC
-        if (raw2d) { /* the raw combiner's RGB at texel 255 (BK_2DCOMB) */
+#ifdef PORT_RAWCC
+        if (raw2d) { /* the raw combiner's RGB at texel 255 (LAMBO_2DCOMB) */
             struct RGBA c;
             gfx_eval_raw(&v_arr[i]->color, 0, 255, 255, &c);
             tri_buf[tri_num_vert].color.r = c.r; tri_buf[tri_num_vert].color.g = c.g; tri_buf[tri_num_vert].color.b = c.b;
@@ -5257,7 +4578,7 @@ static void gfx_dp_set_scissor(uint32_t mode, uint32_t ulx, uint32_t uly, uint32
 
     // The lower-right edge is exclusive: a scissor to (319, 239) loses the last column and
     // row, a seam a CRT's overscan hid (DKR clips to 0,0,319,239 every frame). Only the
-    // one-short band: a scissor larger than the screen stays as it is. (BK_SEAMFIX=0: off, A/B)
+    // one-short band: a scissor larger than the screen stays as it is. (LAMBO_SEAMFIX=0: off, A/B)
     if (gfx_seamfix()) {
         if (lrx >= (SCREEN_WIDTH - 1) << 2 && lrx < SCREEN_WIDTH << 2) lrx = SCREEN_WIDTH << 2;
         if (lry >= (SCREEN_HEIGHT - 1) << 2 && lry < SCREEN_HEIGHT << 2) lry = SCREEN_HEIGHT << 2;
@@ -5274,7 +4595,7 @@ static void gfx_dp_set_scissor(uint32_t mode, uint32_t ulx, uint32_t uly, uint32
     float height = (float) ((int32_t) lry - (int32_t) uly) / 4.0f * RATIO_Y;
     if (width < 0.0f) width = 0.0f;
     if (height < 0.0f) height = 0.0f;
-    /* BK_SCISSOR (R23 final, the lead's round 2):
+    /* LAMBO_SCISSOR (R23 final, the lead's round 2):
      * 0: x and width truncated apart into the int16 fields, as before round 12;
      * 1: whole target pixels with the right/bottom edges rounded outward (c68da63 R23) --
      *    wrong for edges inside the screen (F-Zero X's 4P divider, a title banner);
@@ -5659,19 +4980,10 @@ static void gfx_dp_set_fill_color(uint32_t packed_color) {
 }
 
 /* GoldenEye's 1:1 HUD (hh_screen.h HH_TAG_GEHUD_*; gfx_draw_rectangle): 0 squeezed, 1 LEFT, 2 SIDE, 3 INTRO, 4 TOP.
- * BK_HUD1TO1=0: every HUD element squeezed, as before. */
+ * LAMBO_HUD1TO1=0: every HUD element squeezed, as before. */
 static int gfx_ge_hud SAVESTATE_EXCLUDE, gfx_ge_hud_placed SAVESTATE_EXCLUDE;
 static float gfx_ge_hud_left SAVESTATE_EXCLUDE, gfx_ge_hud_x0 SAVESTATE_EXCLUDE, gfx_ge_hud_scale SAVESTATE_EXCLUDE;
 static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry) {
-#if defined(PW64)
-#endif
-#if defined(PW64)
-    static int sBigDbg = -1, sNoOpa = -1;
-    if (sBigDbg < 0) { sBigDbg = getenv("LAMBO_BIGTRI") != NULL; sNoOpa = getenv("LAMBO_NOOPARECT") != NULL; }
-    if (sBigDbg) { extern const void *gfx_cur_cmd;
-        port_log("DRAWRECT %d,%d-%d,%d cmd %p oml %08X omh %08X cimg %p\n", ulx, uly, lrx, lry, gfx_cur_cmd, (unsigned) rdp.other_mode_l, (unsigned) rdp.other_mode_h, rdp.color_image_address); }
-    if (sNoOpa && rdp.other_mode_l == 0x0F0A4000u) return;
-#endif
     gfx_set_phase(false);
     uint32_t saved_other_mode_h = rdp.other_mode_h;
     uint32_t cycle_type = (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE));
@@ -5687,7 +4999,6 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
     float lryf = lry;
 
     const float out_aspect = (float) gfx_current_dimensions.width / (float) gfx_current_dimensions.height;
-#ifndef PORT_GE_TL
     if (out_aspect < 4.0f / 3.0f - 0.01f) {
         /* Output narrower than the game's 4:3 (handheld CONVERT, a square output).
          * The legacy normalize->aspect-adjust->map chain works out to a
@@ -5718,7 +5029,7 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
              * message's left edge (the user: "move the intro text to the same x as the message text ...
              * the dam text almost goes off screen") but keep the game's height (the user, earlier: "this
              * text shouldnt carry the other notification text move"); a block too wide to fit keeps 8 px
-             * on the right as on the left. BK_HUDCORNER=0: the N64's margins. */
+             * on the right as on the left. LAMBO_HUDCORNER=0: the N64's margins. */
             static int sCorner SAVESTATE_EXCLUDE = -1;
             if (sCorner < 0) { const char *e = getenv("LAMBO_HUDCORNER"); sCorner = !(e && e[0] == '0'); }
             const float w = (float) gfx_current_dimensions.width, x0 = ulx / 4.0f, x1 = lrx / 4.0f;
@@ -5761,21 +5072,15 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
             }
         }
     } else
-#endif
     {
         ulxf = ulxf / (4.0f * HALF_SCREEN_WIDTH) - 1.0f;
         ulyf = (ulyf / (4.0f * HALF_SCREEN_HEIGHT)) - 1.0f;
         lrxf = lrxf / (4.0f * HALF_SCREEN_WIDTH) - 1.0f;
         lryf = (lryf / (4.0f * HALF_SCREEN_HEIGHT)) - 1.0f;
 
-#if !defined(PORT_GE_TL) || defined(PORT_GE_TL_ASPECT)
         // Aspect-correct 2D to 4:3 only when the 3D path is also aspect-corrected.
-        // Under BK_TL (no PORT_GE_TL_ASPECT) the 3D fills the wide screen, so 2D
-        // must fill too -- otherwise menus/backgrounds pillarbox (~59px bars) while
-        // the game is widescreen.
         ulxf = gfx_adjust_x_for_aspect_ratio(ulxf);
         lrxf = gfx_adjust_x_for_aspect_ratio(lrxf);
-#endif
 
         /* Map to the real output size (the PSP build hardcoded its 480x272 halves,
          * 240/136; on a 320x240 target that oversized and offset every 2D rect). */
@@ -5784,16 +5089,6 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
             const float hh = 0.5f * (float) gfx_current_dimensions.height;
             ulxf = (ulxf * hw) + hw;
             lrxf = (lrxf * hw) + hw;
-#ifdef PORT_GE_TL
-            if (gfx_hud_anchor) {
-                float x0 = ulx / 4.0f, x1 = lrx / 4.0f;
-                int cls = hud_class(x0, x1);
-                if (cls != HUD_CLASS_FULL) {
-                    ulxf = x0 * hud_scale() + hud_shift(cls);
-                    lrxf = x1 * hud_scale() + hud_shift(cls);
-                }
-            }
-#endif
             ulyf = (ulyf * hh) + hh;
             lryf = (lryf * hh) + hh;
         }
@@ -5833,16 +5128,13 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
 }
 
 static void gfx_dp_texture_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, uint8_t tile, int16_t uls, int16_t ult, int16_t dsdx, int16_t dtdy, bool flip) {
-#if defined(PW64)
-    { static int f = -1; if (f < 0) f = getenv("LAMBO_RECTFLUSH") != NULL; if (f) gfx_flush(); }
-#endif
     if (gfx_debug_frame) port_log("  texrect othermode_l %08X h %08X combine %08X\n", (unsigned) rdp.other_mode_l, (unsigned) rdp.other_mode_h, (unsigned) rdp.combine_mode);
     gfx_select_rtile(tile); /* a texture rectangle names its tile itself (the HUD after a map drawn through tile 2) */
     /* An inverted rectangle (lower-right above or left of upper-left) covers no scanline on the
      * RDP. GoldenEye's watch list clips its text by moving a glyph's edges and emits such rects as
      * rows scroll out of the list window (uly 198, lry 50); drawn from 50 to 198 with a negative T
      * step, each glyph smeared up the whole watch screen (the user's "text streaks", round 17).
-     * BK_TEXRECTINV=1: drawn as before. */
+     * LAMBO_TEXRECTINV=1: drawn as before. */
     if (lry < uly || lrx < ulx) {
         static int draw = -1;
         if (draw < 0) { const char *e = getenv("LAMBO_TEXRECTINV"); draw = e && e[0] == '1'; }
@@ -5850,7 +5142,7 @@ static void gfx_dp_texture_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int3
     }
     if (rdp.color_image_address == rdp.z_buf_address && rdp.z_buf_address != NULL) {
         /* R34 (Smash 3b03a66): drawn into the depth image, never onto the screen, like the fill
-         * rects above; counted by the census (BK_TILECENSUS=1), skipped unless BK_ZTEXRECT=1 */
+         * rects above; counted by the census (LAMBO_TILECENSUS=1), skipped unless LAMBO_ZTEXRECT=1 */
         static int draw = -1;
         if (draw < 0) { const char *e = getenv("LAMBO_ZTEXRECT"); draw = e && e[0] == '1'; }
         gfx_ztexrect_n++;
@@ -5885,7 +5177,7 @@ static void gfx_dp_texture_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int3
         lry += 1 << 2;
     }
     else {
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
         /* 1/2-cycle: the RDP draws every pixel a sub-scanline of the rectangle touches, so
          * it covers whole N64 pixels, [floor(ul), ceil(lr)). Snap before scaling to the
          * target: GE's gun barrel (440x330 intro, one 0.75-px-tall texrect per image row)
@@ -5914,7 +5206,7 @@ static void gfx_dp_texture_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int3
      * corner, a pixel-centre sampler half a step on: with a negative step that is the next
      * texel over, so those corners move one step. The old code negated both steps and kept S
      * across: every glyph read texels outside itself, and the labels came out as faint olive
-     * smudges (the user, device IMG_0119). BK_RECTFLIP=0: the old mapping (A/B). */
+     * smudges (the user, device IMG_0119). LAMBO_RECTFLIP=0: the old mapping (A/B). */
     static int sRectFlip SAVESTATE_EXCLUDE = -1;
     if (sRectFlip < 0) { const char *e = getenv("LAMBO_RECTFLIP"); sRectFlip = !(e && e[0] == '0'); }
     const bool flip_rdp = flip && sRectFlip;
@@ -6018,14 +5310,6 @@ static void gfx_s2dex_bg(bool copy, const void *ptr) {
 }
 
 static void gfx_dp_fill_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry) {
-#if defined(PW64)
-    static int sFillDbg = -1;
-    if (sFillDbg < 0) sFillDbg = getenv("LAMBO_BIGTRI") != NULL;
-    if (sFillDbg)
-        port_log("FILLRECT %d,%d-%d,%d col %02X%02X%02X%02X cimg %p zimg %p omh %08X\n", ulx, uly, lrx, lry, rdp.fill_color.r,
-                 rdp.fill_color.g, rdp.fill_color.b, rdp.fill_color.a, rdp.color_image_address, rdp.z_buf_address,
-                 (unsigned) rdp.other_mode_h);
-#endif
     if (rdp.color_image_address == rdp.z_buf_address) {
         // Don't clear Z buffer here since we already did it with glClear
         return;
@@ -6078,9 +5362,9 @@ int hh_cimg_w;
 extern void gfx_soft_cimg_load(uint32_t addr, int width), gfx_soft_cimg_store(uint32_t addr, int width);
 extern int gfx_soft_cimg_32; /* the image holds RGBA8888 words, not RGBA5551 halfwords */
 #endif
-/* The game's CPU draws on a shown frame buffer. Automobili Lamborghini draws the falling capsule (and the one Mario throws) with
+/* Detects CPU writes to a shown frame buffer (needed by games such as Dr. Mario 64, which draws its falling capsule with
  * the CPU into the buffer its gfx task just drew, after the task: the picture was presented at the task's end, so the
- * capsule never reached the screen and the pills looked as if they did not drop (TEST3 report). At each retrace the
+ * capsule never reached the screen and the pills looked as if they did not drop). At each retrace the
  * shown buffer is compared with what the last task left in it (a sum of its words); a change (the CPU drew) loads the
  * buffer back into the target and presents it again, as the N64's VI scans RAM. LAMBO_CPUDRAW=0: off. */
 static uint32_t gfx_cpu_draw_sum SAVESTATE_EXCLUDE;
@@ -6116,7 +5400,7 @@ static void gfx_dp_set_color_image(uint32_t format, uint32_t size, uint32_t widt
     }
     if (address != rdp.color_image_address && rdp.z_buf_address != NULL &&
         (address == rdp.z_buf_address || rdp.color_image_address == rdp.z_buf_address))
-        gfx_flush(); /* the batch belongs to the previous image (PW64: the shadow's depth-image pass) */
+        gfx_flush(); /* the batch belongs to the previous image (e.g. a depth-image pass) */
     rdp.color_image_address = address;
 #if defined(HH_XRAM)
     if (address != rdp.z_buf_address && address != NULL) {
@@ -6149,14 +5433,6 @@ static void gfx_dp_set_color_image(uint32_t format, uint32_t size, uint32_t widt
 static void gfx_flush(void);
 static void gfx_sp_set_other_mode(uint32_t shift, uint32_t num_bits, uint64_t mode) {
     uint32_t old_l = rdp.other_mode_l, old_h = rdp.other_mode_h;
-#if defined(PW64)
-    { /* triangles batched under the old mode are drawn with it (PW64's fade quad was flushed after spFinish's
-       * G_RM_OPA_SURF and drew opaque black) */
-        uint64_t m2 = (((uint64_t)1 << num_bits) - 1) << shift;
-        uint64_t o2 = rdp.other_mode_l | ((uint64_t)rdp.other_mode_h << 32);
-        if (((o2 & ~m2) | mode) != o2) gfx_flush();
-    }
-#endif
     uint64_t mask = (((uint64_t)1 << num_bits) - 1) << shift;
     uint64_t om = rdp.other_mode_l | ((uint64_t)rdp.other_mode_h << 32);
     om = (om & ~mask) | mode;
@@ -6212,11 +5488,6 @@ static void gfx_log_unresolved(const char *what, uintptr_t w1) {
 int gfx_trace_frames = 0;
 int gfx_debug_frame = 0;
 float gfx_last_render_ms = 16.0f; // last frame's interpreter+raster cost (WM res ladder)
-int gfx_dump_textures = 0;
-uint16_t gDebugKartTex[2][64 * 32] __attribute__((aligned(16)));
-int gDebugKartTexCount = 0;
-uint16_t gDebugTex32[32 * 32] __attribute__((aligned(16)));
-int gDebugTex32Valid = 0;
 
 /* Debug: forget every cached texture so the next frame re-imports them all. */
 void gfx_debug_flush_texture_cache(void) {
@@ -6259,7 +5530,7 @@ static void gfx_run_dl(Gfx* cmd) {
             return;
         }
         if ((gfx_cmd_budget & 63) == 0 && hh_rsp_poll != NULL)
-            (void)hh_rsp_poll(); /* GoldenEye's BK_RSPYIELD (hh_os.c): a long frame lets the audio thread run */
+            (void)hh_rsp_poll(); /* GoldenEye's LAMBO_RSPYIELD (hh_os.c): a long frame lets the audio thread run */
 #ifdef PORT_PROFILE_DL
         gfx_prof_opcount[opcode]++;
         gfx_prof_cmds++;
@@ -6296,11 +5567,6 @@ static void gfx_run_dl(Gfx* cmd) {
                     gfx_ge_hud = sOn ? (int) (cmd->words.w1 - HH_TAG_GEHUD_OFF) : 0;
                     gfx_ge_hud_placed = 0;
                     break;
-                }
-                if (cmd->words.w1 == PORT_HUD_TAG_ON || cmd->words.w1 == PORT_HUD_TAG_OFF || cmd->words.w1 == PORT_HUD_TAG_CENTRE) {
-                    int mode = cmd->words.w1 == PORT_HUD_TAG_ON ? 1 : cmd->words.w1 == PORT_HUD_TAG_CENTRE ? 2 : 0;
-                    if (mode != gfx_hud_anchor) gfx_flush();
-                    gfx_hud_anchor = mode;
                 }
                 break;
             // RSP commands:
@@ -6432,7 +5698,7 @@ static void gfx_run_dl(Gfx* cmd) {
                 gfx_sp_geometry_mode(cmd->words.w1, 0);
                 break;
 #endif
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
             case (uint8_t)G_RDPHALF_1:
                 gfx_rdp_raw_hi = cmd->words.w1;
                 break;
@@ -6467,15 +5733,14 @@ static void gfx_run_dl(Gfx* cmd) {
                 break;
 #endif
 #ifdef F3DEX_GBI_2
-            // gSP1Quadrangle: two triangles laid out like G_TRI2 (OoT's sky faces,
-            // file-select panels, pause/menu quads). Was only decoded for F3D_OLD.
+            // gSP1Quadrangle: two triangles laid out like G_TRI2.
             case (uint8_t)G_QUAD:
                 gfx_sp_tri1(C0(16, 8) / 2, C0(8, 8) / 2, C0(0, 8) / 2);
                 gfx_sp_tri1(C1(16, 8) / 2, C1(8, 8) / 2, C1(0, 8) / 2);
                 break;
 #endif
-#if defined(F3D_OLD) || (defined(F3DEX_GBI) && !defined(F3DEX_GBI_2))
-            // F3DEX v1 quadrangle (Automobili Lamborghini; MK64 startup logo): w1 = v3<<24 | v0<<16 | v1<<8 | v2 (indices * 2).
+#if defined(F3DEX_GBI) && !defined(F3DEX_GBI_2)
+            // F3DEX v1 quadrangle (G_QUAD): w1 = v3<<24 | v0<<16 | v1<<8 | v2 (indices * 2).
             case 0xB5: /* G_QUAD */
                 gfx_sp_tri1(C1(16, 8) / 2, C1(8, 8) / 2, C1(0, 8) / 2);
                 gfx_sp_tri1(C1(16, 8) / 2, C1(0, 8) / 2, C1(24, 8) / 2);
@@ -6671,7 +5936,7 @@ void gfx_init(struct GfxWindowManagerAPI *wapi, struct GfxRenderingAPI *rapi, co
     gfx_rapi = rapi;
     gfx_wapi->init(game_name, start_in_fullscreen);
     gfx_rapi->init();
-    { /* MK64_DRAWDIST=<clip.w units>: far cull, desktop tuning, off by default.
+    { /* LAMBO_DRAWDIST=<clip.w units>: far cull, desktop tuning, off by default.
        * Validated: non-numeric, trailing junk, <= 0 or absurd stays OFF -- the
        * round-12 bare atof() turned "abc" into 0.0f and culled the whole 3D
        * scene with no log line. Read here, once, not in the per-frame gfx_run. */
@@ -6754,11 +6019,11 @@ void gfx_overlay_state_dirty(void) {
     gfx_rapi->set_depth_mask(false);
     gfx_rapi->set_zmode_decal(false);
     rendering_state.alpha_blend = true;
-    {   /* BK_LOADSYNC (2026-10-10, the cross-port check after Smash's title, ssb64-rc 9e9bb19): the depth flags above go
+    {   /* LAMBO_LOADSYNC (2026-10-10, the cross-port check after Smash's title, ssb64-rc 9e9bb19): the depth flags above go
          * to the backend too, but blend was reset in the cache only, and the soft backend kept what the last draw
          * before a state load set. A draw sends blend only when it differs from the cache, so with the cache saying
          * "blend" and the backend not blending, the blended draws after the load came out opaque until an opaque one
-         * came between. Now the backend is set to what the cache says. BK_LOADSYNC=0 (debug.cfg loadsync=0): as before. */
+         * came between. Now the backend is set to what the cache says. LAMBO_LOADSYNC=0 (debug.cfg loadsync=0): as before. */
         static int sLoadSync SAVESTATE_EXCLUDE = -1;
         if (sLoadSync < 0) { const char *e = getenv("LAMBO_LOADSYNC"); sLoadSync = !(e && e[0] == '0'); }
         if (sLoadSync)
@@ -6800,19 +6065,12 @@ void gfx_savestate_fixup(void) {
 }
 
 void gfx_start_frame(void) {
-#ifdef PORT_GE_RAWCC
+#ifdef PORT_RAWCC
     gfx_rdp_raw_n = 0; /* a command cut off by the last frame's end */
 #endif
     gfx_frame_counter++;
     memset(rsp_segments, 0, sizeof(rsp_segments));
-#ifdef PORT_GE_TL
-    memset(ge_last_mp, 0, sizeof(ge_last_mp)); // GE list reset each frame -> re-push GU_PROJECTION on the first batch
-    ge_list_used = 0;
-#endif
-    gfx_hud_anchor = 0;
     gfx_ge_hud = 0;
-    hud_prev_class = -1;
-    gfx_flush_index = 0;
     // Recycle the texture arena between frames (the previous frame's display
     // list has fully executed) rather than in the middle of one.
     if (tex_cache_flush_pending) {
@@ -6834,7 +6092,7 @@ void gfx_run(Gfx *commands) {
 #endif
     gfx_sp_reset();
     gfx_cmd_budget = 0;
-    gfx_debug_frame = gfx_trace_frames > 0; /* OOT_TRACE_AT: per-draw state too */
+    gfx_debug_frame = gfx_trace_frames > 0; /* LAMBO_TRACE_AT: per-draw state too */
 
     //INFO_MSG("New frame");
 

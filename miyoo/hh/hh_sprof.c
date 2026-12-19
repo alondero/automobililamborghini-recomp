@@ -3,8 +3,8 @@
  * instructions under qemu, so a cache miss, a VFP divide or a pipeline stall costs nothing there;
  * this samples the program counter on the device itself.
  *
- * BK_SPROF=<file> (the bench's "all on, profiled" run): from the bench window's first frame to its
- * BENCH line, a CLOCK_MONOTONIC timer raises SIGPROF every BK_SPROF_US microseconds (default 500)
+ * LAMBO_SPROF=<file> (the bench's "all on, profiled" run): from the bench window's first frame to its
+ * BENCH line, a CLOCK_MONOTONIC timer raises SIGPROF every LAMBO_SPROF_US microseconds (default 500)
  * and the handler stores the interrupted pc and lr. Wall-clock sampling, so time the process spends
  * blocked (a present, a sleep) lands in the kernel or the libc wrapper it waited in. At the end the
  * samples are appended to <file> as one block: "GESPROF1", the run's tag, the sample count, the

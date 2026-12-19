@@ -157,9 +157,9 @@ s32 osPiRawStartDma(s32 direction, u32 devAddr, void *dramAddr, u32 size)
 u32 osPiGetStatus(void) { return 0; }
 
 /* The development command line (token.c tokenReadIo: 160 words at 0xFFB000, past the end
- * of the cartridge). BK_ARGS supplies it, e.g. "-level_33" (Dam) or "-level_34 -hard2".
+ * of the cartridge). LAMBO_ARGS supplies it, e.g. "-level_33" (Dam) or "-level_34 -hard2".
  * The game stores the words and then reads them as a byte string, so the bytes are packed
- * in host order here. Without BK_ARGS the buffer reads as empty. */
+ * in host order here. Without LAMBO_ARGS the buffer reads as empty. */
 #define HH_TOKEN_IO 0xFFB000u
 #define HH_TOKEN_IO_LEN (160 * 4)
 
@@ -424,7 +424,7 @@ static s32 hh_eeprom_flush_buf(const u8 *img)
 
 /* The card writes run in a thread of their own (ALPHA3 on the device: 30-100 ms an fsync, six in a row when a new
  * game starts, a 427 ms stall): the game's write copies the image and goes on; the writer saves the latest image.
- * At exit the process waits for it (atexit). BK_EEPSYNC=1: in the game's thread, as before. */
+ * At exit the process waits for it (atexit). LAMBO_EEPSYNC=1: in the game's thread, as before. */
 #include <pthread.h>
 /* All of the writer's state is outside save states: a state made while the writer waited on sEepCv put that wait
  * back into the condition on a load (the snapshot's futex words), the writer never woke again, later game saves
@@ -580,7 +580,7 @@ static u32 g_ai_dacrate = 2208;
  * so after a 35-45 ms frame the audio thread mixes its 2-3 waiting frames at one instant and the
  * third found the FIFO full: osAiSetNextBuffer returned -1 and the frame never reached the card
  * (about 7% of the sound at 13 fps). The audio manager's frame sizing (osAiGetLength, the
- * current buffer's remainder) keeps production at the DAC rate either way. BK_AIFIFO=2: before. */
+ * current buffer's remainder) keeps production at the DAC rate either way. LAMBO_AIFIFO=2: before. */
 #define HH_AI_FIFO 8
 static struct { u32 len; u64 start; } g_ai[HH_AI_FIFO];
 static int g_ai_n, g_ai_depth SAVESTATE_EXCLUDE;
@@ -591,7 +591,7 @@ static int g_ai_n, g_ai_depth SAVESTATE_EXCLUDE;
  * few seconds. A buffer that finds the FIFO empty now starts where the last one ended, up to
  * HH_AI_CATCHUP behind: osAiGetLength then reads it as (partly) played and the audio manager's
  * frame sizing mixes longer frames until the sound is back in step. A longer gap (a load, a
- * menu) starts at `now` as before. BK_AICATCHUP=0: always `now`. */
+ * menu) starts at `now` as before. LAMBO_AICATCHUP=0: always `now`. */
 static u64 g_ai_end;
 static int g_ai_catchup SAVESTATE_EXCLUDE = -1;
 #define HH_AI_CATCHUP (HH_COUNT_HZ / 4)

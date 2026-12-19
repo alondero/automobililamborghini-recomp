@@ -3,9 +3,8 @@
  * Everything the port keeps is in HH_DEFAULT_SAVE_DIR (on the Miyoo Mini data/ next to the
  * executable; the card root the search starts from is /mnt/SDCARD):
  *   console.log    this session's output (the two before it: console.1.log, console.2.log)
- *   debug.cfg      test knobs, one name=value per line (intres=85 renders the 3D at 85%,
- *                  args=-level_33 boots the Dam, ...): a lowercase name is BK_<NAME>, as OoT's
- *                  short keys; the BK_NAME=value form works too. '#' starts a comment
+ *   debug.cfg      test knobs, one name=value per line (e.g. intres=85 renders the 3D at 85%):
+ *                  a lowercase name is LAMBO_<NAME>; the LAMBO_NAME=value form works too. '#' starts a comment
  *   lambo.z64  the player's ROM in z64 order, written once from the dump found on the card
  *                  (not needed with a rom.z64 in the game's folder)
  *   rom_check.ok   the size and time of the game folder's rom.z64 whose SHA-1 checked out
@@ -23,14 +22,14 @@
  * ROM. Missing, or failing the check: the card as before.
  *
  * The ROM finder (miyoo_romfind.h: the game's folder, the path that worked last time, Roms/ and its
- * folders, then the card two folders deep) looks for a Automobili Lamborghini (USA) dump (.z64/.n64/.v64, any
+ * folders, then the card two folders deep) looks for an Automobili Lamborghini (USA) dump (.z64/.n64/.v64, any
  * name, any byte order) and accepts only the one whose SHA-1 in z64 order is the USA cart's
  * (78b36b48040426478011caef5e11884af2e80375); any other file is passed over and the search goes on.
  *
  * The work (the first start's search, check and copy; a new rom.z64's one check) is shown on the
  * screen as the other ports show theirs (hh_romscreen.c): "Checking your ROM" with a bar, a step a
  * megabyte read, hashed and written, and the errors in words until a button (no ROM: where to put
- * it; a Automobili Lamborghini dump refused: why, its country code naming the PAL or Japanese cart; the copy
+ * it; an Automobili Lamborghini dump refused: why, its country code naming the PAL or Japanese cart; the copy
  * can't be written). The screen then
  * ends on "Done" (hh_romscreen_finish, hh_boot.c). A normal start opens no screen. The log keeps every
  * line it had. */
@@ -69,7 +68,7 @@
 #endif
 static const char kRomSha1[] = "78b36b48040426478011caef5e11884af2e80375"; /* Automobili Lamborghini (USA) */
 #ifdef HH_CARD_TESTSHA
-/* test builds only (EXTRA_CFLAGS=-DHH_CARD_TESTSHA): BK_CARD_TESTSHA=<sha1> takes a synthetic
+/* test builds only (EXTRA_CFLAGS=-DHH_CARD_TESTSHA): LAMBO_CARD_TESTSHA=<sha1> takes a synthetic
  * image for the dump, so the first-start screens can be run without the ROM. Never in a release. */
 #define kRomSha1 (getenv("LAMBO_CARD_TESTSHA") ? getenv("LAMBO_CARD_TESTSHA") : kRomSha1)
 #endif
@@ -187,7 +186,7 @@ static void hh_card_log(const char *dir)
 }
 
 /* debug.cfg's key: "LAMBO_NAME" as it is, or the short form OoT's file uses, a lowercase name without
- * the prefix ("rspyield" = BK_RSPYIELD); NULL for anything else (the line is skipped, as before).
+ * the prefix ("rspyield" = LAMBO_RSPYIELD); NULL for anything else (the line is skipped, as before).
  * key: the line up to the '=', NUL-terminated; out: room for the BK_ name. */
 static const char *hh_card_cfg_key(const char *key, char *out, size_t outlen)
 {
@@ -202,7 +201,7 @@ static const char *hh_card_cfg_key(const char *key, char *out, size_t outlen)
             return NULL;
         lower |= islower((unsigned char)key[i]) != 0;
     }
-    if (!lower) /* "2dbilin" is BK_2DBILIN; a name needs a letter */
+    if (!lower) /* "2dbilin" is LAMBO_2DBILIN; a name needs a letter */
         return NULL;
     memcpy(out, "LAMBO_", 6); /* until TEST3 3 bytes ("bilinear" became DRMBILINEAR, so short keys did nothing) */
     for (i = 0; i <= n; i++)
@@ -274,7 +273,7 @@ static const char *hh_card_base(const char *path)
 
 /* The dump this port needs (an N64 header in any byte order, Automobili Lamborghini's title, 4 MB, the USA
  * cart, the USA cart's SHA-1 in z64 order): its z64 image (malloc'd), or NULL and why not (why: the
- * log; *say: the screen's sentence when the file is a Automobili Lamborghini dump, else NULL). The header comes
+ * log; *say: the screen's sentence when the file is an Automobili Lamborghini dump, else NULL). The header comes
  * first (64 bytes), so another game's ROM is passed over without reading 4 MB. foot: the screen's
  * footer (NULL: no screen); steps: the bar's steps after the read and the hash (a copy to write). */
 static u8 *hh_card_check(const char *path, const char **why, const char **say, const char *foot, u32 steps)

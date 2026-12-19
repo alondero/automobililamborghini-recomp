@@ -56,12 +56,7 @@ extern uint32_t gPortProfLast[PROF_COUNT];
 extern volatile uint32_t gPortProfFlipUs;
 #define PORT_PROF_ADD(slot, us) (gPortProfFrame[(slot)] += (uint32_t)(us))
 
-/* MK64's HUD display-list tags; OoT does not emit them. */
-#define PORT_HUD_TAG_ON 0x48554431u
-#define PORT_HUD_TAG_OFF 0x48554430u
-#define PORT_HUD_TAG_CENTRE 0x48554432u
-
-/* OoT's display-list tags (sky pass, UI); GoldenEye does not emit them. */
+/* Display-list tags kept for upstream shared-runtime compatibility (unused by Automobili Lamborghini). */
 #define HH_TAG_SKY_BEGIN 0x534B5942u /* 'SKYB' */
 #define HH_TAG_SKY_END 0x534B5945u   /* 'SKYE' */
 #define HH_TAG_UI_BEGIN 0x55494942u  /* 'UIIB' */

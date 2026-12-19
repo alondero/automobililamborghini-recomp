@@ -72,10 +72,8 @@ static SDL_mutex *sPresentLock SAVESTATE_EXCLUDE;
 static SDL_cond *sPresentCond SAVESTATE_EXCLUDE;
 static SDL_Thread *sPresentThread SAVESTATE_EXCLUDE;
 static volatile int sPresentPending SAVESTATE_EXCLUDE, sPresentBusy SAVESTATE_EXCLUDE;
-/* The present (round 19, FZX 1b73772..bbeb879 / its round-12 device bench: staging 2.0-2.1 ms,
- * direct 1.6, direct + prefetch 1.5): default 2 converts a native picture straight into
- * the 16-bit screen surface with the source prefetched ahead; BK_PRES=0: through sStage as
- * before, 1: direct without the prefetch. The same pixels either way. */
+/* Presentation mode for native frames. Currently sPresMode is never assigned (stays -1),
+ * so the sPresMode == 2 prefetch branches below are inactive and never run. */
 static int sPresMode SAVESTATE_EXCLUDE = -1;
 static volatile int sPresentDirect SAVESTATE_EXCLUDE; /* the pending picture is already in the surface */
 
@@ -95,11 +93,11 @@ int gHandheldDisplayMode SAVESTATE_EXCLUDE = HH_DISPLAY_CONVERT; /* a setting, n
 /* Dynamic resolution ladder as a percentage of the base render size
  * (index 0 = native). Only the 3D (perspective) pass renders at this size;
  * 2D (HUD, text, menus) always renders at the base size and the backend
- * composites the two (gfx_soft.c). MK64_DYNRES=0 disables the ladder. */
+ * composites the two (gfx_soft.c). LAMBO_DYNRES=0 disables the ladder. */
 static const int sResPct[] = { 100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30 }; /* 55..30: the user's 30% look, 2026-09-27 */
 #define RES_STEPS ((int)(sizeof(sResPct) / sizeof(sResPct[0])))
 static int sResIdx SAVESTATE_EXCLUDE;     /* current ladder position */
-static int sResEnabled SAVESTATE_EXCLUDE; /* MK64_DYNRES=0 disables the ladder */
+static int sResEnabled SAVESTATE_EXCLUDE; /* LAMBO_DYNRES=0 disables the ladder */
 
 extern void gfx_soft_set_render_res(int nat_w, int nat_h, int int_w, int int_h);
 
@@ -127,7 +125,7 @@ void gfx_sdl12_set_display_mode(int mode) {
 /* Menu "RESOLUTION": FULL (locked native, default) vs DYNAMIC (the ladder). */
 static int sResEnvForced SAVESTATE_EXCLUDE;
 void gfx_sdl12_set_res_dynamic(int on) {
-    if (sResEnvForced) return; /* MK64_DYNRES pins it for testing */
+    if (sResEnvForced) return; /* LAMBO_DYNRES pins it for testing */
     sResEnabled = on ? 1 : 0;
     if (!sResEnabled) apply_res(0); /* back to native and stay there */
 }
@@ -142,7 +140,7 @@ int gfx_sdl12_get_res_dynamic(void) { return sResEnabled; }
 void gfx_sdl12_set_res_pct(int pct) {
     int best = 0;
     for (int i = 0; i < RES_STEPS; i++) if (abs(sResPct[i] - pct) < abs(sResPct[best] - pct)) best = i;
-    if (sResEnvForced && sResEnabled) return; /* MK64_DYNRES=1 pins the ladder for testing */
+    if (sResEnvForced && sResEnabled) return; /* LAMBO_DYNRES=1 pins the ladder for testing */
     sResEnabled = 0;
     apply_res(best);
 }
@@ -198,9 +196,9 @@ int handheld_power_pending(void) { return sTermRequested; }
 SDL_Surface *gfx_miyoo_open_panel(void) {
     /* the Mini's SDL (MI_GFX) is 32 bpp and turns the picture for the panel itself */
     SDL_Surface *s = NULL;
-    { /* Mini v4 / Mini Flip: a 750x560 panel (752x560 framebuffer). BK_FLIPFILL (default on): the panel opened at
-       * /dev/fb0's visible size (BK_MIYOO_MODE=<w>x<h> forces one, tests) and the picture scaled to its full height
-       * (blit_stage_to_screen); a Mini's 640x480 keeps the exact 2x. BK_FLIPFILL=0: 640x480 as before (the OS
+    { /* Mini v4 / Mini Flip: a 750x560 panel (752x560 framebuffer). LAMBO_FLIPFILL (default on): the panel opened at
+       * /dev/fb0's visible size (LAMBO_MIYOO_MODE=<w>x<h> forces one, tests) and the picture scaled to its full height
+       * (blit_stage_to_screen); a Mini's 640x480 keeps the exact 2x. LAMBO_FLIPFILL=0: 640x480 as before (the OS
        * shows it with a border). */
         int mw = 0, mh = 0;
         const char *e = getenv("LAMBO_FLIPFILL");
@@ -215,7 +213,7 @@ SDL_Surface *gfx_miyoo_open_panel(void) {
                 close(fd);
             }
         }
-        fprintf(stderr, "gfx_sdl12: panel %dx%d%s\n", mw, mh, m ? " (BK_MIYOO_MODE)" : " (/dev/fb0)");
+        fprintf(stderr, "gfx_sdl12: panel %dx%d%s\n", mw, mh, m ? " (LAMBO_MIYOO_MODE)" : " (/dev/fb0)");
         if (fill && mw >= SCREEN_W && mh >= SCREEN_H && (mw != SCREEN_W || mh != SCREEN_H) && mw <= 1280 && mh <= 960) {
             s = SDL_SetVideoMode(mw, mh, 32, SDL_HWSURFACE | SDL_DOUBLEBUF);
             if (!s) fprintf(stderr, "gfx_sdl12: %dx%d refused (%s); 640x480\n", mw, mh, SDL_GetError());
@@ -250,7 +248,7 @@ static void gfx_sdl12_init(const char *game_name, bool start_in_fullscreen) {
     { /* Resolution: FULL 240 by default (device round 7: native res is now
        * cheap -- the unified backend drops the composite at 240 -- so lock it
        * and never change resolution. The DYNAMIC ladder is a menu option for
-       * a track that can't hold 30 at native. MK64_DYNRES overrides for tests:
+       * a track that can't hold 30 at native. LAMBO_DYNRES overrides for tests:
        * =1 forces dynamic, =0 forces full; unset uses the saved setting
        * (loaded by handheld_menu_init -> gfx_sdl12_set_res_dynamic). */
         const char *e = getenv("LAMBO_DYNRES");
@@ -258,7 +256,7 @@ static void gfx_sdl12_init(const char *game_name, bool start_in_fullscreen) {
         else   sResEnabled = 0; /* saved setting applied at menu init */
     }
     apply_res(0);
-    { /* 3D internal resolution in percent (BK_INTRES, debug.cfg, a developer knob for A/B):
+    { /* 3D internal resolution in percent (LAMBO_INTRES, debug.cfg, a developer knob for A/B):
        * 100 unless set. The user's call for every port (2026-09-24): no 3D options, the 3D at
        * 100% with SMOOTH, and the M3 gate read there. */
         const char *e = getenv("LAMBO_INTRES");
@@ -275,7 +273,7 @@ static void gfx_sdl12_init(const char *game_name, bool start_in_fullscreen) {
         for (unsigned i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) sigaction(sigs[i], &sa, NULL);
     }
     signal(SIGTERM, term_handler);
-    { extern int miyoo_worker_start(void); (void)miyoo_worker_start(); } /* the second core (gfx_soft.c SplitJob); BK_THREADS=1: off */
+    { extern int miyoo_worker_start(void); (void)miyoo_worker_start(); } /* the second core (gfx_soft.c SplitJob); LAMBO_THREADS=1: off */
     sPresentLock = SDL_CreateMutex();
     sPresentCond = SDL_CreateCond();
     sPresentThread = SDL_CreateThread(present_thread, NULL);
@@ -488,7 +486,7 @@ static void argb_row_to_565(uint16_t *dst, const uint32_t *src, int n) {
  * most of all -- into visible steps; the N64 dithers its 16-bit frame buffer for the same reason. A 4x4
  * Bayer offset (0..7 on the 5-bit channels, 0..3 on green) is added, saturating, before the bits are
  * dropped: a colour the panel can show exactly stays exact, one between two levels comes out as the right
- * mix of both. y: the row's screen line (the pattern). BK_DITHER=0: plain truncation. */
+ * mix of both. y: the row's screen line (the pattern). LAMBO_DITHER=0: plain truncation. */
 static const uint8_t kBayer4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 static int sDither SAVESTATE_EXCLUDE = -1;
 static inline int dither_on(void) {
@@ -509,9 +507,7 @@ static void argb_row_to_565_d(uint16_t *dst, const uint32_t *src, int n, int y) 
     const uint8_t d5a[8] = { row[0] >> 1, row[1] >> 1, row[2] >> 1, row[3] >> 1, row[0] >> 1, row[1] >> 1, row[2] >> 1, row[3] >> 1 };
     const uint8_t d6a[8] = { row[0] >> 2, row[1] >> 2, row[2] >> 2, row[3] >> 2, row[0] >> 2, row[1] >> 2, row[2] >> 2, row[3] >> 2 };
     const uint8x8_t d5 = vld1_u8(d5a), d6 = vld1_u8(d6a);
-    /* BK_PRES=2 (the default): the source prefetched 512 bytes ahead, as argb_row_to_565 does (round 19: 0.1 ms a
-     * frame on the device); the dither path (round 39, on by default) had lost it. A prefetch reads nothing into
-     * the pixels. */
+    /* Prefetch path is inactive: sPresMode is never assigned and stays -1. */
     const int pf = sPresMode == 2;
     for (; x + 8 <= n; x += 8) {
         if (pf) __builtin_prefetch(src + x + 128);
@@ -537,7 +533,7 @@ static void argb_row_to_565_d(uint16_t *dst, const uint32_t *src, int n, int y) 
  * the screen directly, under the same lock, once the thread is idle. */
 
 /* Turned 180 degrees on the way out (the user's Mini Plus on Onion, 2026-09-30: the picture was
- * upside down -- that SDL hands us the panel as mounted). BK_ROTATE=0: as SDL gives it.
+ * upside down -- that SDL hands us the panel as mounted). LAMBO_ROTATE=0: as SDL gives it.
  * miyoo_menu.c turns its screens the same way. */
 static int sRotate SAVESTATE_EXCLUDE = -1;
 int gfx_miyoo_rotate(void) {
@@ -545,7 +541,7 @@ int gfx_miyoo_rotate(void) {
     return sRotate;
 }
 static SDL_Surface *sStageSurf SAVESTATE_EXCLUDE; /* sStage32 as a surface: the notification is drawn on it */
-/* The frame without the copy (BK_PRESCOPY=0, the default where the exact 2x applies): the present thread doubles the
+/* The frame without the copy (LAMBO_PRESCOPY=0, the default where the exact 2x applies): the present thread doubles the
  * renderer's own native frame, which present() hands over instead of copying it out (~300 KB a frame, ~1.4 ms of
  * the game thread on the Mini Plus: PERF pres). The renderer writes that frame again only after the fence at its
  * next frame's start (gfx_miyoo_present_fence, gfx_soft_start_frame), which waits until the present thread has
@@ -561,7 +557,7 @@ void gfx_miyoo_present_fence(void) {
     if (sPresSrc) { sPresSrc = NULL; sStageW = sStageH = 0; } /* the renderer's frame is about to change */
     SDL_mutexV(sPresentLock);
 }
-/* BK_PANELDUMP=<dir> (tests): every BK_PANELDUMP_EVERY'th presented frame (default 50), the screen as the panel gets
+/* LAMBO_PANELDUMP=<dir> (tests): every LAMBO_PANELDUMP_EVERY'th presented frame (default 50), the screen as the panel gets
  * it (640x480, turned), as PPM, written by the present thread after the doubling */
 static void panel_dump(void) {
     static const char *dir SAVESTATE_EXCLUDE;
@@ -624,7 +620,7 @@ static void row_x2_32(uint32_t *d0, uint32_t *d1, const uint32_t *src, int n, in
     }
 }
 
-/* A larger panel (Mini v4 / Flip, BK_FLIPFILL): the frame (sw x sh) at the panel's full height onto pix (W x H, pitch
+/* A larger panel (Mini v4 / Flip, LAMBO_FLIPFILL): the frame (sw x sh) at the panel's full height onto pix (W x H, pitch
  * bytes), turned when rot: blit_stage_to_screen's, and the menu's backdrop (gfx_miyoo_backdrop, unturned). */
 static void fill_frame(uint8_t *pix, int pitch, int W, int H, int rot, const uint32_t *stage, int sw, int sh) {
     static int mapW SAVESTATE_EXCLUDE, mapH SAVESTATE_EXCLUDE, mapSw SAVESTATE_EXCLUDE, mapSh SAVESTATE_EXCLUDE;
@@ -706,7 +702,7 @@ static void blit_stage_to_screen(void) {
         if (sPresSrc) miyoo_menu_overlay_turned(sScreen, rot); /* the notice, on the screen (the frame is the renderer's) */
     } else if (f->BitsPerPixel == 32 && f->Rshift == 16 && f->Gshift == 8 && f->Bshift == 0 &&
                (sScreen->w != SCREEN_W || sScreen->h != SCREEN_H)) {
-        /* A larger panel (Mini v4 / Flip, BK_FLIPFILL): the 4:3 frame at the panel's full height, centred (750x560:
+        /* A larger panel (Mini v4 / Flip, LAMBO_FLIPFILL): the 4:3 frame at the panel's full height, centred (750x560:
          * the whole 752x560, 0.8% wider than 4:3), nearest by precomputed maps (the 2.33x has no exact form; bilinear
          * would blur the HUD). The black sides are written every frame (cheap, and a menu may have drawn there). */
         fill_frame(pix, pitch, sScreen->w, sScreen->h, rot, stage, sw, sh);
@@ -730,7 +726,7 @@ static void blit_stage_to_screen(void) {
     if (SDL_MUSTLOCK(sScreen)) SDL_UnlockSurface(sScreen);
 }
 
-/* The menu's backdrop on a larger panel (miyoo_menu.c; Mini v4 / Flip, BK_FLIPFILL): the last frame exactly as
+/* The menu's backdrop on a larger panel (miyoo_menu.c; Mini v4 / Flip, LAMBO_FLIPFILL): the last frame exactly as
  * fill_frame put it on the panel, unturned (the menu's show() turns it) and opaque, into dst (the panel's w x h, pitch
  * bytes), so the MENU's picture fills the panel as the game does. 0: a 640x480 panel (the menu keeps its 640x480; the
  * Mini's exact 2x) or no frame yet. */
@@ -855,7 +851,7 @@ int gfx_wm_shutdown(void) {
 
 static void gfx_sdl12_swap_buffers_begin(void) {
 #if defined(MIYOO)
-    { /* BK_NOTICE_AT=<frame> (tests): a SAVED SLOT 1 notice from that presented frame on (the panel dumps' overlay) */
+    { /* LAMBO_NOTICE_AT=<frame> (tests): a SAVED SLOT 1 notice from that presented frame on (the panel dumps' overlay) */
         static long at SAVESTATE_EXCLUDE = -2, n SAVESTATE_EXCLUDE;
         if (at == -2) { const char *e = getenv("LAMBO_NOTICE_AT"); at = e && e[0] ? atol(e) : -1; }
         if (at >= 0 && n++ == at) handheld_menu_notify("SAVED SLOT 1");
@@ -864,7 +860,7 @@ static void gfx_sdl12_swap_buffers_begin(void) {
     { extern void hh_gfx_vi_black_apply(void); hh_gfx_vi_black_apply(); }
     present();
 
-    { /* MK64_DUMP=<dir> [MK64_DUMP_EVERY=n]: PPM dumps of the render buffer
+    { /* LAMBO_DUMP=<dir> [LAMBO_DUMP_EVERY=n]: PPM dumps of the render buffer
        * (same contract as the desktop backend; drives the qemu smoke test).
        * Counts rendered frames -- dropped frames never reach the swap. */
         extern void gfx_soft_dump_ppm(const char *path);

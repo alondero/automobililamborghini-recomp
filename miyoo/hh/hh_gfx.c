@@ -90,7 +90,7 @@ void port_gfx_overlay(void) {}
 /* The keyboard and handheld keys: hh_input.c. */
 
 /* The way out: EXIT GAME (after the kit's exit save), the menu's SDL_QUIT, a failed power-off.
- * SDL comes down first on every exit, not just the bench child's (hh_plat.c BK_EXIT_AT):
+ * SDL comes down first on every exit, not just the bench child's (hh_plat.c LAMBO_EXIT_AT):
  * SDL 1.2's fbcon otherwise leaves the console, keyboard and video modes set up, and the next
  * SDL program (the launcher after EXIT GAME) can hang at its first flip, as the bench's second
  * run did (X50, the OoT port sweep-2026-10-01: OoT froze on EXIT GAME on the device).
@@ -132,7 +132,7 @@ static uint32_t sPerfFrames SAVESTATE_EXCLUDE, sPerfRenderUs SAVESTATE_EXCLUDE, 
 static uint32_t sPerfIntervals SAVESTATE_EXCLUDE; /* intervals summed this window: 59 in the first, 60 after (the OoT port) */
 static uint32_t sPerfBuckets[PROF_COUNT] SAVESTATE_EXCLUDE;
 
-/* The device bench's child runs (hh_bench.c): the frames from VI $BK_BENCH_FROM to the exit,
+/* The device bench's child runs (hh_bench.c): the frames from VI $LAMBO_BENCH_FROM to the exit,
  * summed, and one BENCH line at the exit (hh_bench_report, from hh_plat.c). */
 static int sBench SAVESTATE_EXCLUDE = -1;
 static uint32_t sBenchFrom SAVESTATE_EXCLUDE, sBenchFrames SAVESTATE_EXCLUDE, sBenchT0 SAVESTATE_EXCLUDE, sBenchT1 SAVESTATE_EXCLUDE;
@@ -143,13 +143,13 @@ void hh_sprof_start(void);
 void hh_sprof_stop(void);
 
 extern volatile uint32_t hh_audio_underruns, hh_audio_overruns; /* hh_audio_sdl.c: running totals */
-extern uint32_t hh_rsp_yields; /* hh_os.c (BK_RSPYIELD): times a graphics task handed the host back, running total */
+extern uint32_t hh_rsp_yields; /* hh_os.c (LAMBO_RSPYIELD): times a graphics task handed the host back, running total */
 void hh_bench_report(void)
 {
     const float n = sBenchFrames > 1 ? (float)(sBenchFrames - 1) : 1.0f;
     if (sBench != 1)
         return;
-    hh_sprof_stop(); /* BK_SPROF: the device profile of the window (hh_sprof.c) */
+    hh_sprof_stop(); /* LAMBO_SPROF: the device profile of the window (hh_sprof.c) */
     sBenchTris += gfx_soft_tris; sBenchPx += gfx_soft_span_px; /* since the last PERF line */
     port_log_always("BENCH %s | frames %u | wall %.2f ms | render %.2f r3d %.2f r2d %.2f pres %.2f | tris %.0f kpx %.1f"
                     " | aud dry %u yield %u\n",
@@ -194,7 +194,7 @@ static void hh_hitch_line(uint32_t render_us, uint32_t menu_us)
  * (the render), the frame hook (save states), the idle sleeps; the longest single turn of one thread (no OS call: no
  * retrace, no sound delivered in it); the process's own CPU time, page faults (card: waited for a read, the executable's code or the
  * ROM; mem: fresh memory), waits and preemptions, block reads/writes, and the ROM pages read for the first time
- * (hh_hw.c: the ROM is mapped from the card). BK_FRAMELOG=1: the same line for every frame. */
+ * (hh_hw.c: the ROM is mapped from the card). LAMBO_FRAMELOG=1: the same line for every frame. */
 #include <sys/resource.h>
 extern u32 hh_rom_cold_pages;
 static uint32_t sStallAcct[HH_ACCT_N] SAVESTATE_EXCLUDE, sStallCold SAVESTATE_EXCLUDE, sStallLast SAVESTATE_EXCLUDE;
@@ -279,7 +279,7 @@ static void hh_stall_frame(uint32_t now, uint32_t menu, uint32_t render_us)
     hh_os_slice_max_us = 0;
 }
 
-static uint32_t sPerfWin SAVESTATE_EXCLUDE; /* frames per PERF line: 60 (Bench, BK_LOGVERBOSE) or 300 */
+static uint32_t sPerfWin SAVESTATE_EXCLUDE; /* frames per PERF line: 60 (Bench, LAMBO_LOGVERBOSE) or 300 */
 
 static void hh_perf_frame(uint32_t render_us)
 {
@@ -332,7 +332,7 @@ static void hh_perf_frame(uint32_t render_us)
         gPortProfFrame[i] = 0;
     }
     /* Normal play writes one PERF line per 300 frames (~10 s) instead of per 60; a Bench child and
-     * BK_LOGVERBOSE=1 (debug.cfg: logverbose=1) keep the 60-frame window. */
+     * LAMBO_LOGVERBOSE=1 (debug.cfg: logverbose=1) keep the 60-frame window. */
     if (sPerfWin == 0) sPerfWin = (sBench || getenv("LAMBO_LOGVERBOSE") != NULL) ? 60 : 300;
     if (++sPerfFrames == sPerfWin) {
         const float n = (float)sPerfWin, iv = sPerfIntervals ? sPerfIntervalUs / (float)sPerfIntervals / 1000.0f : 0.0f;
@@ -400,14 +400,13 @@ static void hh_perf_frame(uint32_t render_us)
  * order -- the game copies a frame buffer into textures (the jigsaw transitions, the pause and game-over
  * backgrounds) and draws into one with the CPU (framebufferdraw.c: the GAME OVER letters). Both buffers get it: the
  * game copies whichever it last displayed. Then the CPU pictures the game draws onto the displayed buffer
- * (hh_fb_post, set by code_5C240.c each frame it draws them) are drawn onto it again and the buffer shown.
- * BK_FBWRITE=0: off. */
+ * (hh_fb_post, set by code_5C240.c each frame it draws them) are drawn onto it again and the buffer shown. */
 void (*hh_fb_post)(s32 fb) = NULL;
 static int hh_frame_black; /* osViBlack's state when the game submitted this frame (hh_gfx_run_task) */
 /* At the present (the backends' swap_buffers_begin, before the picture is shown or dumped): a frame the game drew
  * under osViBlack(1) (the jigsaw fade-in, gctransition.c) shows black, as the N64's VI does; the port showed it (the
  * title flashed whole for a frame before its pieces flew in). The N64 buffer still gets the picture afterwards
- * (hh_gfx_before_swap): the fade-in copies it. BK_VIBLACK=0: off. */
+ * (hh_gfx_before_swap): the fade-in copies it. LAMBO_VIBLACK=0: off. */
 static int sBlackDone;
 void hh_gfx_before_swap(void);
 void hh_gfx_vi_black_apply(void)
@@ -427,7 +426,7 @@ void hh_gfx_vi_black_apply(void)
 /* The buffer the frame's colour image named (gfx_dp_set_color_image), -1 if none. Only that buffer gets the picture,
  * as on the N64: the jigsaw's fade-in copies the displayed buffer (model_copyFramebufferToTextures) the frame after
  * one drawn black, and with both buffers written the copy got the black frame instead of the new scene (pieces
- * flew in black). BK_FBBOTH=1: both, as before. */
+ * flew in black). */
 int hh_gfx_cimg_fb = -1;
 unsigned int hh_fb_post_frame;
 void hh_gfx_before_swap(void)
@@ -466,12 +465,12 @@ void hh_gfx_run_task(OSTask *task)
             }
         }
     }
-    {   /* BK_RSPYIELD (hh_os.c): the time the kernel ran the audio and the scheduler during this task is not render */
+    {   /* LAMBO_RSPYIELD (hh_os.c): the time the kernel ran the audio and the scheduler during this task is not render */
         extern uint32_t hh_rsp_away_us;
         const uint32_t all = port_time_us() - t0;
         hh_perf_frame(all > hh_rsp_away_us ? all - hh_rsp_away_us : 0);
     }
-    { /* BK_REPLAY=<vi>:<n>[:<frames>] (a microbenchmark, tests): from the first frame at or after VI <vi>, <frames>
+    { /* LAMBO_REPLAY=<vi>:<n>[:<frames>] (a microbenchmark, tests): from the first frame at or after VI <vi>, <frames>
        * frames (default 1) each drawn again <n> times right away -- the game waits, its display list and memory
        * unchanged -- each draw timed; the best and median per frame, the sum of the frames' best, and a hash of
        * each frame's last picture (the output check between builds) go to stdout, then the program exits. */

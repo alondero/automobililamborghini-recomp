@@ -114,6 +114,31 @@ LAMBO_ROM=rom.z64 LAMBO_NOPACE=1 LAMBO_EXIT_AT=3900 LAMBO_DUMP=frames \
 frames as PPM images. `LAMBO_PADSCRIPT` presses keys at given interrupt
 counts. `LAMBO_NOPACE=1` runs as fast as the host allows.
 
+### Runtime knobs
+
+On the device, test knobs can be placed in
+`App/AutomobiliLamborghini/data/debug.cfg` as `name=value` lines (a lowercase
+name sets `LAMBO_<NAME>`; the full `LAMBO_NAME=value` form also works). On the
+PC build, set them in the environment.
+
+| Knob | Purpose |
+| --- | --- |
+| `LAMBO_ROM` | Path to the ROM file (PC build) |
+| `LAMBO_DATA` | Override the data directory (device build only, `TARGET_MIYOO`) |
+| `LAMBO_SAVE_DIR` | Override the save directory |
+| `LAMBO_NOPACE=1` | Run without frame pacing, as fast as the host allows |
+| `LAMBO_EXIT_AT=<vi>` | Stop after that many video interrupts |
+| `LAMBO_PADSCRIPT=<spec>` | Press buttons at given interrupt counts (for example `560:s,570:`) |
+| `LAMBO_DUMP=<dir>` | Write rendered frames as PPM images |
+| `LAMBO_DUMP_FROM=<n>`, `LAMBO_DUMP_EVERY=<n>`, `LAMBO_DUMP_AT=<n>` | Limit which frames `LAMBO_DUMP` writes |
+| `LAMBO_INTRES=<pct>` | Render 3D at a percentage of native resolution |
+| `LAMBO_BILINEAR` | Toggle bilinear texture sampling in the software renderer (`1` on, `0` off) |
+| `LAMBO_AUDIO=0` | Disable audio output |
+| `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
+| `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |
+| `LAMBO_FRAMELOG`, `LAMBO_LOGVERBOSE` | Log per-frame and verbose runtime details |
+| `LAMBO_TEXDUMP=<dir>` | Write each uploaded texture as a PPM and alpha PGM into `<dir>` (the directory must already exist) |
+
 ## What has been checked
 
 Checked on 2026-12-19 on a Miyoo Mini running Onion 4.4.0, with a build made

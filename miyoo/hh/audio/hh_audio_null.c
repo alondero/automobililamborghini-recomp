@@ -1,4 +1,4 @@
-/* hh_audio_null.c: the headless proxy's sound output (PLAT=pc): no device. BK_WAV=<file> writes what the game
+/* hh_audio_null.c: the headless proxy's sound output (PLAT=pc): no device. LAMBO_WAV=<file> writes what the game
  * plays (16-bit stereo at the game's rate) as a WAV, for listening and for comparing with the N64. */
 #include <stdint.h>
 #include <stdio.h>

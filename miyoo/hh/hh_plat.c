@@ -18,14 +18,14 @@
 
 unsigned int hh_frames SAVESTATE_EXCLUDE;
 s32 hh_game_save_busy SAVESTATE_EXCLUDE; /* set while the game writes its EEPROM save (hh_hw.c) */
-unsigned int hh_vicount;         /* the last VI tick: BK_EXIT_AT's and BK_PADSCRIPT's clock */
-static unsigned int g_exit_at SAVESTATE_EXCLUDE;   /* BK_EXIT_AT=<frames> */
+unsigned int hh_vicount;         /* the last VI tick: LAMBO_EXIT_AT's and LAMBO_PADSCRIPT's clock */
+static unsigned int g_exit_at SAVESTATE_EXCLUDE;   /* LAMBO_EXIT_AT=<frames> */
 static unsigned int g_gfx_tasks SAVESTATE_EXCLUDE, g_audio_tasks SAVESTATE_EXCLUDE;
 
 const char *hh_last_error(void) { return strerror(errno); }
 
 #if defined(TARGET_MIYOO)
-/* BK_DATA (launch.sh sets it: miyoo/game.json "data"), else "<the executable's folder>/data" */
+/* LAMBO_DATA (launch.sh sets it: miyoo/game.json "data"), else "<the executable's folder>/data" */
 const char *hh_miyoo_home(void)
 {
     static char home[512] SAVESTATE_EXCLUDE;
@@ -51,8 +51,8 @@ const char *hh_miyoo_home(void)
 }
 #endif
 
-/* This process's save folder (BK_SAVE_DIR, else the card's), never game state: a load from a state
- * written with another BK_SAVE_DIR (desktop tests) handed this process that folder, and every later
+/* This process's save folder (LAMBO_SAVE_DIR, else the card's), never game state: a load from a state
+ * written with another LAMBO_SAVE_DIR (desktop tests) handed this process that folder, and every later
  * save went there (the Star Fox 64 port 626adc7's sSaveDir; the 2026-10-01 consistency pass). */
 const char *hh_plat_save_dir(void)
 {
@@ -136,7 +136,7 @@ void hh_plat_vi(u32 vicount, int new_frame)
         hh_os_dump("stall");
         fflush(stderr);
     }
-    if (vicount % 60 == 0 && (getenv("LAMBO_LOGVERBOSE") != NULL || getenv("LAMBO_BENCH_CHILD") != NULL)) /* per-second chatter: Bench, or BK_LOGVERBOSE=1 (debug.cfg logverbose=1) */
+    if (vicount % 60 == 0 && (getenv("LAMBO_LOGVERBOSE") != NULL || getenv("LAMBO_BENCH_CHILD") != NULL)) /* per-second chatter: Bench, or LAMBO_LOGVERBOSE=1 (debug.cfg logverbose=1) */
     {
         extern u64 hh_ai_samples;
         extern uint32_t hh_rsp_yields;
@@ -192,8 +192,8 @@ int hh_minstep(void) { return 1; }
 #if defined(TARGET_MIYOO)
 #include <pthread.h>
 #include <SDL/SDL.h>
-/* tests: BK_QMENU_AT=<vi> presses keys into the kit menu the way the player does: MENU, down to SAVE,
- * A (slot 1, empty) -- BK_QMENU_KEYS overrides the sequence ("q d a": q MENU, u d l r the d-pad, a b A B, s START; ~0.4 s apart,
+/* tests: LAMBO_QMENU_AT=<vi> presses keys into the kit menu the way the player does: MENU, down to SAVE,
+ * A (slot 1, empty) -- LAMBO_QMENU_KEYS overrides the sequence ("q d a": q MENU, u d l r the d-pad, a b A B, s START; ~0.4 s apart,
  * the down scroll given 1.5 s). The menu runs inside the frame's present, as on the device. */
 static void qmenu_key(SDLKey k, int down)
 {
@@ -252,8 +252,8 @@ void hh_frame_hook(void)
 #endif
     extern void savestate_check(void);
     extern void savestate_request_save(int slot), savestate_request_load(int slot);
-    /* tests: BK_QSAVE_AT=<vi>[:<slot>][,<vi>[:<slot>]...] saves (slot 1 by default) at the first frame at or
-     * after each VI, BK_QLOAD_AT the same for loads -- e.g. a state written by one process and read by a
+    /* tests: LAMBO_QSAVE_AT=<vi>[:<slot>][,<vi>[:<slot>]...] saves (slot 1 by default) at the first frame at or
+     * after each VI, LAMBO_QLOAD_AT the same for loads -- e.g. a state written by one process and read by a
      * fresh one, or save / load / save again in one session */
     static char sQsList[128] SAVESTATE_EXCLUDE, sQlList[128] SAVESTATE_EXCLUDE;
     static int sQInit SAVESTATE_EXCLUDE;
@@ -282,7 +282,7 @@ void hh_frame_hook(void)
         extern void hh_os_pause_begin(void), hh_os_pause_end(void);
         /* statefix: never in the middle of a game save write (file2.c hh_game_save_busy: the game thread
          * waits on the controller thread inside one, and a frame can be shown meanwhile). The menu, a save,
-         * a load or the power-off resume waits for the next frame after it, a few retraces. BK_SAVEWAIT=0: as before. */
+         * a load or the power-off resume waits for the next frame after it, a few retraces. LAMBO_SAVEWAIT=0: as before. */
         extern s32 hh_game_save_busy;
         static int sWait SAVESTATE_EXCLUDE = -1, sWaiting SAVESTATE_EXCLUDE;
         if (sWait < 0) sWait = !(getenv("LAMBO_SAVEWAIT") && getenv("LAMBO_SAVEWAIT")[0] == '0');
@@ -296,12 +296,12 @@ void hh_frame_hook(void)
             hh_os_pause_end();
         }
     }
-    { /* tests: BK_SLOWMS=<ms> adds this much host time to every frame (a slow device, paced) */
+    { /* tests: LAMBO_SLOWMS=<ms> adds this much host time to every frame (a slow device, paced) */
         static int sSlow SAVESTATE_EXCLUDE = -1;
         if (sSlow < 0) sSlow = getenv("LAMBO_SLOWMS") ? atoi(getenv("LAMBO_SLOWMS")) : 0;
         if (sSlow > 0) usleep((useconds_t)sSlow * 1000u);
     }
-    { /* tests: BK_QSTALL_MS=<ms> stalls after each test request, as a slow SD card's save does */
+    { /* tests: LAMBO_QSTALL_MS=<ms> stalls after each test request, as a slow SD card's save does */
         static int sStall SAVESTATE_EXCLUDE = -1;
         static unsigned sDone SAVESTATE_EXCLUDE;
         if (sStall < 0) sStall = getenv("LAMBO_QSTALL_MS") ? atoi(getenv("LAMBO_QSTALL_MS")) : 0;
