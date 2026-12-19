@@ -47,8 +47,6 @@
 
 extern int gfx_trace_frames;
 extern int gfx_debug_frame;
-extern int gfx_dump_textures;
-int gfx_colorflush; /* debug frame: paint every GE batch in a unique flat colour (PORT_GFX_DEBUG) */
 extern uint32_t port_time_us(void);
 extern void port_profile_add(int slot, uint32_t us);
 #define sceKernelLibcClock() port_time_us() /* microsecond profiling clock */
@@ -57,10 +55,6 @@ uint32_t gfx_prof_vtx, gfx_prof_cullclip, gfx_prof_state, gfx_prof_emit, gfx_pro
 uint32_t gfx_prof_neareye;
 uint32_t gfx_prof_tri1calls, gfx_prof_clipcalls, gfx_prof_vtxcount;
 uint32_t gfx_prof_opcount[256];
-extern uint16_t gDebugKartTex[2][64 * 32];
-extern int gDebugKartTexCount;
-extern uint16_t gDebugTex32[32 * 32];
-extern int gDebugTex32Valid;
 extern void port_log(const char* fmt, ...);
 
 /* LAMBO_VHASH=<file> (debug; the lead's x86 = ARM check): one line per frame of FNV-1a hashes --
@@ -831,33 +825,12 @@ static bool gfx_ui_mode; /* true between HH_TAG_UI_BEGIN / HH_TAG_UI_END display
 static void gfx_flush(void) {
     if (buf_vbo_len > 0) {
 
-#ifdef PORT_GFX_DEBUG
-        if (gfx_debug_frame && gfx_colorflush) {
-            // Paint this batch in a unique flat colour so a screenshot identifies it.
-            uint32_t idx = gfx_flush_index;
-            struct RGBA col = { (uint8_t) (32 + (idx * 37) % 224), (uint8_t) (32 + (idx * 91) % 224), (uint8_t) (32 + (idx * 53) % 224), 255 };
-            size_t k;
-            for (k = 0; k < buf_num_vert; k++) buf_vbo[k].color = col;
-            sceGuDisable(GU_TEXTURE_2D);
-            sceGuDisable(GU_BLEND);
-            sceGuDisable(GU_ALPHA_TEST);
-            port_log("  flush %u colour %02X%02X%02X tris %u tex %d cc %08X\n", (unsigned) idx, col.r, col.g, col.b, (unsigned) buf_vbo_num_tris,
-                     rendering_state.textures[0] ? (int) rendering_state.textures[0]->texture_id : -1, (unsigned) tri_state.cc_id);
-        }
-#endif
         gfx_flush_index++;
         if (gfx_vh_enabled()) gfx_vh[4] = gfx_vh_fnv(gfx_vh[4], buf_vbo, buf_vbo_len);
 #ifdef PORT_PROFILE_DL
         { uint32_t _f0 = port_time_us(); gfx_rapi->draw_triangles((float *)buf_vbo, buf_vbo_len, buf_vbo_num_tris); gfx_prof_flush += port_time_us() - _f0; }
 #else
         gfx_rapi->draw_triangles((float *)buf_vbo, buf_vbo_len, buf_vbo_num_tris);
-#endif
-#ifdef PORT_GFX_DEBUG
-        if (gfx_debug_frame && gfx_colorflush) {
-            sceGuEnable(GU_TEXTURE_2D);
-            rendering_state.shader_program = NULL; // force state re-apply
-            tri_state.valid = false;
-        }
 #endif
         buf_vbo_len = 0;
         buf_num_vert = 0;
@@ -1554,59 +1527,6 @@ static bool gfx_texture_cache_lookup(int tile, struct TextureHashmapNode **n, co
  * them for the RDP, is off under PORT, so textures stay linear in memory. DKR be3afca's
  * sampler swap would scramble them: the file select's photos.) */
 
-#ifdef PORT_GFX_DEBUG
-#include <stdio.h>
-#include "port.h"
-/* On a debug frame, write every imported texture (as converted for the GE)
- * to PORT_SAVE_DIR/tex/ so broken textures can be inspected by eye. */
-static void gfx_debug_dump_texture(const uint16_t *p16, const uint32_t *p32, uint32_t width, uint32_t height, uint8_t fmt, uint8_t siz, const uint8_t *src) {
-    static int sCount;
-    char name[96];
-    FILE *fp;
-    uint32_t x, y;
-    { static long want = -2; /* LAMBO_TEXDUMP=<hex source address>: that texture's imports (tests) */
-      if (want == -2) { const char *e = getenv("LAMBO_TEXDUMP"); want = e ? (long) strtoul(e, NULL, 16) : -1; }
-      if (want >= 0 && (uintptr_t) src == (uintptr_t) want) gfx_dump_textures = 1; else if (want >= 0) return; }
-    if (!gfx_dump_textures || sCount >= 600) {
-        return;
-    }
-    if (sCount == 0) {
-        extern void port_fs_mkdir(const char *path);
-        port_fs_mkdir(port_save_path("tex"));
-    }
-    {
-        extern unsigned int psp_tex_bound;
-        snprintf(name, sizeof(name), "%s" "tex/t%03d_id%u_fmt%u_siz%u_%ux%u_%08x.ppm", port_save_dir(), sCount++, psp_tex_bound, fmt, siz, (unsigned) width, (unsigned) height, (unsigned) (uintptr_t) src);
-    }
-    fp = fopen(name, "wb");
-    if (fp == NULL) {
-        return;
-    }
-    fprintf(fp, "P6\n%u %u\n255\n", (unsigned) width, (unsigned) height);
-    for (y = 0; y < height; y++) {
-        for (x = 0; x < width; x++) {
-            uint8_t rgb[3];
-            if (p16 != NULL) {
-                uint16_t p = p16[y * width + x]; // PSP 5551: r low
-                rgb[0] = (p & 0x1F) << 3;
-                rgb[1] = ((p >> 5) & 0x1F) << 3;
-                rgb[2] = ((p >> 10) & 0x1F) << 3;
-                if (!(p & 0x8000)) { rgb[0] = 255; rgb[1] = 0; rgb[2] = 255; } // alpha 0 -> magenta
-            } else {
-                uint32_t p = p32[y * width + x];
-                rgb[0] = p & 0xFF; rgb[1] = (p >> 8) & 0xFF; rgb[2] = (p >> 16) & 0xFF;
-                if ((p >> 24) == 0) { rgb[0] = 255; rgb[1] = 0; rgb[2] = 255; }
-            }
-            fwrite(rgb, 1, 3, fp);
-        }
-    }
-    fclose(fp);
-    port_log("  dumped %s\n", name);
-}
-#else
-#define gfx_debug_dump_texture(a, b, c, d, e, f, g) ((void) 0)
-#endif
-
 static uint32_t tex_bytes_per_row(uint32_t width, uint32_t siz) {
     switch (siz) {
         case G_IM_SIZ_4b: return (width + 1) / 2;
@@ -1774,7 +1694,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
                 }
             }
             gfx_upload_maybe_mirrored(out32, width, height, 4, GU_PSM_8888, mirror);
-            gfx_debug_dump_texture(NULL, out32, width, height, fmt, siz, src);
             return;
         }
         for (y = 0; y < height; y++) {
@@ -1784,7 +1703,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
             }
         }
         gfx_upload_maybe_mirrored(out16, width, height, 2, GU_PSM_5551, mirror);
-        gfx_debug_dump_texture(out16, NULL, width, height, fmt, siz, src);
         return;
     }
     if (fmt == G_IM_FMT_RGBA && siz == G_IM_SIZ_16b) {
@@ -1795,14 +1713,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
             }
         }
         gfx_upload_maybe_mirrored(out16, width, height, 2, GU_PSM_5551, mirror);
-        gfx_debug_dump_texture(out16, NULL, width, height, fmt, siz, src);
-#ifdef PORT_INPUT_SCRIPT
-        if (gfx_dump_textures && width == 32 && height == 32 && !gDebugTex32Valid) {
-            memcpy(gDebugTex32, out16, 32 * 32 * 2);
-            gDebugTex32Valid = 1;
-            port_log("debug: captured 32x32 texture from %p\n", src);
-        }
-#endif
         return;
     }
     if (fmt == G_IM_FMT_CI) {
@@ -1818,7 +1728,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
                 }
             }
             gfx_upload_maybe_mirrored(out32, width, height, 4, GU_PSM_8888, mirror);
-            gfx_debug_dump_texture(NULL, out32, width, height, fmt, siz, src);
             return;
         }
         for (y = 0; y < height; y++) {
@@ -1829,12 +1738,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
             }
         }
         gfx_upload_maybe_mirrored(out16, width, height, 2, GU_PSM_5551, mirror);
-#ifdef PORT_INPUT_SCRIPT
-        if (gfx_dump_textures && width == 64 && height == 32 && siz == G_IM_SIZ_8b && gDebugKartTexCount < 2) {
-            memcpy(gDebugKartTex[gDebugKartTexCount++], out16, 64 * 32 * 2);
-        }
-#endif
-        gfx_debug_dump_texture(out16, NULL, width, height, fmt, siz, src);
         return;
     }
     {
@@ -1883,7 +1786,6 @@ static void import_texture_any_raw(int tile, uint8_t mirror) {
         }
     }
     gfx_upload_maybe_mirrored(out32, width, height, 4, GU_PSM_8888, mirror);
-    gfx_debug_dump_texture(NULL, out32, width, height, fmt, siz, src);
 }
 
 #if defined(HH_XRAM)
@@ -1977,7 +1879,6 @@ static void import_texture_any(int tile, uint8_t mirror) {
         if (rdp.loaded_texture[slot].size_bytes + 64 > span) span = rdp.loaded_texture[slot].size_bytes + 64;
         if (span > sizeof(xbuf)) span = sizeof(xbuf);
     }
-    { extern int gfx_dump_textures; static int on = -1; if (on < 0) on = getenv("LAMBO_TEXDUMPALL") != NULL; if (on) gfx_dump_textures = 1; }
     hh_xram_get(xbuf, (uint32_t)(uintptr_t) src, span);
     rdp.loaded_texture[slot].addr = xbuf;
     hh_mask_alpha = (tile == 0 && hh_tile1_alpha_mask(width, height)) ? hh_mask_buf : NULL;
@@ -3671,16 +3572,6 @@ static void gfx_emit_triangle(const struct LoadedVertex *a, const struct LoadedV
     if (buf_vbo_num_tris == MAX_BUFFERED) {
         gfx_flush();
     }
-#ifdef PORT_GFX_DEBUG
-    if (gfx_debug_frame && (a->_w < 2.0f || b->_w < 2.0f || c->_w < 2.0f)) {
-        extern uint32_t gfx_prof_neareye;
-        gfx_prof_neareye++;
-        if (gfx_prof_neareye <= 8)
-            port_log("  near-eye tri: w %.2f/%.2f/%.2f  view z %.1f/%.1f/%.1f  cc %08X tex %d\n",
-                     a->_w, b->_w, c->_w, a->z, b->z, c->z, (unsigned) cc_id,
-                     rendering_state.textures[0] ? (int) rendering_state.textures[0]->texture_id : -1);
-    }
-#endif
     gfx_emit_vertex(a, cc_id, lod);
     gfx_emit_vertex(b, cc_id, lod);
     gfx_emit_vertex(c, cc_id, lod);
@@ -5601,11 +5492,6 @@ static void gfx_log_unresolved(const char *what, uintptr_t w1) {
 int gfx_trace_frames = 0;
 int gfx_debug_frame = 0;
 float gfx_last_render_ms = 16.0f; // last frame's interpreter+raster cost (WM res ladder)
-int gfx_dump_textures = 0;
-uint16_t gDebugKartTex[2][64 * 32] __attribute__((aligned(16)));
-int gDebugKartTexCount = 0;
-uint16_t gDebugTex32[32 * 32] __attribute__((aligned(16)));
-int gDebugTex32Valid = 0;
 
 /* Debug: forget every cached texture so the next frame re-imports them all. */
 void gfx_debug_flush_texture_cache(void) {

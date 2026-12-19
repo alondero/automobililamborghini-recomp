@@ -1476,7 +1476,7 @@ static inline int32x4_t vk_div255_trunc(int32x4_t x) {
         if (ZT && dmask) *zp = (uint16_t)uz;                                                            \
     }
 /* The blended texture x shade span (SPAN_LOOP_CM with ALPHA: the explosions and smoke, 28% of
- * raster_tri's instructions in a heavy explosion benchmark scene): cm_bilin_span_neon's combine, then
+ * raster_tri's instructions in the Dam's explosions): cm_bilin_span_neon's combine, then
  * the scalar loop's alpha -- a_tex ? (a_in ? T*S : T) : S -- its amin reject and its blend,
  * div255(M * fa + D * (255 - fa)) per channel (each sum <= 65,025: u16 lanes). Exact (round 18). */
 #define CMB_SPAN_BODY(FETCH)                                                                             \

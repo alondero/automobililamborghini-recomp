@@ -137,8 +137,7 @@ PC build, set them in the environment.
 | `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
 | `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |
 | `LAMBO_FRAMELOG`, `LAMBO_LOGVERBOSE` | Log per-frame and verbose runtime details |
-| `LAMBO_TEXDUMP=<hex>` | In `gfx_pc.c`, dump imports matching the hex source address into `<save dir>/tex` |
-| `LAMBO_TEXDUMP=<dir>` | In `gfx_soft.c`, write each uploaded texture as a PPM and alpha PGM into `<dir>` (the directory must already exist) |
+| `LAMBO_TEXDUMP=<dir>` | Write each uploaded texture as a PPM and alpha PGM into `<dir>` (the directory must already exist) |
 
 ## What has been checked
 
