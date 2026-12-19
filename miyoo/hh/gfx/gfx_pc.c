@@ -822,7 +822,6 @@ void gfx_clip_single_vert( struct LoadedVertex *p_p_vertices, size_t *p_num_vert
 static bool gfx_ui_mode; /* true between HH_TAG_UI_BEGIN / HH_TAG_UI_END display-list tags (unused by this game) */
 static void gfx_flush(void) {
     if (buf_vbo_len > 0) {
-
         if (gfx_vh_enabled()) gfx_vh[4] = gfx_vh_fnv(gfx_vh[4], buf_vbo, buf_vbo_len);
 #ifdef PORT_PROFILE_DL
         { uint32_t _f0 = port_time_us(); gfx_rapi->draw_triangles((float *)buf_vbo, buf_vbo_len, buf_vbo_num_tris); gfx_prof_flush += port_time_us() - _f0; }
