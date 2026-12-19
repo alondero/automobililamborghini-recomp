@@ -3823,7 +3823,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
             if (b0 + o * w0dx >= 0 && b1 + o * w1dx >= 0 && b2 + o * w2dx >= 0) break;                                 \
             xs++;                                                                                                      \
         }                                                                                                              \
-        if (xs >= xe) continue;                                                                                        
+        if (xs >= xe) continue;
 
     const SoftTex *tex = (sCurShader && (sCurShader->cc.used_textures[0] || sCurShader->cc.used_textures[1]))
                              ? (sTexOverride ? sTexOverride : &sTex[sBoundTex[0]]) : NULL;
@@ -5344,7 +5344,7 @@ static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, siz
      * line across the mountains (IMG_0225). Unset/0 = full resolution everywhere; BK_HALFSKY=2 or 1 to opt in. */
     static int sHalfSky SAVESTATE_EXCLUDE = -1;
     if (sHalfSky < 0) { const char *e = getenv("LAMBO_HALFSKY"); sHalfSky = !e || !e[0] || e[0] == '0' ? 0 : e[0] == '2' ? 2 : 1; }
-    
+
     const bool half_sky = sHalfSky == 1 || (sHalfSky == 2 && (-1) != 35 /* LEVELID_RUNWAY */);
     /* Only perspective scenery (round 25): the folder screens draw their paper as large flat
      * (affine, one 1/w) textured no-depth polygons too, and at half resolution the paper's edge

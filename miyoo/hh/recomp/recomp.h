@@ -12,7 +12,7 @@
 #if defined(_MSC_VER) && !defined(__clang__) && !defined(__INTEL_COMPILER)
     // MSVC's __declspec(noinline) seems to disable inter-procedural optimization entirely, so it's all that's needed.
     #define RECOMP_FUNC __declspec(noinline)
-    
+
     // Use MSVC's fenv_access pragma.
     #define SET_FENV_ACCESS() _Pragma("fenv_access(on)")
 #elif defined(__clang__)
@@ -168,7 +168,7 @@ static inline gpr do_lwl(uint8_t* rdram, gpr initial_value, gpr offset, gpr reg)
 static inline gpr do_lwr(uint8_t* rdram, gpr initial_value, gpr offset, gpr reg) {
     // Calculate the overall address
     gpr address = (offset + reg);
-    
+
     // Load the aligned word
     gpr word_address = address & ~0x3;
     uint32_t loaded_value = MEM_W(0, word_address);
@@ -231,7 +231,7 @@ static inline gpr do_ldl(uint8_t* rdram, gpr initial_value, gpr offset, gpr reg)
 static inline gpr do_ldr(uint8_t* rdram, gpr initial_value, gpr offset, gpr reg) {
     // Calculate the overall address
     gpr address = (offset + reg);
-    
+
     // Load the aligned dword
     gpr dword_address = address & ~0x7;
     uint64_t loaded_value = load_doubleword(rdram, 0, dword_address);
@@ -277,7 +277,7 @@ static inline void do_sdr(uint8_t* rdram, gpr offset, gpr reg, gpr val) {
     gpr misalignment = address & 0x7;
     uint64_t masked_initial_value = initial_value & ~(0xFFFFFFFFFFFFFFFFu << (56 - misalignment * 8));
     uint64_t shifted_input_value = val << (56 - misalignment * 8);
-    
+
     uint64_t ret = masked_initial_value | shifted_input_value;
     uint32_t lo = (uint32_t)ret;
     uint32_t hi = (uint32_t)(ret >> 32);
@@ -332,7 +332,7 @@ static inline void set_cop1_cs(uint32_t val) {
 
 #define S32(val) \
     ((int32_t)(val))
-    
+
 #define U32(val) \
     ((uint32_t)(val))
 

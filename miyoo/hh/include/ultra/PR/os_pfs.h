@@ -67,10 +67,10 @@ typedef struct {
 
 typedef struct {
 	u32	file_size;	/* bytes */
-  	u32 	game_code;
-  	u16 	company_code;
-  	char  	ext_name[4];
-  	char 	game_name[16];
+	u32 	game_code;
+	u16 	company_code;
+	char  	ext_name[4];
+	char 	game_name[16];
 } OSPfsState;
 
 

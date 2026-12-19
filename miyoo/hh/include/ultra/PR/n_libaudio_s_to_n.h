@@ -113,8 +113,3 @@
 #define alEvtqFlushType		n_alEvtqFlushType
 #define alEvtqPrintEvtQueue	n_alEvtqPrintEvtQueue
 #define alEvtqPrintAllocEvts	n_alEvtqPrintAllocEvts
-
-
-
-
-

@@ -154,7 +154,7 @@ x:
 #define SETUP_GP					\
         .set	noreorder;				\
         .cpload	t9;					\
-    	.set	reorder
+	.set	reorder
 
 /*
  * Set gp when not at 1st instruction
@@ -200,11 +200,11 @@ x:
 #define FRAMESZ(size) (((size)+ALSZ) & ALMASK)
 #endif
 
-#if (_MIPS_ISA == _MIPS_ISA_MIPS1 || _MIPS_ISA == _MIPS_ISA_MIPS2) 
+#if (_MIPS_ISA == _MIPS_ISA_MIPS1 || _MIPS_ISA == _MIPS_ISA_MIPS2)
 #define SZREG		4
 #endif
 
-#if (_MIPS_ISA == _MIPS_ISA_MIPS3 || _MIPS_ISA == _MIPS_ISA_MIPS4) 
+#if (_MIPS_ISA == _MIPS_ISA_MIPS3 || _MIPS_ISA == _MIPS_ISA_MIPS4)
 #define SZREG		8
 #endif
 
@@ -305,7 +305,7 @@ vname	=	((page)*NBPG)
 #define NOP_1_3		NOP_SSNOP
 #define NOP_1_4		NOP_SSNOP
 /* TFP has the following kinds of nops:
- * 
+ *
  * NOP_NOP	regular old nop -- takes a dispatch slot, but another
  *		integer instruction could be issued with it.  But since
  *		TFP has only one shifter, two consecutive NOP_NOPs would
@@ -313,7 +313,7 @@ vname	=	((page)*NBPG)
  * NOP_SSNOP	nop which breaks superscalar dispatch.  Will be the last
  *		instruction issued in a cycle.  Instruction following
  *		will be first instruction issued in next cycle.
- * NOP_NADA	more than one of these can be scheduled per cycle 
+ * NOP_NADA	more than one of these can be scheduled per cycle
  *		since it does not use the shifter
  */
 #define	NOP_NOP		sll zero,zero,0
@@ -323,7 +323,7 @@ vname	=	((page)*NBPG)
  * The following hazards are intended to be the maximum needed so that we
  * do not have to worry about the instructions which follow.  You may make
  * use of the actual restrictions in order to optimize the code.
- * 
+ *
  * Theoretically, NOP_MFC1_HAZ and NOP_MTC1_HAZ should not be needed but they
  * are here just in case.
  *
@@ -383,7 +383,7 @@ vname	=	((page)*NBPG)
  */
 #define NOP_MFC1_HAZ	NOP_SSNOP; NOP_SSNOP; NOP_SSNOP; NOP_SSNOP
 #define NOP_MTC1_HAZ	NOP_SSNOP; NOP_SSNOP; NOP_SSNOP; NOP_SSNOP
-#endif 
+#endif
 
 #if R3000
 #define NOP_0_1
@@ -441,12 +441,12 @@ vname	=	((page)*NBPG)
 /*
  * Basic register save and restore
  */
-#if (_MIPS_ISA == _MIPS_ISA_MIPS1 || _MIPS_ISA == _MIPS_ISA_MIPS2) 
+#if (_MIPS_ISA == _MIPS_ISA_MIPS1 || _MIPS_ISA == _MIPS_ISA_MIPS2)
 #define REG_L	lw
 #define REG_S	sw
 #endif
 
-#if (_MIPS_ISA == _MIPS_ISA_MIPS3 || _MIPS_ISA == _MIPS_ISA_MIPS4) 
+#if (_MIPS_ISA == _MIPS_ISA_MIPS3 || _MIPS_ISA == _MIPS_ISA_MIPS4)
 #define REG_L	ld
 #define REG_S	sd
 #endif
@@ -613,12 +613,12 @@ vname	=	((page)*NBPG)
 #define LA		dla
 #endif	/* _MIPS_SZPTR == 64 */
 
-#if (_MIPS_ISA == _MIPS_ISA_MIPS1 || _MIPS_ISA == _MIPS_ISA_MIPS2) 
+#if (_MIPS_ISA == _MIPS_ISA_MIPS1 || _MIPS_ISA == _MIPS_ISA_MIPS2)
 #define MFC0	mfc0
 #define MTC0	mtc0
 #endif
 
-#if (_MIPS_ISA == _MIPS_ISA_MIPS3 || _MIPS_ISA == _MIPS_ISA_MIPS4) 
+#if (_MIPS_ISA == _MIPS_ISA_MIPS3 || _MIPS_ISA == _MIPS_ISA_MIPS4)
 #define MFC0	dmfc0
 #define MTC0	dmtc0
 #endif
@@ -662,7 +662,7 @@ vname	=	((page)*NBPG)
 
 #if TFP_TLBCACHE_WAR
 /*
- * This problem occurs when there is an I-Cache miss within two cycles of 
+ * This problem occurs when there is an I-Cache miss within two cycles of
  * a valid tlb or dct (data cache tag) instruction.  If the previous contents
  * of the I-Cache contained a store instruction, the data cache can be
  * corrupted.

@@ -187,12 +187,12 @@ typedef struct VertexColor {
 
 struct TextureHashmapNode {
     struct TextureHashmapNode *next;
-    
+
     const uint8_t *texture_addr;
     uint8_t fmt, siz;
     uint32_t content_hash; // texels (+ palette): MK64 rewrites texture buffers in place
     uint32_t last_used_frame;
-    
+
     uint32_t texture_id;
     uint8_t cms, cmt;
     bool linear_filter;
@@ -238,22 +238,22 @@ static struct RSP {
      * every perspective-only step (near clip, guard band, culling) off there. */
     bool is_persp;
     uint8_t modelview_matrix_stack_size;
-    
+
     Light_t current_lights[MAX_LIGHTS + 1];
     float current_lights_coeffs[MAX_LIGHTS][3];
     float current_lookat_coeffs[2][3]; // lookat_x, lookat_y
     Light_t current_lookat[2]; // [0] = G_MV_LOOKATY, [1] = G_MV_LOOKATX, as the F3D DMEM holds them (BK_LOOKAT)
     uint8_t current_num_lights; // includes ambient light
     bool lights_changed;
-    
+
     uint32_t geometry_mode;
     int16_t fog_mul, fog_offset;
-    
+
     struct {
         // U0.16
         uint16_t s, t;
     } texture_scaling_factor;
-    
+
     struct VertexColor loaded_vertices_2D[4];
     struct LoadedVertex loaded_vertices[MAX_VERTICES];
 } rsp  __attribute__((aligned(16)));
@@ -303,14 +303,14 @@ static struct RDP {
         uint32_t line_size_bytes;
     } tiles[8];
     uint8_t cc1[8]; // cycle-1 muxes: rgb a b c d, alpha a b c d
-    
+
     uint32_t other_mode_l, other_mode_h;
     uint32_t combine_mode;
     uint8_t cc2[8];          // cycle-2 combiner muxes (raw G_CCMUX/G_ACMUX): rgb a b c d, alpha a b c d
     bool cc2_pass;           // cycle 2 is a plain pass of COMBINED (the 1-cycle model already covers it)
     uint8_t prim_lod_frac;
     uint8_t prim_min_level;  // gDPSetPrimColor's m: the LOD's floor (the detail grain's weight)
-    
+
     struct RGBA env_color, prim_color, fog_color, fill_color;
     struct XYWidthHeight viewport, scissor;
     bool viewport_or_scissor_changed;
@@ -823,7 +823,7 @@ void gfx_clip_single_vert( struct LoadedVertex *p_p_vertices, size_t *p_num_vert
 	//
 	//	At this point all vertices are lit/projected and have both transformed and projected
 	//	vertex positions. For the best results we clip against the projected vertex positions,
-	//	but use the resulting intersections to interpolate the transformed positions. 
+	//	but use the resulting intersections to interpolate the transformed positions.
 	//	The clipping is more efficient in normalised device coordinates, but rendering these
 	//	directly prevents the PSP performing perspective correction. We could invert the projection
 	//	matrix and use this to back-project the clip planes into world coordinates, but this
@@ -1100,7 +1100,7 @@ static struct ColorCombiner *gfx_lookup_or_create_color_combiner(uint32_t cc_id)
     if (prev_combiner != NULL && prev_combiner->cc_id == cc_id) {
         return prev_combiner;
     }
-    
+
     for (size_t i = 0; i < color_combiner_pool_size; i++) {
         if (color_combiner_pool[i].cc_id == cc_id) {
             return prev_combiner = &color_combiner_pool[i];
@@ -2514,9 +2514,9 @@ static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4
     }
     memcpy(res, tmp, sizeof(tmp));
 }
-#else 
+#else
 static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4][4]) {
-  	__asm__ volatile (
+	__asm__ volatile (
         ".set			push\n"					// save assember option
         ".set			noreorder\n"			// suppress reordering
 		"lv.q   R000, 0  + %1\n"
@@ -2788,7 +2788,7 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
         short U = v->tc[0] * rsp.texture_scaling_factor.s >> 16;
         short V = v->tc[1] * rsp.texture_scaling_factor.t >> 16;
         if (gfx_debug_frame) port_log("  vtx %p ob %d %d %d tc %d %d sc %d %d\n", (const void *)v, v->ob[0], v->ob[1], v->ob[2], v->tc[0], v->tc[1], rsp.texture_scaling_factor.s, rsp.texture_scaling_factor.t);
-        
+
         if (rsp.geometry_mode & G_LIGHTING) {
             if (rsp.lights_changed) {
                 for (int i = 0; i < rsp.current_num_lights - 1; i++) {
@@ -2820,11 +2820,11 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
                 :: "m"(*rsp.MP_matrix), "m"(*rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1])
             );
 #endif
-            
+
             unsigned int r = rsp.current_lights[rsp.current_num_lights - 1].col[0];
             unsigned int g = rsp.current_lights[rsp.current_num_lights - 1].col[1];
             unsigned int b = rsp.current_lights[rsp.current_num_lights - 1].col[2];
-            
+
             for (int i = 0; i < rsp.current_num_lights - 1; i++) {
                 float intensity = 0;
                 intensity += vn->n[0] * rsp.current_lights_coeffs[i][0];
@@ -2837,12 +2837,12 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
                     b += intensity * rsp.current_lights[i].col[2];
                 }
             }
-            
+
             d->color.r = r > 255 ? 255 : r;
             d->color.g = g > 255 ? 255 : g;
             d->color.b = b > 255 ? 255 : b;
             if (gfx_debug_frame && i == 0) port_log("  lit vtx0 shade %02X%02X%02X (ambient %02X%02X%02X, lights %d)\n", d->color.r, d->color.g, d->color.b, rsp.current_lights[rsp.current_num_lights - 1].col[0], rsp.current_lights[rsp.current_num_lights - 1].col[1], rsp.current_lights[rsp.current_num_lights - 1].col[2], rsp.current_num_lights);
-            
+
             if (rsp.geometry_mode & G_TEXTURE_GEN) {
                 float dotx = 0, doty = 0;
                 dotx += vn->n[0] * rsp.current_lookat_coeffs[0][0];
@@ -2851,7 +2851,7 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
                 doty += vn->n[0] * rsp.current_lookat_coeffs[1][0];
                 doty += vn->n[1] * rsp.current_lookat_coeffs[1][1];
                 doty += vn->n[2] * rsp.current_lookat_coeffs[1][2];
-                
+
                 U = (int32_t)((dotx / 127.0f + 1.0f) / 4.0f * rsp.texture_scaling_factor.s);
                 V = (int32_t)((doty / 127.0f + 1.0f) / 4.0f * rsp.texture_scaling_factor.t);
             }
@@ -2860,10 +2860,10 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
             d->color.g = v->cn[1];
             d->color.b = v->cn[2];
         }
-        
+
         d->u = U;
         d->v = V;
-        
+
         // Trivial-reject flags -- only meaningful for a PERSPECTIVE projection.
         // An orthographic draw (screen-space skybox / HUD) has w==1 and
         // screen-sized coords that would spuriously flag as far off-screen and
@@ -3041,12 +3041,12 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
                 // To avoid division by zero
                 w = 0.001f;
             }
-            
+
             float winv = 1.0f / w;
             if (winv < 0.0f) {
                 winv = 32767.0f;
             }
-            
+
             float fog_z = z * winv * rsp.fog_mul + rsp.fog_offset;
             if (fog_z < 0) fog_z = 0;
             if (fog_z > 255) fog_z = 255;
@@ -3054,7 +3054,7 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
             //d->color.r = d->color.r + (rdp.fog_color.r - d->color.r) * (fog_z/255);
             //d->color.g = d->color.g + (rdp.fog_color.g - d->color.g) * (fog_z/255);
             //d->color.b = d->color.b + (rdp.fog_color.b - d->color.b) * (fog_z/255);
-            
+
             d->color.r = d->color.r + (255 - d->color.r) * (fog_z/255);
             d->color.g = d->color.g + (0 - d->color.g) * (fog_z/255);
             d->color.b = d->color.b + (0 - d->color.b) * (fog_z/255);
@@ -4581,7 +4581,7 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
     }
     /* 2 (BK_FOGPX=2): only the levels whose fog flickered (the user: "only on levels that have had flicker
      * like surface") -- Surface 1 and 2, the snowfields; 1: every level; 0: none */
-    
+
     const bool fogpx_here = sFogPx == 1 || (sFogPx == 2 && ((-1) == 36 || (-1) == 43));
     if (fogpx_here && rsp.is_persp && (rsp.geometry_mode & G_FOG) && (rdp.other_mode_l >> 30) == G_BL_CLR_FOG &&
         ((rdp.other_mode_l >> 26) & 3) == G_BL_A_SHADE && rsp.fog_mul != 0.0f) {
@@ -4831,21 +4831,21 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
         gfx_rapi->set_depth_test(depth_test);
         rendering_state.depth_test = depth_test;
     }
-    
+
     bool z_upd = (rdp.other_mode_l & Z_UPD) == Z_UPD;
     if (z_upd != rendering_state.depth_mask) {
         gfx_flush();
         gfx_rapi->set_depth_mask(z_upd);
         rendering_state.depth_mask = z_upd;
     }
-    
+
     bool zmode_decal = (rdp.other_mode_l & ZMODE_DEC) == ZMODE_DEC;
     if (zmode_decal != rendering_state.decal_mode) {
         gfx_flush();
         gfx_rapi->set_zmode_decal(zmode_decal);
         rendering_state.decal_mode = zmode_decal;
     }
-    
+
     if (rdp.viewport_or_scissor_changed) {
         if (memcmp(&rdp.viewport, &rendering_state.viewport, sizeof(rdp.viewport)) != 0) {
             gfx_flush();
@@ -4859,9 +4859,9 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
         }
         rdp.viewport_or_scissor_changed = false;
     }
-    
+
     uint32_t cc_id = rdp.combine_mode;
-    
+
     // Whether the framebuffer blend uses the pixel alpha: the last blender
     // cycle's "b" mux is 1-A (G_BL_1MA).  In 2-cycle mode that is cycle 2
     // (bits 16-17); in 1-cycle mode bits 18-19.  sm64-port only tested bit 18
@@ -4908,20 +4908,20 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
     if ((rdp.other_mode_l & (3U << G_MDSFT_ALPHACOMPARE)) == G_AC_THRESHOLD) texture_edge = true;
 #endif
     bool use_noise = (rdp.other_mode_l & G_AC_DITHER) == G_AC_DITHER;
-    
+
     if (texture_edge) {
         use_alpha = true;
     }
-    
+
     if (use_alpha) cc_id |= SHADER_OPT_ALPHA;
     if (use_fog) cc_id |= SHADER_OPT_FOG;
     if (texture_edge) cc_id |= SHADER_OPT_TEXTURE_EDGE;
     if (use_noise) cc_id |= SHADER_OPT_NOISE;
-    
+
     if (!use_alpha) {
         cc_id &= ~0xfff000;
     }
-    
+
 #ifdef PORT_GE_RAWCC
     /* BK_2DCOMB (2026-10-03, the reference sweep: SELECT FILE's gun-barrel swirl missing). The compiled cc_id has
      * no slot for a constant alpha in the RGB C input (PRIM_ALPHA, SHADE_ALPHA, ENV_ALPHA, PRIM_LOD_FRAC), so
@@ -4973,7 +4973,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
     bool used_textures[2];
     gfx_rapi->shader_get_info(prg, &num_inputs, used_textures);
     if (gfx_trace_frames > 0) port_log("  2d: inputs %d tex %d %d\n", num_inputs, used_textures[0], used_textures[1]);
-    
+
     for (int pass = 0; pass < 2; pass++) {
     const uint32_t epoch = gfx_cache_epoch; /* a reset under tile 1's import: tile 0 again (gfx_cache_epoch) */
     gfx_tex_stress_hold = pass;
@@ -5005,7 +5005,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
     if (used_textures[0] && rendering_state.textures[0] != NULL) {
         gfx_rapi->select_texture(0, rendering_state.textures[0]->texture_id);
     }
-    
+
     bool use_texture = used_textures[0] || used_textures[1];
     //uint32_t tex_width = (rdp.texture_tile.lrs - rdp.texture_tile.uls + 4) / 4;
     //uint32_t tex_height = (rdp.texture_tile.lrt - rdp.texture_tile.ult + 4) / 4;
@@ -5017,12 +5017,12 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
      * size, which is smaller on edge pieces. Shift both corners by the same whole number of
      * periods (two when mirrored) so the upper-left one lands in [0, period) (pm64 525cb47). */
     int pm_su = 0, pm_sv = 0;
-    
+
     for (int i = 0; i < 2; i++) {
         tri_buf[tri_num_vert].x = v_arr[i]->x;
         tri_buf[tri_num_vert].y = v_arr[i]->y;
         tri_buf[tri_num_vert].z = 0;
-        
+
         if (use_texture) {
             short u = (v_arr[i]->u - rdp.texture_tile.uls * 8)/ 32;
             short v = (v_arr[i]->v - rdp.texture_tile.ult * 8) / 32;
@@ -5051,7 +5051,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
             tri_buf[tri_num_vert].u = 0;
             tri_buf[tri_num_vert].v = 0;
         }
-        
+
         /*
         //@Note no fog currently
         if (use_fog) {
@@ -5414,7 +5414,7 @@ static void gfx_dp_set_tile(uint8_t fmt, uint32_t siz, uint32_t line, uint32_t t
         rdp.textures_changed[0] = true;
         rdp.textures_changed[1] = true;
     }
-    
+
     // Every tile descriptor remembers its TMEM half.  MK64's packed course
     // display lists load through tile 6 as well as tile 7 (plain dirt through
     // tile 7 into TMEM 0, the dirt-with-patches variant through tile 6 into
@@ -5494,7 +5494,7 @@ static void gfx_dp_load_block(uint8_t tile, UNUSED uint32_t uls, UNUSED uint32_t
     SUPPORT_CHECK(uls == 0);
     SUPPORT_CHECK(ult == 0);
     rdp.texture_to_load.tile_number = (uint8_t) gfx_lt_slot_for_load(rdp.tile_tmem[tile & 7]);
-    
+
     // The lrs field rather seems to be number of pixels to load
     uint32_t word_size_shift;
     switch (rdp.texture_to_load.siz) {
@@ -5518,7 +5518,7 @@ static void gfx_dp_load_block(uint8_t tile, UNUSED uint32_t uls, UNUSED uint32_t
     rdp.loaded_texture[rdp.texture_to_load.tile_number].addr = rdp.texture_to_load.addr;
     rdp.loaded_texture[rdp.texture_to_load.tile_number].stride_bytes = 0;
     rdp.loaded_texture[rdp.texture_to_load.tile_number].oddswap = dxt == 0;
-    
+
     rdp.textures_changed[0] = rdp.textures_changed[1] = true;
 }
 
@@ -5675,11 +5675,11 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
     gfx_set_phase(false);
     uint32_t saved_other_mode_h = rdp.other_mode_h;
     uint32_t cycle_type = (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE));
-    
+
     if (cycle_type == G_CYC_COPY) {
         rdp.other_mode_h = (rdp.other_mode_h & ~(3U << G_MDSFT_TEXTFILT)) | G_TF_POINT;
     }
-    
+
     // U10.2 coordinates
     float ulxf = ulx;
     float ulyf = uly;
@@ -5798,10 +5798,10 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
             lryf = (lryf * hh) + hh;
         }
     }
-    
+
     struct VertexColor* ul = &rsp.loaded_vertices_2D[0];
     struct VertexColor* lr = &rsp.loaded_vertices_2D[1];
-    
+
     /* Round, don't truncate: the normalize->scale round trip leaves coords at
      * e.g. 47.9999; truncation opened 1-px seams between adjacent 2D tiles. */
     ul->x = (unsigned short)(ulxf + 0.5f);
@@ -5814,19 +5814,19 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
     struct XYWidthHeight default_viewport = {0, 0, gfx_current_dimensions.width, gfx_current_dimensions.height};
     struct XYWidthHeight viewport_saved = rdp.viewport;
     uint32_t geometry_mode_saved = rsp.geometry_mode;
-    
+
     rdp.viewport = default_viewport;
     rdp.viewport_or_scissor_changed = true;
     tri_state.valid = false;
     rsp.geometry_mode = 0;
-    
+
     gfx_sp_tri1_2d(0, 1, 2);
-    
+
     rsp.geometry_mode = geometry_mode_saved;
     rdp.viewport = viewport_saved;
     rdp.viewport_or_scissor_changed = true;
     tri_state.valid = false;
-    
+
     if (cycle_type == G_CYC_COPY) {
         rdp.other_mode_h = saved_other_mode_h;
     }
@@ -5876,10 +5876,10 @@ static void gfx_dp_texture_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int3
         // Per RDP Command Summary Set Tile's shift s and this dsdx should be set to 4 texels
         // Divide by 4 to get 1 instead
         dsdx >>= 2;
-        
+
         // Color combiner is turned off in copy mode
         gfx_dp_set_combine_mode(color_comb(0, 0, 0, G_CCMUX_TEXEL0), color_comb(0, 0, 0, G_ACMUX_TEXEL0), 0);
-        
+
         // Per documentation one extra pixel is added in this modes to each edge
         lrx += 1 << 2;
         lry += 1 << 2;
@@ -5903,7 +5903,7 @@ static void gfx_dp_texture_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int3
             if (lry >= (SCREEN_HEIGHT - 1) << 2 && lry < SCREEN_HEIGHT << 2) lry = SCREEN_HEIGHT << 2;
         }
     }
-    
+
     // uls and ult are S10.5
     // dsdx and dtdy are S5.10
     // lrx, lry, ulx, uly are U10.2
@@ -6031,7 +6031,7 @@ static void gfx_dp_fill_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t
         return;
     }
     uint32_t mode = (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE));
-    
+
     if (mode == G_CYC_COPY || mode == G_CYC_FILL) {
         // Per documentation one extra pixel is added in this modes to each edge
         lrx += 1 << 2;
@@ -6042,12 +6042,12 @@ static void gfx_dp_fill_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t
         if (lrx >= (SCREEN_WIDTH - 1) << 2) lrx = SCREEN_WIDTH << 2;
         if (lry >= (SCREEN_HEIGHT - 1) << 2) lry = SCREEN_HEIGHT << 2;
     }
-    
+
     for (int i = 0; i < 2; i++) {
         struct VertexColor* v = &rsp.loaded_vertices_2D[i];
         v->color = rdp.fill_color;
     }
-    
+
     uint32_t saved_combine_mode = rdp.combine_mode;
     if (mode == G_CYC_FILL || mode == G_CYC_COPY) {
         // FILL mode: the RDP writes the fill colour straight to the framebuffer.
@@ -6505,7 +6505,7 @@ static void gfx_run_dl(Gfx* cmd) {
                 gfx_sp_set_other_mode(C0(8, 8) + 32, C0(0, 8), (uint64_t) cmd->words.w1 << 32);
 #endif
                 break;
-            
+
             // RDP Commands:
             case G_SETTIMG:
                 gfx_dp_set_texture_image(C0(21, 3), C0(19, 2), C0(0, 10), seg_addr(cmd->words.w1));
@@ -6835,9 +6835,9 @@ void gfx_run(Gfx *commands) {
     gfx_sp_reset();
     gfx_cmd_budget = 0;
     gfx_debug_frame = gfx_trace_frames > 0; /* OOT_TRACE_AT: per-draw state too */
-    
+
     //INFO_MSG("New frame");
-    
+
     if (!gfx_wapi->start_frame()) {
         dropped_frame = true;
         return;
@@ -6914,7 +6914,7 @@ void gfx_run(Gfx *commands) {
 }
 
 void gfx_end_frame(void) {
-    
+
     //sceIoWrite(1, "----END FRAME!\n", 16);
     if (!dropped_frame) {
         gfx_rapi->finish_render();

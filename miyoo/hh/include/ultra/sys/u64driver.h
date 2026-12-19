@@ -123,9 +123,3 @@ struct u64_data {
 #endif /* defined(_LANGUAGE_C) || defined(_LANGUAGE_C_PLUS_PLUS) */
 
 #endif /* __SYS_U64DRIVER_H__ */
-
-
-
-
-
-

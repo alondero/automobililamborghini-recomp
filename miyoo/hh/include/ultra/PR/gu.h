@@ -142,9 +142,9 @@ extern void guLookAtStereo(Mtx *m,
 			float xUp,  float yUp,  float zUp,
 			float eyedist);
 extern void guLookAtStereoF(float mf[4][4],
-		      	float xEye, float yEye, float zEye,
-		      	float xAt,  float yAt,  float zAt,
-		      	float xUp,  float yUp,  float zUp,
+			float xEye, float yEye, float zEye,
+			float xAt,  float yAt,  float zAt,
+			float xUp,  float yUp,  float zUp,
 			float eyedist);
 extern void guRotate(Mtx *m, float a, float x, float y, float z);
 extern void guRotateF(float mf[4][4], float a, float x, float y, float z);

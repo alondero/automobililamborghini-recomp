@@ -95,4 +95,3 @@ typedef unsigned long   size_t;
 #endif
 
 #endif  /* _ULTRATYPES_H_ */
-

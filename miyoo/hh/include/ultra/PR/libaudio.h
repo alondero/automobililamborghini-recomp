@@ -50,7 +50,7 @@ extern "C" {
     cnt_index--;			\
     cnt += currCnt;			\
     num++;				\
-             				\
+				\
     if ( currCnt > max ) max = currCnt;	\
     if ( currCnt < min ) min = currCnt;	\
 }
@@ -979,6 +979,3 @@ s32             alSndpGetState(ALSndPlayer *sndp);
 #endif
 
 #endif /* !__LIB_AUDIO__ */
-
-
-

@@ -67,16 +67,16 @@ struct u64_board {
     volatile unsigned int	cart_interrupt;	/* bf400800, read/write */
     unsigned char 			fill_3[0x1fc];
     volatile unsigned int	dram_page_cntrl;/* bf400a00, read/write */
-    unsigned char 			fill_2[0x1fc]; 
-    volatile unsigned int	gio_interrupt;	/* bf400c00, read only */ 
-    unsigned char 			fill_4[0x1fc]; 
+    unsigned char 			fill_2[0x1fc];
+    volatile unsigned int	gio_interrupt;	/* bf400c00, read only */
+    unsigned char 			fill_4[0x1fc];
     volatile unsigned int	gio_sync;	/* bf400e00, read only */
 };
 
 #endif /* defined(_LANGUAGE_C) || defined(_LANGUAGE_C_PLUS_PLUS) */
 
-/* 
- * _U64_PRODUCT_ID_REG - GIO bus Product ID register 
+/*
+ * _U64_PRODUCT_ID_REG - GIO bus Product ID register
  */
 #define	_U64_PRODUCT_ID_MASK		0x0000007f
 #define	_U64_PRODUCT_ID_VALUE		0x00000015
@@ -95,7 +95,7 @@ struct u64_board {
 #define _U64_REGMASK			0x1f
 
 /*
- * 16MB available, one meg at a time, selected by the 4 bit 
+ * 16MB available, one meg at a time, selected by the 4 bit
  * dram_page_cntrl register setting.
  */
 #define U64_MEM_SIZE			0x100000

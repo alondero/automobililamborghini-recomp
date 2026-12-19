@@ -1,11 +1,11 @@
 /*---------------------------------------------------------------------
 	Copyright (C) 1997, Nintendo.
-	
+
 	File		gs2dex.h
 	Coded    by	Yoshitaka Yasumoto.	Jul 31, 1997.
-	Modified by	
+	Modified by
 	Comments	Header file for S2DEX ucode.
-	
+
 	$Id: gs2dex.h,v 1.21 1998/05/28 00:14:49 has Exp $
   ---------------------------------------------------------------------*/
 
@@ -40,12 +40,12 @@ extern "C" {
 
 /* Non scalable background plane */
 typedef	struct	{
-  u16   imageX;		/* テクスチャの左上位置 X 座標 (u10.5)        */ 
+  u16   imageX;		/* テクスチャの左上位置 X 座標 (u10.5)        */
   u16	imageW;		/* テクスチャの幅              (u10.2)        */
   s16	frameX;		/* 転送されるフレームの左上位置(s10.2)        */
   u16	frameW;		/* 転送されるフレームの幅      (u10.2)        */
 
-  u16   imageY; 	/* テクスチャの左上位置 Y 座標 (u10.5)        */ 
+  u16   imageY; 	/* テクスチャの左上位置 Y 座標 (u10.5)        */
   u16	imageH;		/* テクスチャの高さ            (u10.2)        */
   s16	frameY;		/* 転送されるフレームの左上位置(s10.2)        */
   u16	frameH;		/* 転送されるフレームの高さ    (u10.2)        */
@@ -71,21 +71,21 @@ typedef	struct	{
   u16	tmemLoadTH;	/* TH 値 or Stride 値
 			   LoadBlock の時 GS_CALC_DXT(tmemW)
 			   LoadTile  の時 tmemH-1                     */
-  u16	tmemSizeW;	/* image 1 ライン分の imagePtr のスキップ値 
+  u16	tmemSizeW;	/* image 1 ライン分の imagePtr のスキップ値
 			   LoadBlock の時 tmemW*2
                            LoadTile  の時 GS_PIX2TMEM(imageW/4,imageSiz)*2 */
-  u16	tmemSize;	/* ロード一回分の imagePtr のスキップ値 
+  u16	tmemSize;	/* ロード一回分の imagePtr のスキップ値
 			   = tmemSizeW*tmemH                          */
 } uObjBg_t;		/* 40 bytes */
 
 /* Scalable background plane */
 typedef	struct	{
-  u16   imageX;		/* テクスチャの左上位置 X 座標 (u10.5)        */ 
+  u16   imageX;		/* テクスチャの左上位置 X 座標 (u10.5)        */
   u16	imageW;		/* テクスチャの幅              (u10.2)        */
   s16	frameX;		/* 転送されるフレームの左上位置(s10.2)        */
   u16	frameW;		/* 転送されるフレームの幅      (u10.2)        */
 
-  u16   imageY; 	/* テクスチャの左上位置 Y 座標 (u10.5)        */ 
+  u16   imageY; 	/* テクスチャの左上位置 Y 座標 (u10.5)        */
   u16	imageH;		/* テクスチャの高さ            (u10.2)        */
   s16	frameY;		/* 転送されるフレームの左上位置(s10.2)        */
   u16	frameH;		/* 転送されるフレームの高さ    (u10.2)        */
@@ -100,9 +100,9 @@ typedef	struct	{
   u16	scaleW;		/* X 方向スケール値               (u5.10)     */
   u16	scaleH;		/* Y 方向スケール値               (u5.10)     */
   s32	imageYorig;	/* image における描画始点         (s20.5)     */
-  
+
   u8	padding[4];
-  
+
 } uObjScaleBg_t;	/* 40 bytes */
 
 typedef union {
@@ -127,7 +127,7 @@ typedef struct {
   u16  imageH;		/* u10.5 テクスチャの高さ (T 方向の長さ)   */
   u16  paddingY;	/* 未使用 常に 0                           */
   u16  imageStride;	/* テクセルの折り返し幅        (64bit word 単位) */
-  u16  imageAdrs;	/* TMEM 内のテクスチャ先頭位置 (64bit word 単位) */  
+  u16  imageAdrs;	/* TMEM 内のテクスチャ先頭位置 (64bit word 単位) */
   u8   imageFmt;	/* テクセルのフォーマット G_IM_FMT_*       */
   u8   imageSiz;	/* テクセルのサイズ       G_IM_SIZ_*       */
   u8   imagePal;	/* パレット番号 0-7                        */
@@ -363,7 +363,7 @@ typedef	struct	{
 #define G_RM_AA_XLU_SPRITE2	G_RM_AA_XLU_SURF2
 
 /*===========================================================================*
- *	External functions 
+ *	External functions
  *===========================================================================*/
 extern	u64	gspS2DEX_fifoTextStart[], gspS2DEX_fifoTextEnd[];
 extern	u64	gspS2DEX_fifoDataStart[], gspS2DEX_fifoDataEnd[];
