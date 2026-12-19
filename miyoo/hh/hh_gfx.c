@@ -400,8 +400,7 @@ static void hh_perf_frame(uint32_t render_us)
  * order -- the game copies a frame buffer into textures (the jigsaw transitions, the pause and game-over
  * backgrounds) and draws into one with the CPU (framebufferdraw.c: the GAME OVER letters). Both buffers get it: the
  * game copies whichever it last displayed. Then the CPU pictures the game draws onto the displayed buffer
- * (hh_fb_post, set by code_5C240.c each frame it draws them) are drawn onto it again and the buffer shown.
- * BK_FBWRITE=0: off. */
+ * (hh_fb_post, set by code_5C240.c each frame it draws them) are drawn onto it again and the buffer shown. */
 void (*hh_fb_post)(s32 fb) = NULL;
 static int hh_frame_black; /* osViBlack's state when the game submitted this frame (hh_gfx_run_task) */
 /* At the present (the backends' swap_buffers_begin, before the picture is shown or dumped): a frame the game drew
@@ -427,7 +426,7 @@ void hh_gfx_vi_black_apply(void)
 /* The buffer the frame's colour image named (gfx_dp_set_color_image), -1 if none. Only that buffer gets the picture,
  * as on the N64: the jigsaw's fade-in copies the displayed buffer (model_copyFramebufferToTextures) the frame after
  * one drawn black, and with both buffers written the copy got the black frame instead of the new scene (pieces
- * flew in black). BK_FBBOTH=1: both, as before. */
+ * flew in black). */
 int hh_gfx_cimg_fb = -1;
 unsigned int hh_fb_post_frame;
 void hh_gfx_before_swap(void)

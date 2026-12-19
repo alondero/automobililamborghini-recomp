@@ -584,15 +584,7 @@ static inline float gfx_wmin(void) {
  * rest.  So the port must clip at the game's real near plane (z_ndc = -1,
  * gCourseNearPersp = 9 units on most courses), not merely "behind the eye" --
  * otherwise a big road triangle with one vertex closer than 9 units vanishes
- * whole and the backdrop shows through (Turnpike / DK Jungle foreground gap).
- * BK_DEPTH_EPS pulls the planes fractionally inward so a CPU-clipped vertex
- * re-transformed by the GE never rounds to just outside the range. */
-#ifndef BK_DEPTH_EPS
-#define BK_DEPTH_EPS 0.001f
-#endif
-#ifndef BK_TL_NEAR
-#define BK_TL_NEAR 0.05f   /* BK_TL near-clip plane (clip.w); as small as possible to keep road under the kart, above the clip.w->0 blow-up */
-#endif
+ * whole and the backdrop shows through (Turnpike / DK Jungle foreground gap). */
 static uint32_t clipToNearW( struct LoadedVertex *dest, const struct LoadedVertex *source, uint32_t inCount )
 {
 	uint32_t outCount = 0;
@@ -736,7 +728,7 @@ static int fog_clip(struct LoadedVertex *out, const struct LoadedVertex *in, int
 static struct LoadedVertex sFogOut[288];
 static struct LoadedVertex *sFogPtr[288];
 static unsigned long sFogSplitN;
-static void fog_split_report(void) { fprintf(stderr, "[gfx] BK_FOGPX: %lu triangles split\n", sFogSplitN); }
+static void fog_split_report(void) { fprintf(stderr, "[gfx] LAMBO_FOGPX: %lu triangles split\n", sFogSplitN); }
 /* tris: n vertices, 3 a triangle. Returns the new count (sFogPtr), or 0 when nothing was split. */
 static size_t fog_split(struct LoadedVertex **tris, size_t n, bool pcut) {
     size_t o = 0;
@@ -844,51 +836,7 @@ static uint32_t gfx_flush_index;
  * Built for PSP widescreen (spare width > 0); the handheld CONVERT square
  * screen reuses it with spare width < 0 -- right-anchored elements pull IN
  * to the 240-px edge instead of out. */
-int gfx_hud_anchor;                 /* 0 stretch (legacy), 1 race HUD (anchor by side), 2 menus (centre) */
-/* OoT UI (HUD, pause screen, file select), bracketed by HH_TAG_UI_* tags the
- * game emits: its perspective views (the A button, the pause pages) map like
- * the 2D HUD -- the 320-wide layout squeezed uniformly onto the screen, not the
- * world's aspect-correct crop -- and are never bilinear-filtered. */
 static bool gfx_ui_mode;
-#define HUD_CLASS_LEFT 0
-#define HUD_CLASS_CENTRE 1
-#define HUD_CLASS_RIGHT 2
-#define HUD_CLASS_FULL 3
-static float hud_scale(void) { return (float) gfx_current_dimensions.height / (2.0f * HALF_SCREEN_HEIGHT); }
-static float hud_shift(int cls) {
-    float spare = (float) gfx_current_dimensions.width - (2.0f * HALF_SCREEN_WIDTH) * hud_scale();
-    return cls == HUD_CLASS_LEFT ? 0.0f : cls == HUD_CLASS_RIGHT ? spare : spare * 0.5f;
-}
-/* The previous element's extent and class: an element drawn over or against
- * it belongs to it (a rank digit on a results-screen portrait, the dots on
- * the map) and must go to the same side, whatever side its own centre says.
- * Issue #14: Toad's "5" on the results screen was classed RIGHT while his
- * portrait stayed CENTRE and landed a slot away, next to Bowser. */
-static float hud_prev_x0, hud_prev_x1;
-static int hud_prev_class = -1;
-/* x0/x1: horizontal extent in the game's 320-wide layout space. */
-static int hud_class(float x0, float x1) {
-    float c;
-    int cls;
-    if (x0 <= 1.0f && x1 >= 2.0f * HALF_SCREEN_WIDTH - 1.0f) {
-        cls = HUD_CLASS_FULL;
-    } else if (gfx_hud_anchor == 2) {
-        cls = HUD_CLASS_CENTRE; /* menus: the 4:3 layout centred over the stretched background */
-    } else if (hud_prev_class >= 0 && hud_prev_class != HUD_CLASS_FULL && x0 < hud_prev_x1 - 2.0f && x1 > hud_prev_x0 + 2.0f) {
-        cls = hud_prev_class; /* drawn over the previous element: stay with it */
-    } else {
-        /* Only elements sitting on the centre line (item box, GO!/FINISH) stay
-         * centred; everything else follows its side.  A narrow band keeps
-         * multi-sprite elements (LAP + digits, TIME + digits) together and lets the
-         * lap counter slide in from off-screen without changing class. */
-        c = 0.5f * (x0 + x1) - HALF_SCREEN_WIDTH;
-        cls = c < -24.0f ? HUD_CLASS_LEFT : c > 24.0f ? HUD_CLASS_RIGHT : HUD_CLASS_CENTRE;
-    }
-    hud_prev_x0 = x0;
-    hud_prev_x1 = x1;
-    hud_prev_class = cls;
-    return cls;
-}
 static void gfx_flush(void) {
     if (buf_vbo_len > 0) {
 
@@ -1314,7 +1262,7 @@ static void gfx_tilecensus_report(void) {
     fprintf(stderr, "[clip] %u triangles clipped; %u sent by the guard band alone, %u by the near plane alone (R33)\n",
             (unsigned) gfx_clipcensus[0], (unsigned) gfx_clipcensus[1], (unsigned) gfx_clipcensus[2]);
     fprintf(stderr, "[ztexrect] %u texrects into the Z image (R34)\n", (unsigned) gfx_ztexrect_n);
-    fprintf(stderr, "[blend] %u two-tile pre-blends built; %u of tile 0's own image at tile 1's corner (BK_BLENDSAME), %u at a fractional tile-1 offset (BK_BLENDFRAC)\n",
+    fprintf(stderr, "[blend] %u two-tile pre-blends built; %u of tile 0's own image at tile 1's corner (LAMBO_BLENDSAME), %u at a fractional tile-1 offset (LAMBO_BLENDFRAC)\n",
             (unsigned) gfx_blend_census[0], (unsigned) gfx_blend_census[1], (unsigned) gfx_blend_census[2]);
     { extern uint32_t gfx_soft_spanskip_spans, gfx_soft_spanskip_px;
       fprintf(stderr, "[spanskip] %u sprite spans skipped, all taps alpha 0 (%u px; gfx_soft.c span_clear)\n",
@@ -2467,8 +2415,6 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
         rsp.lights_changed = 1;
     }
     gfx_matrix_mul(rsp.MP_matrix, rsp.modelview_matrix_stack[rsp.modelview_matrix_stack_size - 1], rsp.P_matrix);
-    // Under BK_TL the GE applies MP as GU_PROJECTION on object-space vertices;
-    // it is (re)set per batch in gfx_flush from the current rsp.MP_matrix.
 }
 
 static void gfx_sp_pop_matrix(uint32_t count) {
@@ -2595,11 +2541,7 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
         float w = proj_vec[3];
         if (rsp.geometry_mode & G_FOG) {
             /* RSP fog: replace the shade alpha with the distance fog factor
-             * (fog_z = z/w * mul + offset, 0..255). Was only computed on the
-             * PORT_GE_TL path -- without it the fog blend in gfx_emit_vertex
-             * used the model's baked alpha as a constant fog amount, pulling
-             * whole fogged courses toward the fog colour (Toad's Turnpike
-             * rendered near-black, device round 3). */
+             * (fog_z = z/w * mul + offset, 0..255). */
             float winv = (w > -0.001f && w < 0.001f) ? 32767.0f : 1.0f / w;
             float fog_z;
             if (winv < 0.0f) winv = 32767.0f;
@@ -2688,8 +2630,6 @@ static void gfx_sp_vertex_raw(size_t n_vertices, size_t dest_index, const Vtx *v
         d->clip_rej = 0;
         // Clip-space coords: the CPU winding cull (gfx_sp_tri1) and the homogeneous
         // clipper (clipToHyperPlane reads &_x as a vec4) both operate on these.
-        // beckerd's shipping GE config sets them in the PORT_GE_TL branch; the
-        // pure-CPU config (our software build) must set them here.
         d->_x = proj_vec[0];
         d->_y = proj_vec[1];
         d->_z = proj_vec[2];
@@ -3119,7 +3059,7 @@ static struct {
 static int sRawChk SAVESTATE_EXCLUDE = -1;
 static unsigned long sRawChkN SAVESTATE_EXCLUDE, sRawChkBad SAVESTATE_EXCLUDE;
 static void raw_chk_report(void) {
-    fprintf(stderr, "[gfx] BK_RAWCHK: %lu combiner results checked, %lu differ\n", sRawChkN, sRawChkBad);
+    fprintf(stderr, "[gfx] LAMBO_RAWCHK: %lu combiner results checked, %lu differ\n", sRawChkN, sRawChkBad);
 }
 static void raw_prog_build(const uint32_t *st) {
     const uint8_t *m[2] = { rdp.cc1, rdp.cc2 };
@@ -3999,9 +3939,7 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
     // frame (road wrapping behind the kart during turns), unlike flagging all
     // distant geometry.
     bool span_clip = false;
-    /* CPU near/far span clip for the CPU-transform path.  Under GE offload the
-     * near/far/guard planes are handled by gfx_ge_tl_near_clip below (the GE
-     * itself never clips: with GU_CLIP_PLANES it drops whole triangles). */
+    /* CPU near/far span clip for the CPU-transform path. */
     {
         // Orthographic draws (the screen-space skybox gradient, HUD) have w==1
         // for every vertex and never straddle the eye or far plane -- never
@@ -5263,9 +5201,6 @@ static void gfx_draw_rectangle(int32_t ulx, int32_t uly, int32_t lrx, int32_t lr
         lryf = (lryf / (4.0f * HALF_SCREEN_HEIGHT)) - 1.0f;
 
         // Aspect-correct 2D to 4:3 only when the 3D path is also aspect-corrected.
-        // Under BK_TL (no PORT_GE_TL_ASPECT) the 3D fills the wide screen, so 2D
-        // must fill too -- otherwise menus/backgrounds pillarbox (~59px bars) while
-        // the game is widescreen.
         ulxf = gfx_adjust_x_for_aspect_ratio(ulxf);
         lrxf = gfx_adjust_x_for_aspect_ratio(lrxf);
 
@@ -5587,7 +5522,7 @@ static void gfx_dp_set_color_image(uint32_t format, uint32_t size, uint32_t widt
     }
     if (address != rdp.color_image_address && rdp.z_buf_address != NULL &&
         (address == rdp.z_buf_address || rdp.color_image_address == rdp.z_buf_address))
-        gfx_flush(); /* the batch belongs to the previous image (PW64: the shadow's depth-image pass) */
+        gfx_flush(); /* the batch belongs to the previous image (e.g. a depth-image pass) */
     rdp.color_image_address = address;
 #if defined(HH_XRAM)
     if (address != rdp.z_buf_address && address != NULL) {
@@ -5760,11 +5695,6 @@ static void gfx_run_dl(Gfx* cmd) {
                     gfx_ge_hud_placed = 0;
                     break;
                 }
-                if (cmd->words.w1 == PORT_HUD_TAG_ON || cmd->words.w1 == PORT_HUD_TAG_OFF || cmd->words.w1 == PORT_HUD_TAG_CENTRE) {
-                    int mode = cmd->words.w1 == PORT_HUD_TAG_ON ? 1 : cmd->words.w1 == PORT_HUD_TAG_CENTRE ? 2 : 0;
-                    if (mode != gfx_hud_anchor) gfx_flush();
-                    gfx_hud_anchor = mode;
-                }
                 break;
             // RSP commands:
             case G_MTX:
@@ -5930,8 +5860,7 @@ static void gfx_run_dl(Gfx* cmd) {
                 break;
 #endif
 #ifdef F3DEX_GBI_2
-            // gSP1Quadrangle: two triangles laid out like G_TRI2 (OoT's sky faces,
-            // file-select panels, pause/menu quads). Was only decoded for F3D_OLD.
+            // gSP1Quadrangle: two triangles laid out like G_TRI2.
             case (uint8_t)G_QUAD:
                 gfx_sp_tri1(C0(16, 8) / 2, C0(8, 8) / 2, C0(0, 8) / 2);
                 gfx_sp_tri1(C1(16, 8) / 2, C1(8, 8) / 2, C1(0, 8) / 2);
@@ -6268,9 +6197,7 @@ void gfx_start_frame(void) {
 #endif
     gfx_frame_counter++;
     memset(rsp_segments, 0, sizeof(rsp_segments));
-    gfx_hud_anchor = 0;
     gfx_ge_hud = 0;
-    hud_prev_class = -1;
     gfx_flush_index = 0;
     // Recycle the texture arena between frames (the previous frame's display
     // list has fully executed) rather than in the middle of one.

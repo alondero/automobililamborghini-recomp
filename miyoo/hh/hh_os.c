@@ -696,7 +696,7 @@ u32 hh_os_where(int *where, int *thread)
  * once it has run LAMBO_RSPYIELD ms (default 50) it hands the host back to the kernel at the renderer's next poll
  * (hh_rsp_poll: between display-list commands and triangles) whenever an event is due. The kernel delivers it and
  * runs the threads above the main thread's priority -- the scheduler (retraces, the pad, the music fade) and the
- * audio thread (its frame mixed and queued to the AI at once: BK_AUDDIRECT) -- and resumes the task when they block.
+ * audio thread (its frame mixed and queued to the AI at once) -- and resumes the task when they block.
  * The main thread (the game's logic and its display lists) stays parked until the task is done, as before, so the
  * frame draws the same display list over the same memory: the same pixels. The sound is the game's own mixer's,
  * now produced on time; nothing is resampled. A frame shorter than the threshold runs in one piece, exactly as
@@ -722,7 +722,7 @@ static int hh_rsp_enabled(void)
         if (g_rsp_yield) {
             void *m = mmap(NULL, HH_RSP_STACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
             if (m == MAP_FAILED) {
-                fprintf(stderr, "[hh_os] BK_RSPYIELD: no stack, off\n");
+                fprintf(stderr, "[hh_os] LAMBO_RSPYIELD: no stack, off\n");
                 g_rsp_yield = 0;
             } else {
                 mprotect(m, 4096, PROT_NONE); /* a guard page: an overflow faults instead of writing past */
@@ -883,7 +883,7 @@ int hh_uncap(void)
 }
 
 /* The host clock in retraces since the game's clock base (a continuous count, where osGetCount moves in whole
- * retraces), for the fractional frame step (hh_plat.c hhFracStep, BK_FRACSTEP); -1 when unpaced (LAMBO_NOPACE: no real
+ * retraces), for the fractional frame step (hh_plat.c hhFracStep); -1 when unpaced (LAMBO_NOPACE: no real
  * time). Pauses and state loads move the base (hh_os_pause_end, hh_os_state_loaded); the step resyncs on a jump. */
 double hh_os_real_retraces(void)
 {

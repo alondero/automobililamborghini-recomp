@@ -124,19 +124,21 @@ PC build, set them in the environment.
 | Knob | Purpose |
 | --- | --- |
 | `LAMBO_ROM` | Path to the ROM file (PC build) |
-| `LAMBO_DATA` | Override the data/save directory |
+| `LAMBO_DATA` | Override the data directory (device build only, `TARGET_MIYOO`) |
+| `LAMBO_SAVE_DIR` | Override the save directory |
 | `LAMBO_NOPACE=1` | Run without frame pacing, as fast as the host allows |
 | `LAMBO_EXIT_AT=<vi>` | Stop after that many video interrupts |
 | `LAMBO_PADSCRIPT=<spec>` | Press buttons at given interrupt counts (for example `560:s,570:`) |
 | `LAMBO_DUMP=<dir>` | Write rendered frames as PPM images |
 | `LAMBO_DUMP_FROM=<n>`, `LAMBO_DUMP_EVERY=<n>`, `LAMBO_DUMP_AT=<n>` | Limit which frames `LAMBO_DUMP` writes |
 | `LAMBO_INTRES=<pct>` | Render 3D at a percentage of native resolution |
-| `LAMBO_BILINEAR` | Toggle bilinear filtering when presenting |
+| `LAMBO_BILINEAR` | Toggle bilinear texture sampling in the software renderer (`1` on, `0` off) |
 | `LAMBO_AUDIO=0` | Disable audio output |
 | `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
 | `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |
 | `LAMBO_FRAMELOG`, `LAMBO_LOGVERBOSE` | Log per-frame and verbose runtime details |
-| `LAMBO_TEXDUMP` | Dump imported textures for inspection |
+| `LAMBO_TEXDUMP=<hex>` | In `gfx_pc.c`, dump imports matching the given hex source address |
+| `LAMBO_TEXDUMP=<dir>` | In `gfx_soft.c`, write every uploaded texture as PPM into this directory |
 
 ## What has been checked
 

@@ -237,13 +237,13 @@ int main(int argc, char **argv)
     }
     { /* kit k1.6: nice -10 before any thread or child exists, so all inherit it (an OS helper script
        * stole a frame every 2 s); after the card setup so the log has the line and
-       * debug.cfg's BK_PRIO counts. BK_PRIO=0: off. */
+       * debug.cfg's LAMBO_PRIO counts. LAMBO_PRIO=0: off. */
         extern void hh_game_priority(void);
         hh_game_priority();
     }
 #if defined(TARGET_MIYOO)
     { /* the Mini's CPU clock (kit miyoo_clock.c): 1500 MHz (Mini) / 1800 MHz (Mini Plus, the user's pick), below Onion's
-       * own ceilings, unless debug.cfg's cpuclock= (BK_CPUCLOCK) says otherwise, 0 = leave it; put back at exit
+       * own ceilings, unless debug.cfg's cpuclock= (LAMBO_CPUCLOCK) says otherwise, 0 = leave it; put back at exit
        * (port_request_exit, atexit, the crash handler) */
         extern int miyoo_clock_boost_to(int mhz);
         (void)miyoo_clock_boost_to(-1);

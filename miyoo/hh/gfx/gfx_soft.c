@@ -2729,7 +2729,7 @@ static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and LAMBO_LEANASM=0): LE
             const int32x4_t duvz = { duf, dvf, zdq, 0 };                                                \
             { const int zbias = zbias_, amin = amin_; const bool dmask = dmask_; (void)amin; (void)dmask; \
               TBQ_LOOP(KIND, ZT, FA, FETCH) } }
-/* LAMBO_SPANVEC (2026-10-07, the cross-port speed round; LAMBO_SPANVEC, the SM64 port 03b1f32..e914b1a; default 1): the lean
+/* LAMBO_SPANVEC (2026-10-07, the cross-port speed round, from the SM64 port 03b1f32..e914b1a; default 1): the lean
  * rows' span set-up with the row's float state as NEON vectors -- P = { u/w, v/w, 1/w, z }, C = { b, g, r, a } (the
  * shade, in the pixel's byte order) and, in the K rows, K = { b, g, r, a } -- each stepped to the next span's start
  * by one multiply-add (P + dP * n: vmla rounds the product, then the sum, as the VFP's multiply and add do), where
@@ -5189,7 +5189,7 @@ void gfx_scegu_set_sky_pass(bool on);
  * 6e5152d). LAMBO_FPSKYCOUNT=1: the batches that would have been taken, counted at exit. */
 static bool sFpModel SAVESTATE_EXCLUDE;
 static unsigned long sFpSkyN SAVESTATE_EXCLUDE;
-static void fp_sky_report(void) { fprintf(stderr, "[soft] BK_FPSKYCOUNT: %lu first-person batches kept off the sky pass\n", sFpSkyN); }
+static void fp_sky_report(void) { fprintf(stderr, "[soft] LAMBO_FPSKYCOUNT: %lu first-person batches kept off the sky pass\n", sFpSkyN); }
 void gfx_soft_set_fpmodel(bool on) { PEND_FLUSH();
     static int sCount SAVESTATE_EXCLUDE = -1;
     if (sCount < 0) { sCount = getenv("LAMBO_FPSKYCOUNT") != NULL; if (sCount) atexit(fp_sky_report); }
@@ -5231,95 +5231,11 @@ static void __attribute__((noinline)) tj_mark_batch(const SoftVtx *v, size_t num
         }
     }
 }
-/* Stencil-volume shadow pass (unused by Automobili Lamborghini; gfx_soft_stencil stays 0). From Pilotwings 64: mode 3
- * draws the volume's back faces into the depth image to set depth to 0 where they pass; front faces then draw normally.
- * Modes 1/2 (an earlier guess, unused): parity stencil toggling pixels nearer than the surface, then darkening them. */
-int gfx_soft_stencil;
-bool gfx_soft_depth_test(int32_t x, int32_t y, float projectedZ);
-static uint8_t *sStencil SAVESTATE_EXCLUDE;
-static int sStencilW SAVESTATE_EXCLUDE, sStencilH SAVESTATE_EXCLUDE;
-static void stencil_tri(const SoftVtx *a, const SoftVtx *b, const SoftVtx *c, int mode)
-{
-    const int W = sW, H = sH;
-    if (mode <= 2 && (!sStencil || sStencilW != W || sStencilH != H)) {
-        free(sStencil);
-        sStencil = calloc((size_t)W * H, 1);
-        sStencilW = W; sStencilH = H;
-        if (!sStencil) return;
-    }
-    float area = (b->x - a->x) * (c->y - a->y) - (b->y - a->y) * (c->x - a->x);
-    if (area == 0.0f || area != area) return;
-    const float inv = 1.0f / area;
-    int y0 = (int)floorf(fminf(a->y, fminf(b->y, c->y))), y1 = (int)ceilf(fmaxf(a->y, fmaxf(b->y, c->y)));
-    if (y0 < 0) y0 = 0; if (y1 > H) y1 = H;
-    /* barycentrics as linear functions of the pixel centre: w_i = (sx_i * px + sy_i * py + k_i) */
-    const float s0x = (b->y - c->y) * inv, s0y = (c->x - b->x) * inv, k0 = (b->x * c->y - b->y * c->x) * inv;
-    const float s1x = (c->y - a->y) * inv, s1y = (a->x - c->x) * inv, k1 = (c->x * a->y - c->y * a->x) * inv;
-    const float s2x = -s0x - s1x, s2y = -s0y - s1y, k2 = 1.0f - k0 - k1;
-    const float zx = a->z * s0x + b->z * s1x + c->z * s2x;
-    const float sx[3] = { s0x, s1x, s2x }, sy[3] = { s0y, s1y, s2y }, kk[3] = { k0, k1, k2 };
-    for (int y = y0; y < y1; y++) {
-        const float py = y + 0.5f;
-        float lo = -1e30f, hi = 1e30f;
-        int i;
-        for (i = 0; i < 3; i++) { /* w_i(px) = sx * px + t >= 0 */
-            const float t = sy[i] * py + kk[i];
-            if (sx[i] > 0.0f) { const float r = -t / sx[i]; if (r > lo) lo = r; }
-            else if (sx[i] < 0.0f) { const float r = -t / sx[i]; if (r < hi) hi = r; }
-            else if (t < 0.0f) break;
-        }
-        if (i < 3 || !(lo <= hi)) continue;
-        int x0 = lo <= -1e29f ? 0 : (int)ceilf(lo - 0.5f), x1 = hi >= 1e29f ? W - 1 : (int)floorf(hi - 0.5f);
-        if (x0 < 0) x0 = 0; if (x1 > W - 1) x1 = W - 1;
-        if (x0 > x1) continue;
-        const float px0 = x0 + 0.5f;
-        float z = a->z * (s0x * px0 + s0y * py + k0) + b->z * (s1x * px0 + s1y * py + k1) + c->z * (s2x * px0 + s2y * py + k2);
-        size_t k = (size_t)y * W + x0;
-        for (int x = x0; x <= x1; x++, k++, z += zx) {
-            if (x == sPickX && y == sPickY) port_log("  PICKST mode %d z %.5f (%u) zb %u\n", mode, z, (unsigned)(z * 65535.0f), (unsigned)sZB[k]);
-            /* behind the surface, or z < 0 (never through a float -> unsigned cast: ARM saturates, x86 wraps) */
-            if (z < 0.0f || z * 65535.0f >= (float)sZB[k]) continue;
-            if (mode == 4) {
-                sZB[k] = (uint16_t)(int32_t)(z * 65535.0f); /* depth only (GFX_STATE_10000000) */
-            } else if (mode == 3) {
-                sZB[k] = 0; /* the depth-image pass writes colour 0 = the nearest depth */
-            } else if (mode == 1) {
-                sStencil[k] ^= 1;
-            } else if (sStencil[k]) {
-                uint32_t p = sFB[k];
-                uint32_t r = (p & 0xFF) * 150 >> 8, g = ((p >> 8) & 0xFF) * 150 >> 8, bb = ((p >> 16) & 0xFF) * 150 >> 8;
-                sFB[k] = (p & 0xFF000000u) | (bb << 16) | (g << 8) | r;
-                sStencil[k] = 0;
-            }
-        }
-    }
-}
 static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, size_t num_tris) {
     (void)buf_vbo_len;
     PROF_BEGIN();
     const SoftVtx *v = (const SoftVtx *)buf_vbo;
     target_ready();
-    if (gfx_soft_stencil) {
-        def_resolve_all(); /* deferred draws first: the stencil reads and darkens final pixels */
-        static int slog = -1;
-        if (slog < 0) slog = getenv("LAMBO_STENLOG") != NULL;
-        if (slog)
-            for (size_t i = 0; i < num_tris; i++)
-                port_log("STEN m%d (%.1f,%.1f,%.4f) (%.1f,%.1f,%.4f) (%.1f,%.1f,%.4f)\n", gfx_soft_stencil, v[i*3].x, v[i*3].y, v[i*3].z,
-                         v[i*3+1].x, v[i*3+1].y, v[i*3+1].z, v[i*3+2].x, v[i*3+2].y, v[i*3+2].z);
-        { const char *zd = getenv("LAMBO_ZDUMP");
-          if (zd && gfx_soft_stencil == 2) {
-              FILE *f = fopen(zd, "wb");
-              if (f) { fprintf(f, "P5 %d %d 255\n", sW, sH); for (int k = 0; k < sW * sH; k++) fputc(sZB[k] >> 8, f); fclose(f); }
-              char n2[600]; snprintf(n2, sizeof n2, "%s.st.pgm", zd);
-              f = fopen(n2, "wb");
-              if (f && sStencil) { fprintf(f, "P5 %d %d 255\n", sW, sH); for (int k = 0; k < sW * sH; k++) fputc(sStencil[k] ? 255 : 0, f); }
-              if (f) fclose(f);
-          } }
-        for (size_t i = 0; i < num_tris; i++) stencil_tri(&v[i * 3], &v[i * 3 + 1], &v[i * 3 + 2], gfx_soft_stencil);
-        PROF_END(PROF_R3D);
-        return;
-    }
     if (!sUnified) { if (sPhase3D) { sIntDirty = true; sIntClean = false; } else sNatDirty = true; }
     if (sPickX == -2) {
         const char *e = getenv("LAMBO_PICK");
@@ -6118,7 +6034,6 @@ static void gfx_soft_start_frame(void) {
         sNatFill = 0;
     }
     memset(sNatZB, 0xFF, (size_t)sNatW * sNatH * 2);
-    if (sStencil) memset(sStencil, 0, (size_t)sStencilW * sStencilH);
     gfx_soft_depth_written = false; /* every target's depth is cleared here, and only here */
     if (!sUnified) { /* the internal buffer is unused in unified mode */
         if (!sIntClean) memset(sIntFB, 0, (size_t)sIntW * sIntH * 4);
@@ -6187,7 +6102,6 @@ static void gfx_soft_finish_render(void) { PEND_FLUSH(); }
 
 /* -------------------------------------------------------------- shims --- */
 /* gfx_pc.c calls these sceGu/texman helpers directly; software equivalents. */
-void gfx_scegu_set_cull_mode(uint32_t cull) { PEND_FLUSH(); (void)cull; /* GE-only API; winding cull lives in gfx_sp_tri1 */ }
 void gfx_scegu_set_texfunc_add(bool on) { PEND_FLUSH(); sTexAdd = on; }
 void gfx_scegu_reset_texfunc_add(void) { PEND_FLUSH(); sTexAdd = false; }
 void gfx_scegu_set_force_in(bool on) { PEND_FLUSH(); sForceIn = on; }
@@ -6721,14 +6635,6 @@ static void pend_flush(void) {
     if (sUnloadPend) { sUnloadPend = false; sCurShader = NULL; } /* the unload the held draws came before */
 }
 static void gfx_soft_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t num_tris) {
-    if (gfx_soft_stencil) { /* stencil shadow passes (unused by Automobili Lamborghini): never held; held draws go first */
-        const int m = gfx_soft_stencil;
-        gfx_soft_stencil = 0;
-        pend_flush();
-        gfx_soft_stencil = m;
-        gfx_soft_draw_triangles_now(buf_vbo, buf_vbo_len, num_tris);
-        return;
-    }
     if (sUnloadPend) pend_flush(); /* an unload with no load after it: as before, the draw without that program */
     if (sHoldOn < 0) { const char *e = getenv("LAMBO_SPLIT"); sHoldOn = !(e && strcmp(e, "old") == 0); }
 #if defined(MIYOO)

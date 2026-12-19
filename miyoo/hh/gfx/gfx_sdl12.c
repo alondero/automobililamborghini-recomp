@@ -215,7 +215,7 @@ SDL_Surface *gfx_miyoo_open_panel(void) {
                 close(fd);
             }
         }
-        fprintf(stderr, "gfx_sdl12: panel %dx%d%s\n", mw, mh, m ? " (BK_MIYOO_MODE)" : " (/dev/fb0)");
+        fprintf(stderr, "gfx_sdl12: panel %dx%d%s\n", mw, mh, m ? " (LAMBO_MIYOO_MODE)" : " (/dev/fb0)");
         if (fill && mw >= SCREEN_W && mh >= SCREEN_H && (mw != SCREEN_W || mh != SCREEN_H) && mw <= 1280 && mh <= 960) {
             s = SDL_SetVideoMode(mw, mh, 32, SDL_HWSURFACE | SDL_DOUBLEBUF);
             if (!s) fprintf(stderr, "gfx_sdl12: %dx%d refused (%s); 640x480\n", mw, mh, SDL_GetError());
@@ -275,7 +275,7 @@ static void gfx_sdl12_init(const char *game_name, bool start_in_fullscreen) {
         for (unsigned i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) sigaction(sigs[i], &sa, NULL);
     }
     signal(SIGTERM, term_handler);
-    { extern int miyoo_worker_start(void); (void)miyoo_worker_start(); } /* the second core (gfx_soft.c SplitJob); BK_THREADS=1: off */
+    { extern int miyoo_worker_start(void); (void)miyoo_worker_start(); } /* the second core (gfx_soft.c SplitJob); LAMBO_THREADS=1: off */
     sPresentLock = SDL_CreateMutex();
     sPresentCond = SDL_CreateCond();
     sPresentThread = SDL_CreateThread(present_thread, NULL);
