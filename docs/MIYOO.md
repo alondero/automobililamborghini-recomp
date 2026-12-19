@@ -1,0 +1,172 @@
+# Miyoo Mini
+
+Status: experimental. An early build booted, ran its menus and drove a race on
+a real Miyoo Mini (see [What has been checked](#what-has-been-checked)). That
+run showed three drawing faults. They are fixed in the PC build of the same
+sources. A second run confirmed two of the fixes. The menu frame fix, the
+handheld menu and save states are **unverified** on hardware.
+
+This is a separate build of the stock USA game for the Miyoo Mini family of
+handhelds. It has no GPU, so it draws with a software renderer. It does not
+include the desktop port's enhancements: no widescreen, high frame rate,
+texture packs, mods, or extra menus. It is one player only.
+
+## Install
+
+You need your own Automobili Lamborghini (USA) cartridge dump. The zip holds
+no game data.
+
+1. Put the Miyoo's SD card in your computer.
+2. Unzip `AutomobiliLamborghini-miyoo.zip`.
+3. Copy the folders your system uses to the root of the card and merge them
+   with the folders already there. Onion uses `App` and `Roms`. MinUI uses
+   `App`, `Emus` and `Roms`. Allium uses `App` and `Apps`. The stock system
+   and spruce use `App`.
+4. Copy your ROM to `App/AutomobiliLamborghini/rom.z64`. A `.z64`, `.v64` or
+   `.n64` dump works once renamed.
+5. Put the card back and start **Automobili Lamborghini** from Apps (Onion
+   also lists it under Ports).
+
+The game checks the ROM and refuses any other version. The first start takes
+longer while it checks.
+
+## Controls
+
+| Miyoo | Game |
+| --- | --- |
+| D-pad | Steer and move through menus |
+| A | Accelerate, confirm |
+| B | Brake, back |
+| L2 | Accelerate (second button) |
+| X, Y, R2 | Camera buttons |
+| L1, R1 | L and R |
+| START | Pause |
+| SELECT held + D-pad | The N64 D-pad |
+| MENU | Handheld menu: save states, controls, exit |
+
+## Saves
+
+The game saves to an emulated Controller Pak in port 1. The file is
+`App/AutomobiliLamborghini/data/mempak.mpk`. It is written shortly after the
+game changes it and again on exit. Rumble is not available.
+
+The log of the last session is `App/AutomobiliLamborghini/data/console.log`.
+Attach it to a bug report.
+
+## How the build differs from the desktop port
+
+| Part | Desktop | Miyoo |
+| --- | --- | --- |
+| Recompiler inputs | `lamborghini.us.toml` with enhancement patches | `scripts/gen_miyoo_recomp.py`: the same symbols, two hooks, no enhancement patches |
+| Runtime | N64ModernRuntime | `miyoo/hh`, vendored from miyoo64 |
+| Renderer | RT64 on a GPU | Software renderer in `miyoo/hh/gfx` |
+| Functions replaced by guest C | Yes | Retail bodies recompiled from the ROM |
+
+The two hooks are host requirements, not enhancements. One lets the boot
+thread's polling loop wait for an event, because threads here switch only
+when one waits. The other holds the race load until queued menu frames have
+drawn, because the load overwrites data those frames still use and a host
+reads the cartridge at once.
+
+`miyoo/hh/hh_lambo.c` holds the game-specific bridges: the controller and
+Controller Pak answers, the private video-interface state the game keeps, and
+the audio player registration.
+
+The runtime in `miyoo/` comes from
+[miyoo64](https://github.com/mr-finster/miyoo64) (MIT, commit `fe82033`), from
+its Dr. Mario 64 port. Its licence is `miyoo/LICENSE.miyoo64`. Changes made
+here are under this repository's licence.
+
+## Build
+
+The build needs Linux or WSL, Python 3 with numpy, `cmake`, a host compiler,
+and the Miyoo Mini cross toolchain
+([shauninman/miyoomini-toolchain-buildroot](https://github.com/shauninman/miyoomini-toolchain-buildroot),
+release v0.0.3) unpacked at `/opt/miyoomini-toolchain`. Set `MIYOO_TOOLCHAIN`
+for another location.
+
+~~~sh
+miyoo/tools/setup.sh <build dir> <rom>
+miyoo/tools/build_miyoo.sh <build dir> <output zip>
+~~~
+
+`setup.sh` builds N64Recomp at the commit in `miyoo/N64RECOMP_COMMIT`, checks
+the ROM, and writes the recompiled C into the build directory. That C is made
+from the ROM. Keep the build directory outside the repository.
+
+`build_miyoo.sh` cross-compiles, then refuses to make the zip unless the
+shipped files contain no ROM data (`miyoo/tools/leak_scan.py`), no host paths,
+and only the listed files. The leak scan takes several minutes. Set
+`HH_VERSION` when git cannot read the checkout, as with a Windows worktree
+opened from WSL.
+
+A 32-bit PC build of the same sources runs without a device and is the
+fastest way to test a change:
+
+~~~sh
+cd <build dir>
+make -f <repo>/miyoo/hh/Makefile.handheld GEN=gen PLAT=pc
+LAMBO_ROM=rom.z64 LAMBO_NOPACE=1 LAMBO_EXIT_AT=3900 LAMBO_DUMP=frames \
+  LAMBO_PADSCRIPT=560:s,570:,700:a,710: build/hh-pc/lamborghini
+~~~
+
+`LAMBO_EXIT_AT` stops after that many video interrupts. `LAMBO_DUMP` writes
+frames as PPM images. `LAMBO_PADSCRIPT` presses keys at given interrupt
+counts. `LAMBO_NOPACE=1` runs as fast as the host allows.
+
+## What has been checked
+
+Checked on 2026-12-19 on a Miyoo Mini running Onion 4.4.0, with a build made
+before the fixes listed below:
+
+- The game started from Apps, showed the menus, and ran and paused an arcade
+  race.
+- The race was too dark, some menu frames were drawn wrongly, and road
+  markings were repeated across the road.
+
+Those three faults reproduced in the PC build and are fixed there. A second
+device run confirmed the brightness and road fixes; the menu frame fix came
+after it and is **unverified** on the device:
+
+- The game turns on the N64's video gamma correction. Frames are now gamma
+  corrected when shown (`miyoo/hh/gfx/vi_gamma.h`).
+- Menu frames are four small textures, each with its own 16-colour palette,
+  loaded side by side. The renderer kept only the last palette. It now keeps
+  one per palette slot (`miyoo/hh/gfx/tlut_slots.h`).
+- The same textures are clamped and stretched far past the tile, with a
+  repeat period shorter than the tile. They are now imported whole with the
+  period repeated inside (`miyoo/hh/gfx/tile_fold.h`).
+- Track textures are loaded in one block without a row step, so the N64 reads
+  odd rows with their two halves swapped. The importer now does the same.
+
+`python -m unittest tests.test_miyoo_renderer` checks the gamma curve, the
+palette slots, the texture fold and the odd-row swap.
+`python -m unittest tests.test_miyoo_joybus` checks the controller and
+Controller Pak answers, including malformed requests. The race and menu
+frames were compared by eye with `docs/images/releases/v0.9.0/race-stock.png`.
+
+Checked on 2026-12-19, on a PC only:
+
+- `python -m unittest tests.test_gen_miyoo_recomp` checks which functions the
+  generator keeps, renames, traps and hooks.
+- The 32-bit PC build ran a scripted session: trademark screen, title, menus,
+  name entry, then an arcade race with acceleration and steering through the
+  first lap marker. Frames were inspected by eye.
+- The ARM build ran 600 video interrupts under `qemu-arm` and wrote frames and
+  a Controller Pak file. This run predates the race-load hook, the 32-bit
+  frame buffer support and the three drawing fixes.
+- The release gates in `build_miyoo.sh` passed.
+
+The first device run's log showed 30 frames per second in a race, about 20 ms
+of drawing per frame, and no audio underruns.
+
+Not checked: the menu frame fix on a device, how the sound sounds, the
+handheld menu, save states, Controller Pak contents after a real save, the
+other tracks and modes, and the cost of gamma correction on the device.
+
+## Known limits
+
+- One player. Ports 2 to 4 report no controller.
+- No Rumble Pak. Port 1 always holds a Controller Pak.
+- The N64 expansion memory size is reported as 8 MB. **Unverified** against
+  what the desktop runtime reports.
