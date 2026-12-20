@@ -85,6 +85,29 @@ runtime acceptance suite before packaging. These jobs have the private ROM and
 fresh generated output. Pull-request host jobs do not compile or play the full
 game. Repository branch rules determine whether these checks block merging.
 
+The ROM-backed pull request workflow closes that validation gap for Linux. It
+uses `pull_request_target` because fork pull requests cannot receive secrets
+through the ordinary `pull_request` event. Same-repository pull requests start
+the validation build immediately. Fork pull requests first stop in the
+`rom-pr-approval` GitHub environment. Configure that environment with required
+reviewers before enabling or relying on this workflow; without protection the
+environment is not an approval gate. As a fail-closed setup check, fork
+validation is skipped until the repository variable
+`ROM_PR_APPROVAL_CONFIGURED` is `true`. Set that variable only after the
+environment protection exists; the gate then fails closed if the variable is
+later removed. Review the exact head diff, especially build
+scripts and workflow-adjacent files, before approving because the PR's code
+runs after approval. The workflow pins the event's head SHA and cancels an
+older run when the PR moves.
+
+The approved Linux job fetches only the USA ROM through `ROM_ASSETS_REPO` and
+`ROM_ASSETS_PAT`, builds through `build.sh`, runs CTest and the headless
+runtime acceptance suite, deletes the ROM before packaging, and fails if the
+raw ROM name appears in the archive. A successful run updates one PR comment
+with a nightly.link download for the seven-day validation artifact. The
+artifact is a convenience build, not a release and not a ROM distribution;
+users still supply their own legally dumped ROM.
+
 The Linux release job also fetches the [Japanese cartridge](japanese-rom.md)
 and runs:
 
