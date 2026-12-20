@@ -491,18 +491,16 @@ public final class LauncherActivity extends Activity {
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String refresh = GraphicsSettings.REFRESH_RATES[refreshRate.getSelectedItemPosition()];
-            int manual = current.manualRefreshRate;
-            if ("Manual".equals(refresh)) {
-                try {
-                    manual = Integer.parseInt(manualRate.getText().toString().trim());
-                } catch (NumberFormatException invalid) {
-                    manualRate.setError("Enter a whole number from 20 to 240");
-                    return;
-                }
-                if (manual < GraphicsSettings.MANUAL_MINIMUM || manual > GraphicsSettings.MANUAL_MAXIMUM) {
-                    manualRate.setError("Enter a frame rate from 20 to 240");
-                    return;
-                }
+            int manual;
+            try {
+                manual = Integer.parseInt(manualRate.getText().toString().trim());
+            } catch (NumberFormatException invalid) {
+                manualRate.setError("Enter a whole number from 20 to 240");
+                return;
+            }
+            if (manual < GraphicsSettings.MANUAL_MINIMUM || manual > GraphicsSettings.MANUAL_MAXIMUM) {
+                manualRate.setError("Enter a frame rate from 20 to 240");
+                return;
             }
             dialog.dismiss();
             saveGraphicsSettings(new GraphicsSettings.Values(
