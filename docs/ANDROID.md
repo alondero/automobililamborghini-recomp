@@ -51,14 +51,15 @@ recovery clean up interrupted recovery temporary files under the same game lock.
 
 Recovery is covered by `GraphicsRecoveryChecks` in the Android instrumentation
 suite. The original device check used the wrong configuration directory and did
-not prove recovery of the game's settings. The corrected checks target the native
-reader's directory and passed on a host JVM with Android boundary stubs and
-org.json: directory creation/failure, preserved unknown settings, exact backup,
-malformed JSON, held game lock, launcher graphics edits, preserved unknown
-settings, temporary cleanup, atomic-move fallback and failed writes. The
-corrected path check fails against the original implementation.
-The updated app and instrumentation sources compile, but corrected device
-execution, renderer startup and full APK interaction remain unverified.
+not prove recovery of the game's settings. The corrected recovery checks target
+the native reader's directory and passed on a host JVM with Android boundary
+stubs and org.json: directory creation/failure, preserved unknown settings,
+exact backup, malformed JSON, held game lock, temporary cleanup, atomic-move
+fallback and failed writes. The corrected path check fails against the original
+implementation. Launcher graphics-edit cases are in the same instrumentation
+suite and compile in host source checks, but they have not yet run on a device
+or emulator. Corrected device execution, renderer startup and full APK
+interaction remain unverified.
 
 Touch controls provide a steering stick, A and B, a small C pad for the camera, Start, and Menu (the port settings, top right). Z is not shown. It is a second accelerator button in the game, so A covers it. SDL gamepads and
 keyboards use the desktop control mappings. Importing a ROM does not replace
