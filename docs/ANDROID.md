@@ -23,6 +23,17 @@ each file picker result reaches its action
 (`tests/test_android_launcher_results.py`).
 
 Importing stays on the launcher. Choose **Play** when you are ready.
+
+The launcher's **Graphics settings** row shows the current resolution,
+anti-aliasing and frame-rate choices before the game starts. Open it to change
+those choices and the manual frame rate. It writes the same
+`LamborghiniRecomp/graphics.json` as the in-game Graphics settings, preserving
+other settings, and the launcher row refreshes when you return from the game.
+Close the running game before saving; the game holds the same driver and
+graphics lock used by driver import and recovery. If the file is malformed the
+editor refuses to replace it; use **Use low graphics settings** first, which
+keeps the malformed original in the recovery backup.
+
 If graphics changes prevent startup, choose **Use low graphics settings** before
 Play. The confirmation lists the changes. It selects 2x original resolution and
 the original frame rate, and turns off anti-aliasing, supersampling, high-precision
@@ -43,8 +54,9 @@ suite. The original device check used the wrong configuration directory and did
 not prove recovery of the game's settings. The corrected checks target the native
 reader's directory and passed on a host JVM with Android boundary stubs and
 org.json: directory creation/failure, preserved unknown settings, exact backup,
-malformed JSON, held game lock, temporary cleanup, atomic-move fallback and failed
-writes. The corrected path check fails against the original implementation.
+malformed JSON, held game lock, launcher graphics edits, preserved unknown
+settings, temporary cleanup, atomic-move fallback and failed writes. The
+corrected path check fails against the original implementation.
 The updated app and instrumentation sources compile, but corrected device
 execution, renderer startup and full APK interaction remain unverified.
 

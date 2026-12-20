@@ -4,8 +4,10 @@ The [Cheats tab](cheats.md) offers immediate, session-only toggles. Cheats start
 disabled on each launch and are not saved to a configuration file.
 
 The game creates its configuration on first launch. The in-game frontend is
-the normal editor. Direct JSON editing is useful for advanced options and
-diagnosis.
+the normal editor. On Android, the launcher can also edit resolution,
+anti-aliasing, frame-rate mode and manual frame rate before Play; both write
+the same `graphics.json`. Direct JSON editing is useful for advanced options
+and diagnosis.
 
 The hidden `debug_mode` boolean in `general.json` enables the frontend RmlUi
 debugger only when explicitly set to `true`; it defaults to `false` and requires
