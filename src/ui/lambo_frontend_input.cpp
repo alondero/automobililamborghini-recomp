@@ -91,6 +91,9 @@ void read_steering() {
     steering.native_deadzone = int(std::lround(std::get<double>(page.get_option_value("steering_game_deadzone"))));
     steering.sensitivity = std::get<double>(page.get_option_value("steering_sensitivity"));
     steering.response_exponent = std::get<double>(page.get_option_value("steering_exponent"));
+    steering.smoothing = std::get<bool>(page.get_option_value("steering_smoothing"));
+    steering.smoothing_attack = int(std::lround(std::get<double>(page.get_option_value("steering_smoothing_attack"))));
+    steering.smoothing_release = int(std::lround(std::get<double>(page.get_option_value("steering_smoothing_release"))));
     lambo::steering::publish(steering);
 }
 using namespace recompinput;
@@ -231,6 +234,9 @@ void create_frontend_driving_settings() {
     page.add_number_option("steering_game_deadzone", "Game steering deadzone", "Stick units the game ignores at center, out of 80. 4 is the original game.", 0, lambo::steering::kMaxDeadzone, 1, 0, false, double(steering.native_deadzone));
     page.add_number_option("steering_sensitivity", "Steering sensitivity", "Fraction of stick travel passed to the game. Lower values make full stick turn less sharply. 1.00 is the original game.", lambo::steering::kMinSensitivity, lambo::steering::kDefaultSensitivity, .01, 2, false, steering.sensitivity);
     page.add_number_option("steering_exponent", "Steering response curve", "Shapes stick response after the deadzone. Above 1 is finer near center; below 1 is sharper. 1.00 is the original game. Ignored while Direct steering response is on.", lambo::steering::kMinExponent, lambo::steering::kMaxExponent, .05, 2, false, steering.response_exponent);
+    page.add_bool_option("steering_smoothing", "Steering smoothing", "Limits how quickly steering input can change. Off is the original game.", steering.smoothing);
+    page.add_number_option("steering_smoothing_attack", "Steering attack rate", "Stick units per frame while turning further into a corner. Higher is faster.", lambo::steering::kMinSmoothingRate, lambo::steering::kMaxSmoothingRate, 1, 0, false, double(steering.smoothing_attack));
+    page.add_number_option("steering_smoothing_release", "Steering centering rate", "Stick units per frame while returning toward center or reversing direction. Higher is faster.", lambo::steering::kMinSmoothingRate, lambo::steering::kMaxSmoothingRate, 1, 0, false, double(steering.smoothing_release));
 
     page.add_bool_option("gyro", "Gyro steering", "Player one only, during races. Tilt your Android phone like a steering wheel. Requires a phone gyroscope and accelerometer; keep the screen upright. Hold it comfortably when starting or resuming a race to center steering. Button mappings are in Controls.", false);
     page.add_bool_option("auto_accelerate", "Auto-accelerate", "Accelerate automatically during races. Hold the brake to stop automatic acceleration. Player one only; off in menus and while paused.", false);

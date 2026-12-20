@@ -10,12 +10,13 @@ extern "C" std::uint32_t lambo_vehicle_input_snapshot(std::uint32_t port, std::u
     if (kind == 1) return lambo::analog_brake::guest_snapshot(port);
     if (kind == 2) return lambo::steering::guest_settings_bits(lambo::steering::current());
     if (kind == 3) {
-        // The guest passes the raw signed stick byte in bits 8-15 and direct mode in
-        // bit 16 because the query ABI exposes one packed value plus the kind. Direct mode
-        // bypasses the exponent but keeps sensitivity gain. Shaping stays host-side so the
-        // MIPS patch does not need libm's pow().
+        // The guest passes the raw signed stick byte in bits 8-15, direct mode in
+        // bit 16 and the frame-advance phase in bit 17 because the query ABI exposes
+        // one packed value plus the kind. Direct mode bypasses the exponent but keeps
+        // sensitivity gain. Shaping and smoothing stay host-side so the MIPS patch
+        // does not need libm or mutable guest data.
         return static_cast<std::uint32_t>(
-            lambo::steering::shape_guest_query(port, lambo::steering::current()));
+            lambo::steering::transform_guest_query(port, lambo::steering::current()));
     }
     return 0;
 }

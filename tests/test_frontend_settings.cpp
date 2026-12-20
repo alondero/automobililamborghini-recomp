@@ -248,12 +248,18 @@ int main(int argc, char** argv) {
                 std::get<double>(driving.get_option_value("steering_game_deadzone")) == 4.0 &&
                 std::get<double>(driving.get_option_value("steering_sensitivity")) == 1.0 &&
                 std::get<double>(driving.get_option_value("steering_exponent")) == 1.0 &&
+                !std::get<bool>(driving.get_option_value("steering_smoothing")) &&
+                std::get<double>(driving.get_option_value("steering_smoothing_attack")) == 8.0 &&
+                std::get<double>(driving.get_option_value("steering_smoothing_release")) == 16.0 &&
                 lambo::steering::current() == lambo::steering::Settings{},
                 "steering options must default to the original game");
         driving.set_option_value("steering_direct", true);
         driving.set_option_value("steering_game_deadzone", 2.0);
         driving.set_option_value("steering_sensitivity", 0.65);
         driving.set_option_value("steering_exponent", 2.0);
+        driving.set_option_value("steering_smoothing", true);
+        driving.set_option_value("steering_smoothing_attack", 5.0);
+        driving.set_option_value("steering_smoothing_release", 20.0);
         require(driving.save_config(), "steering settings save failed");
         driving.update_option_value("steering_direct", false);
         driving.apply_option_value("steering_direct");
@@ -264,8 +270,13 @@ int main(int argc, char** argv) {
                     std::get<double>(driving.get_option_value("steering_game_deadzone")) == 2.0 &&
                     std::get<double>(driving.get_option_value("steering_sensitivity")) == 0.65 &&
                     std::get<double>(driving.get_option_value("steering_exponent")) == 2.0 &&
+                    std::get<bool>(driving.get_option_value("steering_smoothing")) &&
+                    std::get<double>(driving.get_option_value("steering_smoothing_attack")) == 5.0 &&
+                    std::get<double>(driving.get_option_value("steering_smoothing_release")) == 20.0 &&
                     steering.direct && steering.native_deadzone == 2 &&
-                    steering.sensitivity == 0.65 && steering.response_exponent == 2.0,
+                    steering.sensitivity == 0.65 && steering.response_exponent == 2.0 &&
+                    steering.smoothing && steering.smoothing_attack == 5 &&
+                    steering.smoothing_release == 20,
                     "steering options did not persist and publish");
         }
         // The legacy pedals.json fixture above must have seeded the pedal options

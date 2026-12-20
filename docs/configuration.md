@@ -165,6 +165,9 @@ is the original game. See [Steering response](steering.md).
 | steering_game_deadzone | 4 | 0..20 | Stick units the game ignores at center; 4 is the original value. |
 | steering_sensitivity | 1.0 | 0.25..1.0 | Fraction of stick travel passed to the game. |
 | steering_exponent | 1.0 | 0.5..3.0 | Input response exponent; above 1 is finer near center. Ignored in direct mode. |
+| steering_smoothing | false | true/false | Rate-limit shaped steering input. |
+| steering_smoothing_attack | 8 | 1..80 | Stick units per update while turning further into a corner. |
+| steering_smoothing_release | 16 | 1..80 | Stick units per update while returning toward center or reversing. |
 
 The `LAMBO_STEERING_*` variables in the developer table below override these
 values for one run and are not saved.
@@ -226,6 +229,9 @@ most useful ones are:
 | `LAMBO_STEERING_DEADZONE` | Override the game steering deadzone (0..20). |
 | `LAMBO_STEERING_SENSITIVITY` | Override steering gain (0.25..1). |
 | `LAMBO_STEERING_EXPONENT` | Override steering response exponent (0.5..3). |
+| `LAMBO_STEERING_SMOOTHING` | `1` or `0` forces steering smoothing on or off. |
+| `LAMBO_STEERING_ATTACK` | Override smoothing attack rate (1..80). |
+| `LAMBO_STEERING_RELEASE` | Override smoothing centering rate (1..80). |
 | `LAMBO_ENGINE_AUDIO` | Procedural engine sound (default on); `0` restores cartridge engines at next launch. See [engine audio](engine-audio.md). |
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
 | `LAMBO_STEERING_TRACE` | Write one CSV row per player-one steering update to this path. |

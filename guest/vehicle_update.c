@@ -71,8 +71,9 @@ static s32 player_one_steering(void) {
         control_schemes[1] != 2 && update_vehicle_index >= 0;
 }
 
-static s32 steering_shape_query(s8 raw, s32 direct) {
-    return (s32)lambo_vehicle_input((((u32)(direct != 0)) << 16) | (((u32)(raw & 0xff)) << 8), 3);
+static s32 steering_shape_query(s8 raw, s32 direct, s32 advance) {
+    return (s32)lambo_vehicle_input((((u32)(advance != 0)) << 17) |
+        (((u32)(direct != 0)) << 16) | (((u32)(raw & 0xff)) << 8), 3);
 }
 
 static s16 steering_raw(s8 raw) {
@@ -81,7 +82,7 @@ static s16 steering_raw(s8 raw) {
     s32 shaped = raw;
     s32 magnitude;
     if (!player_one_steering()) return raw;
-    if ((settings & 512u) != 0) shaped = steering_shape_query(raw, 0);
+    if ((settings & 512u) != 0) shaped = steering_shape_query(raw, settings & 256u, 1);
     if (deadzone == 4 && shaped == raw) return raw;
     magnitude = shaped < 0 ? -shaped : shaped;
     if (shaped == 0 || magnitude < deadzone) return 0;
@@ -98,7 +99,7 @@ static void steering_direct(void) {
         s32 magnitude;
         s32 index;
         s32 curve;
-        if ((settings & 512u) != 0) raw = steering_shape_query((s8)raw, 1);
+        if ((settings & 512u) != 0) raw = steering_shape_query((s8)raw, 1, 0);
         magnitude = raw < 0 ? -raw : raw;
         index = magnitude - (s32)(settings & 255u);
         if (index > 61) index = 61;
