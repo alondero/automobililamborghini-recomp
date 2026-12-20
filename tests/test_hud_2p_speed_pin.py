@@ -9,7 +9,6 @@ rect-align bracket, so on an expanded aspect the speed and place stay in the
 4:3 column while RANK travels to the widescreen edge.
 """
 from pathlib import Path
-import re
 import struct
 import tomllib
 import unittest

@@ -5,10 +5,18 @@ Run baseline and candidate executables serially on the same machine. This does
 not change the player's configuration. The replay is a fixed input workload,
 not an assertion that a race was completed or that wall time is deterministic.
 """
-import argparse, hashlib, json, pathlib, shutil, subprocess, sys, time, zipfile
+import argparse
+import hashlib
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-import run_game_scenario as harness
+import run_game_scenario as harness  # noqa: E402
 
 def completed_workload(result, updates):
     replay = result.get('replay', {})
@@ -41,9 +49,11 @@ def main():
     records = [json.loads(line) for line in replay_path.read_text().splitlines()]
     trimmed, remaining = [], a.updates
     for record in records:
-        if record.get('type') == 'end': break
+        if record.get('type') == 'end':
+            break
         if record.get('type') == 'run':
-            if remaining <= 0: break
+            if remaining <= 0:
+                break
             record['frames'] = min(record['frames'], remaining)
             remaining -= record['frames']
         trimmed.append(record)
@@ -58,21 +68,28 @@ def main():
         window_width=3840, window_height=2160, no_lod=True, no_lod_circuit=[True]*6, draw_distance=0.0,
         race_cars=16, show_launcher=False)
     style = 'Modern'
-    if a.case == 'no-rt': graphics['rt_shadows'] = False
-    if a.case == 'no-rain': style = 'Off'
-    if a.case == '1440p': graphics.update(window_width=2560,window_height=1440)
-    if a.case == 'six-cars': graphics['race_cars'] = 6
-    if a.case == 'no-msaa': graphics['msaa_option'] = 'None'
+    if a.case == 'no-rt':
+        graphics['rt_shadows'] = False
+    if a.case == 'no-rain':
+        style = 'Off'
+    if a.case == '1440p':
+        graphics.update(window_width=2560,window_height=1440)
+    if a.case == 'six-cars':
+        graphics['race_cars'] = 6
+    if a.case == 'no-msaa':
+        graphics['msaa_option'] = 'None'
     if a.case in ('bounded-distance', 'bounded-8-rays'):
         graphics.update(no_lod_circuit=[True,True,True,False,False,False], draw_distance=1.5)
-    if a.case == 'bounded-8-rays': graphics['rt_shadow_rays'] = 8
+    if a.case == 'bounded-8-rays':
+        graphics['rt_shadow_rays'] = 8
     (out/'graphics.json').write_text(json.dumps(graphics,indent=2))
     profile = out/'user-config/LamborghiniRecomp'
     (profile/'mods').mkdir(parents=True)
     (profile/'mod_config').mkdir()
     package = a.weather
     shutil.copy2(package, profile/'mods/weather.nrm')
-    with zipfile.ZipFile(package) as z: manifest=json.loads(z.read('mod.json'))
+    with zipfile.ZipFile(package) as z:
+        manifest=json.loads(z.read('mod.json'))
     if manifest['id'] != 'lambo_jp_weather':
         p.error('--weather must be the Lamborghini JP weather package')
     (profile/'mods.json').write_text(json.dumps(dict(enabled_mods=[manifest['id']],mod_order=[manifest['id']])))
@@ -92,9 +109,12 @@ def main():
     with (out/'stdout.log').open('w') as stdout, (out/'stderr.log').open('w') as stderr:
         proc=subprocess.Popen([str(a.exe.resolve()),'--console','--verbose'],cwd=ROOT,env=env,stdout=stdout,stderr=stderr)
         print('PID',proc.pid,flush=True)
-        try: metadata['exit_code']=proc.wait(timeout=a.seconds)
+        try:
+            metadata['exit_code']=proc.wait(timeout=a.seconds)
         except subprocess.TimeoutExpired:
-            proc.kill(); proc.wait(); metadata['timeout']=True
+            proc.kill()
+            proc.wait()
+            metadata['timeout']=True
     metadata['elapsed']=time.time()-metadata['started']
     result_path = out/'harness-result.json'
     metadata['harness_result'] = json.loads(result_path.read_text()) if result_path.exists() else {}
@@ -102,9 +122,11 @@ def main():
         and completed_workload(metadata['harness_result'], a.updates))
     (out/'metadata.json').write_text(json.dumps(metadata,indent=2))
     for line in (out/'stdout.log').read_text(errors='replace').splitlines():
-        if '[render-cost]' in line: print(line)
+        if '[render-cost]' in line:
+            print(line)
     for line in (out/'stderr.log').read_text(errors='replace').splitlines():
-        if any(x in line for x in ['gpu_cost','[jp-weather]','playback','race_cars','[race-field]']): print(line)
+        if any(x in line for x in ['gpu_cost','[jp-weather]','playback','race_cars','[race-field]']):
+            print(line)
     print(json.dumps(metadata))
     sys.exit(0 if metadata['valid'] else 1)
 

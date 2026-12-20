@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools import track_bundle, track_lab
+from tools import track_bundle, track_lab  # noqa: E402
 
 
 def measure(snapshot):

@@ -24,7 +24,8 @@ class RainHookTests(unittest.TestCase):
         self.assertEqual(hook["before_vram"], 0x8000E310)
         self.assertRegex(hook["text"], r"0x80098830\s*\)\s*&\s*4\b")
         self.assertRegex(hook["text"], r"\b0x800986E8\b")
-        word = lambda pc: struct.unpack_from(">I", self.rom, pc - 0x7FFFF400)[0]
+        def word(pc):
+            return struct.unpack_from(">I", self.rom, pc - 0x7FFFF400)[0]
         self.assertEqual(word(0x8000BF4C), 0xA42986E8)  # sh t1, parent index
         self.assertEqual(word(0x8000E30C), 0xADAF0004)  # sw t7, DL target
 
@@ -35,7 +36,8 @@ class RainHookTests(unittest.TestCase):
             (0x8000D7B8, 0x8000D7BC, 10, 24, 12),
         ]:
             with self.subTest(store=hex(store)):
-                word = lambda pc: struct.unpack_from(">I", self.rom, pc - 0x7FFFF400)[0]
+                def word(pc):
+                    return struct.unpack_from(">I", self.rom, pc - 0x7FFFF400)[0]
                 self.assertEqual(word(load), (35 << 26) | (record << 21) | (target << 16) | 4)
                 self.assertEqual(word(store), (43 << 26) | (command << 21) | (target << 16) | 4)
                 hook = next(h for h in hooks if h.get("before_vram") == store + 4)
