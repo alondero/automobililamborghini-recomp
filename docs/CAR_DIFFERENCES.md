@@ -174,14 +174,15 @@ entry. That explains the previous campaign's misleading parity correlation.
 The `0.91` scratch scaling at `0x8001D658-0x8001D868` is conditional;
 it must not be asserted for every frame or difficulty.
 
-`func_8001E01C` is listed in [force_stub.txt](../force_stub.txt) and has the
-symbol entry at `lamborghini.syms.toml:79`; the force-stub configuration leaves
-its standalone generated body empty. However, the enlarged `func_80019D20`
-starts at runtime `0x80019120`, has size `0x4EFC`, and includes the entire
-`0x8001D41C-0x8001E01C` tail. The scratch stores at `0x8001D6D4` etc. are
-present inside that live generated body. The review's inference that these
-calculations are all dead because the tail symbol is stubbed is incorrect.
-The static audit tool checks this symbol-range containment.
+`func_8001E01C` remains declared at runtime `0x8001D41C`, but it is no
+longer in [force_stub.txt](../force_stub.txt). `decompilation.toml` marks it as
+absorbed by the `func_80019D20` behavioral source replacement, and generation
+ignores both original bodies in favor of that replacement. The enlarged
+`func_80019D20` starts at runtime `0x80019120`, has size `0x4EFC`, and includes
+the entire `0x8001D41C-0x8001E01C` tail. The review's inference that these
+calculations are all dead because the tail symbol was force-stubbed is
+incorrect; the replacement boundary explicitly absorbs it. The static audit
+tool checks this symbol-range containment.
 
 ## Shared record schema and controls
 

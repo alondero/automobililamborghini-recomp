@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "d7f8a9cbfccc57df6c77daef68491a330f80bd5b57f8baaa3ecdb0ed6d5c6ab6",
+  "input_sha256": "b19dfd610342ebf8f2c67243bbf9bbafe8190cf0f36b94cb24ddb226779c2b6d",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -276,7 +276,7 @@
       "candidates": [
         {
           "japan": "0x8007D614",
-          "witness_count": 4,
+          "witness_count": 3,
           "witnesses": [
             {
               "function": "func_800102D8",
@@ -525,7 +525,7 @@
       "candidates": [
         {
           "japan": "0x800841A0",
-          "witness_count": 4,
+          "witness_count": 3,
           "witnesses": [
             {
               "function": "func_800102D8",
@@ -755,7 +755,7 @@
       "candidates": [
         {
           "japan": "0x8008CA54",
-          "witness_count": 74,
+          "witness_count": 67,
           "witnesses": [
             {
               "function": "func_8000F068",
@@ -1139,7 +1139,7 @@
       "candidates": [
         {
           "japan": "0x800A9D64",
-          "witness_count": 2237,
+          "witness_count": 2119,
           "witnesses": [
             {
               "function": "func_80006018",
@@ -1268,7 +1268,7 @@
       "candidates": [
         {
           "japan": "0x80099C20",
-          "witness_count": 139,
+          "witness_count": 131,
           "witnesses": [
             {
               "function": "func_80006018",
@@ -1803,7 +1803,7 @@
       "candidates": [
         {
           "japan": "0x800C4FFA",
-          "witness_count": 16,
+          "witness_count": 15,
           "witnesses": [
             {
               "function": "func_800102D8",
@@ -2305,7 +2305,7 @@
       "candidates": [
         {
           "japan": "0x80112CA1",
-          "witness_count": 28,
+          "witness_count": 24,
           "witnesses": [
             {
               "function": "func_80074DF4",
@@ -2338,7 +2338,7 @@
       "candidates": [
         {
           "japan": "0x80125518",
-          "witness_count": 4,
+          "witness_count": 3,
           "witnesses": [
             {
               "function": "func_800102D8",
@@ -2371,7 +2371,7 @@
       "candidates": [
         {
           "japan": "0x80125698",
-          "witness_count": 5,
+          "witness_count": 3,
           "witnesses": [
             {
               "function": "func_800102D8",

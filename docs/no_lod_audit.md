@@ -50,7 +50,7 @@ what the branch actually gates:
 | func_80067770 | 0x80066C58 | RNG threshold → counter increment | no |
 | func_8006AE7C | 0x8006A558 | audio ramp on 0x8023xxxx globals | no |
 | func_800757B0, func_800758F0 | 0x80074CC8/0x80074E30 | `c.eq.s f,f` NaN guards in libm sin/cos tails | no |
-| func_8005F12C (in `stubs`), func_8005F42C (in `ignored`/force_stub.txt) | 0x8005E6DC/0x8005E898 | never execute in the port; raw MIPS shape matches the min-select closest-point helpers above | no (dead in port) |
+| func_8005F12C (now emitted real), func_8005F42C (an absorbed split fragment) | 0x8005E6DC/0x8005E898 | raw MIPS shape matches the min-select closest-point helpers above | no |
 
 **Conclusion:** the ROM has exactly **one** geometry-LOD distance test (A4, shipped
 always-on) and **one** unresolved sprite-gate candidate (func_80056318).

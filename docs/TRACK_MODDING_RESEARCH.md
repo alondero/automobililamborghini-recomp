@@ -471,9 +471,11 @@ Several code paths remain candidates rather than decoded contracts:
   model-swap problem.
 * `func_800170C4` and `func_8005AC84` are large physics/collision candidates
   that still need a complete field-level trace.
-* `func_800626C8` is a better lead for track-position interpolation than for
-  proven collision response; it uses an `0xE0`-stride context and secondary
-  index tables, but no confirmed plane-table reader has been established.
+* The code formerly carved as `func_800626C8`, now inside the enlarged
+  `func_80060DE4` boundary, is a better lead for track-position interpolation
+  than for proven collision response; it uses an `0xE0`-stride context and
+  secondary index tables, but no confirmed plane-table reader has been
+  established.
 * `func_80037BC0` normalizes a vehicle vector; it is not itself proof of a
   track-surface collision routine.
 

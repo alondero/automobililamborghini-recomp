@@ -135,39 +135,38 @@ The generator prints these counts:
 
 | Measure | Count |
 | --- | ---: |
-| USA functions | 1047 |
-| Matched (same opcodes and registers) | 791 |
-| ... of which every non-address immediate also agrees | 762 |
-| Discovered | 397 |
-| ... named by alignment (inferred) | 55 |
+| USA functions | 915 |
+| Matched (same opcodes and registers) | 707 |
+| ... of which every non-address immediate also agrees | 681 |
+| Discovered | 395 |
+| ... named by alignment (inferred) | 54 |
 | ... named by link-order slot (inferred) | 26 |
-| Japanese functions | 1188 |
-| USA stubs carried | 167 of 244 |
-| USA ignored functions carried | 34 of 53 |
+| Japanese functions | 1102 |
+| USA stubs carried | 101 of 148 |
+| USA ignored functions carried | 27 of 40 |
 | USA source replacements retained as Japanese originals | 5 |
-| USA hooked or patched functions with no Japanese name | 13 of 69 |
+| USA hooked or patched functions with no Japanese name | 10 of 75 |
 
 It also names the functions behind each gap:
 
-- Two carried stubs, `func_8007DAB4` and `func_80086724`, rely on an inferred
-  name. A wrong inference would stub the wrong Japanese function.
+- One carried stub, `func_8007DAB4`, relies on an inferred name. A wrong
+  inference would stub the wrong Japanese function.
 - The pit handler `func_8006B470`, selectors `func_8003F40C`/`func_8003F56C`,
   menu handler `func_800427D4` and vehicle updater `func_80019D20` retain their
   original Japanese bodies despite being ignored in USA generation. Matching a
   name does not authorize installing the USA source replacement at a JP address.
-- 72 of the 77 USA stubs that were not carried are alternate entries inside a
-  larger USA function. The other five have no Japanese name yet. Their
-  Japanese code is recompiled as ordinary code, so whatever the USA stub
-  avoids is live there.
-- Apart from those five intentionally retained originals, 14 ignored USA names
-  have no Japanese name; 12 of those are alternate entries.
+- All 47 USA stubs that were not carried are alternate entries inside larger
+  USA functions. Their Japanese code is recompiled as ordinary code, so whatever
+  the USA stub avoids is live there.
+- Apart from the five intentionally retained originals, eight ignored USA names
+  have no Japanese name; seven of those are alternate entries.
   `func_8007E4E0` has two equally good Japanese candidates, `0x800694E0` and
-  `0x80074FD0`. `func_8005F39C` has no close candidate.
+  `0x80074FD0`.
 - Hooks and instruction patches are not carried to the Japanese configuration.
 
 The "every non-address immediate also agrees" count tracks `lui` (load upper
 immediate) registers through straight-line code only. An address whose `lui`
-sits in another block therefore counts as a difference. The other 29 matches
+sits in another block therefore counts as a difference. The other 26 matches
 have not been reviewed one instruction at a time; some may differ in a real
 constant.
 
