@@ -36,8 +36,9 @@ enum class LogicalAxis {
 };
 
 enum class AxisDirection { Negative, Positive };
-enum class ThrottleMode { Digital, Analog };
-enum class BrakeMode { Digital, Analog };
+enum class PedalMode { Digital, Analog };
+using ThrottleMode = PedalMode;
+using BrakeMode = PedalMode;
 
 struct ButtonSource {
     LogicalButton button{};
@@ -58,33 +59,28 @@ struct AnalogSource {
     bool operator==(const AnalogSource&) const = default;
 };
 
-struct ThrottleSource {
+struct PedalSource {
     LogicalAxis axis{};
     AxisDirection direction{AxisDirection::Positive};
-    bool operator==(const ThrottleSource&) const = default;
+    bool operator==(const PedalSource&) const = default;
 };
 
-struct ThrottleConfig {
-    ThrottleMode mode{ThrottleMode::Digital};
-    std::optional<ThrottleSource> source;
+struct PedalConfig {
+    PedalMode mode{PedalMode::Digital};
+    std::optional<PedalSource> source;
     float deadzone{0.05f};
     float saturation{1.0f};
-    bool operator==(const ThrottleConfig&) const = default;
+    bool operator==(const PedalConfig&) const = default;
 };
 
-struct BrakeSource {
-    LogicalAxis axis{};
-    AxisDirection direction{AxisDirection::Positive};
-    bool operator==(const BrakeSource&) const = default;
-};
+using ThrottleSource = PedalSource;
+using BrakeSource = PedalSource;
+using ThrottleConfig = PedalConfig;
+using BrakeConfig = PedalConfig;
 
-struct BrakeConfig {
-    BrakeMode mode{BrakeMode::Digital};
-    std::optional<BrakeSource> source;
-    float deadzone{0.05f};
-    float saturation{1.0f};
-    bool operator==(const BrakeConfig&) const = default;
-};
+constexpr bool is_pedal_target(Target target) {
+    return target == Target::Throttle || target == Target::Brake;
+}
 
 using DigitalSource = std::variant<ButtonSource, AxisHalfSource>;
 using DigitalBindings = std::vector<DigitalSource>;
@@ -118,6 +114,8 @@ struct EvaluatedState {
 
 Profile default_profile();
 EvaluatedState evaluate(const Profile& profile, const RawState& state);
+float pedal_source_magnitude(const PedalConfig& pedal, const RawState& state);
+float evaluate_pedal_source(const PedalConfig& pedal, const RawState& state);
 float throttle_source_magnitude(const ThrottleConfig& throttle, const RawState& state);
 float evaluate_throttle_source(const ThrottleConfig& throttle, const RawState& state);
 float brake_source_magnitude(const BrakeConfig& brake, const RawState& state);
@@ -193,7 +191,7 @@ public:
     bool active() const { return phase_ != CapturePhase::Idle; }
     CapturePhase phase() const { return phase_; }
     std::optional<Target> target() const { return target_; }
-    const std::optional<std::variant<DigitalSource, AnalogSource, ThrottleSource, BrakeSource>>& candidate() const {
+    const std::optional<std::variant<DigitalSource, AnalogSource, PedalSource>>& candidate() const {
         return candidate_;
     }
 
@@ -207,7 +205,7 @@ private:
     std::optional<Target> target_;
     std::int32_t controller_instance_{};
     int neutral_samples_{};
-    std::optional<std::variant<DigitalSource, AnalogSource, ThrottleSource, BrakeSource>> candidate_;
+    std::optional<std::variant<DigitalSource, AnalogSource, PedalSource>> candidate_;
 };
 
 enum class ControllerLayout { Xbox, PlayStation, Nintendo, Generic };

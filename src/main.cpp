@@ -1304,25 +1304,20 @@ static int application_main(int argc, char** argv) {
             }
         }
     }
-    char* end = nullptr;
-    const char* throttle_text = std::getenv("LAMBO_ANALOG_THROTTLE");
-    const float parsed_throttle = throttle_text ? std::strtof(throttle_text, &end) : 0.0f;
-    const bool throttle_override = throttle_text && end != throttle_text && end && *end == '\0' &&
-                                   std::isfinite(parsed_throttle);
-    if (throttle_override) {
-        g_held_throttle = std::clamp(parsed_throttle, 0.0f, 1.0f);
-        LAMBO_LOG("probe", "analog throttle override: %.3f\n", g_held_throttle);
-    }
-    end = nullptr;
+    const auto pedal_override = [](const char* variable, const char* label, float& held) {
+        const char* text = std::getenv(variable);
+        char* end = nullptr;
+        const float parsed = text ? std::strtof(text, &end) : 0.0f;
+        const bool valid = text && end != text && end && *end == '\0' && std::isfinite(parsed);
+        if (valid) {
+            held = std::clamp(parsed, 0.0f, 1.0f);
+            LAMBO_LOG("probe", "analog %s override: %.3f\n", label, held);
+        }
+        return valid;
+    };
+    const bool throttle_override = pedal_override("LAMBO_ANALOG_THROTTLE", "throttle", g_held_throttle);
     lambo::analog_throttle::set_probe(std::getenv("LAMBO_ANALOG_THROTTLE_PROBE") != nullptr);
-    const char* brake_text = std::getenv("LAMBO_ANALOG_BRAKE");
-    const float parsed_brake = brake_text ? std::strtof(brake_text, &end) : 0.0f;
-    const bool brake_override = brake_text && end != brake_text && end && *end == '\0' &&
-                                std::isfinite(parsed_brake);
-    if (brake_override) {
-        g_held_brake = std::clamp(parsed_brake, 0.0f, 1.0f);
-        LAMBO_LOG("probe", "analog brake override: %.3f\n", g_held_brake);
-    }
+    const bool brake_override = pedal_override("LAMBO_ANALOG_BRAKE", "brake", g_held_brake);
     lambo::analog_brake::set_probe(std::getenv("LAMBO_ANALOG_BRAKE_PROBE") != nullptr);
     if (throttle_override)
         lambo::replay_runtime::publish_physical_throttle(true, g_held_throttle);

@@ -147,7 +147,7 @@ std::optional<AnalogSource> parse_analog(const json& value) {
     return AnalogSource{*axis, invert_field->get<bool>(), static_cast<std::int16_t>(deadzone)};
 }
 
-std::optional<ThrottleConfig> parse_throttle(const json& value) {
+std::optional<PedalConfig> parse_pedal(const json& value) {
     if (!value.is_object()) return std::nullopt;
     const auto mode_field = value.find("mode");
     const auto source_field = value.find("source");
@@ -158,10 +158,10 @@ std::optional<ThrottleConfig> parse_throttle(const json& value) {
         deadzone_field == value.end() || !deadzone_field->is_number() ||
         saturation_field == value.end() || !saturation_field->is_number()) return std::nullopt;
 
-    ThrottleConfig result{};
+    PedalConfig result{};
     const std::string mode = mode_field->get<std::string>();
-    if (mode == "digital") result.mode = ThrottleMode::Digital;
-    else if (mode == "analog") result.mode = ThrottleMode::Analog;
+    if (mode == "digital") result.mode = PedalMode::Digital;
+    else if (mode == "analog") result.mode = PedalMode::Analog;
     else return std::nullopt;
     try {
         result.deadzone = deadzone_field->get<float>();
@@ -182,49 +182,27 @@ std::optional<ThrottleConfig> parse_throttle(const json& value) {
     const auto axis = axis_from_name(axis_field->get<std::string>());
     const std::string direction = direction_field->get<std::string>();
     if (!axis || (direction != "positive" && direction != "negative")) return std::nullopt;
-    result.source = ThrottleSource{
+    result.source = PedalSource{
         *axis, direction == "positive" ? AxisDirection::Positive : AxisDirection::Negative};
     return result;
 }
 
-std::optional<BrakeConfig> parse_brake(const json& value) {
-    if (!value.is_object()) return std::nullopt;
-    const auto mode_field = value.find("mode");
-    const auto source_field = value.find("source");
-    const auto deadzone_field = value.find("deadzone");
-    const auto saturation_field = value.find("saturation");
-    if (mode_field == value.end() || !mode_field->is_string() ||
-        source_field == value.end() ||
-        deadzone_field == value.end() || !deadzone_field->is_number() ||
-        saturation_field == value.end() || !saturation_field->is_number()) return std::nullopt;
-
-    BrakeConfig result{};
-    const std::string mode = mode_field->get<std::string>();
-    if (mode == "digital") result.mode = BrakeMode::Digital;
-    else if (mode == "analog") result.mode = BrakeMode::Analog;
-    else return std::nullopt;
-    try {
-        result.deadzone = deadzone_field->get<float>();
-        result.saturation = saturation_field->get<float>();
-    } catch (const json::exception&) {
-        return std::nullopt;
+void merge_pedal(json& destination, std::string_view name, const PedalConfig& pedal) {
+    json& serialized = destination[std::string(name)];
+    if (!serialized.is_object()) serialized = json::object();
+    serialized["mode"] = pedal.mode == PedalMode::Analog ? "analog" : "digital";
+    serialized["deadzone"] = pedal.deadzone;
+    serialized["saturation"] = pedal.saturation;
+    if (pedal.source) {
+        json source = serialized.contains("source") && serialized["source"].is_object()
+            ? serialized["source"] : json::object();
+        source["axis"] = axis_name(pedal.source->axis);
+        source["direction"] = pedal.source->direction == AxisDirection::Positive
+            ? "positive" : "negative";
+        serialized["source"] = std::move(source);
+    } else {
+        serialized["source"] = nullptr;
     }
-    if (!std::isfinite(result.deadzone) || !std::isfinite(result.saturation) ||
-        result.deadzone < 0.0f || result.deadzone > 0.5f ||
-        result.saturation < result.deadzone || result.saturation > 1.0f) return std::nullopt;
-
-    if (source_field->is_null()) return result;
-    if (!source_field->is_object()) return std::nullopt;
-    const auto axis_field = source_field->find("axis");
-    const auto direction_field = source_field->find("direction");
-    if (axis_field == source_field->end() || !axis_field->is_string() ||
-        direction_field == source_field->end() || !direction_field->is_string()) return std::nullopt;
-    const auto axis = axis_from_name(axis_field->get<std::string>());
-    const std::string direction = direction_field->get<std::string>();
-    if (!axis || (direction != "positive" && direction != "negative")) return std::nullopt;
-    result.source = BrakeSource{
-        *axis, direction == "positive" ? AxisDirection::Positive : AxisDirection::Negative};
-    return result;
 }
 
 void merge_profile(json& destination, const Profile& profile) {
@@ -268,36 +246,8 @@ void merge_profile(json& destination, const Profile& profile) {
         binding["deadzone"] = source->deadzone;
         analog[name] = std::move(binding);
     }
-    json& throttle = destination["throttle"];
-    if (!throttle.is_object()) throttle = json::object();
-    throttle["mode"] = profile.throttle.mode == ThrottleMode::Analog ? "analog" : "digital";
-    throttle["deadzone"] = profile.throttle.deadzone;
-    throttle["saturation"] = profile.throttle.saturation;
-    if (profile.throttle.source) {
-        json source = throttle.contains("source") && throttle["source"].is_object()
-            ? throttle["source"] : json::object();
-        source["axis"] = axis_name(profile.throttle.source->axis);
-        source["direction"] = profile.throttle.source->direction == AxisDirection::Positive
-            ? "positive" : "negative";
-        throttle["source"] = std::move(source);
-    } else {
-        throttle["source"] = nullptr;
-    }
-    json& brake = destination["brake"];
-    if (!brake.is_object()) brake = json::object();
-    brake["mode"] = profile.brake.mode == BrakeMode::Analog ? "analog" : "digital";
-    brake["deadzone"] = profile.brake.deadzone;
-    brake["saturation"] = profile.brake.saturation;
-    if (profile.brake.source) {
-        json source = brake.contains("source") && brake["source"].is_object()
-            ? brake["source"] : json::object();
-        source["axis"] = axis_name(profile.brake.source->axis);
-        source["direction"] = profile.brake.source->direction == AxisDirection::Positive
-            ? "positive" : "negative";
-        brake["source"] = std::move(source);
-    } else {
-        brake["source"] = nullptr;
-    }
+    merge_pedal(destination, "throttle", profile.throttle);
+    merge_pedal(destination, "brake", profile.brake);
 }
 
 } // namespace
@@ -337,40 +287,39 @@ Profile default_profile() {
     return profile;
 }
 
-float throttle_source_magnitude(const ThrottleConfig& throttle, const RawState& state) {
-    if (!throttle.source) return 0.0f;
-    const std::int16_t raw = state.axes[static_cast<std::size_t>(throttle.source->axis)];
-    return throttle.source->direction == AxisDirection::Positive
+float pedal_source_magnitude(const PedalConfig& pedal, const RawState& state) {
+    if (!pedal.source) return 0.0f;
+    const std::int16_t raw = state.axes[static_cast<std::size_t>(pedal.source->axis)];
+    return pedal.source->direction == AxisDirection::Positive
         ? std::max(0.0f, static_cast<float>(raw) / 32767.0f)
         : std::max(0.0f, -static_cast<float>(raw) / 32768.0f);
 }
 
-float evaluate_throttle_source(const ThrottleConfig& throttle, const RawState& state) {
-    const float magnitude = throttle_source_magnitude(throttle, state);
+float evaluate_pedal_source(const PedalConfig& pedal, const RawState& state) {
+    const float magnitude = pedal_source_magnitude(pedal, state);
     // Neutral remains neutral even for the valid zero-width shape dz=saturation=0.
     // Otherwise saturation owns its endpoint; equal positive dz/saturation is a step.
     if (magnitude <= 0.0f) return 0.0f;
-    if (magnitude >= throttle.saturation) return 1.0f;
-    if (magnitude <= throttle.deadzone) return 0.0f;
-    const float span = throttle.saturation - throttle.deadzone;
-    return span > 0.0f ? (magnitude - throttle.deadzone) / span : 1.0f;
+    if (magnitude >= pedal.saturation) return 1.0f;
+    if (magnitude <= pedal.deadzone) return 0.0f;
+    const float span = pedal.saturation - pedal.deadzone;
+    return span > 0.0f ? (magnitude - pedal.deadzone) / span : 1.0f;
+}
+
+float throttle_source_magnitude(const ThrottleConfig& throttle, const RawState& state) {
+    return pedal_source_magnitude(throttle, state);
+}
+
+float evaluate_throttle_source(const ThrottleConfig& throttle, const RawState& state) {
+    return evaluate_pedal_source(throttle, state);
 }
 
 float brake_source_magnitude(const BrakeConfig& brake, const RawState& state) {
-    if (!brake.source) return 0.0f;
-    const std::int16_t raw = state.axes[static_cast<std::size_t>(brake.source->axis)];
-    return brake.source->direction == AxisDirection::Positive
-        ? std::max(0.0f, static_cast<float>(raw) / 32767.0f)
-        : std::max(0.0f, -static_cast<float>(raw) / 32768.0f);
+    return pedal_source_magnitude(brake, state);
 }
 
 float evaluate_brake_source(const BrakeConfig& brake, const RawState& state) {
-    const float magnitude = brake_source_magnitude(brake, state);
-    if (magnitude <= 0.0f) return 0.0f;
-    if (magnitude >= brake.saturation) return 1.0f;
-    if (magnitude <= brake.deadzone) return 0.0f;
-    const float span = brake.saturation - brake.deadzone;
-    return span > 0.0f ? (magnitude - brake.deadzone) / span : 1.0f;
+    return evaluate_pedal_source(brake, state);
 }
 
 EvaluatedState evaluate(const Profile& profile, const RawState& state) {
@@ -512,11 +461,11 @@ LoadResult load_config(const std::filesystem::path& path) {
             }
         }
         if (const auto throttle = value.find("throttle"); throttle != value.end()) {
-            if (const auto parsed = parse_throttle(*throttle)) profile.throttle = *parsed;
+            if (const auto parsed = parse_pedal(*throttle)) profile.throttle = *parsed;
             else result.warnings.emplace_back("invalid throttle configuration");
         }
         if (const auto brake = value.find("brake"); brake != value.end()) {
-            if (const auto parsed = parse_brake(*brake)) profile.brake = *parsed;
+            if (const auto parsed = parse_pedal(*brake)) profile.brake = *parsed;
             else result.warnings.emplace_back("invalid brake configuration");
         }
         for (std::size_t target = 0; target < digital_target_count; ++target) {
@@ -616,6 +565,59 @@ bool has_cross_target_duplicate(const Profile& profile, Target target,
     return false;
 }
 
+PedalConfig& pedal_config(Profile& profile, Target target) {
+    return target == Target::Throttle ? profile.throttle : profile.brake;
+}
+
+const PedalConfig& pedal_config(const Profile& profile, Target target) {
+    return target == Target::Throttle ? profile.throttle : profile.brake;
+}
+
+PedalConfig& other_pedal_config(Profile& profile, Target target) {
+    return target == Target::Throttle ? profile.brake : profile.throttle;
+}
+
+const PedalConfig& other_pedal_config(const Profile& profile, Target target) {
+    return target == Target::Throttle ? profile.brake : profile.throttle;
+}
+
+bool pedal_matches_half(const PedalConfig& pedal, LogicalAxis axis, AxisDirection direction) {
+    return pedal.source && pedal.source->axis == axis && pedal.source->direction == direction;
+}
+
+bool pedal_matches_axis(const PedalConfig& pedal, LogicalAxis axis) {
+    return pedal.source && pedal.source->axis == axis;
+}
+
+void clear_pedal_half(PedalConfig& pedal, LogicalAxis axis, AxisDirection direction) {
+    if (pedal_matches_half(pedal, axis, direction)) pedal.source.reset();
+}
+
+void clear_pedal_axis(PedalConfig& pedal, LogicalAxis axis) {
+    if (pedal_matches_axis(pedal, axis)) pedal.source.reset();
+}
+
+bool analog_axis_conflict(const Profile& profile, LogicalAxis axis) {
+    return std::any_of(profile.analog.begin(), profile.analog.end(),
+        [&](const std::optional<AnalogSource>& analog) {
+            return analog && analog->axis == axis;
+        });
+}
+
+bool digital_axis_conflict(const Profile& profile, LogicalAxis axis,
+                           const std::optional<AxisDirection>& direction) {
+    for (const auto& bindings : profile.digital) {
+        for (const auto& binding : bindings) {
+            const auto* half = std::get_if<AxisHalfSource>(&binding);
+            if (half && half->axis == axis &&
+                (!direction || half->direction == *direction)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void Capture::begin(Target target, std::int32_t controller_instance) {
     reset();
     target_ = target;
@@ -656,11 +658,8 @@ CaptureResult Capture::axis_event(std::int32_t controller_instance,
             ? 8000 : 12000;
         candidate_ = DigitalSource{AxisHalfSource{
             axis, value > 0 ? AxisDirection::Positive : AxisDirection::Negative, threshold}};
-    } else if (*target_ == Target::Throttle) {
-        candidate_ = ThrottleSource{
-            axis, value > 0 ? AxisDirection::Positive : AxisDirection::Negative};
-    } else if (*target_ == Target::Brake) {
-        candidate_ = BrakeSource{
+    } else if (is_pedal_target(*target_)) {
+        candidate_ = PedalSource{
             axis, value > 0 ? AxisDirection::Positive : AxisDirection::Negative};
     } else {
         candidate_ = AnalogSource{axis, *target_ == Target::StickY, 8000};
@@ -710,69 +709,25 @@ CaptureResult Capture::finish_candidate(Profile& profile) {
             return CaptureResult::Conflict;
         }
         if (const auto* half = std::get_if<AxisHalfSource>(&source)) {
-            const bool throttle_conflict = profile.throttle.source &&
-                profile.throttle.source->axis == half->axis &&
-                profile.throttle.source->direction == half->direction;
-            const bool brake_conflict = profile.brake.source &&
-                profile.brake.source->axis == half->axis &&
-                profile.brake.source->direction == half->direction;
-            const bool analog_conflict = std::any_of(profile.analog.begin(), profile.analog.end(),
-                [&](const std::optional<AnalogSource>& analog) {
-                    return analog && analog->axis == half->axis;
-                });
-            if (throttle_conflict || brake_conflict || analog_conflict) {
+            const bool pedal_conflict =
+                pedal_matches_half(profile.throttle, half->axis, half->direction) ||
+                pedal_matches_half(profile.brake, half->axis, half->direction);
+            if (pedal_conflict || analog_axis_conflict(profile, half->axis)) {
                 phase_ = CapturePhase::Conflict;
                 return CaptureResult::Conflict;
             }
         }
-    } else if (*target_ == Target::Throttle) {
-        const auto& source = std::get<ThrottleSource>(*candidate_);
-        if (profile.throttle.source == source) {
+    } else if (is_pedal_target(*target_)) {
+        const auto& source = std::get<PedalSource>(*candidate_);
+        const PedalConfig& pedal = pedal_config(profile, *target_);
+        const PedalConfig& other_pedal = other_pedal_config(profile, *target_);
+        if (pedal.source == source) {
             reset();
             return CaptureResult::Noop;
         }
-        bool conflict = std::any_of(profile.analog.begin(), profile.analog.end(),
-            [&](const std::optional<AnalogSource>& analog) {
-                return analog && analog->axis == source.axis;
-            });
-        conflict = conflict || (profile.brake.source &&
-            profile.brake.source->axis == source.axis &&
-            profile.brake.source->direction == source.direction);
-        for (std::size_t target = 0; target < digital_target_count && !conflict; ++target) {
-            for (const auto& binding : profile.digital[target]) {
-                if (const auto* half = std::get_if<AxisHalfSource>(&binding);
-                    half && half->axis == source.axis && half->direction == source.direction) {
-                    conflict = true;
-                    break;
-                }
-            }
-        }
-        if (conflict) {
-            phase_ = CapturePhase::Conflict;
-            return CaptureResult::Conflict;
-        }
-    } else if (*target_ == Target::Brake) {
-        const auto& source = std::get<BrakeSource>(*candidate_);
-        if (profile.brake.source == source) {
-            reset();
-            return CaptureResult::Noop;
-        }
-        bool conflict = std::any_of(profile.analog.begin(), profile.analog.end(),
-            [&](const std::optional<AnalogSource>& analog) {
-                return analog && analog->axis == source.axis;
-            });
-        conflict = conflict || (profile.throttle.source &&
-            profile.throttle.source->axis == source.axis &&
-            profile.throttle.source->direction == source.direction);
-        for (std::size_t target = 0; target < digital_target_count && !conflict; ++target) {
-            for (const auto& binding : profile.digital[target]) {
-                if (const auto* half = std::get_if<AxisHalfSource>(&binding);
-                    half && half->axis == source.axis && half->direction == source.direction) {
-                    conflict = true;
-                    break;
-                }
-            }
-        }
+        const bool conflict = analog_axis_conflict(profile, source.axis) ||
+            pedal_matches_half(other_pedal, source.axis, source.direction) ||
+            digital_axis_conflict(profile, source.axis, source.direction);
         if (conflict) {
             phase_ = CapturePhase::Conflict;
             return CaptureResult::Conflict;
@@ -791,19 +746,10 @@ CaptureResult Capture::finish_candidate(Profile& profile) {
                 return CaptureResult::Conflict;
             }
         }
-        const bool throttle_conflict = profile.throttle.source &&
-            profile.throttle.source->axis == source.axis;
-        const bool brake_conflict = profile.brake.source &&
-            profile.brake.source->axis == source.axis;
-        bool digital_conflict = false;
-        for (const auto& bindings : profile.digital) {
-            digital_conflict = digital_conflict || std::any_of(bindings.begin(), bindings.end(),
-                [&](const DigitalSource& binding) {
-                    const auto* half = std::get_if<AxisHalfSource>(&binding);
-                    return half && half->axis == source.axis;
-                });
-        }
-        if (throttle_conflict || brake_conflict || digital_conflict) {
+        const bool pedal_conflict =
+            pedal_matches_axis(profile.throttle, source.axis) ||
+            pedal_matches_axis(profile.brake, source.axis);
+        if (pedal_conflict || digital_axis_conflict(profile, source.axis, std::nullopt)) {
             phase_ = CapturePhase::Conflict;
             return CaptureResult::Conflict;
         }
@@ -815,10 +761,8 @@ CaptureResult Capture::commit(Profile& profile) {
     const std::size_t index = static_cast<std::size_t>(*target_);
     if (index < digital_target_count) {
         profile.digital[index].push_back(std::get<DigitalSource>(*candidate_));
-    } else if (*target_ == Target::Throttle) {
-        profile.throttle.source = std::get<ThrottleSource>(*candidate_);
-    } else if (*target_ == Target::Brake) {
-        profile.brake.source = std::get<BrakeSource>(*candidate_);
+    } else if (is_pedal_target(*target_)) {
+        pedal_config(profile, *target_).source = std::get<PedalSource>(*candidate_);
     } else {
         profile.analog[index - digital_target_count] = std::get<AnalogSource>(*candidate_);
     }
@@ -835,8 +779,8 @@ CaptureResult Capture::move_conflict(Profile& profile) {
     if (phase_ != CapturePhase::Conflict || !candidate_ || !target_) return CaptureResult::None;
 
     const std::size_t target_index = static_cast<std::size_t>(*target_);
-    if (*target_ == Target::Throttle) {
-        const auto& source = std::get<ThrottleSource>(*candidate_);
+    if (is_pedal_target(*target_)) {
+        const auto& source = std::get<PedalSource>(*candidate_);
         for (auto& bindings : profile.digital) {
             std::erase_if(bindings, [&](const DigitalSource& binding) {
                 const auto* half = std::get_if<AxisHalfSource>(&binding);
@@ -846,25 +790,7 @@ CaptureResult Capture::move_conflict(Profile& profile) {
         for (auto& analog : profile.analog) {
             if (analog && analog->axis == source.axis) analog.reset();
         }
-        if (profile.brake.source && profile.brake.source->axis == source.axis &&
-            profile.brake.source->direction == source.direction) {
-            profile.brake.source.reset();
-        }
-    } else if (*target_ == Target::Brake) {
-        const auto& source = std::get<BrakeSource>(*candidate_);
-        for (auto& bindings : profile.digital) {
-            std::erase_if(bindings, [&](const DigitalSource& binding) {
-                const auto* half = std::get_if<AxisHalfSource>(&binding);
-                return half && half->axis == source.axis && half->direction == source.direction;
-            });
-        }
-        for (auto& analog : profile.analog) {
-            if (analog && analog->axis == source.axis) analog.reset();
-        }
-        if (profile.throttle.source && profile.throttle.source->axis == source.axis &&
-            profile.throttle.source->direction == source.direction) {
-            profile.throttle.source.reset();
-        }
+        clear_pedal_half(other_pedal_config(profile, *target_), source.axis, source.direction);
     } else if (target_index < digital_target_count) {
         const auto& source = std::get<DigitalSource>(*candidate_);
         for (std::size_t index = 0; index < digital_target_count; ++index) {
@@ -874,14 +800,8 @@ CaptureResult Capture::move_conflict(Profile& profile) {
             });
         }
         if (const auto* half = std::get_if<AxisHalfSource>(&source)) {
-            if (profile.throttle.source && profile.throttle.source->axis == half->axis &&
-                profile.throttle.source->direction == half->direction) {
-                profile.throttle.source.reset();
-            }
-            if (profile.brake.source && profile.brake.source->axis == half->axis &&
-                profile.brake.source->direction == half->direction) {
-                profile.brake.source.reset();
-            }
+            clear_pedal_half(profile.throttle, half->axis, half->direction);
+            clear_pedal_half(profile.brake, half->axis, half->direction);
             for (auto& analog : profile.analog) {
                 if (analog && analog->axis == half->axis) analog.reset();
             }
@@ -900,12 +820,8 @@ CaptureResult Capture::move_conflict(Profile& profile) {
                 return half && half->axis == source.axis;
             });
         }
-        if (profile.throttle.source && profile.throttle.source->axis == source.axis) {
-            profile.throttle.source.reset();
-        }
-        if (profile.brake.source && profile.brake.source->axis == source.axis) {
-            profile.brake.source.reset();
-        }
+        clear_pedal_axis(profile.throttle, source.axis);
+        clear_pedal_axis(profile.brake, source.axis);
     }
     return commit(profile);
 }
