@@ -1,0 +1,12 @@
+{
+  "submodules": {
+    "lib/N64ModernRuntime": {
+      "upstream": "https://github.com/N64Recomp/N64ModernRuntime",
+      "sha": "cdf5abbd5026fef5c364c676e4667c45e42b6863"
+    },
+    "lib/rt64": {
+      "upstream": "https://github.com/rt64/rt64",
+      "sha": "d9817c68ffd7328cd0af383af124971489366e18"
+    }
+  }
+}
