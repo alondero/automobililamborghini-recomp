@@ -5,6 +5,7 @@
 # carriage return that `git apply` rejects as a corrupt patch
 # (Windows release builds failed on patch 0011 for exactly this reason).
 *.patch text eol=lf
-# The single-space blank context lines above are significant patch content,
-# not trailing whitespace, even when a hunk ends the file.
-*.patch whitespace=-blank-at-eol,-blank-at-eof
+# Whitespace inside patch context is significant patch content, not formatting
+# to enforce: blank context lines are one space and source context may start
+# with a tab after that patch-space marker.
+*.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
