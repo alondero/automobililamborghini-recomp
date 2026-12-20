@@ -168,17 +168,20 @@ include a populated settings file; the game creates defaults on first run.
 
 ## Controls
 
-Use a controller if possible. The game opens its settings with Esc, F1, or the
-controller menu button. Open Controls to see or change the current keyboard and
-controller bindings.
+Use a controller if possible. The game opens its settings with F1 or the Toggle
+Menu binding. Toggle Menu defaults to Esc on keyboard and the controller menu
+button. Open Controls to see or change the current keyboard and controller
+bindings.
 
 Player one uses the preferred connected controller, then falls back to the
 keyboard. Players two through four must be assigned in Controls. Bindings are
 saved per controller profile.
 
-The settings screen uses its own controller bindings: A accepts and Back backs
-out. Pressing Back on a confirmation, such as the quit confirmation, cancels it
-and returns to the settings. Quit still needs its own confirmation.
+The settings screen uses its own menu bindings. Keyboard defaults are Return to
+accept, F2 to go back, F to apply, and F3/F4 to switch tabs. Controller defaults
+are South to accept, West to go back, and the shoulder buttons to switch tabs.
+Pressing Back on a confirmation, such as the quit confirmation, cancels it and
+returns to the settings. Quit still needs its own confirmation.
 
 Driving holds the pedal bindings and offers optional Android gyro steering and
 auto-accelerate for player one. The assists default to off and activate only

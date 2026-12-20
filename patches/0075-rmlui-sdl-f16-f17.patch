@@ -1,0 +1,12 @@
+diff --git a/Backends/RmlUi_Platform_SDL.cpp b/Backends/RmlUi_Platform_SDL.cpp
+--- a/Backends/RmlUi_Platform_SDL.cpp
++++ b/Backends/RmlUi_Platform_SDL.cpp
+@@ -251,6 +251,8 @@
+ 	case SDLK_F13:          return Rml::Input::KI_F13;
+ 	case SDLK_F14:          return Rml::Input::KI_F14;
+ 	case SDLK_F15:          return Rml::Input::KI_F15;
++	case SDLK_F16:          return Rml::Input::KI_F16;
++	case SDLK_F17:          return Rml::Input::KI_F17;
+ 	case SDLK_NUMLOCKCLEAR: return Rml::Input::KI_NUMLOCK;
+ 	case SDLK_SCROLLLOCK:   return Rml::Input::KI_SCROLL;
+ 	case SDLK_LSHIFT:       return Rml::Input::KI_LSHIFT;

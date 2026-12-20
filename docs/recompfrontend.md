@@ -12,14 +12,17 @@ player assignment and input profiles. `src/ui/lambo_frontend.cpp` is the host ad
 game-specific geometry/fog/camera fixes, replay and the guest input-release barrier remain
 owned by the port.
 
-Open settings with F1, Escape, or the controller menu button. The same overlay is rendered
-in fullscreen. It is the only settings surface: the Windows build has no native menu bar,
-so every option below is reached here. Inside it the D-pad or left stick moves focus,
+Open settings with F1 or the Toggle Menu binding. Its defaults are Escape on keyboard and
+the controller menu button. The same overlay is rendered in fullscreen. It is the only
+settings surface: the Windows build has no native menu bar, so every option below is
+reached here. Inside it the keyboard defaults are Return to accept, F2 to go back, F to
+apply, and F3/F4 to switch tabs. On a controller the D-pad or left stick moves focus,
 South (A) accepts, West (X) goes back, and the shoulder buttons switch tabs. Menu actions
 use the same controller profile the overlay opens with, so a pad can open and navigate the
-overlay before it is assigned to a player; the bindings can be changed in Controls.
-F11 and Alt+Enter still toggle fullscreen, and the window's own close button and Alt+F4
-still exit.
+overlay before it is assigned to a player. Keyboard menu actions use player one's keyboard
+profile because SDL key events carry no keyboard identity. The bindings can be changed in
+Controls. F11 and Alt+Enter still toggle fullscreen, and the window's own close button and
+Alt+F4 still exit.
 
 ### Header layout
 
@@ -264,9 +267,10 @@ running game, before and after patch 0019, with `tools/drive_input.py`:
 
 F15 was used for the Back action. `recompui.h` maps the Back menu action to
 `SDLK_F15` / `KI_F15`, and `cont_button_to_key` translates the controller's B
-button to that same key, so a real F15 keypress takes the identical path. F16 and
-F17 reach nothing: `RmlSDL::ConvertKey` in the pinned RmlUi has no case past
-`SDLK_F15`.
+button to that same key, so a real F15 keypress takes the identical path. At the
+time of that check, SDL keyboard input could not reach the canonical F16/F17 tab
+actions because `RmlSDL::ConvertKey` stopped at `SDLK_F15`; patch 0075 now adds
+those two conversions.
 
 The prompt's window element is reached once per press, in the bubble phase, and
 the walk cannot leave the prompt's document to reach the settings page, so one

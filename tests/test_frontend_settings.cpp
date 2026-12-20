@@ -177,6 +177,7 @@ int main(int argc, char** argv) {
         set_environment("LAMBO_PLAYER_CONFIG", (path / "player.json").string());
         require(lambo::player::set_saved_name("RACER"), "driver cache fixture");
         lambo::ui::create_frontend_settings([] { recompui::config::create_mods_tab(); });
+        lambo::ui::configure_frontend_input_defaults();
         // The option is registered default-off, so a normal build never turns
         // the debugger on. The file above is not read until finalize() below.
         require(!recompui::config::general::get_debug_mode_enabled(),
@@ -682,6 +683,54 @@ int main(int argc, char** argv) {
         using namespace recompinput;
         const int p1 = profiles::get_or_create_mp_keyboard_profile_index(0);
         const int p2 = profiles::get_or_create_mp_keyboard_profile_index(1);
+        // New multiplayer keyboard profiles are blank; the port seeds only the
+        // menu actions because SDL key events carry no keyboard identity.
+        lambo::ui::ensure_keyboard_menu_bindings();
+        require(profiles::get_input_binding(p1, GameInput::BACK_MENU, 0) == InputField::keyboard(SDL_SCANCODE_F2) &&
+                profiles::get_input_binding(p1, GameInput::TAB_LEFT_MENU, 0) == InputField::keyboard(SDL_SCANCODE_F3) &&
+                profiles::get_input_binding(p1, GameInput::TAB_RIGHT_MENU, 0) == InputField::keyboard(SDL_SCANCODE_F4),
+            "keyboard menu defaults were not seeded");
+        const auto translated_key = [](SDL_Scancode scancode, SDL_Keycode sym) {
+            SDL_Event key{};
+            key.type = SDL_KEYDOWN;
+            key.key.keysym.scancode = scancode;
+            key.key.keysym.sym = sym;
+            lambo::ui::translate_keyboard_menu_event(key);
+            return key;
+        };
+        require(translated_key(SDL_SCANCODE_F2, SDLK_F2).key.keysym.sym == SDLK_F15 &&
+                translated_key(SDL_SCANCODE_F3, SDLK_F3).key.keysym.sym == SDLK_F16 &&
+                translated_key(SDL_SCANCODE_F4, SDLK_F4).key.keysym.sym == SDLK_F17,
+            "default keyboard tab/back bindings did not translate to menu actions");
+        require(translated_key(SDL_SCANCODE_F2, SDLK_F2).key.keysym.scancode == SDL_SCANCODE_F2,
+            "keyboard menu translation hid the physical scancode from binding scans");
+        // A custom Toggle key becomes the canonical Escape action; the then-unbound
+        // physical Escape no longer bypasses the binding as a fixed menu key.
+        profiles::clear_input_binding(p1, GameInput::TOGGLE_MENU);
+        profiles::set_input_binding(p1, GameInput::TOGGLE_MENU, 0, InputField::keyboard(SDL_SCANCODE_F5));
+        require(translated_key(SDL_SCANCODE_F5, SDLK_F5).key.keysym.sym == SDLK_ESCAPE,
+            "custom keyboard Toggle binding did not translate");
+        require(translated_key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE).key.keysym.sym == SDLK_UNKNOWN,
+            "unbound physical Escape bypassed the Toggle binding");
+        profiles::clear_input_binding(p1, GameInput::TOGGLE_MENU);
+        profiles::set_input_binding(p1, GameInput::TOGGLE_MENU, 0, InputField::keyboard(SDL_SCANCODE_ESCAPE));
+        // Exact stock F15/F16/F17 bindings migrate; a deliberate custom binding
+        // or individually cleared action is not overwritten.
+        profiles::clear_input_binding(p1, GameInput::TAB_RIGHT_MENU);
+        profiles::set_input_binding(p1, GameInput::TAB_RIGHT_MENU, 0, InputField::keyboard(SDL_SCANCODE_F17));
+        lambo::ui::ensure_keyboard_menu_bindings();
+        require(profiles::get_input_binding(p1, GameInput::TAB_RIGHT_MENU, 0) == InputField::keyboard(SDL_SCANCODE_F4),
+            "stock F17 keyboard tab binding did not migrate");
+        profiles::clear_input_binding(p1, GameInput::TAB_RIGHT_MENU);
+        profiles::set_input_binding(p1, GameInput::TAB_RIGHT_MENU, 0, InputField::keyboard(SDL_SCANCODE_F6));
+        lambo::ui::ensure_keyboard_menu_bindings();
+        require(profiles::get_input_binding(p1, GameInput::TAB_RIGHT_MENU, 0) == InputField::keyboard(SDL_SCANCODE_F6),
+            "custom keyboard tab binding was overwritten");
+        profiles::clear_input_binding(p1, GameInput::TAB_RIGHT_MENU);
+        lambo::ui::ensure_keyboard_menu_bindings();
+        require(profiles::get_input_binding(p1, GameInput::TAB_RIGHT_MENU, 0).is_empty(),
+            "individually cleared keyboard menu binding reappeared");
+        profiles::set_input_binding(p1, GameInput::TAB_RIGHT_MENU, 0, InputField::keyboard(SDL_SCANCODE_F4));
         profiles::set_input_binding(p1, GameInput::A, 0, InputField::keyboard(SDL_SCANCODE_X));
         profiles::set_input_binding(p2, GameInput::A, 0, InputField::keyboard(SDL_SCANCODE_C));
         require(profiles::get_input_binding(p1, GameInput::A, 0).input_id != profiles::get_input_binding(p2, GameInput::A, 0).input_id, "players share mappings");
@@ -913,6 +962,7 @@ int main(int argc, char** argv) {
         open_event.key.keysym.scancode = SDL_SCANCODE_X;
         require(!recompui::is_config_open_event(open_event), "gameplay key refreshes hidden settings");
         open_event.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+        open_event.key.keysym.sym = SDLK_ESCAPE;
         require(recompui::is_config_open_event(open_event), "Escape lost opening-frame refresh");
         open_event.type = SDL_KEYUP;
         require(!recompui::is_config_open_event(open_event), "release opens config");
