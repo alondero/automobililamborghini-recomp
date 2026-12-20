@@ -5,9 +5,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def added_lines(patch_name):
+    # CI reads the pinned dependencies before applying their working-tree patch
+    # series, so inspect the reviewed patch input rather than the local checkout.
+    patch = (ROOT / "patches" / patch_name).read_text(encoding="utf-8")
+    return "".join(
+        line[1:] for line in patch.splitlines(keepends=True)
+        if (line.startswith("+") and not line.startswith("+++")) or line.startswith(" ")
+    )
+
+
 class ConfigValidationTests(unittest.TestCase):
     def test_validation_and_pre_save_gate_commits(self):
-        source = (ROOT / "lib/N64ModernRuntime/librecomp/src/config.cpp").read_text(encoding="utf-8")
+        source = added_lines("0072-runtime-config-validation.patch")
         validation = source.index("save_rejection_option = validation_failure_option()")
         pre_save = source.index("save_rejection_option = pre_save_callback()")
         commit = source.index("apply_option_value(option)")
@@ -15,13 +25,13 @@ class ConfigValidationTests(unittest.TestCase):
         self.assertLess(pre_save, commit)
 
     def test_invalid_edits_disable_apply(self):
-        source = (ROOT / "lib/RecompFrontend/recompui/src/config/ui_config_page_options_menu.cpp").read_text(encoding="utf-8")
+        source = added_lines("0073-recompfrontend-config-validation.patch")
         self.assertIn("return config->is_dirty() && config->can_save();", source)
         self.assertIn("can_apply_now = can_apply();", source)
         self.assertIn("element->focus_input();", source)
 
     def test_rejected_save_keeps_settings_open(self):
-        source = (ROOT / "lib/RecompFrontend/recompui/src/config/ui_config.cpp").read_text(encoding="utf-8")
+        source = added_lines("0073-recompfrontend-config-validation.patch")
         self.assertRegex(
             source,
             re.compile(
