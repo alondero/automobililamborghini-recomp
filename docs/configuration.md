@@ -264,6 +264,17 @@ the default ROM or an explicit ROM path.
 `--play` and `--launcher` take priority over `LAMBO_LAUNCHER` and the saved
 launcher preference. The startup flags leave the saved preferences in place.
 If you pass both window modes or both startup modes, the last one wins.
+
+Command-line flags are the stable launcher/player surface. Harness-only
+execution controls deliberately stay in the developer environment rather than
+duplicating them as flags: use `LAMBO_WARP*` for a race jump, `LAMBO_STATE_*`
+for a developer RAM snapshot, `LAMBO_MODERN_MAX_VIS` for a frame budget, and
+`LAMBO_INPUT_*` for recording or replay. A raw numeric game-state jump is not
+a supported safe operation because the port's deterministic state entry is a
+settled RAM snapshot or an explicit warp. Window size, aspect, fullscreen and
+presentation settings remain normal graphics settings or the stable window-mode
+flags above rather than test-only command-line aliases.
+
 `--data-dir` or `--data` takes priority over portable mode from the environment
 or a marker file, and over the environment paths for graphics, controls, the
 player name, the Controller Pak, and logs. `--controller-pak` can still select
