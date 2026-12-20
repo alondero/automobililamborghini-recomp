@@ -95,9 +95,10 @@ environment is not an approval gate. As a fail-closed setup check, fork
 validation is skipped until the repository variable
 `ROM_PR_APPROVAL_CONFIGURED` is `true`. Set that variable only after the
 environment protection exists; the gate then fails closed if the variable is
-later removed. Review the exact head diff, especially build
-scripts and workflow-adjacent files, before approving because the PR's code
-runs after approval. The workflow pins the event's head SHA and cancels an
+later removed. The gate also reads the environment before building and refuses
+the run if required reviewers have been removed. Review the exact head diff,
+especially build scripts and workflow-adjacent files, before approving because
+the PR's code runs after approval. The workflow pins the event's head SHA and cancels an
 older run when the PR moves.
 
 The approved Linux job fetches only the USA ROM through `ROM_ASSETS_REPO` and

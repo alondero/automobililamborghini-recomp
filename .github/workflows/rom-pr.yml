@@ -27,7 +27,8 @@ jobs:
 
   fork-gate:
     if: github.event.pull_request.head.repo.full_name != github.repository && vars.ROM_PR_APPROVAL_CONFIGURED == 'true'
-    permissions: {}
+    permissions:
+      actions: read
     environment: rom-pr-approval
     runs-on: ubuntu-latest
     steps:
@@ -37,6 +38,16 @@ jobs:
         run: |
           if [ "$ROM_PR_APPROVAL_CONFIGURED" != "true" ]; then
             echo "::error::Configure required reviewers on the rom-pr-approval environment, then set vars.ROM_PR_APPROVAL_CONFIGURED=true."
+            exit 1
+          fi
+      - name: Verify reviewer protection still exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          reviewers=$(gh api "repos/${REPOSITORY}/environments/rom-pr-approval" --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
+          if [ "$reviewers" -eq 0 ]; then
+            echo "::error::The rom-pr-approval environment has no required reviewers; refusing fork ROM validation."
             exit 1
           fi
       - run: echo "Maintainer approved this exact fork PR head for ROM validation."
