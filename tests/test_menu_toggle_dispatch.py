@@ -34,6 +34,11 @@ class MenuToggleDispatchTests(unittest.TestCase):
         match = source.index("keyboard_toggle")
         self.assertLess(translate, match)
 
+    def test_menu_toggle_close_cancels_binding_scan(self):
+        source = dispatch_source()
+        toggle = source.index("if ((menu_button || controller_menu_toggle)")
+        self.assertIn("recompinput::binding::stop_scanning();", source[toggle:toggle + 700])
+
 
 if __name__ == "__main__":
     unittest.main()

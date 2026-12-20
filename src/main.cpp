@@ -78,6 +78,7 @@
 #include "ui/lambo_ui.h"
 #include "ui/lambo_frontend_input.h"
 #include "recompinput/input_events.h"
+#include "recompinput/input_binding.h"
 #include "recompui/recompui.h"
 #include "recompinput/profiles.h"
 #include "lambo_vi.h"
@@ -483,17 +484,14 @@ static void dispatch_sdl_event(const SDL_Event& event) {
         translated.type == SDL_KEYDOWN && translated.key.keysym.sym == SDLK_ESCAPE;
     const bool controller_menu_toggle =
         translated.type == SDL_CONTROLLERBUTTONDOWN && recompui::is_config_open_event(translated);
-    if (menu_button &&
-        g_startup_controller != nullptr &&
-        g_startup_controller->state() == lambo::StartupState::Started) {
-        lambo::ui::toggle_settings();
-        return;
-    }
-    if (controller_menu_toggle &&
+    if ((menu_button || controller_menu_toggle) &&
         g_startup_controller != nullptr &&
         g_startup_controller->state() == lambo::StartupState::Started) {
         // Controller Back already used this single owner before keyboard menu
         // bindings existed, including close, so its default behavior is unchanged.
+        // Closing also ends a binding scan; the scan input path treats Toggle as
+        // cancel, and otherwise the next gameplay button would bind invisibly.
+        if (recompinput::binding::is_binding()) recompinput::binding::stop_scanning();
         lambo::ui::toggle_settings();
         return;
     }
