@@ -26,7 +26,6 @@ rom_file_path = "Automobili Lamborghini (USA).z64"
 stubs = [
     "func_80008208",
     "func_800082CC",
-    "func_8000E468",
     "func_80010EDC",
     "func_80011370",
     "func_80012728",
@@ -35,25 +34,18 @@ stubs = [
     "func_80014150",
     "func_80014444",
     "func_80015290",
-    "func_80024C34",
-    "func_8002562C",
     "func_800291CC",
     "func_80029470",
     "func_80029628",
     "func_8002A294",
     "func_8002C77C",
-    "func_80030D98",
-    "func_80031850",
     "func_8003735C",
     "func_80037510",
     "func_800377A8",
     "func_80037898",
     "func_8003C184",
     "func_8003DD40",
-    "func_8003F5F0",
     "func_8003FC68",
-    "func_80040868",
-    "func_80041014",
     "func_8004422C",
     "func_80047AD8",
     "func_80048424",
@@ -87,10 +79,7 @@ stubs = [
     "func_8005ECD0",
     "func_8005EEBC",
     "func_8005EF34",
-    "func_8005F12C",
     "func_800601E4",
-    "func_80062034",
-    "func_8006229C",
     "func_80062C10",
     "func_80062D50",
     "func_80062E60",
@@ -117,7 +106,6 @@ stubs = [
     "func_80073A54",
     "func_80074590",
     "func_80074960",
-    "func_80074AB8",
     "func_80074CF0",
     "func_80074E60",
     "func_80074EE0",
@@ -152,29 +140,17 @@ stubs = [
     "func_80082354",
     "func_80082500",
     "func_800826D4",
-    "func_80082AEC",
     "func_80082EE0",
     "func_80082FDC",
     "func_800832FC",
     "func_80083700",
     "func_80084210",
     "func_800842E0",
-    "func_800844E4",
     "func_80084B78",
     "func_80084E1C",
     "func_80084F10",
     "func_80085010",
     "func_80085290",
-    "func_80085370",
-    "func_800853D0",
-    "func_80085470",
-    "func_800854C0",
-    "func_80085510",
-    "func_8008559C",
-    "func_80085714",
-    "func_80085788",
-    "func_80085920",
-    "func_80085930",
     "func_80085940",
     "func_80085C60",
     "func_80085CA0",
@@ -192,82 +168,10 @@ stubs = [
     "func_80086A80",
     "func_80087680",
     "func_8007DC40",
-    "func_8000F6D8",
-    "func_80010B10",
     "func_80012E7C",
-    "func_8001E01C",
-    "func_80041204",
-    "func_80053FCC",
-    "func_800543FC",
-    "func_8005F42C",
-    "func_800620FC",
-    "func_800626C8",
-    "func_800662B4",
-    "func_800664BC",
-    "func_800665F8",
-    "func_80066728",
-    "func_800667A0",
-    "func_80066828",
-    "func_80066A30",
-    "func_80066B70",
-    "func_8006927C",
-    "func_80069344",
-    "func_8006962C",
-    "func_8006DD68",
-    "func_80070548",
-    "func_80072E34",
-    "func_80073870",
-    "func_80074B20",
-    "func_80076950",
-    "func_80077034",
-    "func_8007707C",
-    "func_800770F0",
-    "func_80078868",
-    "func_800788B8",
-    "func_800788E8",
-    "func_80078A00",
-    "func_80078A40",
-    "func_80078A80",
-    "func_80078AC0",
-    "func_80078B30",
-    "func_80078CC0",
-    "func_80078CE4",
-    "func_80078D1C",
-    "func_80078D50",
-    "func_80079270",
-    "func_80079768",
-    "func_8007A5F0",
-    "func_8007CC74",
-    "func_8007CEB4",
-    "func_8007CF30",
-    "func_8007D0C0",
-    "func_8007D120",
-    "func_8007D168",
-    "func_8007D1E8",
     "func_8007D874",
     "func_8007D890",
     "func_8007D95C",
-    "func_8007E580",
-    "func_8007E680",
-    "func_8007E700",
-    "func_8007E9F0",
-    "func_8007EAC0",
-    "func_8007EB10",
-    "func_8007EB54",
-    "func_8007EB80",
-    "func_8007EC30",
-    "func_8007EEA0",
-    "func_8007F020",
-    "func_8007F440",
-    "func_8007F5F0",
-    "func_8007F8C0",
-    "func_8007F960",
-    "func_8007FB30",
-    "func_80082C84",
-    "func_80083DC4",
-    "func_80084660",
-    "func_80085420",
-    "func_80086724",
 ]
 ignored = [
     "func_80008408",
@@ -277,17 +181,6 @@ ignored = [
     "func_8003E704",
     "func_80048C94",
     "func_8004965C",
-    "func_8005F39C",
-    "func_80066384",
-    "func_800668C0",
-    "func_80066A58",
-    "func_80066B20",
-    "func_80068B10",
-    "func_800694D4",
-    "func_800731D0",
-    "func_80073240",
-    "func_80073390",
-    "func_80073750",
     "func_80073F40",
     "func_8007429C",
     "func_80074450",
@@ -296,13 +189,8 @@ ignored = [
     "func_80074900",
     "func_800762E4",
     "func_80076670",
-    "func_80078810",
-    "func_800789C0",
-    "func_80078C90",
     "func_8007A1E4",
     "func_8007B1E0",
-    "func_8007CE5C",
-    "func_8007D040",
     "func_8007D4E0",
     "func_8007D500",
     "func_8007E4E0",
@@ -323,6 +211,9 @@ ignored = [
     "func_8003F56C",
     "func_800427D4",
     "func_80019D20",
+    "func_8003F5F0",
+    "func_80042C4C",
+    "func_8001E01C",
 ]
 
 # Optional car-select info card, drawn at the join just before the frame's
@@ -21745,204 +21636,6 @@ text = "MEM_W(0, ADD32(ctx->r1, 8790204)) = ctx->f16.u32l;"
 
 
 [[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x80053630
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x80053630
-text = "ctx->r9 = MEM_H(0, ADD32(ctx->r9, 8589568));"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x8005364c
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x8005364c
-text = "ctx->r13 = MEM_H(0, ADD32(ctx->r13, 8781982));"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x80053674
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x80053674
-text = "ctx->r10 = MEM_H(0, ADD32(ctx->r10, 8589568));"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x80053694
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x80053694
-text = "MEM_H(0, ADD32(ctx->r1, 8781982)) = ctx->r25;"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x800536c0
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x800536c0
-text = "MEM_W(0, ADD32(ctx->r1, 8790072)) = ctx->f8.u32l;"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x800536e8
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x800536e8
-text = "MEM_W(0, ADD32(ctx->r1, 8790072)) = ctx->f10.u32l;"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x80053800
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x80053800
-text = "ctx->r8 = MEM_H(0, ADD32(ctx->r8, 8589568));"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x80053820
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x80053820
-text = "MEM_H(0, ADD32(ctx->r1, 8781982)) = ctx->r13;"
-
-
-[[patches.instruction]]
-func = "func_80053A4C"
-vram = 0x80053848
-value = 0
-
-[[patches.hook]]
-func = "func_80053A4C"
-before_vram = 0x80053848
-text = "MEM_W(0, ADD32(ctx->r1, 8790204)) = ctx->f16.u32l;"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x80053630
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x80053630
-text = "ctx->r9 = MEM_H(0, ADD32(ctx->r9, 8589568));"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x8005364c
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x8005364c
-text = "ctx->r13 = MEM_H(0, ADD32(ctx->r13, 8781982));"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x80053674
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x80053674
-text = "ctx->r10 = MEM_H(0, ADD32(ctx->r10, 8589568));"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x80053694
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x80053694
-text = "MEM_H(0, ADD32(ctx->r1, 8781982)) = ctx->r25;"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x800536c0
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x800536c0
-text = "MEM_W(0, ADD32(ctx->r1, 8790072)) = ctx->f8.u32l;"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x800536e8
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x800536e8
-text = "MEM_W(0, ADD32(ctx->r1, 8790072)) = ctx->f10.u32l;"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x80053800
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x80053800
-text = "ctx->r8 = MEM_H(0, ADD32(ctx->r8, 8589568));"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x80053820
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x80053820
-text = "MEM_H(0, ADD32(ctx->r1, 8781982)) = ctx->r13;"
-
-
-[[patches.instruction]]
-func = "func_80053C2C"
-vram = 0x80053848
-value = 0
-
-[[patches.hook]]
-func = "func_80053C2C"
-before_vram = 0x80053848
-text = "MEM_W(0, ADD32(ctx->r1, 8790204)) = ctx->f16.u32l;"
-
-
-[[patches.instruction]]
 func = "func_80054FFC"
 vram = 0x8005519c
 value = 0
@@ -23689,17 +23382,6 @@ value = 0
 func = "func_800657CC"
 before_vram = 0x80065fe0
 text = "ctx->r14 = MEM_H(0, ADD32(ctx->r14, 8781830));"
-
-
-[[patches.instruction]]
-func = "func_80066AB4"
-vram = 0x80065f1c
-value = 0
-
-[[patches.hook]]
-func = "func_80066AB4"
-before_vram = 0x80065f1c
-text = "MEM_W(0, ADD32(ctx->r1, 8781924)) = ctx->f6.u32l;"
 
 
 [[patches.instruction]]

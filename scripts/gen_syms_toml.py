@@ -56,6 +56,16 @@ def load_guest_source_replacements(path=DECOMPILATION):
     return [entry["symbol"] for entry in data.get("replacement", [])]
 
 
+def load_guest_source_absorbed(path=DECOMPILATION):
+    """Split fragments explicitly accounted for by a replacement owner in decompilation.toml."""
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return [
+        absorbed
+        for entry in data.get("replacement", [])
+        for absorbed in entry.get("absorbs", [])
+    ]
+
+
 SPLAT_SHIFT = 0xC00          # runtime = splat - 0xC00 for addrs >= SHIFT_THRESHOLD
 SHIFT_THRESHOLD = 0x80001000
 SECTION_ROM = 0x1000
@@ -314,16 +324,17 @@ SPLIT_MERGES = {
     # force-stubbed it returned the stale 0x140 (a count, a2<<1) instead of an advanced DL-buffer
     # pointer, so func_8008733C wrote GBI words to 0x140 and SIGSEGV'd at state 6 (live-measured
     # 2026-06-27, native gdb on the pivot binary). The dump over-split ONE shared-code blob
-    # [0x8008286C, 0x80082DB4) into three independently-entered functions: 0x8008286C (vtable, our
-    # path), 0x80082AEC (jal'd 3x, kept STUB), 0x80082C84 (jal'd 2x, already real, spans to the blob
-    # end). func_8008286C's branches reach 0x80082D44 (inside func_80082C84), so with its short 0x280
-    # size they "branch outside" -> the force-stub. Grow it to span the whole blob (0x80082DB4 -
-    # 0x8008286C = 0x548) so every branch resolves internally; absorb NO tails -- func_80082AEC
-    # (kept stub) and func_80082C84 (kept real) stay as their own jal-target symbols, the proven
-    # "grow head, keep tail" overlap pattern (boot_pad_apply_calibration above). Its only stubbed
-    # callee, func_80081924 (a self-contained 0x98 leaf), is un-stubbed alongside (removed from the
-    # race stubs list); the other callee func_80081BBC is already HLE'd. TRACKER #58.
-    "func_8008286C": (0x548, []),
+    # [0x8008286C, 0x80082DB4) into a head plus two interior carvings. func_8008286C's branches
+    # reach 0x80082D44 (inside the old func_80082C84 carving), so
+    # with its short 0x280 size they "branch outside" -> the force-stub. Grow it to span the whole
+    # blob (0x80082DB4 - 0x8008286C = 0x548) so every branch resolves internally. The older comment
+    # here claimed func_80082AEC and func_80082C84 were independent jal targets; the Stage 0 ROM
+    # scan falsified that (zero jal, materialized-pointer, or stored-address references to either
+    # start, no prologue, and no branch into either range from outside this single-frame owner), so
+    # both are non-independent carvings and are absorbed. Its only stubbed callee, func_80081924
+    # (a self-contained 0x98 leaf), is un-stubbed alongside (removed from the race stubs list); the
+    # other callee func_80081BBC is already HLE'd. TRACKER #58.
+    "func_8008286C": (0x548, ["func_80082AEC", "func_80082C84"]),
     # func_80011F70 (runtime 0x80011370) is the demo-race actor-system HEADER writer (sets D_800B69A8/
     # AC/AE, the control fields the actor-table populator func_80038D6C reads). splat capped it at 0x30C
     # (ending 0x8001167C); the body branches to runtime 0x80012268 (splat 0x80012E68) -> n64recomp
@@ -574,6 +585,73 @@ SPLIT_MERGES = {
     # callers and ZERO data refs (whole-ROM scan). Sole caller runtime 0x80041B50 (func_80042270,
     # real).
     "func_8004AFD8": (0x1098, ["func_8004B470"]),
+    # Stage 0 inventory hardening: the owners below are single-frame functions with exactly one
+    # epilogue matching the entry frame, no nested prologue, and no static branch/jump target
+    # outside the owner. Every absorbed carving starts without a prologue and has zero direct jal,
+    # materialized-pointer, jump-table, or stored-address references to its start; no direct jal
+    # targets any byte inside the carving, and every static branch into the carving comes from
+    # inside the owner. tests/test_boundary_analysis.py recomputes those facts from the ROM,
+    # including the interior jump-table cases that remain valid once the owner is whole.
+    "func_8001EC1C": (0x6AA4, ["func_80024C34", "func_8002562C"]),
+    "func_8002D37C": (0x45DC, ["func_80030D98", "func_80031850"]),
+    "func_8000A6C0": (0x49A8, ["func_8000E468"]),
+    "func_8000F068": (0x1270, ["func_8000F6D8"]),
+    "func_800102D8": (0xBFC, ["func_80010B10"]),
+    "func_80050860": (0x3DEC, ["func_80053A4C", "func_80053C2C", "func_80053FCC", "func_800543FC"]),
+    "func_80068390": (0x1380, ["func_80068B10", "func_8006927C", "func_80069344", "func_800694D4", "func_8006962C"]),
+    "func_8006DA84": (0x7E8, ["func_8006DD68", "func_8006E064"]),
+    "func_80071A10": (0x14E8, ["func_800722F8", "func_80072E34"]),
+    "func_80072EF8": (0xB3C, ["func_800731D0", "func_80073240", "func_80073390", "func_80073670", "func_80073750", "func_80073780", "func_800737D0", "func_80073870"]),
+    "func_80076910": (0x7C, ["func_80076950"]),
+    "func_8007867C": (0x624, ["func_80078810", "func_80078868", "func_800788B8", "func_800788E8", "func_800789C0", "func_80078A00", "func_80078A40", "func_80078A80", "func_80078AC0", "func_80078AF0", "func_80078B20", "func_80078B30", "func_80078C90"]),
+    "func_80078CA0": (0x104, ["func_80078CC0", "func_80078CE4", "func_80078D1C", "func_80078D50"]),
+    "func_800791B8": (0x120, ["func_80079270"]),
+    "func_8007A530": (0x1A0, ["func_8007A5F0"]),
+    "func_8007E570": (0xE0, ["func_8007E580", "func_8007E600", "func_8007E640"]),
+    "func_8007E650": (0x224, ["func_8007E680", "func_8007E6D0", "func_8007E700", "func_8007E81C"]),
+    "func_8007E880": (0x490, ["func_8007E9AC", "func_8007E9F0", "func_8007EAA0", "func_8007EAC0", "func_8007EB10", "func_8007EB54", "func_8007EB80", "func_8007EC30"]),
+    "func_8007EE98": (0x1CC, ["func_8007EEA0", "func_8007EFF0", "func_8007F020"]),
+    "func_8007F41C": (0x190, ["func_8007F440", "func_8007F528"]),  # renamed osSpTaskLoad later
+    "func_8007FAA0": (0x150, ["func_8007FB30", "func_8007FB80"]),
+    "func_80083BDC": (0x320, ["func_80083DC4"]),
+    "func_80084300": (0x6C4, ["func_800844E4", "func_80084660"]),
+    # Stage 0 inventory hardening, second pass. func_80040868 is a pure-RDRAM leaf whose
+    # callers all target its real entry; the two contiguous carvings have no independent
+    # static or pointer entry. The same evidence pattern applies to the frame functions
+    # func_8005F12C and func_80074AB8. The remaining entries re-apply an already-correct
+    # owner size only so the bogus interior carving is dropped, except osAiSetFrequency,
+    # which is shrunk at its real epilogue before the independently called func_80079890.
+    "func_80040868": (0xC50, ["func_80041014", "func_80041204"]),
+    "func_8005F12C": (0x3F8, ["func_8005F348", "func_8005F39C", "func_8005F42C"]),
+    "func_80074AB8": (0x88, ["func_80074B20", "func_80074B30"]),
+    "func_8006FC68": (0x11E0, ["func_80070548"]),
+    "func_80077030": (0xF4, ["func_80077034", "func_8007707C", "func_800770F0"]),
+    "func_80079730": (0x160, ["func_80079768", "func_80079838"]),  # renamed osAiSetFrequency later
+    "func_8007F830": (0x100, ["func_8007F8C0"]),
+    "func_8007F930": (0x88, ["func_8007F960"]),
+    "func_80086540": (0x310, ["func_80086724"]),
+    # The controller-pak layer is three independent frame functions, not one 0x608-byte blob.
+    # func_8007CC50 ends at its matching 0x160-frame epilogue immediately before the first
+    # func_8007CF30 prologue; func_8007CF30 and func_8007D168 have their own frames and direct
+    # jal callers and are registered as emitted EXTRA_FUNCS. Every absorbed carving starts on
+    # live registers and has zero independent static or pointer entry.
+    "func_8007CC50": (0x2E0, ["func_8007CC74", "func_8007CD5C", "func_8007CE5C", "func_8007CEA4", "func_8007CEB4"]),
+    "func_8007CF30": (0x238, ["func_8007D040", "func_8007D0C0", "func_8007D120"]),
+    "func_8007D168": (0xF0, ["func_8007D1E8"]),
+    # func_8007F5F0 is an independently called SP-task submit helper with a matching 0x28
+    # frame. func_8007F670 starts mid-expression inside it and has no independent entry.
+    "func_8007F5F0": (0xA8, ["func_8007F670"]),
+    # func_80085290 is the complete SI/Pak manager frame ending immediately before the
+    # independently entered func_80085934 helper. It remains race-stubbed because this is
+    # MMIO runtime code; this correction is inventory-only, not an un-stub. Every absorbed
+    # carving starts on live registers and has zero independent static or pointer entry.
+    "func_80085290": (0x6A4, ["func_80085370", "func_800853D0", "func_80085420", "func_80085470", "func_800854C0", "func_80085510", "func_8008559C", "func_80085714", "func_80085788", "func_80085910", "func_80085920", "func_80085930"]),
+    # Boundary-shrink corrections: these two sizes used to continue past the owner's matching
+    # epilogue into a separate helper with its own frame and direct jal caller. The helper stays
+    # registered and begins exactly at the corrected owner end; the dropped carvings are bogus
+    # declarations inside the owner (or straddling the helper) with no independent entry evidence.
+    "func_80060DE4": (0x1A70, ["func_80061C54", "func_80061F04", "func_80062034", "func_800620FC", "func_8006229C", "func_800626C8"]),
+    "func_800657CC": (0x1444, ["func_800662B4", "func_80066384", "func_800664BC", "func_800665F8", "func_80066728", "func_800667A0", "func_80066828", "func_800668C0", "func_80066A30", "func_80066A58", "func_80066AB4", "func_80066B20", "func_80066B70"]),
 }
 
 # Functions ABSENT from the combined-ELF dump that a jal targets, so n64recomp invents a
@@ -583,6 +661,11 @@ SPLIT_MERGES = {
 # no-ops. Format: (name, splat_vram, size, "stub"|"ignore").
 EXTRA_FUNCS = [
     ("func_8007DC40", 0x8007DC40, 0x80, "stub"),  # static_0_8007D040, cache @ 0x8007DC78/9C
+    # Controller-pak helpers absent from the combined-ELF dump but proven by their own
+    # prologues and direct jal callers in the ROM. Registering them here gives them their
+    # real sizes before add_missing_call_targets would otherwise size them to the next seam.
+    ("func_8007CF30", 0x8007CF30, 0x238, "emit"),
+    ("func_8007D168", 0x8007D168, 0xF0, "emit"),
     # func_8007F780 (runtime 0x8007EB80, the raw SI controller read) is ignored via the RACE recipe's
     # ignored list (tools/n64recomp_race.toml) -- NOT here: registering it in EXTRA_FUNCS forces a body
     # to be emitted (the real body SIGSEGVs in the raw SI leaf func_80085260), defeating the ignore. The
@@ -1974,6 +2057,14 @@ text = "{ extern void lambo_engine_sound_reset(void); lambo_engine_sound_reset()
 """
 
 UNSTUB = [
+    # Stage 0 boundary corrections: these three complete functions were race-stubbed only
+    # because their splat fragments branched across the seams. func_80040868 is a pure-RDRAM
+    # leaf; func_8005F12C and func_80074AB8 have matching frames, no static escape, and callees
+    # that are already emitted or native-routed.
+    "func_80040868",
+    "func_8005F12C",
+    "func_80074AB8",
+    "func_8007F5F0",
     # func_8006CEC8 (runtime 0x8006C2C8) = menu 3D-overlay emitter (cursor + selection arrows);
     # race-`stubs` only because splat truncated it (see its SPLIT_MERGES entry). Merged to 0x7F8;
     # emit the real body. Also removed from force_stub.txt in the same change (force_stub.txt
@@ -2687,13 +2778,19 @@ def main():
     # proven race recipe skips). n64recomp HARD-ERRORS if a stub/ignored name has no symbol, so we
     # filter to the names that survived the merge (absorbed tails are gone).
     present = {f[0] for f in runtime}
+    replacement_absorbed = load_guest_source_absorbed()
     race_stubs = [n for n in parse_race_name_list(RACE_TOML, "stubs") if n in present and n not in UNSTUB]
+    # Replacement-absorbed carvings are inventory records for bytes owned by an ignored source
+    # replacement. They must not decode as standalone machine-code bodies, so they are ignored
+    # rather than stubbed or emitted even when the older race recipe lists them as stubs.
+    race_stubs = [n for n in race_stubs if n not in replacement_absorbed]
     race_ignored = [n for n in parse_race_name_list(RACE_TOML, "ignored") if n in present]
     race_stubs += [n for n in extra_stub if n in present and n not in race_stubs]
     race_ignored += [n for n in extra_ignore if n in present and n not in race_ignored]
     race_ignored += [n for n in NATIVE_OVERRIDES if n in present and n not in race_ignored]
     # Replaced by readable MIPS source in guest/, built by CMake.
     race_ignored += load_guest_source_replacements()
+    race_ignored += [n for n in replacement_absorbed if n not in race_ignored]
     force = list(FORCE_STUB)
     if FORCE_STUB_FILE.exists():
         force += parse_force_stub_file(FORCE_STUB_FILE)

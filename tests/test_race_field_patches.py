@@ -29,7 +29,7 @@ class RaceFieldPatchTests(unittest.TestCase):
         names = {name for name, _, _ in functions}
         self.assertNotIn('func_8006B470', names)
         self.assertNotIn('func_80019D20', names)
-        self.assertEqual(fingerprint, '0e787366c9b8e18b637ca48d68d16c46767f6b4935fa34fc4278f5164a35d5d9')
+        self.assertEqual(fingerprint, '677a0d2c41d43527cda930dc28c52d4c05d380d45b8e01661aaa3ed6bb15a399')
         # Minimap aliases start at entrant one while its loop is zero-based.
         # Both the AI route point and the player-label body lookup must move.
         pcs = {pc for _, pc, _, _ in refs}

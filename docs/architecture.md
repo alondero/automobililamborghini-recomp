@@ -85,7 +85,7 @@ The USA symbol table describes one `.text` section, ROM `0x1000` to runtime
 to recompile is therefore not a mapping failure: its branch targets are already
 inside that one section.
 
-`force_stub.txt` is the record of why each stub is still one. Every line is
+`force_stub.txt` is the record of why each forced stub is still one. Every line is
 `name disposition reason`. `pending` means the declared size is too small, and
 the reason names the lowest target the function branches to outside its own
 range, the declared symbol that covers it, and how many further targets there
@@ -99,11 +99,23 @@ decodes every static branch form the VR4300 has, including the branch-likely
 a scanner without them reports no target for a function that has one, so the
 test pins each form.
 
-Measured on 2026-10-29, the file holds 76 entries, after 20 names that no longer
-had a symbol were removed. 75 are `pending` and one is `overlap`. Together they
-reach 89 distinct out-of-range targets, and every one lands inside another
-declared symbol. The cause is a declared size that is too small; the split-merge
-corrections in `scripts/gen_syms_toml.py` are the place to fix one.
+Measured on 2026-12-20, the file holds four entries after the Stage 0 boundary
+passes removed 72 lines. Three are `pending` and one is `overlap`. Together the
+pending entries reach three distinct out-of-range targets, and every one lands
+inside another declared symbol. The cause is still a declared size that is too
+small; the split-merge corrections in `scripts/gen_syms_toml.py` are the place
+to fix an ordinary function.
+
+The three pending entries are not ordinary gameplay splits. They sit in the
+coprocessor-zero interrupt and thread-dispatch region. `func_8007D874` and
+`func_8007D890` are a local queue helper and its continuation embedded across
+the `func_8007D520`/`func_8007D660` dispatcher declarations; even joining those
+two pieces still leaves a branch back to runtime `0x8007CC44`.
+`func_8007D95C` is an externally called context-save and scheduler entry using
+coprocessor-zero state, 64-bit context saves, and a nonstandard control-flow
+shape. `tests/test_boundary_analysis.py` recomputes those facts. No standalone
+boundary correction for this region has been proven that can be represented as
+an ordinary emitted function.
 
 The Japanese table is different. It describes two sections, `.text` and
 `.ovl_801F9800`, because that cartridge copies a code overlay to a runtime

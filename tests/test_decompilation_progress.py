@@ -71,6 +71,23 @@ class RegistryTests(unittest.TestCase):
         }
         self.assertEqual(actual, EXPECTED_ABSORBED)
 
+    def test_absorbed_split_fragments_are_ignored_not_stale_stubs(self):
+        import tomllib
+
+        config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
+        stubs = set(config["patches"]["stubs"])
+        ignored = set(config["patches"]["ignored"])
+        force_names = {
+            line.split("#", 1)[0].strip().split()[0]
+            for line in (ROOT / "force_stub.txt").read_text(encoding="utf-8").splitlines()
+            if line.split("#", 1)[0].strip()
+        }
+        for absorbed in EXPECTED_ABSORBED:
+            with self.subTest(absorbed=absorbed):
+                self.assertIn(absorbed, ignored)
+                self.assertNotIn(absorbed, stubs)
+                self.assertNotIn(absorbed, force_names)
+
     def test_invalid_status_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "bad.toml"
@@ -89,18 +106,20 @@ class ReportTests(unittest.TestCase):
 
     def test_current_progress_totals_are_recomputed_from_inputs(self):
         totals = self.report["totals"]
-        self.assertEqual(totals["declaredFunctions"], 1047)
+        self.assertEqual(totals["declaredFunctions"], 915)
         self.assertEqual(totals["absorbedFunctions"], 3)
-        self.assertEqual(totals["functions"], 1044)
+        self.assertEqual(totals["functions"], 912)
         self.assertEqual(totals["sourceFunctions"], 5)
         self.assertEqual(totals["matchingFunctions"], 0)
-        self.assertEqual(totals["uniqueCodeBytes"], 549644)
+        self.assertEqual(totals["declaredBytes"], 664740)
+        self.assertEqual(totals["duplicatedDeclaredBytes"], 115104)
+        self.assertEqual(totals["uniqueCodeBytes"], 549636)
         self.assertEqual(totals["sectionBytes"], 550544)
         self.assertEqual(totals["sourceBytes"], 30760)
-        self.assertEqual(totals["unclassifiedBytes"], 900)
+        self.assertEqual(totals["unclassifiedBytes"], 908)
         self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 5 / 1044 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 30760 / 549644 * 100)
+        self.assertAlmostEqual(totals["functionPercent"], 5 / 912 * 100)
+        self.assertAlmostEqual(totals["sourcePercent"], 30760 / 549636 * 100)
 
     def test_absorbed_fragments_do_not_steal_area_or_count_as_remaining(self):
         functions = {function["name"]: function for function in self.report["functions"]}
