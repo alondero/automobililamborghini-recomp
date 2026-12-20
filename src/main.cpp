@@ -78,6 +78,7 @@
 #include "ui/lambo_ui.h"
 #include "ui/lambo_frontend_input.h"
 #include "recompinput/input_events.h"
+#include "recompui/recompui.h"
 #include "recompinput/profiles.h"
 #include "lambo_vi.h"
 #include "lambo_window_resize.h"
@@ -468,17 +469,39 @@ static void dispatch_sdl_event(const SDL_Event& event) {
         application_exit_success();
     }
 
-    // The menu button (F1 or the pad's Back/Guide) toggles the options overlay:
-    // it opens Settings from gameplay and closes it again from anywhere inside.
-    // This runs before lambo::ui::handle_event so the press still toggles once the
-    // overlay owns input; Esc keeps its page-stack "back" meaning below.
+    // F1 is the port's shortcut for the options overlay. Physical menu actions
+    // otherwise belong to the shared frontend bindings: controller buttons are
+    // resolved there, and keyboard events are translated from player one's
+    // keyboard menu profile before matching. A bound keyboard opening press is
+    // consumed here rather than queued, so the same press cannot close the frame
+    // it opens.
     const bool menu_button =
-        (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F1) ||
-        (event.type == SDL_CONTROLLERBUTTONDOWN && event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK);
+        event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F1;
+    SDL_Event translated = event;
+    lambo::ui::translate_keyboard_menu_event(translated);
+    const bool keyboard_toggle =
+        translated.type == SDL_KEYDOWN && translated.key.keysym.sym == SDLK_ESCAPE;
+    const bool controller_menu_toggle =
+        translated.type == SDL_CONTROLLERBUTTONDOWN && recompui::is_config_open_event(translated);
     if (menu_button &&
         g_startup_controller != nullptr &&
         g_startup_controller->state() == lambo::StartupState::Started) {
         lambo::ui::toggle_settings();
+        return;
+    }
+    if (controller_menu_toggle &&
+        g_startup_controller != nullptr &&
+        g_startup_controller->state() == lambo::StartupState::Started) {
+        // Controller Back already used this single owner before keyboard menu
+        // bindings existed, including close, so its default behavior is unchanged.
+        lambo::ui::toggle_settings();
+        return;
+    }
+    if (keyboard_toggle && !event.key.repeat &&
+        g_startup_controller != nullptr &&
+        g_startup_controller->state() == lambo::StartupState::Started &&
+        !lambo::ui::overlay_visible_intent()) {
+        lambo::ui::open_settings();
         return;
     }
 
@@ -489,19 +512,6 @@ static void dispatch_sdl_event(const SDL_Event& event) {
         return;
     }
     if (lambo::ui::handle_event(event)) return;
-
-    // Once the launcher/overlay captures input, guest and developer shortcuts are
-    // suppressed. F11 and Alt+Enter were handled above as application shortcuts.
-    const bool settings_shortcut =
-        event.type == SDL_KEYDOWN && !event.key.repeat &&
-        event.key.keysym.sym == SDLK_ESCAPE;
-    if (settings_shortcut &&
-        g_startup_controller != nullptr &&
-        g_startup_controller->state() == lambo::StartupState::Started &&
-        !lambo::ui::overlay_visible_intent()) {
-        lambo::ui::open_settings();
-        return;
-    }
 }
 
 // The shared settings schema owns the requested mode and size, but SDL

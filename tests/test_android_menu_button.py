@@ -1,11 +1,10 @@
 """Regression: the Android on-screen Menu button must act as the menu toggle.
 
 The native event loop (src/main.cpp) toggles the settings overlay for the
-menu button (F1 / controller Back) before the event reaches the frontend.
-Escape takes a different path: it is queued to the frontend, where the
-modal closes on the same press, so an Escape-based Menu button opens
-Settings and instantly closes it again. The on-screen Menu must therefore
-send the toggle key (F1), not Escape.
+port shortcut (F1) before the event reaches the frontend. Bound Toggle Menu
+keys take the binding-owned path: an opening press is consumed rather than
+queued, so it cannot close the same frame. The on-screen Menu must therefore
+send the always-available F1 shortcut, not a binding-dependent key.
 """
 import re
 import unittest

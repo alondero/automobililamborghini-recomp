@@ -515,7 +515,12 @@ controller's default and remapped Back both produce the Back menu action. A
 controller playthrough is still the only way to confirm the prompt visually.
 The same fixture checks the menu-opening query used for hidden settings
 refresh: Escape, both menu bindings, remapping, single-player and multiplayer
-profile resolution, unknown devices, and unrelated gameplay inputs. Pass an
+profile resolution, unknown devices, and unrelated gameplay inputs. It also
+checks keyboard menu-action seeding, exact F15/F16/F17 migration, custom-key
+preservation, physical-key translation, and suppression of unbound canonical
+menu keys. `tests/test_keyboard_menu_actions_patch.py` checks the dependency
+patch that keeps keyboard menu rows visible and preserves menu actions when
+multiplayer keyboard gameplay mappings are cleared. Pass an
 isolated data directory followed by `--benchmark` to measure the old and new
 refresh triggers instead of running assertions. `lambo_fog_benchmark` is a
 separate opt-in target for correction-table lookup cost. These measurements

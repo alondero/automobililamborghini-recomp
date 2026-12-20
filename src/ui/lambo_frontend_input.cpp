@@ -8,6 +8,7 @@
 #include "recompinput/profiles.h"
 #include "recompinput/input_events.h"
 #include "recompui/config.h"
+#include "recompui/recompui.h"
 #include "librecomp/game.hpp"
 #include "json/json.hpp"
 #include <cmath>
@@ -101,6 +102,29 @@ using recomp::config::ConfigOptionEnumOption;
 constexpr GameInput targets[] = {GameInput::A, GameInput::B, GameInput::Z, GameInput::START,
     GameInput::L, GameInput::R, GameInput::DPAD_UP, GameInput::DPAD_DOWN, GameInput::DPAD_LEFT,
     GameInput::DPAD_RIGHT, GameInput::C_UP, GameInput::C_DOWN, GameInput::C_LEFT, GameInput::C_RIGHT};
+
+struct KeyboardMenuDefault {
+    GameInput input;
+    SDL_Scancode key;
+    const recompui::menu_action_mapping::key_map* action;
+};
+
+const KeyboardMenuDefault keyboard_menu_defaults[] = {
+    {GameInput::TOGGLE_MENU, SDL_SCANCODE_ESCAPE, &recompui::menu_action_mapping::toggle},
+    {GameInput::ACCEPT_MENU, SDL_SCANCODE_RETURN, &recompui::menu_action_mapping::accept},
+    {GameInput::BACK_MENU, SDL_SCANCODE_F2, &recompui::menu_action_mapping::back},
+    {GameInput::APPLY_MENU, SDL_SCANCODE_F, &recompui::menu_action_mapping::apply},
+    {GameInput::TAB_LEFT_MENU, SDL_SCANCODE_F3, &recompui::menu_action_mapping::tab_left},
+    {GameInput::TAB_RIGHT_MENU, SDL_SCANCODE_F4, &recompui::menu_action_mapping::tab_right},
+};
+
+bool keyboard_binding_matches(int profile, GameInput input, SDL_Scancode key) {
+    for (size_t binding = 0; binding < num_bindings_per_input; ++binding) {
+        const auto& field = profiles::get_input_binding(profile, input, binding);
+        if (field.input_type == InputType::Keyboard && field.input_id == key) return true;
+    }
+    return false;
+}
 
 void read_pedals() {
     auto& page = recompui::config::get_config("driving-controls");
@@ -332,6 +356,59 @@ void configure_frontend_input_defaults() {
                 fields.push_back(InputField::controller_analog(SDL_GameControllerAxis(axis->axis), axis->direction == AxisDirection::Positive));
         }
         set_default_mapping_for_controller(targets[target], fields);
+    }
+    for (const auto& menu : keyboard_menu_defaults) {
+        set_default_mapping_for_keyboard(menu.input, {InputField::keyboard(menu.key)});
+    }
+}
+
+void ensure_keyboard_menu_bindings() {
+    const int profile = profiles::get_or_create_mp_keyboard_profile_index(0);
+    // Profiles saved before keyboard menu actions existed have the whole menu
+    // group blank. Seed that state once; after defaults exist, an individually
+    // cleared action is a user's choice and must not reappear on the next launch.
+    bool legacy_empty_group = true;
+    for (const auto& menu : keyboard_menu_defaults)
+        for (size_t binding = 0; binding < num_bindings_per_input; ++binding)
+            legacy_empty_group &= profiles::get_input_binding(profile, menu.input, binding).is_empty();
+    for (const auto& menu : keyboard_menu_defaults) {
+        // The pre-fix shared defaults used F15/F16/F17, which most keyboards do
+        // not have. Migrate only that exact stock binding; custom choices stay put.
+        const int legacy_key = menu.input == GameInput::BACK_MENU ? SDL_SCANCODE_F15 :
+            menu.input == GameInput::TAB_LEFT_MENU ? SDL_SCANCODE_F16 :
+            menu.input == GameInput::TAB_RIGHT_MENU ? SDL_SCANCODE_F17 : 0;
+        bool legacy_stock = legacy_key != 0;
+        if (legacy_stock) {
+            legacy_stock = profiles::get_input_binding(profile, menu.input, 0) == InputField::keyboard(SDL_Scancode(legacy_key));
+            for (size_t binding = 1; binding < num_bindings_per_input; ++binding)
+                legacy_stock &= profiles::get_input_binding(profile, menu.input, binding).is_empty();
+        }
+
+        if (!legacy_empty_group && !legacy_stock) continue;
+        profiles::clear_input_binding(profile, menu.input);
+        profiles::set_input_binding(profile, menu.input, 0, InputField::keyboard(menu.key));
+    }
+}
+
+void translate_keyboard_menu_event(SDL_Event& event) {
+    if (event.type != SDL_KEYDOWN && event.type != SDL_KEYUP) return;
+    const int profile = profiles::get_or_create_mp_keyboard_profile_index(0);
+    const auto key = event.key.keysym.scancode;
+    for (const auto& menu : keyboard_menu_defaults) {
+        if (keyboard_binding_matches(profile, menu.input, key)) {
+            event.key.keysym.sym = SDL_Keycode(menu.action->sdl);
+            return;
+        }
+    }
+
+    // Canonical menu keycodes are action results, not hardcoded physical keys.
+    // If no current keyboard binding produced one, do not let the raw key act
+    // as a second fixed mapping inside RmlUi.
+    for (const auto& menu : keyboard_menu_defaults) {
+        if (event.key.keysym.sym == menu.action->sdl) {
+            event.key.keysym.sym = SDLK_UNKNOWN;
+            return;
+        }
     }
 }
 

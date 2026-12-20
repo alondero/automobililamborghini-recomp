@@ -1,0 +1,30 @@
+diff --git a/recompinput/src/profiles.cpp b/recompinput/src/profiles.cpp
+--- a/recompinput/src/profiles.cpp
++++ b/recompinput/src/profiles.cpp
+@@ -107,7 +107,7 @@
+ 
+         for (size_t i = 0; i < recompinput::num_game_inputs; i++) {
+             GameInput input = static_cast<GameInput>(i);
+-            if (is_multiplayer_kb) {
++            if (is_multiplayer_kb && !recompinput::get_game_input_is_menu(input)) {
+                 profiles::clear_input_binding(profile_index, input);
+                 continue;
+             }
+diff --git a/recompui/src/config/ui_config_page_controls.cpp b/recompui/src/config/ui_config_page_controls.cpp
+--- a/recompui/src/config/ui_config_page_controls.cpp
++++ b/recompui/src/config/ui_config_page_controls.cpp
+@@ -581,11 +581,9 @@
+         wrapper->set_margin_top(0.0f);
+         wrapper->set_margin_bottom(0.0f);
+         if (wrapper->is_menu) {
+-            if (get_player_input_device() == recompinput::InputDevice::Keyboard) {
+-                wrapper->display_hide();
+-            } else {
+-                wrapper->display_show();
+-            }
++            // Menu actions are not gameplay mappings. Show them for keyboard
++            // profiles too so their keys are discoverable and rebindable.
++            wrapper->display_show();
+             break;
+         }
+     }

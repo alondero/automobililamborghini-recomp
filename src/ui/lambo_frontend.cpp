@@ -269,6 +269,7 @@ void install_render_hooks() {
             profiles::save_controls_config(lambo::config::app_config_dir() / "controls-framework.json");
         }
     }
+    ensure_keyboard_menu_bindings();
     // Paddock-split launcher: a brand rail beside numbered
     // menu rows. Player assignment stays reachable through the Controls row,
     // matching the upstream game-options menu, which opens the controls tab
@@ -305,12 +306,14 @@ void install_render_hooks() {
 bool handle_event(const SDL_Event& event) {
     // SDL owns dropped text; the shared installer owns file-drop payloads.
     if (event.type == SDL_DROPTEXT) { SDL_free(event.drop.file); return true; }
+    SDL_Event copy = event;
+    translate_keyboard_menu_event(copy);
     // RecompFrontend opens config while draining queued events in draw_hook.
     // Ask its own resolver before queueing so remapped menu presses refresh
-    // the opening frame without charging ordinary gameplay buttons.
-    if (!(event.type == SDL_KEYDOWN && event.key.repeat) && recompui::is_config_open_event(event))
+    // the opening frame without charging ordinary gameplay buttons. Keyboard
+    // events reach it after the port's binding translation above.
+    if (!(copy.type == SDL_KEYDOWN && copy.key.repeat) && recompui::is_config_open_event(copy))
         settings_refresh_requested.store(true, std::memory_order_release);
-    SDL_Event copy = event;
     recompinput::handle_event(copy);
     return captures_input();
 }
