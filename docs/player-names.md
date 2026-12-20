@@ -9,6 +9,19 @@ Record writers now restore the saved identity without requiring a visit to the e
 Status: implemented source notes with historical measurements. No checked-in
 round-trip regression test covers the record path described below.
 
+## Settings validation
+
+The Player Name setting in General checks the typed name before Apply. Use 1 to
+12 letters or spaces. Lowercase is uppercased, extra surrounding or repeated
+whitespace is normalized, and numbers, accents and symbols are rejected. An
+invalid typed name stays in the field with an explanation, and Apply stays
+unavailable until it is corrected. The untouched empty factory state does not
+block other General settings, but clearing an existing name is invalid.
+
+A successful Apply shows the normalized name. If the save file cannot be
+written, the typed name also stays in place and the error says to check storage
+permissions before choosing Apply again.
+
 The records header at `0x800A4160` is not the player's name. Do not overwrite it or
 pre-populate leaderboard rows. Both ROM record writers copy from
 `0x800A4160 + 0x6C6 + player_index * 13`, with zero-based player indices. Player

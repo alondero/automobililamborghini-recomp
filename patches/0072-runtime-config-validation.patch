@@ -1,0 +1,79 @@
+diff --git a/librecomp/include/librecomp/config.hpp b/librecomp/include/librecomp/config.hpp
+--- a/librecomp/include/librecomp/config.hpp
++++ b/librecomp/include/librecomp/config.hpp
+@@ -8,6 +8,7 @@
+ #include <unordered_map>
+ #include <variant>
+ #include <functional>
++#include <optional>
+ 
+ #include <json/json.hpp>
+ 
+@@ -263,6 +264,29 @@ namespace recomp {
+             void set_save_callback(std::function<void()> callback) {
+                 save_callback = callback;
+             }
++            // Validation must be side-effect free: the frontend queries it while
++            // deciding whether Apply is available as well as before committing.
++            // Return the option needing correction, or nullopt when saving is valid.
++            void set_validation_callback(std::function<std::optional<std::string>()> callback) {
++                validation_callback = callback;
++            }
++            // Fallible host-owned work that must succeed before temporary values
++            // commit. Return the option needing correction on failure, leaving the
++            // edit staged for correction/retry, or nullopt on success.
++            void set_pre_save_callback(std::function<std::optional<std::string>()> callback) {
++                pre_save_callback = callback;
++            }
++            std::optional<std::string> validation_failure_option() {
++                return validation_callback ? validation_callback() : std::nullopt;
++            }
++            bool can_save() {
++                return !validation_failure_option().has_value();
++            }
++            std::optional<std::string> take_save_rejection_option() {
++                std::optional<std::string> rejected = save_rejection_option;
++                save_rejection_option.reset();
++                return rejected;
++            }
+             // Host-owned persistence: use the schema/UI without a second JSON owner.
+             bool external_storage = false;
+ 
+@@ -346,6 +370,9 @@ namespace recomp {
+             std::unordered_map<size_t, on_option_change_callback> option_change_callbacks = {};
+             std::function<void()> load_callback = nullptr;
+             std::function<void()> save_callback = nullptr;
++            std::function<std::optional<std::string>()> validation_callback = nullptr;
++            std::function<std::optional<std::string>()> pre_save_callback = nullptr;
++            std::optional<std::string> save_rejection_option = std::nullopt;
+             std::vector<ConfigOptionUpdateContext> config_option_updates = {};
+             std::unordered_set<size_t> disabled_options = {};
+             std::unordered_set<size_t> hidden_options = {};
+diff --git a/librecomp/src/config.cpp b/librecomp/src/config.cpp
+--- a/librecomp/src/config.cpp
++++ b/librecomp/src/config.cpp
+@@ -429,6 +429,16 @@ void Config::apply_option_value(const std::string &option_id) {
+ }
+ 
+ bool Config::save_config() {
++    save_rejection_option = validation_failure_option();
++    if (save_rejection_option) {
++        return false;
++    }
++    if (pre_save_callback) {
++        save_rejection_option = pre_save_callback();
++        if (save_rejection_option) {
++            return false;
++        }
++    }
+     if (requires_confirmation) {
+         for (const auto& option : schema.options) {
+             apply_option_value(option);
+@@ -568,6 +578,7 @@ void Config::revert_temp_config() {
+     }
+ 
+     modified_options.clear();
++    save_rejection_option.reset();
+ 
+     for (const auto& option : schema.options) {
+         auto temp_value = get_temp_option_value(option.id);

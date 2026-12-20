@@ -174,15 +174,45 @@ void number(Config& page, const std::string& id, const std::string& label,
     });
 }
 
+constexpr std::string_view player_name_description =
+    "Player one: 1-12 letters or spaces. Also saved by the Championship name editor.";
+constexpr std::string_view player_name_input_error =
+    "Use 1-12 letters or spaces. Numbers, accents and symbols are not available.";
+constexpr std::string_view player_name_write_error =
+    "The name is valid, but the save file could not be written. "
+    "Check storage permissions, then choose Apply again.";
+
+std::string player_name_description_with_error(std::string_view error) {
+    std::string description{player_name_description};
+    description += "\n\n";
+    description += error;
+    return description;
+}
+
+void update_player_name_validation_description(const std::string& typed) {
+    auto& general = recompui::config::get_general_config();
+    const bool unchanged = typed == std::get<std::string>(general.get_option_value("name"));
+    general.update_option_description("name",
+        unchanged || lambo::player::normalize_saved_name(typed)
+            ? std::string{player_name_description}
+            : player_name_description_with_error(player_name_input_error));
+}
+
 // description is defaulted so this stays drop-in with the helpers above; the
 // player name is the only string option here and its validation rule is only
 // discoverable from the description.
 void text(Config& page, const std::string& id, const std::string& label,
            std::string initial, std::function<void(std::string)> setter,
-           const std::string& description = "") {
+           const std::string& description = "",
+           std::function<void(std::string)> temporary_callback = {}) {
     page.add_string_option(id, label, description, initial);
-    page.add_option_change_callback(id, [setter](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
-        if (context == OptionChangeContext::Permanent) setter(std::get<std::string>(value));
+    page.add_option_change_callback(id, [setter, temporary_callback](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
+        if (context == OptionChangeContext::Permanent) {
+            setter(std::get<std::string>(value));
+        }
+        else if (context == OptionChangeContext::Temporary && temporary_callback) {
+            temporary_callback(std::get<std::string>(value));
+        }
     });
 }
 
@@ -236,7 +266,10 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "camera_fov", port::camera_fov_add());
     // Refreshed only while the option is clean, so a Championship save can
     // appear in the page without replacing a text edit still being typed.
-    if (!option_pending_edit(general, "name")) sync_value(general, "name", lambo::player::saved_name());
+    if (!option_pending_edit(general, "name")) {
+        sync_value(general, "name", lambo::player::saved_name());
+        update_player_name_validation_description(std::get<std::string>(general.get_temp_option_value("name")));
+    }
     sync_value(general, "show_launcher", port::show_launcher());
     return true;
 }
@@ -254,7 +287,37 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     text(general, "name", "Player Name", lambo::player::saved_name(), [](std::string name) {
         // save_config() re-applies every option, so publish only a real change.
         if (name != lambo::player::saved_name()) lambo::player::set_saved_name(name);
-    }, "Player one: 1-12 letters or spaces. Also saved by the Championship name editor.");
+    }, std::string{player_name_description}, update_player_name_validation_description);
+    general.set_validation_callback([] {
+        auto& page = recompui::config::get_general_config();
+        const auto typed = std::get<std::string>(page.get_temp_option_value("name"));
+        // An empty unset name is the factory state, not an edit. Validate only
+        // once the player changes it, so a fresh install does not block the
+        // rest of the General page.
+        if (typed == std::get<std::string>(page.get_option_value("name"))) return std::optional<std::string>{};
+        return lambo::player::normalize_saved_name(typed)
+            ? std::optional<std::string>{}
+            : std::optional<std::string>{"name"};
+    });
+    general.set_pre_save_callback([] {
+        auto& page = recompui::config::get_general_config();
+        const auto typed = std::get<std::string>(page.get_temp_option_value("name"));
+        if (typed == std::get<std::string>(page.get_option_value("name"))) return std::optional<std::string>{};
+        const auto normalized = lambo::player::normalize_saved_name(typed);
+        if (!normalized) {
+            update_player_name_validation_description(typed);
+            return std::optional<std::string>{"name"};
+        }
+        if (*normalized != lambo::player::saved_name() && !lambo::player::set_saved_name(*normalized)) {
+            page.update_option_description("name", player_name_description_with_error(player_name_write_error));
+            return std::optional<std::string>{"name"};
+        }
+        if (typed != *normalized) {
+            page.update_option_value("name", *normalized);
+        }
+        page.update_option_description("name", std::string{player_name_description});
+        return std::optional<std::string>{};
+    });
     boolean(general, "show_launcher", "Show launcher at startup", port::show_launcher(), port::set_show_launcher);
     auto& graphics = settings::create_graphics_tab();
     // The port remains the single owner of graphics.json, including unknown keys,
