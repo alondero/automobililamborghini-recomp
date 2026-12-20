@@ -120,7 +120,6 @@ float throttle_source_magnitude(const ThrottleConfig& throttle, const RawState& 
 float evaluate_throttle_source(const ThrottleConfig& throttle, const RawState& state);
 float brake_source_magnitude(const BrakeConfig& brake, const RawState& state);
 float evaluate_brake_source(const BrakeConfig& brake, const RawState& state);
-std::uint32_t pack(const EvaluatedState& state);
 
 std::string_view target_name(Target target);
 std::string_view target_label(Target target);
