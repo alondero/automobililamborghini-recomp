@@ -1014,6 +1014,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_launcher_menu.cpp
         src/ui/lambo_wdc_setup.cpp
         src/ui/lambo_frontend_settings.cpp
+        src/ui/lambo_settings_prompts.cpp
         src/ui/lambo_frontend_input.cpp
         src/lambo_driving_assists.cpp
         src/lambo_main_loop_idle.cpp
@@ -1229,6 +1230,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(lambo_frontend_asset_url_tests PRIVATE RmlUi::Core)
         add_test(NAME lambo_frontend_asset_url COMMAND lambo_frontend_asset_url_tests)
 
+        # The test provides lambo_settings_prompts' implementation itself so it can
+        # drive the modal callbacks without creating a visible frontend.
         add_executable(lambo_frontend_settings_tests
             tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp
             src/lambo_cheats.cpp

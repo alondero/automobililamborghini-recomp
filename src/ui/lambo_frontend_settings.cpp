@@ -1,6 +1,8 @@
 #include <cstddef>
 #include <iterator>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "lambo_config.h"
@@ -9,6 +11,7 @@
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
 #include "lambo_frontend_input.h"
+#include "lambo_settings_prompts.h"
 #include "recompui/config.h"
 
 namespace lambo::ui {
@@ -62,6 +65,46 @@ size_t window_preset_option_index(const Config& page, uint32_t value) {
         if (options[index].value == value) return index;
     }
     throw std::runtime_error("window size preset is missing from the picker schema");
+}
+
+void append_review_group(std::string& text, std::string_view tab, const std::vector<std::string_view>& changes) {
+    if (changes.empty()) return;
+    text += tab;
+    text += ":\n";
+    for (const auto change : changes) {
+        text += "- ";
+        text += change;
+        text += "\n";
+    }
+    text += "\n";
+}
+
+// Keep these review rows aligned with the renderer updates below and the
+// cross-tab setters in the Graphics save callback.
+std::string low_hardware_review_text() {
+    const std::vector<std::string_view> graphics_changes{
+        "Resolution = 2x original",
+        "Supersampling = Off (1x)",
+        "Anti-aliasing = None",
+        "Frame rate = Original",
+        "Colour precision = standard",
+    };
+    const std::vector<std::string_view> enhancement_changes{
+        "Track geometry: all circuits = Off",
+        "Draw distance = 1.0",
+        "Match multiplayer fog to single player = Off",
+        "Show sky in 3-4 player races = Off",
+    };
+    const std::vector<std::string_view> debug_changes{
+        "Ray-traced shadows = Off",
+    };
+
+    std::string text = "Review what this preset changes:\n\n";
+    append_review_group(text, "Graphics", graphics_changes);
+    append_review_group(text, "Enhancements when Graphics Apply runs", enhancement_changes);
+    append_review_group(text, "Debug when Graphics Apply runs", debug_changes);
+    text += "Window size, camera, controller and texture-pack choices are kept. Graphics Apply saves the preset; Discard cancels it. Launch-time environment overrides still take priority.";
+    return text;
 }
 
 void sync_value(Config& page, const std::string& id, ConfigValueVariant value) {
@@ -250,19 +293,26 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         window_preset_options,
         window_preset_from_size(port::window_size().width, port::window_size().height));
     graphics.add_enum_option("performance_preset", "Graphics preset",
-        "Low hardware stages 2x original resolution, supersampling Off (1x), no anti-aliasing, original frame rate and standard colour precision. This extra low-hardware choice replaces saved X2/X3/X4 supersampling; Auto resolution ignores supersampling. Apply also restores stock track geometry, draw distance, multiplayer fog/sky and original shadows, replacing those saved choices. Discard cancels the preset. Other options can still be adjusted before Apply.",
+        "Low hardware opens a review of the Graphics, Enhancements and Debug values it changes. Apply preset stages the renderer choices. Graphics Apply saves the reviewed preset, and Discard cancels it. Cancel leaves current choices unchanged. Other options can still be adjusted before Apply.",
         {{kKeepGraphicsChoices, "Keep", "Keep current choices"},
          {kLowHardwarePreset, "LowHardware", "Low hardware"}}, kKeepGraphicsChoices);
     // Stage the extra 1x supersampling choice with the renderer fields. The
     // save callback reads the committed preset; Discard restores Keep first.
     graphics.add_option_change_callback("performance_preset", [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
         if (context != OptionChangeContext::Temporary || std::get<uint32_t>(value) != kLowHardwarePreset) return;
-        auto& page = recompui::config::get_graphics_config();
-        page.update_option_value("res_option", uint32_t(Resolution::Original2x));
-        page.update_option_value("ds_option", port::kDsMultiplier1x);
-        page.update_option_value("msaa_option", uint32_t(Antialiasing::None));
-        page.update_option_value("rr_option", uint32_t(RefreshRate::Original));
-        page.update_option_value("hpfb_option", uint32_t(HighPrecisionFramebuffer::Off));
+        open_low_hardware_review_prompt(
+            low_hardware_review_text(),
+            [] {
+                auto& page = recompui::config::get_graphics_config();
+                page.update_option_value("res_option", uint32_t(Resolution::Original2x));
+                page.update_option_value("ds_option", port::kDsMultiplier1x);
+                page.update_option_value("msaa_option", uint32_t(Antialiasing::None));
+                page.update_option_value("rr_option", uint32_t(RefreshRate::Original));
+                page.update_option_value("hpfb_option", uint32_t(HighPrecisionFramebuffer::Off));
+            },
+            [] {
+                recompui::config::get_graphics_config().update_option_value("performance_preset", kKeepGraphicsChoices);
+            });
     });
     // Registered last: seed_graphics reads the window_size schema entry, so the
     // load callback must not run before the option exists.

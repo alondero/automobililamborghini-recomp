@@ -58,17 +58,20 @@ Rumble Strength setting. See [scope and limitations](slip-rumble.md).
 
 ## Graphics file
 
-For a weaker PC, open Graphics, select Low hardware under Graphics preset,
-then press Apply. It uses 2x original resolution, turns supersampling Off (1x),
-disables anti-aliasing, and selects the original presentation rate and standard
-colour precision. Resetting supersampling is an extra low-hardware choice: it
-replaces a saved X2/X3/X4 choice, and supersampling is ignored while resolution
-is Auto. The preset also restores stock track geometry, draw distance, and
-multiplayer fog and sky policies. The image will be less detailed and less
-smooth. Game speed stays the same.
+For a weaker PC, open Graphics and select Low hardware under Graphics preset.
+A review prompt lists every value the preset can change before anything is
+staged, grouped by its Graphics, Enhancements or Debug destination. Cancel
+leaves the current setup unchanged.
 
-The preset stages its choices. Discard cancels them all. You can adjust the
-renderer options before Apply. Apply saves and replaces four Enhancements
+Apply preset stages the renderer choices: 2x original resolution,
+supersampling Off (1x), no anti-aliasing, original presentation rate and
+standard colour precision. Resetting supersampling is an extra low-hardware
+choice: it replaces a saved X2/X3/X4 choice, and supersampling is ignored while
+resolution is Auto. The image will be less detailed and less smooth. Game speed
+stays the same.
+
+The reviewed preset still uses the Graphics footer. Discard cancels the staged
+renderer choices. Graphics Apply saves them and replaces four Enhancements
 settings: Full track geometry is turned off, Draw distance is set to 1.0,
 Match multiplayer fog to single player is turned off, and Show sky in 3-4 player
 races is turned off. It also turns off ray-traced shadows, which are a Debug tab
