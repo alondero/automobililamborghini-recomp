@@ -2,6 +2,9 @@ name: ROM-backed pull request build
 
 on:
   workflow_call:
+    secrets:
+      ROM_ASSETS_PAT:
+        required: true
 
 env:
   ROM_FILENAME: "Automobili Lamborghini (USA).z64"

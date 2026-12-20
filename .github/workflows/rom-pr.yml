@@ -42,9 +42,11 @@ jobs:
   validate-internal:
     needs: internal-gate
     uses: ./.github/workflows/rom-pr-build.yml
-    secrets: inherit
+    secrets:
+      ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
 
   validate-fork:
     needs: fork-gate
     uses: ./.github/workflows/rom-pr-build.yml
-    secrets: inherit
+    secrets:
+      ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}

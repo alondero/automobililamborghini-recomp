@@ -16,7 +16,8 @@ class RomPullRequestCiTests(unittest.TestCase):
         self.assertIn("vars.ROM_PR_APPROVAL_CONFIGURED", CALLER)
         self.assertIn("Configure required reviewers", CALLER)
         self.assertEqual(CALLER.count("uses: ./.github/workflows/rom-pr-build.yml"), 2)
-        self.assertEqual(CALLER.count("secrets: inherit"), 2)
+        self.assertNotIn("secrets: inherit", CALLER)
+        self.assertEqual(CALLER.count("ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}"), 2)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", CALLER)
         self.assertIn("github.event.pull_request.head.repo.full_name != github.repository && vars.ROM_PR_APPROVAL_CONFIGURED == 'true'", CALLER)
 
@@ -25,6 +26,7 @@ class RomPullRequestCiTests(unittest.TestCase):
         self.assertIn("ref: ${{ github.event.pull_request.head.sha }}", BUILD)
         self.assertIn("repository: ${{ vars.ROM_ASSETS_REPO }}", BUILD)
         self.assertIn("token: ${{ secrets.ROM_ASSETS_PAT }}", BUILD)
+        self.assertIn("ROM_ASSETS_PAT:\n        required: true", BUILD)
         self.assertIn("rm -rf rom-assets", BUILD)
         self.assertEqual(BUILD.count("persist-credentials: false"), 2)
         self.assertIn("bash build.sh", BUILD)
