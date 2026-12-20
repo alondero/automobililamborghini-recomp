@@ -472,6 +472,13 @@ vehicle oracle. `scenarios/steering-sweep.json` replays a stick sweep; run the
 executable with `LAMBO_STEERING_TRACE` and the `LAMBO_STEERING_*` overrides to
 compare modes, as in [Steering response](steering.md#verification).
 
+The Android graphics recovery instrumentation check also covers the launcher's
+pre-game graphics editor at the file boundary: valid resolution/MSAA/frame-rate
+writes, manual-rate validation, preservation of unknown settings, malformed JSON
+refusal, atomic replacement failure behavior, temporary cleanup, and rejection
+while the running game holds the graphics lock. It does not render the launcher
+dialog.
+
 The Android asset extraction check uses the installed debug APK's AssetManager
 and the launcher's real extraction code in empty cache storage. It checks all
 packaged runtime bytes, version refresh, cached reuse, and recovery when a font

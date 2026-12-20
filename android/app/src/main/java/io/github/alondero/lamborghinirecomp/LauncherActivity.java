@@ -14,16 +14,20 @@ import android.opengl.EGLSurface;
 import android.opengl.GLES20;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -63,6 +67,7 @@ public final class LauncherActivity extends Activity {
     private Button select;
     private final Button[] touchChoices = new Button[TouchOverlayPolicy.MODES.length];
     private TextView touchSummary;
+    private LauncherUi.Row graphics;
     private LauncherUi.Row driver;
     private LauncherUi.Row systemDriver;
     private LauncherUi.Row diagnostics;
@@ -76,7 +81,7 @@ public final class LauncherActivity extends Activity {
     private long reportedLaunch;
     private int insetLeft, insetTop, insetRight, insetBottom;
 
-    @Override protected void onResume() { super.onResume(); resumed = true; checkLastLaunch(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; showGraphicsSettings(); checkLastLaunch(); }
     @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onDestroy() {
         if (wdc != null) wdc.close();
@@ -93,6 +98,7 @@ public final class LauncherActivity extends Activity {
         buildList();
         showRomState();
         showDriver();
+        showGraphicsSettings();
         showTouchControls();
         arrange();
         // For a gamepad or keyboard, start on the main action.
@@ -241,6 +247,12 @@ public final class LauncherActivity extends Activity {
         gamepads.setPadding(0, ui.dp(4), 0, 0);
         touch.addView(gamepads);
         list.addView(touch);
+        list.addView(ui.divider());
+
+        list.addView(ui.sectionHeading("Graphics"));
+        graphics = ui.row("Graphics settings", "Resolution, anti-aliasing and frame rate used at the next game start.");
+        graphics.setOnClickListener(v -> showGraphicsDialog());
+        list.addView(graphics);
         list.addView(ui.divider());
 
         list.addView(ui.sectionHeading("Extra tracks"));
@@ -413,6 +425,113 @@ public final class LauncherActivity extends Activity {
         touchSummary.setText(TouchOverlayPolicy.summary(mode));
     }
 
+    private void showGraphicsSettings() {
+        try {
+            graphics.setState(GraphicsSettings.describe(GraphicsSettings.read(this)));
+        } catch (Exception error) {
+            graphics.setState("Cannot read current settings. Use low graphics settings first, or repair graphics.json.");
+        }
+    }
+
+    private Spinner graphicsSpinner(String[] labels, String[] keys, String selected, String description) {
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        int index = 0;
+        for (int i = 0; i < keys.length; i++) if (keys[i].equals(selected)) index = i;
+        spinner.setSelection(index);
+        spinner.setContentDescription(description);
+        return spinner;
+    }
+
+    private void addGraphicsField(LinearLayout form, String label, View field) {
+        TextView text = ui.text(label, 15, LauncherUi.INK, true);
+        text.setPadding(0, ui.dp(10), 0, ui.dp(4));
+        form.addView(text, fullWidth());
+        form.addView(field, fullWidth());
+    }
+
+    private void showGraphicsDialog() {
+        final GraphicsSettings.Values current;
+        try {
+            current = GraphicsSettings.read(this);
+        } catch (Exception error) {
+            status.setText(error.getMessage());
+            return;
+        }
+
+        String[] resolutionLabels = {"Automatic (follow display)", "2x original", "Original"};
+        String[] msaaLabels = {"Off", "2x", "4x", "8x"};
+        String[] refreshLabels = {"Display", "Original", "Manual"};
+        Spinner resolution = graphicsSpinner(resolutionLabels, GraphicsSettings.RESOLUTIONS, current.resolution, "Resolution");
+        Spinner msaa = graphicsSpinner(msaaLabels, GraphicsSettings.MSAA, current.msaa, "Anti-aliasing");
+        Spinner refreshRate = graphicsSpinner(refreshLabels, GraphicsSettings.REFRESH_RATES, current.refreshRate, "Frame rate");
+        EditText manualRate = new EditText(this);
+        manualRate.setInputType(InputType.TYPE_CLASS_NUMBER);
+        manualRate.setText(String.valueOf(current.manualRefreshRate));
+        manualRate.setContentDescription("Manual frame rate");
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(ui.dp(24), ui.dp(8), ui.dp(24), 0);
+        addGraphicsField(form, "Resolution", resolution);
+        addGraphicsField(form, "MS anti-aliasing", msaa);
+        addGraphicsField(form, "Frame rate", refreshRate);
+        addGraphicsField(form, "Manual frame rate, 20-240 fps (used only for Manual)", manualRate);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(form);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("Graphics settings")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null)
+            .create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String refresh = GraphicsSettings.REFRESH_RATES[refreshRate.getSelectedItemPosition()];
+            int manual;
+            try {
+                manual = Integer.parseInt(manualRate.getText().toString().trim());
+            } catch (NumberFormatException invalid) {
+                manualRate.setError("Enter a whole number from 20 to 240");
+                return;
+            }
+            if (manual < GraphicsSettings.MANUAL_MINIMUM || manual > GraphicsSettings.MANUAL_MAXIMUM) {
+                manualRate.setError("Enter a frame rate from 20 to 240");
+                return;
+            }
+            dialog.dismiss();
+            saveGraphicsSettings(new GraphicsSettings.Values(
+                GraphicsSettings.RESOLUTIONS[resolution.getSelectedItemPosition()],
+                GraphicsSettings.MSAA[msaa.getSelectedItemPosition()],
+                refresh,
+                manual));
+        });
+    }
+
+    private void saveGraphicsSettings(GraphicsSettings.Values values) {
+        setBusy(true);
+        status.setText("Saving graphics settings...");
+        IMPORTS.execute(() -> {
+            String message;
+            try {
+                GraphicsSettings.save(this, values);
+                message = "Graphics settings saved. They are used at the next game start.";
+            } catch (Exception error) {
+                message = "Could not save graphics settings: " + error.getMessage();
+            }
+            final String resultMessage = message;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                status.setText(resultMessage);
+                showGraphicsSettings();
+                setBusy(false);
+            });
+        });
+    }
+
     private void setBusy(boolean busy) {
         this.busy = busy;
         progress.setVisibility(busy ? View.VISIBLE : View.INVISIBLE);
@@ -421,6 +540,7 @@ public final class LauncherActivity extends Activity {
             choice.setEnabled(!busy);
             choice.setAlpha(busy ? LauncherUi.DISABLED : 1f);
         }
+        graphics.setEnabled(!busy);
         driver.setEnabled(!busy);
         systemDriver.setEnabled(!busy);
         diagnostics.setEnabled(!busy);
@@ -444,6 +564,7 @@ public final class LauncherActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 status.setText(resultMessage);
+                showGraphicsSettings();
                 setBusy(false);
             });
         });

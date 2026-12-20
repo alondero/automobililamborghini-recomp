@@ -4,11 +4,7 @@ import android.content.Context;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.CopyOption;
 import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import org.json.JSONObject;
 import org.json.JSONException;
 
@@ -18,29 +14,19 @@ final class GraphicsRecovery {
         apply(context, Files::move);
     }
 
-    // The move boundary lets tests exercise mounts without atomic-rename support.
-    interface MoveOperation {
-        void move(Path source, Path destination, CopyOption... options) throws IOException;
-    }
-
-    static void apply(Context context, MoveOperation move) throws Exception {
+    static void apply(Context context, GraphicsFiles.MoveOperation move) throws Exception {
         try (DriverImport.DriverLock lock = new DriverImport.DriverLock(context)) {
-            File directory = configDirectory(context);
+            File directory = GraphicsFiles.configDirectory(context);
             Files.createDirectories(directory.toPath());
             removeTemporaryFiles(directory);
             applyToDirectory(directory, move);
         }
     }
 
-    private static File configDirectory(Context context) {
-        // main.cpp sets XDG_CONFIG_HOME to filesDir; lambo_paths.h appends this name.
-        return new File(context.getFilesDir(), "LamborghiniRecomp");
-    }
-
     static void cleanupTemporaryFiles(Context context) {
         // Never delete another recovery's in-flight file, including across processes.
         try (DriverImport.DriverLock lock = new DriverImport.DriverLock(context)) {
-            removeTemporaryFiles(configDirectory(context));
+            removeTemporaryFiles(GraphicsFiles.configDirectory(context));
         } catch (Exception error) {
             android.util.Log.w("Lamborghini", "Graphics recovery cleanup deferred", error);
         }
@@ -51,13 +37,13 @@ final class GraphicsRecovery {
         if (files == null) return;
         for (File file : files) {
             String name = file.getName();
-            if (file.isFile() && name.startsWith("graphics-recovery-") && name.endsWith(".tmp"))
+            if (file.isFile() && (name.startsWith("graphics-recovery-") || name.startsWith("graphics-write-")) && name.endsWith(".tmp"))
                 Files.deleteIfExists(file.toPath());
         }
     }
 
     // The caller holds the game lock through backup and publication.
-    private static void applyToDirectory(File directory, MoveOperation move) throws Exception {
+    private static void applyToDirectory(File directory, GraphicsFiles.MoveOperation move) throws Exception {
         File config = new File(directory, "graphics.json");
         JSONObject values = new JSONObject();
         if (config.exists()) {
@@ -74,17 +60,6 @@ final class GraphicsRecovery {
         values.put("ds_option", 1);
         values.put("developer_mode", false);
         values.put("rt_shadows", false);
-        File temporary = File.createTempFile("graphics-recovery-", ".tmp", directory);
-        try {
-            Files.write(temporary.toPath(), values.toString(4).getBytes(StandardCharsets.UTF_8));
-            try {
-                move.move(temporary.toPath(), config.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                move.move(temporary.toPath(), config.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            temporary.delete();
-        }
+        GraphicsFiles.publish(directory, values, move);
     }
 }

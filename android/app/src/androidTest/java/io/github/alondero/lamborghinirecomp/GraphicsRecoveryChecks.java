@@ -55,8 +55,10 @@ public final class GraphicsRecoveryChecks {
             require(Arrays.equals(original, Files.readAllBytes(backup.toPath())), "exact backup");
 
             File orphan = new File(directory, "graphics-recovery-interrupted.tmp");
+            File editorOrphan = new File(directory, "graphics-write-interrupted.tmp");
             File unrelated = new File(directory, "graphics-recovery-not-temporary.json");
             Files.write(orphan.toPath(), new byte[]{1});
+            Files.write(editorOrphan.toPath(), new byte[]{3});
             Files.write(unrelated.toPath(), new byte[]{2});
 
             try (DriverImport.DriverLock lock = new DriverImport.DriverLock(context)) {
@@ -65,15 +67,58 @@ public final class GraphicsRecoveryChecks {
                 try { GraphicsRecovery.apply(context); }
                 catch (Exception expected) { rejected = true; }
                 require(rejected, "running game blocks recovery");
+                rejected = false;
+                try { GraphicsSettings.save(context, new GraphicsSettings.Values("Original", "MSAA4X", "Manual", 90)); }
+                catch (Exception expected) { rejected = true; }
+                require(rejected, "running game blocks launcher graphics edit");
                 require(Arrays.equals(before, Files.readAllBytes(config.toPath())), "locked file unchanged");
                 require(Arrays.equals(original, Files.readAllBytes(backup.toPath())), "locked backup unchanged");
                 GraphicsRecovery.cleanupTemporaryFiles(context);
-                require(orphan.isFile(), "cleanup respects active game/recovery lock");
+                require(orphan.isFile() && editorOrphan.isFile(), "cleanup respects active game/recovery lock");
             }
 
             GraphicsRecovery.cleanupTemporaryFiles(context);
-            require(!orphan.exists() && unrelated.isFile(), "cleanup only orphan recovery temporaries");
+            require(!orphan.exists() && !editorOrphan.exists() && unrelated.isFile(), "cleanup only orphan graphics temporaries");
             require(Arrays.equals(original, Files.readAllBytes(backup.toPath())), "cleanup preserves backup");
+
+            GraphicsSettings.save(context, new GraphicsSettings.Values("Original", "MSAA4X", "Manual", 90));
+            values = read(config);
+            require(values.getString("res_option").equals("Original"), "launcher resolution write");
+            require(values.getString("msaa_option").equals("MSAA4X"), "launcher anti-aliasing write");
+            require(values.getString("rr_option").equals("Manual"), "launcher frame-rate write");
+            require(values.getInt("rr_manual_value") == 90, "launcher manual frame-rate write");
+            require(values.getJSONObject("future").getBoolean("enabled"), "launcher edit keeps unknown settings");
+            GraphicsSettings.Values edited = GraphicsSettings.read(context);
+            require(edited.resolution.equals("Original") && edited.msaa.equals("MSAA4X")
+                && edited.refreshRate.equals("Manual") && edited.manualRefreshRate == 90,
+                "launcher reads the saved settings");
+            require(GraphicsSettings.describe(edited).contains("Manual, 90 fps"), "launcher summary names manual rate");
+
+            byte[] beforeInvalid = Files.readAllBytes(config.toPath());
+            boolean invalidRejected = false;
+            try { GraphicsSettings.save(context, new GraphicsSettings.Values("Original", "MSAA4X", "Manual", 19)); }
+            catch (Exception expected) { invalidRejected = true; }
+            require(invalidRejected && Arrays.equals(beforeInvalid, Files.readAllBytes(config.toPath())),
+                "out-of-range manual rate leaves config unchanged");
+
+            Files.write(config.toPath(), "{broken".getBytes(StandardCharsets.UTF_8));
+            boolean malformedRejected = false;
+            try { GraphicsSettings.read(context); }
+            catch (Exception expected) { malformedRejected = true; }
+            require(malformedRejected, "launcher reports malformed settings");
+            malformedRejected = false;
+            try { GraphicsSettings.save(context, new GraphicsSettings.Values("Original", "MSAA4X", "Manual", 90)); }
+            catch (Exception expected) { malformedRejected = true; }
+            require(malformedRejected && new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8).equals("{broken"),
+                "launcher edit preserves malformed settings for recovery");
+
+            byte[] trailing = ("{\"res_option\":\"Auto\"} {\"res_option\":\"Original\"}").getBytes(StandardCharsets.UTF_8);
+            Files.write(config.toPath(), trailing);
+            malformedRejected = false;
+            try { GraphicsSettings.read(context); }
+            catch (Exception expected) { malformedRejected = true; }
+            require(malformedRejected && Arrays.equals(trailing, Files.readAllBytes(config.toPath())),
+                "launcher rejects trailing graphics JSON without discarding it");
 
             int[] moves = {0};
             GraphicsRecovery.apply(context, (source, destination, options) -> {
@@ -98,7 +143,7 @@ public final class GraphicsRecoveryChecks {
             } catch (IOException expected) { moveRejected = true; }
             require(moveRejected && moves[0] == 1, "other move failures do not trigger fallback");
             require(Arrays.equals(beforeMoveFailure, Files.readAllBytes(config.toPath())), "failed publication preserves config");
-            require(directory.listFiles((parent, name) -> name.startsWith("graphics-recovery-") && name.endsWith(".tmp")).length == 0,
+            require(directory.listFiles((parent, name) -> name.startsWith("graphics-") && name.endsWith(".tmp")).length == 0,
                 "failed publication removes temporary file");
 
             Files.write(config.toPath(), "{broken".getBytes(StandardCharsets.UTF_8));
