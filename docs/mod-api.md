@@ -41,8 +41,21 @@ the [smoke fixture](../tests/mods/smoke/smoke.c) supplies working examples. Save
 notifications are deferred from the SI bridge to this boundary so guest
 callbacks run on the game thread. An exit before another dispatch need not
 deliver a pending notification.
-[Per-mod save-file extensions](https://github.com/alondero/automobililamborghini-recomp/issues/21)
-are separate; per-mod configuration already persists difficulty/weather choices.
+Per-mod configuration already persists difficulty/weather choices.
+
+## Save-data boundary
+
+Version 1 intentionally has no per-mod save-file extension API. Configuration
+belongs in `mod_config/`; Controller Pak lifecycle notifications are not a
+custom payload format. No shipped package has state that requires a separate
+versioned cartridge-save payload, so arbitrary persistent guest memory remains
+outside the interface.
+
+A future extension needs a concrete consuming package before design. It must
+define payload versioning, ownership and size limits, behavior after package
+removal, migration across package versions, and interaction with developer RAM
+snapshots. Until that contract exists, mods must not store persistent state by
+reusing spare guest memory or another package's storage.
 
 ## Asset replacement boundary
 
