@@ -2057,10 +2057,11 @@ text = "{ extern void lambo_engine_sound_reset(void); lambo_engine_sound_reset()
 """
 
 UNSTUB = [
-    # Stage 0 boundary corrections: these three complete functions were race-stubbed only
+    # Stage 0 boundary corrections: these four complete functions were race-stubbed only
     # because their splat fragments branched across the seams. func_80040868 is a pure-RDRAM
     # leaf; func_8005F12C and func_80074AB8 have matching frames, no static escape, and callees
-    # that are already emitted or native-routed.
+    # that are already emitted or native-routed; func_8007F5F0 is an independently called
+    # helper with a matching frame after absorbing its mid-expression tail.
     "func_80040868",
     "func_8005F12C",
     "func_80074AB8",

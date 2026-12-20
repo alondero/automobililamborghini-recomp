@@ -1,5 +1,7 @@
 """ROM-backed boundary evidence used to correct split function declarations."""
 from pathlib import Path
+import struct
+import tempfile
 import unittest
 
 from tools.boundary_analysis import (
@@ -128,6 +130,63 @@ class InstructionEncodingTests(unittest.TestCase):
         self.assertEqual(encode_addiu(8, 8, -0x1234), 0x2508EDCC)
         self.assertEqual(encode_ori(8, 8, 0x1234), 0x35081234)
         self.assertEqual(encode_jal(0x80012340) >> 26, 3)
+
+
+class FallthroughShapeTests(unittest.TestCase):
+    BASE = 0x80001000
+    TARGET = BASE + 0x20
+
+    def analysis_for(self, instructions):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        rom = bytearray(0x40)
+        for offset, instruction in instructions.items():
+            struct.pack_into(">I", rom, offset, instruction)
+        (root / "fixture.z64").write_bytes(rom)
+        (root / "symbols.toml").write_text(
+            "[[section]]\n"
+            'name = ".text"\n'
+            "rom = 0\n"
+            "vram = 0x80001000\n"
+            "size = 0x40\n"
+            "functions = []\n",
+            encoding="utf-8",
+        )
+        return BoundaryAnalysis(root / "symbols.toml", root / "fixture.z64")
+
+    def entry_shape(self, instructions):
+        return self.analysis_for(instructions).fallthrough_shape(self.TARGET, 4)
+
+    def test_normal_fallthrough_is_not_blocked(self):
+        shape = self.entry_shape({
+            0x18: 0,
+            0x1C: 0,
+            0x20: 0,
+        })
+        self.assertFalse(shape["entry_is_delay_slot"])
+        self.assertFalse(shape["entry_blocked_by_unconditional_control"])
+        self.assertTrue(shape["entry_can_fall_through"])
+
+    def test_instruction_after_unconditional_branch_is_its_delay_slot(self):
+        shape = self.entry_shape({
+            0x18: 0,
+            0x1C: encode_branch(4, 1),
+            0x20: 0,
+        })
+        self.assertTrue(shape["entry_is_delay_slot"])
+        self.assertFalse(shape["entry_blocked_by_unconditional_control"])
+        self.assertTrue(shape["entry_can_fall_through"])
+
+    def test_instruction_after_branch_delay_slot_does_not_fall_through(self):
+        shape = self.entry_shape({
+            0x18: encode_branch(4, 1),
+            0x1C: 0,
+            0x20: 0,
+        })
+        self.assertFalse(shape["entry_is_delay_slot"])
+        self.assertTrue(shape["entry_blocked_by_unconditional_control"])
+        self.assertFalse(shape["entry_can_fall_through"])
 
 
 @unittest.skipUnless(ROM.exists(), "USA ROM not present")

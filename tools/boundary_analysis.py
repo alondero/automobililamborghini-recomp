@@ -28,7 +28,6 @@ SP = 29
 RA = 31
 POINTER_FLOOR = 0x80000000
 POINTER_CEILING = 0x80900000
-MATERIALIZATION_WINDOW = 12
 
 
 def sign_extend16(value: int) -> int:
@@ -318,11 +317,12 @@ class BoundaryAnalysis:
     def stored_refs_for(self, target: int) -> list[dict]:
         refs = []
         for offset in self.stored_word_positions.get(target, []):
+            table_run_length = self.table_run_length(offset)
             refs.append({
                 "rom_offset": offset,
                 "vram": self.vram_for_rom_offset(offset),
-                "table_like": self.table_run_length(offset) >= 2,
-                "table_run_length": self.table_run_length(offset),
+                "table_like": table_run_length >= 2,
+                "table_run_length": table_run_length,
             })
         return refs
 
@@ -383,9 +383,9 @@ class BoundaryAnalysis:
             entry_before_before = self.read_word(vram - 8)
         entry_is_delay_slot = entry_before is not None and has_delay_slot(entry_before)
         blocked_by_unconditional = (
-            entry_is_delay_slot
+            not entry_is_delay_slot
             and entry_before_before is not None
-            and is_unconditional_control(entry_before)
+            and is_unconditional_control(entry_before_before)
         )
         end = vram + size
         final_instruction = self.read_word(end - 4)

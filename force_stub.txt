@@ -37,7 +37,7 @@
 # range violation. A scanner missing the branch-likely or COP1 forms reports no target
 # for a function that has one; tests/test_force_stub.py pins each form.
 #
-# None of these is a native replacement: measured 2026-10-29, none is in the generated
+# None of these is a native replacement: measured 2026-12-20, none is in the generated
 # `ignored` list, none is renamed to a libultra symbol, and none appears in
 # src/libultra_stubs.c. Every entry is emitted with an empty body.
 #
