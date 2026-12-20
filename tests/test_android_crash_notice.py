@@ -4,7 +4,6 @@ The decision (CrashNotice.java, no Android dependency) is compiled with the host
 javac and run by tests/android/CrashNoticeTest.java; that part is skipped
 without a JDK. The source checks below need no JDK.
 """
-import re
 import shutil
 import subprocess
 import tempfile

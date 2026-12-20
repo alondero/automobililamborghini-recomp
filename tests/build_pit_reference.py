@@ -12,7 +12,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from race_field_patches import references
+from race_field_patches import references  # noqa: E402
 
 
 def build(recompiler, output):
@@ -32,7 +32,8 @@ def build(recompiler, output):
     for section in sections:
         symbol_text += "[[section]]\n"
         for key, value in section.items():
-            if key != "functions": symbol_text += f"{key}={json.dumps(value)}\n"
+            if key != "functions":
+                symbol_text += f"{key}={json.dumps(value)}\n"
         symbol_text += "functions=[\n" + ",\n".join(
             '{name=' + json.dumps(f["name"]) + f',vram={f["vram"]},size={f["size"]}' + '}'
             for f in section["functions"] if f == target or f["name"] in callees) + "\n]\n"

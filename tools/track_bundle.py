@@ -387,7 +387,7 @@ def _road_bundle(document, radius, half_width, route, title, standalone=False):
         origin = route.row_origin(row, rows) if packed_rows else (0, 0)
         low = tuple(max(-32767, min(32767, v)) for v in origin)
         struct.pack_into('>hh', segments, row * 64 + 16, *low)
-        residual = tuple(v - l for v, l in zip(origin, low))
+        residual = tuple(v - lowpart for v, lowpart in zip(origin, low))
         if packed_rows:
             struct.pack_into('>II', vertices, metadata, 0x57444332, route.map_percent)
             struct.pack_into('>ii', vertices, metadata + 8 + row * 8, *residual)

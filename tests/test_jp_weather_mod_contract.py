@@ -13,8 +13,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import audit_jp_weather as audit
-from gen_mod_patch_guards import protected_addresses
+import audit_jp_weather as audit  # noqa: E402
+from gen_mod_patch_guards import protected_addresses  # noqa: E402
 
 
 def load_toml(name):

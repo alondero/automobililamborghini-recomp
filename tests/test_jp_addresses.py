@@ -9,8 +9,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-import audit_jp_addresses as audit
-import gen_jp_syms_toml as gen
+import audit_jp_addresses as audit  # noqa: E402
+import gen_jp_syms_toml as gen  # noqa: E402
 
 
 def immediate(op, rt, rs, value):

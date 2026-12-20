@@ -27,7 +27,7 @@ def analyze_trace(file_path, limit=20):
     for i, line in enumerate(lines):
         clean_line = line.strip()
         line_counts[clean_line] += 1
-        
+
         for name, pattern in patterns.items():
             match = pattern.search(line)
             if match:
@@ -36,7 +36,7 @@ def analyze_trace(file_path, limit=20):
                     start = max(0, i-2)
                     end = min(len(lines), i+3)
                     first_crash = lines[start:end]
-                
+
                 if name == 'STUB' or name == 'RSP' or name == 'FUNC_CALL':
                     results[name].append(match.group(1))
                 else:
@@ -45,11 +45,11 @@ def analyze_trace(file_path, limit=20):
     # Summarize results
     output = [f"--- Trace Analysis of {file_path} ---"]
     output.append(f"Total lines: {len(lines)}")
-    
+
     if first_crash:
         output.append("\n[!] FIRST CRASH/ERROR DETECTED:")
         output.extend([f"  {line.strip()}" for line in first_crash])
-    
+
     # Frequency Analysis
     output.append("\nTop 5 Most Frequent Lines:")
     for line, count in line_counts.most_common(5):
@@ -81,5 +81,5 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: python tools/trace_analyst.py <log_file>")
         sys.exit(1)
-    
+
     print(analyze_trace(sys.argv[1]))

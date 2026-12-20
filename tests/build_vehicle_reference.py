@@ -13,7 +13,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from race_field_patches import ROM_SHA256, references
+from race_field_patches import ROM_SHA256, references  # noqa: E402
 
 BODY_SHA256 = "03213bd6766ae072f5c6ef0e0797c552f5a1573ccc617fb0b1df4a089c4aad11"
 
