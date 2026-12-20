@@ -1,0 +1,61 @@
+schema_version = 1
+
+[project]
+name = "Automobili Lamborghini: Recompiled"
+target = "Automobili Lamborghini (USA), Nintendo 64"
+method = "Behavior-first guest-source reconstruction"
+symbols = "lamborghini.syms.toml"
+recompile_config = "lamborghini.us.toml"
+documentation = "docs/decompilation.md"
+
+[report]
+output = "docs/decompilation-progress/index.html"
+title = "Automobili Lamborghini decompilation progress"
+
+[[replacement]]
+symbol = "func_8006B470"
+label = "Pit-stop handler"
+unit = "pit-stop"
+status = "behavioral"
+source = "guest/pit_stop.c"
+documentation = "docs/automatic-pit-stops.md"
+verification = "5,120 deterministic ROM-oracle cases"
+
+[[replacement]]
+symbol = "func_8003F40C"
+label = "Vehicle selection, left"
+unit = "vehicle-selection"
+status = "behavioral"
+source = "guest/vehicle_select.c"
+documentation = "docs/guest-vehicle-select.md"
+verification = "7,614 deterministic ROM-oracle cases shared with the right handler"
+
+[[replacement]]
+symbol = "func_8003F56C"
+label = "Vehicle selection, right"
+unit = "vehicle-selection"
+status = "behavioral"
+source = "guest/vehicle_select.c"
+documentation = "docs/guest-vehicle-select.md"
+verification = "7,614 deterministic ROM-oracle cases shared with the left handler"
+absorbs = ["func_8003F5F0"]
+
+[[replacement]]
+symbol = "func_800427D4"
+label = "Pre-race menu input"
+unit = "menu-input"
+status = "behavioral"
+source = "guest/menu_input.c"
+documentation = "docs/menu-input.md"
+verification = "6,144 deterministic ROM-oracle updates"
+absorbs = ["func_80042C4C"]
+
+[[replacement]]
+symbol = "func_80019D20"
+label = "Linked-object vehicle updater"
+unit = "vehicle-update"
+status = "behavioral"
+source = "guest/vehicle_update.c"
+documentation = "docs/vehicle-source.md"
+verification = "2,304 deterministic ROM-oracle updates"
+absorbs = ["func_8001E01C"]

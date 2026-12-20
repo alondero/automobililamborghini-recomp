@@ -33,7 +33,8 @@ contains unnamed symbols, stubs, native hooks, and direct guest-memory access.
 
 Guest source replacements include the [pit handler](automatic-pit-stops.md),
 [vehicle selectors](guest-vehicle-select.md), [menu input](menu-input.md) and
-[vehicle update](vehicle-source.md).
+[vehicle update](vehicle-source.md). The [decompilation approach](decompilation.md)
+defines their long-term measurement and preservation direction.
 `guest/` C is compiled to MIPS by Clang/LLD and passed through N64Recomp.
 The host exposes settings/input queries and read-only diagnostics; guest source
 owns the game logic. Runtime
@@ -64,10 +65,11 @@ offsets into the emulated RDRAM image and use N64 byte order.
 | --- | --- | --- |
 | RecompiledFuncs/ | Generated and ignored | Change ROM/config inputs. Do not edit. |
 | src/aspMain.cpp | Generated and ignored | Change the RSP input or generation config. Do not edit. |
-| lamborghini.syms.toml, lamborghini.us.toml | Checked-in generated configuration copies | Regenerate with scripts/gen_syms_toml.py when the source symbol data changes. Review the diff. |
+| lamborghini.syms.toml, lamborghini.us.toml | Checked-in generated configuration copies | Regenerate with scripts/gen_syms_toml.py when the source symbol data or replacement registry changes. Review the diff. |
 | RecompiledFuncsJP/ | Generated and ignored; not linked yet | Change the Japanese inputs. Do not edit. |
-| lamborghini.jp.syms.toml, lamborghini.jp.toml | Checked-in generated configuration for the [Japanese cartridge](japanese-rom.md) | Regenerate with scripts/gen_jp_syms_toml.py after a USA symbol or patch-list change. Review the diff. |
+| lamborghini.jp.syms.toml, lamborghini.jp.toml | Checked-in generated configuration for the [Japanese cartridge](japanese-rom.md) | Regenerate with scripts/gen_jp_syms_toml.py after a USA symbol, patch-list, or replacement-registry change. Review the diff. |
 | dump.toml, scripts/n64recomp_race.toml | Hand-maintained generation inputs | Record evidence for every symbol, hook, split, stub, or ignored function. |
+| decompilation.toml | Hand-maintained complete-replacement registry | Keep primary symbols, absorbed split fragments, evidence links, and verification status current; generation scripts and the progress report both read it. |
 | guest/ | Hand-written guest C, layouts and linker symbols | Compile through cmake/GuestPatches.cmake; verify behavior against the ROM oracle. |
 | build/guest/ | Generated and ignored | Rebuild from guest source. Do not edit. |
 | src/ | Hand-written port and tests | Preserve guest layout, units, ownership, and thread assumptions. |

@@ -196,10 +196,10 @@ python -m unittest -v tests.test_jp_recompile
 
 `python scripts/gen_jp_syms_toml.py --check` compares instead of writing, and
 prints the ROM hashes it verified. `lamborghini.jp.toml` records a digest of
-the USA symbol table and configuration it was derived from. A test without
-ROMs fails when either has changed, so a USA change that was not carried
-across fails on every pull request. The other tests in
-`tests/test_jp_recompile.py` skip without both dumps, a built N64Recomp, or
+the USA symbol table, configuration, and guest-source replacement registry it
+was derived from. A test without ROMs fails when any have changed, so a USA
+change that was not carried across fails on every pull request. The other tests
+in `tests/test_jp_recompile.py` skip without both dumps, a built N64Recomp, or
 gcc. The release workflow runs them and fails if any skip.
 
 On Windows, run the recompile tests from a shell with the MinGW `bin`
