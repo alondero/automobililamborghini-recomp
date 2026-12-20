@@ -41,12 +41,18 @@ jobs:
 
   validate-internal:
     needs: internal-gate
+    permissions:
+      contents: read
+      issues: write
     uses: ./.github/workflows/rom-pr-build.yml
     secrets:
       ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
 
   validate-fork:
     needs: fork-gate
+    permissions:
+      contents: read
+      issues: write
     uses: ./.github/workflows/rom-pr-build.yml
     secrets:
       ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}

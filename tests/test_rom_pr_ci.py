@@ -18,6 +18,7 @@ class RomPullRequestCiTests(unittest.TestCase):
         self.assertEqual(CALLER.count("uses: ./.github/workflows/rom-pr-build.yml"), 2)
         self.assertNotIn("secrets: inherit", CALLER)
         self.assertEqual(CALLER.count("ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}"), 2)
+        self.assertEqual(CALLER.count("issues: write"), 3)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", CALLER)
         self.assertIn("github.event.pull_request.head.repo.full_name != github.repository && vars.ROM_PR_APPROVAL_CONFIGURED == 'true'", CALLER)
 
