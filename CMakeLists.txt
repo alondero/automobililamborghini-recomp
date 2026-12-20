@@ -167,12 +167,17 @@ if(BUILD_TESTING)
     add_test(NAME lambo_rt_sun_tasks COMMAND lambo_rt_sun_tests)
     add_test(NAME lambo_rt_sun_tasks_no_capture COMMAND lambo_rt_sun_tests --no-capture)
     add_executable(lambo_rt_production_logging_tests tests/test_rt_production_logging.cpp
-        src/lambo_rt_production.cpp)
+        src/lambo_rt_production.cpp src/lambo_rt_shadow_feedback.cpp)
     target_include_directories(lambo_rt_production_logging_tests PRIVATE src lib/rt64/include
         lib/rt64/src lib/rt64/src/contrib lib/rt64/src/contrib/hlslpp/include
         lib/rt64/src/contrib/plume lib/rt64/src/contrib/imgui)
     target_link_libraries(lambo_rt_production_logging_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_rt_production_logging COMMAND lambo_rt_production_logging_tests)
+    add_executable(lambo_rt_shadow_feedback_tests tests/test_rt_shadow_feedback.cpp
+        src/lambo_rt_shadow_feedback.cpp)
+    target_include_directories(lambo_rt_shadow_feedback_tests PRIVATE src)
+    target_link_libraries(lambo_rt_shadow_feedback_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_rt_shadow_feedback COMMAND lambo_rt_shadow_feedback_tests)
     add_executable(lambo_rt_material_tests tests/test_rt_material.cpp)
     target_include_directories(lambo_rt_material_tests PRIVATE src)
     add_test(NAME lambo_rt_material_policy COMMAND lambo_rt_material_tests)
@@ -1035,6 +1040,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_hud_texture_bounds.cpp
         src/lambo_sky_widescreen.cpp  # sky panorama policy for three/four-player views
         src/lambo_rt_shadows.cpp  # task-owned sunlight provenance diagnostics
+        src/lambo_rt_shadow_feedback.cpp # one-time player notice when production shadows decline
         src/lambo_interpolation.cpp
         src/lambo_no_lod.cpp   # per-segment scenery policy; see docs/no_lod_audit.md
         src/lambo_no_lod_policy.cpp # measured exceptions for synthesized PVS extras
@@ -1237,7 +1243,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             src/lambo_cheats.cpp
             src/ui/lambo_frontend_input.cpp src/controls/lambo_controls.cpp src/lambo_driving_assists.cpp src/lambo_steering.cpp
             src/lambo_input_gate.cpp
-            src/lambo_config.cpp src/lambo_player_name.cpp src/lambo_log.cpp src/lambo_file.cpp)
+            src/lambo_config.cpp src/lambo_player_name.cpp src/lambo_log.cpp src/lambo_file.cpp
+            src/lambo_rt_shadow_feedback.cpp)
         target_include_directories(lambo_frontend_settings_tests PRIVATE src ${SDL2_INCLUDE_DIRS})
         target_link_libraries(lambo_frontend_settings_tests PRIVATE
             recompui recompinput librecomp ultramodern rt64 Threads::Threads)

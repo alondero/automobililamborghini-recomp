@@ -22,6 +22,9 @@
 #include "hle/rt64_application.h"
 #include "hle/rt64_state.h"
 #include "render/rt64_texture_cache.h"
+#ifdef _WIN32
+#include "contrib/plume/plume_d3d12.h"
+#endif
 
 #include "ultramodern/ultramodern.hpp"
 #include "ultramodern/config.hpp"
@@ -36,6 +39,7 @@
 #include "lambo_sky_panorama.h"
 #include "lambo_render_aspect.h"
 #include "lambo_rt_shadows.h"
+#include "lambo_rt_shadow_feedback.h"
 #include "lambo_night.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
@@ -201,6 +205,25 @@ ultramodern::renderer::GraphicsApi map_graphics_api(RT64::UserConfiguration::Gra
     return ultramodern::renderer::GraphicsApi::Auto;
 }
 
+// Same support facts as RT64's sun-shadow device gate, queried once at setup so
+// the player does not have to reach a race before learning the device cannot run it.
+// Kept here rather than in the gate: this changes no admission or rendering behavior.
+bool missing_shadow_device_support(plume::RenderDevice* device) {
+#ifndef _WIN32
+    (void)device;
+    return false;
+#else
+    auto* native = dynamic_cast<plume::D3D12Device*>(device);
+    if (native == nullptr || native->d3d == nullptr) return true;
+    D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5{};
+    D3D12_FEATURE_DATA_SHADER_MODEL model{D3D_SHADER_MODEL_6_5};
+    return FAILED(native->d3d->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options5, sizeof(options5))) ||
+        options5.RaytracingTier < D3D12_RAYTRACING_TIER_1_1 ||
+        FAILED(native->d3d->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model, sizeof(model))) ||
+        model.HighestShaderModel < D3D_SHADER_MODEL_6_5 || !device->getCapabilities().raytracing;
+#endif
+}
+
 // GPU driver advisory: an out-of-date Intel driver trips RT64's
 // force-Vulkan workaround, and on Iris Xe that Vulkan driver immediately loses
 // the device (vkQueueSubmit VK_ERROR_DEVICE_LOST) -> a black screen with nothing
@@ -363,6 +386,14 @@ public:
         }
 
         LAMBO_LOG_INFO("rt64", "RT64 renderer initialised (api=%d)\n", (int)chosen_api);
+        const bool unvalidated_backend = chosen_api != ultramodern::renderer::GraphicsApi::D3D12;
+        const bool capability_missing = !unvalidated_backend && missing_shadow_device_support(app->device.get());
+        lambo::rt::shadow_feedback_note_backend(!unvalidated_backend);
+        lambo::rt::shadow_feedback_note_capability_missing(capability_missing);
+        if (lambo::config::rt_shadows()) {
+            if (unvalidated_backend) lambo::rt::shadow_feedback_report(lambo::rt::ShadowFeedbackKind::Backend);
+            else if (capability_missing) lambo::rt::shadow_feedback_report(lambo::rt::ShadowFeedbackKind::Capability);
+        }
         if (chosen_api != ultramodern::renderer::GraphicsApi::D3D12) {
             RT64::SetRenderEvidenceObserver(nullptr);
         }

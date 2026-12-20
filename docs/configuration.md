@@ -198,6 +198,12 @@ LAMBO_CONTROLLER_PAK_FILE
 LAMBO_PLAYER_CONFIG
 ~~~
 
+`LAMBO_RT_SHADOWS=1` or `0` is captured at launch and overrides the saved
+`rt_shadows` value until the next launch. While it is set, the Debug checkbox
+can still write the saved value, but the override decides whether ray-traced
+shadows are requested. It also wins over the Low hardware preset's saved
+`rt_shadows=false` change. See [Ray-traced sunlight shadows](rt-shadows.md).
+
 Developer-only variables are separate from the player settings contract. The
 most useful ones are:
 

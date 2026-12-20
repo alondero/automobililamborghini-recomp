@@ -1,5 +1,6 @@
 #include "lambo_rt_production.h"
 #include "lambo_rt_presented.h"
+#include "lambo_rt_shadow_feedback.h"
 #include "lambo_log.h"
 
 #include <cstdarg>
@@ -96,6 +97,16 @@ int main() {
         const auto count = lines.size();
         production.flush_lap_summary();
         require(lines.size() == count, "tail summary emitted twice");
+
+        // Player feedback is independent of debug logging: without this path a
+        // default log level would silently discard the D3D12 support reason.
+        lambo::rt::shadow_feedback_reset();
+        result.reason = "ray-query shadows require the validated D3D12 backend";
+        production.sunShadowResult(result);
+        const auto notice = lambo::rt::shadow_feedback_take();
+        require(notice && notice->kind == lambo::rt::ShadowFeedbackKind::Backend,
+            "backend support rejection did not reach player feedback without debug logging");
+        require(!lambo::rt::shadow_feedback_take(), "backend player feedback duplicated");
         std::puts("PASS: disabled diagnostics allocate nothing; debug cadence, formats and tail preserved");
         return 0;
     } catch (const std::exception& error) {

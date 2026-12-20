@@ -10,6 +10,10 @@ void open_low_hardware_review_prompt(const std::string& review_text,
                                      const std::function<void()>& apply_action,
                                      const std::function<void()>& cancel_action);
 
+// Returns false while another prompt owns the modal surface; callers keep the
+// notice queued and retry on a later render pass.
+bool show_ray_traced_shadow_feedback(const std::string& message);
+
 } // namespace lambo::ui
 
 #endif
