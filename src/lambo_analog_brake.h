@@ -3,9 +3,11 @@
 
 #include <cstdint>
 
+#include "lambo_pedal_bridge.h"
+
 namespace lambo::analog_brake {
 
-constexpr unsigned kPortCount = 4;
+constexpr unsigned kPortCount = pedal_bridge::kPortCount;
 
 // Host-input publication. effective_value is normalized to 0..1 and already
 // includes the digital B/keyboard fallback when analog mode is enabled.

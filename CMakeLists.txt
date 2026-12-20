@@ -598,6 +598,7 @@ if(BUILD_TESTING)
     add_executable(lambo_analog_throttle_tests
         tests/test_analog_throttle.cpp
         src/lambo_analog_throttle.cpp
+        src/lambo_pedal_bridge.cpp
         src/lambo_log.cpp
     )
     target_include_directories(lambo_analog_throttle_tests PRIVATE
@@ -610,6 +611,7 @@ if(BUILD_TESTING)
     add_executable(lambo_analog_brake_tests
         tests/test_analog_brake.cpp
         src/lambo_analog_brake.cpp
+        src/lambo_pedal_bridge.cpp
         src/lambo_log.cpp
     )
     target_include_directories(lambo_analog_brake_tests PRIVATE
@@ -639,6 +641,7 @@ if(BUILD_TESTING)
         src/lambo_file.cpp
         src/lambo_analog_throttle.cpp
         src/lambo_analog_brake.cpp
+        src/lambo_pedal_bridge.cpp
         src/lambo_input_gate.cpp
         src/lambo_log.cpp
     )
@@ -1003,6 +1006,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_cheats_runtime.cpp
         src/lambo_analog_throttle.cpp # host-to-guest throttle bridge + race hook
         src/lambo_analog_brake.cpp    # host-to-guest brake bridge + race hook
+        src/lambo_pedal_bridge.cpp    # shared pedal publication/probe state
         src/lambo_steering.cpp        # opt-in steering deadzone and direct response
         src/controls/lambo_controls.cpp
         src/ui/lambo_frontend.cpp

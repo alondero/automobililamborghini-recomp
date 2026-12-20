@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "7aebc132d76b66cb3c8507daee64c4584bfd2d9c809e8a20e06ed4b61a2b99ed",
+  "input_sha256": "4016ddae2c2b7f4a1c8d0cd7cfd830ae66e46c750124281308399aa7d9b41b9e",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -10,8 +10,6 @@
     {
       "usa": "0x80000000",
       "uses": {
-        "src/lambo_analog_brake.cpp": 1,
-        "src/lambo_analog_throttle.cpp": 1,
         "src/lambo_crash.cpp": 3,
         "src/lambo_graphics_task.cpp": 1,
         "src/lambo_harness_report.cpp": 2,
@@ -23,6 +21,7 @@
         "src/lambo_mod_guest.h": 2,
         "src/lambo_night.cpp": 1,
         "src/lambo_no_lod.cpp": 1,
+        "src/lambo_pedal_bridge.h": 1,
         "src/lambo_rain.cpp": 2,
         "src/lambo_rain_runtime.cpp": 3,
         "src/lambo_rt_shadows.cpp": 2,
@@ -1167,8 +1166,7 @@
     {
       "usa": "0x800A39DC",
       "uses": {
-        "src/lambo_analog_brake.cpp": 1,
-        "src/lambo_analog_throttle.cpp": 1,
+        "src/lambo_pedal_bridge.h": 1,
         "src/lambo_steering.cpp": 1
       },
       "status": "unresolved",
@@ -1177,9 +1175,8 @@
     {
       "usa": "0x800A39E0",
       "uses": {
-        "src/lambo_analog_brake.cpp": 1,
-        "src/lambo_analog_throttle.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
+        "src/lambo_pedal_bridge.h": 1,
         "src/lambo_replay_runtime.cpp": 1,
         "src/lambo_steering.cpp": 1
       },
@@ -1505,8 +1502,7 @@
     {
       "usa": "0x800CE6AA",
       "uses": {
-        "src/lambo_analog_brake.cpp": 1,
-        "src/lambo_analog_throttle.cpp": 1,
+        "src/lambo_pedal_bridge.h": 1,
         "src/lambo_race_field.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_steering.cpp": 1
