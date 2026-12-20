@@ -10,6 +10,7 @@
 #include "lambo_frontend_settings.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
+#include "lambo_rt_shadow_feedback.h"
 #include "lambo_frontend_input.h"
 #include "lambo_settings_prompts.h"
 #include "recompui/config.h"
@@ -156,6 +157,20 @@ void apply_graphics() {
     // developer_mode is not read here: the Debug tab owns it, and cfg starts
     // from current_graphics() so Apply carries the Debug tab's value through.
     lambo::config::apply_graphics(cfg);
+}
+
+void set_rt_shadows_with_feedback(bool enabled) {
+    lambo::config::set_rt_shadows(enabled);
+    // Renderer setup has already resolved automatic selection, fallback and
+    // device capabilities. Do not wait for a race workload before telling the
+    // player why a known-unsupported toggle cannot take effect.
+    if (enabled && lambo::config::rt_shadows()) {
+        if (lambo::rt::shadow_feedback_using_unvalidated_backend()) {
+            lambo::rt::shadow_feedback_report(lambo::rt::ShadowFeedbackKind::Backend);
+        } else if (lambo::rt::shadow_feedback_capability_missing()) {
+            lambo::rt::shadow_feedback_report(lambo::rt::ShadowFeedbackKind::Capability);
+        }
+    }
 }
 
 void boolean(Config& page, const std::string& id, const std::string& label,
@@ -475,12 +490,13 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     // on the diagnostic tab rather than Enhancements so a player does not read
     // them as a finished feature. Moving them changes no saved value: the
     // graphics.json keys above still belong to the port.
-    boolean(debug, "rt_shadows", "Ray-traced shadows (pre-alpha)", port::rt_shadows(), port::set_rt_shadows);
+    boolean(debug, "rt_shadows", "Ray-traced shadows (pre-alpha)", port::rt_shadows(), set_rt_shadows_with_feedback);
     debug.update_option_description("rt_shadows",
         "Pre-alpha: expect bugs and lighting issues at this stage. "
         "Replaces the car's shadow with sunlight shadows from the car and solid scenery. "
         "Needs DirectX 12 and a graphics card with ray tracing. "
-        "Works with every car on all six circuits in one-player races. Other scenes keep the original shadow.");
+        "Works with every car on all six circuits in one-player races. Other scenes keep the original shadow. "
+        "If it cannot run, a one-time message explains why.");
     // Each row's description is read on its own, so the warning repeats here
     // rather than relying on the toggle above.
     debug.add_enum_option("rt_shadow_rays", "Shadow quality",

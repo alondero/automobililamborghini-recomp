@@ -13,6 +13,7 @@
 
 #include "lambo_log.h"
 #include "lambo_rt_presented.h"
+#include "lambo_rt_shadow_feedback.h"
 
 namespace lambo::rt {
 
@@ -140,6 +141,12 @@ std::shared_ptr<const RT64::SunShadowWorkload> SunShadowProduction::sunShadow(co
             }
             log_car_light(pending.task.sequence, stats);
             if (!pending.result) {
+                // On known-unsupported hardware the device notice is the actionable
+                // reason; do not follow it with a second scene modal.
+                if (stats.gate == ShadowGate::UnsupportedScene && !shadow_feedback_using_unvalidated_backend() &&
+                        !shadow_feedback_capability_missing()) {
+                    shadow_feedback_report(ShadowFeedbackKind::Scene);
+                }
                 if (lambo_log_would_emit(LAMBO_LEVEL_DEBUG))
                     log_lap(lap_.count(false, "gate_" + std::to_string(uint32_t(stats.gate))));
                 LAMBO_LOG("rt-shadow", "task=%llu native: admission gate %u circuit=%d phase=%d players=%d mode=%d\n",
@@ -183,6 +190,8 @@ void SunShadowProduction::log_lap(const std::optional<LapSummary>& summary) {
 }
 
 void SunShadowProduction::sunShadowResult(const RT64::SunShadowFrameResult& result) noexcept {
+    // Support rejection is player-facing independent of debug logging.
+    shadow_feedback_report_result(result.reason ? result.reason : "");
     if (!lambo_log_would_emit(LAMBO_LEVEL_DEBUG)) return;
     // The renderer thread calls this while queue threads admit tasks, so every
     // member below is shared under mutex_.

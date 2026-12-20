@@ -3,12 +3,14 @@
 #include "lambo_frontend_settings.h"
 #include "lambo_launcher_menu.h"
 #include "lambo_frontend_overlay.h"
+#include "lambo_settings_prompts.h"
 #include "lambo_config.h"
 #include "lambo_mods.h"
 #include "lambo_startup.h"
 #include "lambo_reset.h"
 #include "lambo_wdc_setup.h"
 #include "lambo_wdc_track.h"
+#include "lambo_rt_shadow_feedback.h"
 #include "composites/ui_mod_menu.h"
 #include "elements/ui_icon_button.h"
 #include "recompui/recompui.h"
@@ -19,6 +21,7 @@
 #include "librecomp/game.hpp"
 #include "rt64_render_hooks.h"
 #include <atomic>
+#include <optional>
 #include "lambo_frontend_acceptance.h"
 
 // RecompFrontend's host contract. The renderer remains the port's RT64 context.
@@ -141,6 +144,14 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     if (lambo::wdc::take_baseline_warning()) {
         recompui::open_notification("World Driver Championship track unavailable",
             "Circuit 1’s data changed before the race. The game loaded the stock circuit.");
+    }
+    // Renderer queue threads post decline reasons here; this render callback is
+    // the thread that owns recompui state. Retain a notice locally while another
+    // modal is open rather than cancelling that modal.
+    static std::optional<lambo::rt::ShadowFeedback> rt_shadow_feedback;
+    if (!rt_shadow_feedback) rt_shadow_feedback = lambo::rt::shadow_feedback_take();
+    if (rt_shadow_feedback && show_ray_traced_shadow_feedback(rt_shadow_feedback->message)) {
+        rt_shadow_feedback.reset();
     }
     if (reset_button != nullptr) reset_button->set_enabled(ultramodern::is_game_started());
     // The runtime invokes its error callback before resetting its game status.

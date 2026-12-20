@@ -29,6 +29,19 @@ All three options are on the **Debug** tab, below Developer mode.
 `LAMBO_RT_SHADOWS` overrides `rt_shadows` at launch. The Low hardware preset
 turns the setting off. See [configuration](configuration.md#graphics-file).
 
+## Decline feedback
+
+When the setting is on but a device or scene gate keeps the native shadow, the
+game shows the reason in a modal message. A scene outside the validated one-player
+race set, a non-D3D12 backend, and a device without DXR 1.1 or Shader Model
+6.5 each produce at most one message per launch. The message is not part of
+the race HUD and does not repeat while driving. A working trace produces none.
+Transient acceleration-structure work is pending rather than a decline, so it
+does not produce one either.
+
+Every declined or pending frame keeps the native shadow. The message explains
+state only; it does not change the admission gate or the renderer fallback.
+
 ## Where shadows are used
 
 - One player, race state 8, in Time Trial, Arcade, Single Race or Championship

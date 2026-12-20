@@ -19,4 +19,15 @@ void open_low_hardware_review_prompt(const std::string& review_text,
         true);
 }
 
+bool show_ray_traced_shadow_feedback(const std::string& message) {
+    if (recompui::is_prompt_open()) return false;
+    recompui::open_info_prompt(
+        "Ray-traced shadows not active",
+        message,
+        "OK",
+        [] {},
+        recompui::ButtonStyle::Warning);
+    return true;
+}
+
 } // namespace lambo::ui
