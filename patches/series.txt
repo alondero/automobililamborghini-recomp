@@ -20,6 +20,7 @@
 0035-runtime-live-mod-discovery.patch
 0036-runtime-mod-handle-complete-type.patch
 0057-runtime-app-suspension.patch
+0072-runtime-config-validation.patch
 
 [lib/rt64]
 0006-rt64-interp-angular-velocity-matching.patch
@@ -83,6 +84,7 @@
 0067-recompfrontend-builtin-mod-rows.patch
 0068-recompfrontend-menu-touch.patch
 0071-recompfrontend-mod-install-guidance.patch
+0073-recompfrontend-config-validation.patch
 
 # SDL is fetched by scripts/build_android.py, not a submodule.
 [build-android/deps/SDL]

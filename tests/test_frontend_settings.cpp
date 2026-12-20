@@ -1,7 +1,9 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
+#include <cstdlib>
 #include "lambo_config.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
@@ -52,6 +54,14 @@ void open_low_hardware_review_prompt(const std::string& review_text,
     low_hardware_apply = apply_action;
     low_hardware_cancel = cancel_action;
 }
+}
+
+static void set_environment(const char* key, const std::string& value) {
+#if defined(_WIN32)
+    _putenv_s(key, value.c_str());
+#else
+    setenv(key, value.c_str(), 1);
+#endif
 }
 
 // The registered picker entries, so the test reads the port's preset table
@@ -164,6 +174,7 @@ int main(int argc, char** argv) {
             {"no_lod_circuit", {true, false, true, false, true, false}}};
         { std::ofstream file(path / "graphics.json"); file << initial; }
         lambo::config::load_and_apply_graphics();
+        set_environment("LAMBO_PLAYER_CONFIG", (path / "player.json").string());
         require(lambo::player::set_saved_name("RACER"), "driver cache fixture");
         lambo::ui::create_frontend_settings([] { recompui::config::create_mods_tab(); });
         // The option is registered default-off, so a normal build never turns
@@ -339,9 +350,57 @@ int main(int argc, char** argv) {
         require(lambo::player::saved_name() == "RACER", "unapplied name edit reached player.json");
         general.save_config();
         require(lambo::player::saved_name() == "CHAMPS", "applied name edit did not reach player.json");
+        for (const std::string invalid : {std::string{}, std::string("123"), std::string("ABCDEFGHIJKLM"), std::string("Caf\xC3\xA9")}) {
+            general.set_option_value("name", invalid);
+            require(!general.can_save(), "invalid player name did not disable saving");
+            require(general.get_option("name").description.find("Numbers, accents and symbols") != std::string::npos,
+                    "invalid player name did not explain the allowed characters");
+            require(!general.save_config(), "invalid player name committed");
+            require(general.take_save_rejection_option() == std::optional<std::string>{"name"},
+                    "invalid player name did not name the field needing correction");
+            require(lambo::player::saved_name() == "CHAMPS" &&
+                    std::get<std::string>(general.get_temp_option_value("name")) == invalid &&
+                    general.is_dirty(),
+                    "invalid player name did not preserve the typed edit");
+        }
+        general.set_option_value("name", std::string("  speed  racer  "));
+        require(general.can_save(), "valid player name stayed unsaveable");
+        require(general.get_option("name").description.find("Numbers, accents and symbols") == std::string::npos,
+                "valid player name kept the validation error");
+        require(general.save_config(), "valid normalized player name did not save");
+        require(lambo::player::saved_name() == "SPEED RACER" &&
+                std::get<std::string>(general.get_temp_option_value("name")) == "SPEED RACER",
+                "successful player name save did not show the normalized name");
+        general.set_option_value("name", std::string("WRITER"));
+        const std::string blocked_player_config = (path / "graphics.json" / "player.json").string();
+        const std::string player_config = (path / "player.json").string();
+        set_environment("LAMBO_PLAYER_CONFIG", blocked_player_config);
+        require(!general.save_config(), "player name write failure committed");
+        require(general.take_save_rejection_option() == std::optional<std::string>{"name"},
+                "player name write failure did not name the field needing correction");
+        require(lambo::player::saved_name() == "SPEED RACER" &&
+                std::get<std::string>(general.get_temp_option_value("name")) == "WRITER" &&
+                general.is_dirty(),
+                "player name write failure did not preserve the typed edit");
+        require(general.get_option("name").description.find("could not be written") != std::string::npos &&
+                general.get_option("name").description.find("Numbers, accents and symbols") == std::string::npos,
+                "player name write failure did not distinguish itself from invalid input");
+        set_environment("LAMBO_PLAYER_CONFIG", player_config);
+        require(general.save_config() && lambo::player::saved_name() == "WRITER",
+                "player name retry after restoring storage failed");
+        require(general.get_option("name").description.find("could not be written") == std::string::npos,
+                "successful player name retry kept the write error");
+        // An empty name that was never edited is the factory state, not a
+        // validation failure blocking unrelated General settings.
+        lambo::player::clear_saved_name();
+        lambo::ui::refresh_frontend_settings();
+        require(std::get<std::string>(general.get_option_value("name")).empty() &&
+                std::get<std::string>(general.get_temp_option_value("name")).empty() &&
+                general.get_option("name").description.find("Numbers, accents and symbols") == std::string::npos,
+                "clearing the player file did not restore the empty factory name");
         // A pending rumble edit must not stop an external name save appearing.
         general.set_option_value("rumble_strength", 60.0);
-        require(general.is_dirty(), "rumble edit should be pending");
+        require(general.is_dirty() && general.can_save(), "unchanged empty player name blocked a rumble edit");
         lambo::player::set_saved_name("CHAMPER");
         lambo::ui::refresh_frontend_settings();
         require(std::get<std::string>(general.get_temp_option_value("name")) == "CHAMPER",

@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include "json/json.hpp"
@@ -171,10 +172,16 @@ std::string saved_name() {
     return load_saved_name();
 }
 
-bool set_saved_name(const std::string& name) {
+std::optional<std::string> normalize_saved_name(const std::string& name) {
     const std::string normalized = normalize_input(name);
-    if (!valid_name(normalized)) return false;
-    return save_name(normalized);
+    if (!valid_name(normalized)) return std::nullopt;
+    return normalized;
+}
+
+bool set_saved_name(const std::string& name) {
+    const std::optional<std::string> normalized = normalize_saved_name(name);
+    if (!normalized) return false;
+    return save_name(*normalized);
 }
 
 void clear_saved_name() {

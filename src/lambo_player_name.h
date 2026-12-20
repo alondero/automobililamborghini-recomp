@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #ifdef __cplusplus
+#include <optional>
 #include <string>
 
 namespace lambo {
@@ -14,6 +15,9 @@ namespace player {
 // space, 1-12 characters; lowercase input is uppercased. Used by the General
 // options page and the launcher so the name is visible outside the game.
 std::string saved_name();
+// Normalize free input and return nullopt when it cannot fit the ROM keyboard's
+// uppercase A-Z/space, 1-12 character vocabulary.
+std::optional<std::string> normalize_saved_name(const std::string& name);
 bool set_saved_name(const std::string& name);
 void clear_saved_name();
 // Explicitly refresh player.json after an external file-change notification.

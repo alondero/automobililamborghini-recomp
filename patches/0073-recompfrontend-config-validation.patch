@@ -1,0 +1,128 @@
+diff --git a/recompui/src/config/ui_config.cpp b/recompui/src/config/ui_config.cpp
+--- a/recompui/src/config/ui_config.cpp
++++ b/recompui/src/config/ui_config.cpp
+@@ -76,8 +76,8 @@ namespace recompui {
+                         "Apply",
+                         "Discard",
+                         [id, close_context]() {
+-                            config::get_config(id).save_config();
+-                            if (close_context == TabCloseContext::ModalClose) {
++                            if (config::get_config(id).save_config() &&
++                                    close_context == TabCloseContext::ModalClose) {
+                                 config::close();
+                             }
+                         },
+diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/config/ui_config_page_options_menu.cpp
+--- a/recompui/src/config/ui_config_page_options_menu.cpp
++++ b/recompui/src/config/ui_config_page_options_menu.cpp
+@@ -1,5 +1,6 @@
+ #include "ui_config_page_options_menu.h"
+ 
++#include <optional>
+ 
+ namespace recompui {
+ 
+@@ -99,6 +100,10 @@ void ConfigPageOptionsMenu::perform_option_render_updates() {
+     config->clear_config_option_updates();
+ }
+ 
++bool ConfigPageOptionsMenu::can_apply() {
++    return config->is_dirty() && config->can_save();
++}
++
+ void ConfigPageOptionsMenu::process_event(const Event &e) {
+     switch (e.type) {
+     case EventType::Hover: {
+@@ -109,11 +114,16 @@ void ConfigPageOptionsMenu::process_event(const Event &e) {
+         break;
+     }
+     case EventType::Update: {
++        if (const std::optional<std::string> rejected_option = config->take_save_rejection_option()) {
++            if (ConfigOptionElement* element = get_element_from_option_id(*rejected_option)) {
++                element->focus_input();
++            }
++        }
+         if (apply_button != nullptr) {
+             bool apply_enabled = this->apply_button->is_enabled();
+-            bool is_dirty = config->is_dirty();
+-            if (apply_enabled != is_dirty) {
+-                apply_button->set_enabled(is_dirty);
++            bool can_apply_now = can_apply();
++            if (apply_enabled != can_apply_now) {
++                apply_button->set_enabled(can_apply_now);
+             }
+         }
+         perform_option_render_updates();
+@@ -143,14 +153,14 @@ void ConfigPageOptionsMenu::render_confirmation_footer() {
+     apply_button->set_as_primary_focus();
+     apply_button->add_pressed_callback([this]() {
+         this->config->save_config();
+-        this->apply_button->set_enabled(this->config->is_dirty());
++        this->apply_button->set_enabled(this->can_apply());
+     });
+ }
+ 
+ void ConfigPageOptionsMenu::on_set_option_value(const std::string &option_id, recomp::config::ConfigValueVariant value) {
+     config->set_option_value(option_id, value);
+     if (config->requires_confirmation && apply_button != nullptr) {
+-        apply_button->set_enabled(config->is_dirty());
++        apply_button->set_enabled(can_apply());
+     }
+ }
+ 
+diff --git a/recompui/src/config/ui_config_page_options_menu.h b/recompui/src/config/ui_config_page_options_menu.h
+--- a/recompui/src/config/ui_config_page_options_menu.h
++++ b/recompui/src/config/ui_config_page_options_menu.h
+@@ -31,6 +31,7 @@ namespace recompui {
+         ConfigOptionElement* get_element_from_option_id(const std::string &option_id);
+         void perform_option_render_updates();
+         void set_description_text(const std::string &text);
++        bool can_apply();
+     public:
+         ConfigPageOptionsMenu(
+             ResourceId rid,
+diff --git a/recompui/src/config/ui_config_option.h b/recompui/src/config/ui_config_option.h
+--- a/recompui/src/config/ui_config_option.h
++++ b/recompui/src/config/ui_config_option.h
+@@ -41,6 +41,7 @@ namespace recompui {
+         // required overrides
+         virtual void update_value() = 0;
+         virtual void update_disabled() = 0;
++        virtual void focus_input() { focus(); }
+         void update_hidden();
+         const std::string &get_option_id() { return option_id; }
+     };
+@@ -64,6 +65,9 @@ public:
+ 
+     void update_value() override;
+     void update_disabled() override;
++    void focus_input() override {
++        if (RadioOption* option = radio->get_current_option_element()) option->focus();
++    }
+ 
+     void update_enum_details();
+     void update_enum_disabled();
+@@ -87,6 +91,7 @@ public:
+ 
+     void update_value() override;
+     void update_disabled() override;
++    void focus_input() override { slider->focus(); }
+ };
+ 
+ class ConfigOptionString : public ConfigOptionElement {
+@@ -107,6 +112,7 @@ public:
+ 
+     void update_value() override;
+     void update_disabled() override;
++    void focus_input() override { text_input->focus(); }
+ };
+ 
+ class ConfigOptionBool : public ConfigOptionElement {
+@@ -127,6 +133,7 @@ public:
+ 
+     void update_value() override;
+     void update_disabled() override;
++    void focus_input() override { toggle->focus(); }
+ };
+ 
+ } // namespace recompui
