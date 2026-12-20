@@ -112,6 +112,14 @@ public final class GraphicsRecoveryChecks {
             require(malformedRejected && new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8).equals("{broken"),
                 "launcher edit preserves malformed settings for recovery");
 
+            byte[] trailing = ("{\"res_option\":\"Auto\"} {\"res_option\":\"Original\"}").getBytes(StandardCharsets.UTF_8);
+            Files.write(config.toPath(), trailing);
+            malformedRejected = false;
+            try { GraphicsSettings.read(context); }
+            catch (Exception expected) { malformedRejected = true; }
+            require(malformedRejected && Arrays.equals(trailing, Files.readAllBytes(config.toPath())),
+                "launcher rejects trailing graphics JSON without discarding it");
+
             int[] moves = {0};
             GraphicsRecovery.apply(context, (source, destination, options) -> {
                 moves[0]++;

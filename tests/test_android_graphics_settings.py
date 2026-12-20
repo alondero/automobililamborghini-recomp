@@ -52,6 +52,8 @@ class GraphicsSettingsSourceTests(unittest.TestCase):
         read_json = method_body(self.settings, r"static\s+JSONObject\s+readJson\s*\([^)]*\)\s*throws Exception\s*\{", keep_strings=True)
         self.assertIn("use low graphics settings first", read_json)
         self.assertIn("catch (JSONException invalid)", read_json)
+        self.assertIn("new JSONTokener(text)", read_json)
+        self.assertIn("tokener.nextClean() != 0", read_json)
 
     def test_launcher_shows_refreshes_and_saves_graphics_settings(self):
         build_list = method_body(self.launcher, r"private\s+void\s+buildList\s*\(\s*\)\s*\{", keep_strings=True)
@@ -71,6 +73,7 @@ class GraphicsSettingsSourceTests(unittest.TestCase):
             "launcher edit keeps unknown settings",
             "out-of-range manual rate leaves config unchanged",
             "launcher edit preserves malformed settings for recovery",
+            "launcher rejects trailing graphics JSON without discarding it",
             "running game blocks launcher graphics edit",
         ):
             self.assertIn(expected, self.instrumentation)
@@ -84,10 +87,12 @@ class GraphicsSettingsCompileTests(unittest.TestCase):
             "android/content/ContextWrapper.java": "package android.content; public class ContextWrapper extends Context { private final Context base; public ContextWrapper(Context base) { this.base = base; } public java.io.File getFilesDir() { return base == null ? super.getFilesDir() : base.getFilesDir(); } }",
             "android/util/Log.java": "package android.util; public class Log { public static int w(String tag,String msg,Throwable t) { return 0; } }",
             "org/json/JSONException.java": "package org.json; public class JSONException extends Exception { public JSONException(String message) { super(message); } }",
+            "org/json/JSONTokener.java": "package org.json; public class JSONTokener { public JSONTokener(String source) {} public char nextClean() throws JSONException { return 0; } }",
             "org/json/JSONObject.java": """package org.json;
 public class JSONObject {
  public JSONObject() {}
  public JSONObject(String source) throws JSONException {}
+ public JSONObject(JSONTokener tokener) throws JSONException {}
  public Object opt(String key) { return null; }
  public JSONObject put(String key, Object value) throws JSONException { return this; }
  public JSONObject put(String key, int value) throws JSONException { return this; }

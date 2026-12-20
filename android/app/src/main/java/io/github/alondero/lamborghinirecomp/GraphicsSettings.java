@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 /** Reads and edits the renderer settings the launcher exposes before Play. */
 final class GraphicsSettings {
@@ -73,7 +74,13 @@ final class GraphicsSettings {
 
     private static JSONObject readJson(File config) throws Exception {
         try {
-            return new JSONObject(new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8));
+            String text = new String(Files.readAllBytes(config.toPath()), StandardCharsets.UTF_8);
+            JSONTokener tokener = new JSONTokener(text);
+            JSONObject parsed = new JSONObject(tokener);
+            // JSONObject accepts the first object and otherwise ignores trailing
+            // text. Treat that trailing data as malformed rather than discarding it.
+            if (tokener.nextClean() != 0) throw new JSONException("Trailing data after graphics settings");
+            return parsed;
         } catch (JSONException invalid) {
             throw new Exception("Graphics settings cannot be read; use low graphics settings first", invalid);
         }
