@@ -1106,24 +1106,39 @@ static int application_main(int argc, char** argv) {
     if (rom_result == StartupRomResult::Failed) return 1;
     LAMBO_LOG("probe", "ROM validated; rom_hash matches\n");
 
-    const std::filesystem::path pak_path = config_dir / "lambo_controller_pak.mpk";
-    const std::string pak_path_string = path_to_utf8(pak_path);
-    std::filesystem::path active_pak_path = pak_path;
+    const std::filesystem::path legacy_pak_path = config_dir / "lambo_controller_pak.mpk";
+    const std::filesystem::path default_primary_pak_path = config_dir / "lambo_controller_pak.p1.mpk";
+    const std::string legacy_pak_path_string = path_to_utf8(legacy_pak_path);
+    std::filesystem::path active_pak_path = default_primary_pak_path;
+    bool exact_pak_file = false;
     if (!launch.controller_pak.empty()) {
         active_pak_path = path_from_utf8(launch.controller_pak);
+        exact_pak_file = true;
     } else if (launch.data_dir.empty()) {
 #if defined(_WIN32)
         if (const wchar_t* environment_path = _wgetenv(L"LAMBO_CONTROLLER_PAK_FILE");
-            environment_path != nullptr && environment_path[0] != L'\0')
+            environment_path != nullptr && environment_path[0] != L'\0') {
             active_pak_path = environment_path;
+            exact_pak_file = true;
+        }
 #else
         if (const char* environment_path = std::getenv("LAMBO_CONTROLLER_PAK_FILE");
-            environment_path != nullptr && environment_path[0] != '\0')
+            environment_path != nullptr && environment_path[0] != '\0') {
             active_pak_path = path_from_utf8(environment_path);
+            exact_pak_file = true;
+        }
 #endif
     }
     const std::string active_pak_path_string = path_to_utf8(active_pak_path);
-    lambo_pak_storage_configure(active_pak_path_string.c_str());
+    if (exact_pak_file) {
+        // The direct-file option and environment override keep their exact-file
+        // contract for port one; ports two-four are derived beside it.
+        lambo_pak_storage_configure(active_pak_path_string.c_str());
+    } else {
+        // The normal profile migrates port one to the per-port name lazily: the
+        // legacy file remains the read fallback until the first port-one save.
+        lambo_pak_storage_configure_ports(active_pak_path_string.c_str(), legacy_pak_path_string.c_str());
+    }
 
     if (!launch.import_save.empty()) {
         const char* import_path = launch.import_save.c_str();
@@ -1134,15 +1149,15 @@ static int application_main(int argc, char** argv) {
             return 2;
         }
         const bool source_is_destination =
-            std::filesystem::equivalent(path_from_utf8(import_path), pak_path, error);
+            std::filesystem::equivalent(path_from_utf8(import_path), active_pak_path, error);
         if (source_is_destination && !error) {
             LAMBO_LOG_INFO("pak", "selected save is already the active Controller Pak: %s\n",
-                           pak_path_string.c_str());
+                           active_pak_path_string.c_str());
         } else {
             error.clear();
-            if (std::filesystem::exists(pak_path)) {
-                const auto backup = unused_backup_path(pak_path);
-                std::filesystem::copy_file(pak_path, backup, error);
+            if (std::filesystem::exists(active_pak_path)) {
+                const auto backup = unused_backup_path(active_pak_path);
+                std::filesystem::copy_file(active_pak_path, backup, error);
                 if (error) {
                     const std::string backup_string = path_to_utf8(backup);
                     LAMBO_LOG_ERROR("pak", "cannot back up existing save to %s: %s\n",
@@ -1152,26 +1167,27 @@ static int application_main(int argc, char** argv) {
                 const std::string backup_string = path_to_utf8(backup);
                 LAMBO_LOG_INFO("pak", "backed up existing save to %s\n", backup_string.c_str());
             }
-            const LamboPakIoResult imported = lambo_pak_import_file(import_path, pak_path_string.c_str());
+            const LamboPakIoResult imported = lambo_pak_import_file(import_path, active_pak_path_string.c_str());
             if (!imported.ok) {
                 LAMBO_LOG_ERROR("pak", "import failed: %s\n", imported.error);
                 return 2;
             }
             LAMBO_LOG_INFO("pak", "imported %s to %s\n",
-                           lambo_pak_format_name(imported.format), pak_path_string.c_str());
+                           lambo_pak_format_name(imported.format), active_pak_path_string.c_str());
         }
     } else if (launch.controller_pak.empty() && launch.data_dir.empty() &&
-               !std::filesystem::exists(pak_path)) {
+               !std::filesystem::exists(active_pak_path) &&
+               !std::filesystem::exists(legacy_pak_path)) {
         // One-time migration for older builds, which accidentally stored the
         // default Controller Pak beside the executable/current working directory.
         const std::filesystem::path legacy = "lambo_controller_pak.mpk";
         if (std::filesystem::exists(legacy)) {
             const std::string legacy_string = path_to_utf8(legacy);
             const LamboPakIoResult migrated =
-                lambo_pak_import_file(legacy_string.c_str(), pak_path_string.c_str());
+                lambo_pak_import_file(legacy_string.c_str(), active_pak_path_string.c_str());
             if (migrated.ok)
                 LAMBO_LOG_INFO("pak", "migrated legacy %s save to %s\n",
-                               lambo_pak_format_name(migrated.format), pak_path_string.c_str());
+                               lambo_pak_format_name(migrated.format), active_pak_path_string.c_str());
             else
                 LAMBO_LOG_WARN("pak", "legacy save migration failed: %s\n", migrated.error);
         }

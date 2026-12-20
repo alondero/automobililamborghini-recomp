@@ -39,7 +39,8 @@ The main configuration and save files are:
 | mods.json | runtime | Enabled mods and package order. |
 | mod_config/ | runtime | Individual mod configuration. |
 | general.json | frontend | General settings. Also keeps a copy of the Player Name and Show launcher at startup options. |
-| lambo_controller_pak.mpk | port | The normal 32 KiB Controller Pak save image. |
+| lambo_controller_pak.p1.mpk … lambo_controller_pak.p4.mpk | port | The four per-controller-port 32 KiB Controller Pak save images. |
+| lambo_controller_pak.mpk | port | Legacy port-one image. It is read as a fallback and kept for compatibility. |
 
 Logs use the state directory, not the Linux config directory:
 
@@ -297,8 +298,15 @@ Apply/Discard where the frontend shows those buttons.
 ## Save formats
 
 The game uses a Controller Pak. The port can import raw 32 KiB .mpk/.pak,
-four-port .mpk, Mupen64Plus-Next .srm, and DexDrive .n64 containers. The port
-uses controller port one. --import-save leaves the source untouched and backs
-up an existing port save before replacing it.
+four-port .mpk, Mupen64Plus-Next .srm, and DexDrive .n64 containers. Each
+controller port now writes its own image: `lambo_controller_pak.p1.mpk` through
+`lambo_controller_pak.p4.mpk`. An older `lambo_controller_pak.mpk` remains a
+port-one read fallback; the first port-one save writes its loaded contents into
+the new image without rewriting the legacy file. `--import-save` leaves the
+source untouched and backs up an existing port-one save before replacing it.
+
+`--controller-pak PATH` and `LAMBO_CONTROLLER_PAK_FILE` keep their exact-file
+contract for port one. Ports two-four then use sibling files formed by inserting
+`.p2`, `.p3` or `.p4` before the extension.
 
 The port does not use a 2 KiB cartridge EEPROM file for this game.

@@ -32,8 +32,8 @@ event; handlers should restore any rounding mode they change before returning.
 | `lambo_on_race_end_v1` | None | Before body-pool initialization or the first observed dispatch outside state 8; handles remain valid during the callback. |
 | `lambo_on_racer_added_v1` | Handle, one-based entrant | An entrant first appears in the race mapping. |
 | `lambo_on_racer_removed_v1` | Handle, one-based entrant | Before its extension memory is released and handle invalidated. |
-| `recomp_on_load` | None | First dispatch after the SI bridge initializes the Controller Pak image from disk or formats a fresh image. |
-| `recomp_on_save` | None | First dispatch after accepted Controller Pak RAM writes have been queued for persistence. Multiple block writes coalesce. This is not a disk-completion or whole-save-transaction event. |
+| `recomp_on_load` | None | First dispatch after the SI bridge initializes any port's Controller Pak image from disk or formats a fresh image. |
+| `recomp_on_save` | None | First dispatch after accepted Controller Pak RAM writes on any port have been queued for persistence. Multiple block writes coalesce. This is not a disk-completion or whole-save-transaction event. |
 | `lambo_on_state_restored_v1` | None | First dispatch after a developer RAM restore, after old race handles/extensions are invalidated and before fresh race discovery. |
 
 Callbacks use the runtime's `.recomp_callback.*:<event>` section convention;

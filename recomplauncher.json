@@ -85,6 +85,10 @@
     ]
   },
   "saves": [
+    "{data}/lambo_controller_pak.p1.mpk",
+    "{data}/lambo_controller_pak.p2.mpk",
+    "{data}/lambo_controller_pak.p3.mpk",
+    "{data}/lambo_controller_pak.p4.mpk",
     "{data}/lambo_controller_pak.mpk"
   ],
   "mods": {

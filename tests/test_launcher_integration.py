@@ -47,7 +47,13 @@ class LauncherManifestTests(unittest.TestCase):
         self.assertEqual(data["system"]["linux"]["graphics"], {"vulkan": "1.2"})
         self.assertEqual(data["config"][0]["format"], "json")
         self.assertEqual(data["config"][0]["file"], [{"path": "{data}/graphics.json"}])
-        self.assertEqual(data["saves"], ["{data}/lambo_controller_pak.mpk"])
+        self.assertEqual(data["saves"], [
+            "{data}/lambo_controller_pak.p1.mpk",
+            "{data}/lambo_controller_pak.p2.mpk",
+            "{data}/lambo_controller_pak.p3.mpk",
+            "{data}/lambo_controller_pak.p4.mpk",
+            "{data}/lambo_controller_pak.mpk",
+        ])
         self.assertEqual(data["folders"]["logs"], [{"path": "{data}/logs"}])
         self.assertEqual(data["mods"], {"loader": "nrm", "data": "LamborghiniRecomp"})
         for setting in data["settings"]:
