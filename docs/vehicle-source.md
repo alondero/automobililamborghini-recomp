@@ -46,7 +46,8 @@ throttle demand, brake demand/latch, steering work and accumulator updates.
 | --- | --- |
 | 0, throttle | Bit 31 selects analog input, bit 30 requests diagnostics, low 16 bits are normalized demand 0..65535. |
 | 1, brake | The same packed representation for brake demand. |
-| 2, steering | Low byte is deadzone 0..20, bit 8 selects direct response. |
+| 2, steering | Low byte is deadzone 0..20, bit 8 selects direct response, bit 9 enables the host input transformation query. |
+| 3, steering input | Bits 8-15 pass the signed raw stick byte, bit 16 marks direct mode, and bit 17 marks the one query per steering update that may advance smoothing. The host returns the shaped/smoothed signed stick value. |
 
 The throttle query remains at both the pre-digital capture and common merge,
 preserving the existing sampling points. Brake rises by one demand unit per

@@ -10,7 +10,7 @@ hooks described below are historical evidence for the independent parity oracle.
 The host publishes settings and records read-only traces; guest code owns the
 steering work and accumulator writes.
 
-The Driving tab offers four optional steering settings for player one. Every
+The Driving tab offers seven optional steering settings for player one. Every
 default is the original game. Nothing changes until you move a setting.
 
 ## Player settings
@@ -21,6 +21,9 @@ default is the original game. Nothing changes until you move a setting.
 | Game steering deadzone | 4 | Stick units the game ignores at center. 4 is the original game. |
 | Steering sensitivity | 1.00 | Fraction of stick travel passed to the game after the deadzone. Lower values make full stick turn less sharply. |
 | Steering response curve | 1.00 | Input exponent after the deadzone. Above 1 is finer near center; below 1 is sharper. Ignored while Direct steering response is on. |
+| Steering smoothing | Off | Limits how quickly the shaped stick input can change. Off is instant passthrough. |
+| Steering attack rate | 8 | Stick units per update while turning further into a corner. Higher is faster. |
+| Steering centering rate | 16 | Stick units per update while returning toward center or reversing. Higher is faster. |
 
 These settings are global for player one and are stored with the Driving tab,
 like the pedal settings. They are not part of a controller profile, because
@@ -99,6 +102,14 @@ stock.
   to integer stick units. Inputs inside the deadzone remain unchanged, so the
   guest still returns zero there and the deadzone edge still starts at curve
   entry 0 rather than leaving a center gap.
+- Optional smoothing runs host-side after gain/exponent shaping and before the
+  guest deadzone remap. It is counted in steering updates, never wall-clock
+  time. The updater's first input query advances the limiter once; the second
+  query used by direct mode reuses the same frame's value. Attack rate applies
+  while steering magnitude grows, and centering rate applies while returning
+  toward center. A reversal first releases through center, then uses the
+  attack rate on the following update. Off mode returns the shaped input
+  immediately.
 - Direct mode bypasses the exponent but keeps sensitivity gain. The exponent
   and direct response are alternative shaping modes; direct still uses the
   ROM's curve table.
@@ -115,13 +126,16 @@ Direct mode keeps the game's curve, so its full lock is still 25 (Novice) or
 
 Settings cross threads once: the Driving tab publishes them under a mutex and
 the game thread copies them per call. All guest access is on the game thread.
-These are fixed-address bridges into generated code. A decompiled, named
+Smoothing output advances only there; publication uses an atomic reset when
+the option is turned off. These are fixed-address bridges into generated code.
+A decompiled, named
 steering function with a settings parameter would replace both hooks.
 
 ### Settings storage
 
 The Driving tab stores `steering_direct`, `steering_game_deadzone`,
-`steering_sensitivity` and `steering_exponent` in
+`steering_sensitivity`, `steering_exponent`, `steering_smoothing`,
+`steering_smoothing_attack` and `steering_smoothing_release` in
 `driving-controls.json` (defaults and ranges in
 [Configuration](configuration.md#driving-controls-file)). Out-of-range values
 are clamped. They share the Driving tab's file rather than `graphics.json` so
@@ -135,13 +149,16 @@ Headless overrides win over the saved values:
 | `LAMBO_STEERING_DEADZONE` | game deadzone, 0-20 |
 | `LAMBO_STEERING_SENSITIVITY` | steering gain, 0.25-1 |
 | `LAMBO_STEERING_EXPONENT` | response exponent, 0.5-3 |
+| `LAMBO_STEERING_SMOOTHING` | `1` or `0` |
+| `LAMBO_STEERING_ATTACK` | smoothing attack rate, 1-80 stick units/update |
+| `LAMBO_STEERING_RELEASE` | smoothing centering rate, 1-80 stick units/update |
 | `LAMBO_STEERING_TRACE` | CSV path: one row per player-one update |
 
 Trace columns: `update, raw, shaped, selector, index, curve, authored, demand,
 accumulator, speed, direct`. `raw` is the physical stick byte, `shaped` is the
-value after gain/curve shaping (or `raw` when shaping is off), `authored` is
-the game's value before direct mode, and `demand` is what is stored to
-`vehicle+0xB2`.
+value after gain/curve shaping and smoothing (or `raw` when both are off),
+`authored` is the game's value before direct mode, and `demand` is what is
+stored to `vehicle+0xB2`.
 
 ## Limits
 
@@ -149,7 +166,7 @@ the game's value before direct mode, and `demand` is what is stored to
 - RecompFrontend's General-tab joystick deadzone still applies to the stick
   before the game reads it.
 - A replay records the stick but not these settings. Replay a recording with
-  the same game deadzone and direct-mode setting.
+  the same game deadzone, direct-mode, shaping and smoothing settings.
 - Direct mode removes the game's own protection against sudden steering at
   speed. That is the point of the option, but it can make high-speed driving
   harder. Direct mode ignores the response exponent; use sensitivity there for
@@ -161,15 +178,20 @@ the game's value before direct mode, and `demand` is what is stored to
   clamping, overrides, shaping math over every stick value at the authored
   defaults, sensitivity, response exponents above and below one, sign
   preservation, monotonicity, deadzone composition, direct/exponent
-  mutual exclusion in the packed guest query, curve index trimming and
+  mutual exclusion in the packed guest query, smoothing step/release/reversal
+  responses, same-frame direct reuse, maximum-rate flick response, deterministic
+  repeated sequences, off-mode passthrough, curve index trimming and
   capping, and settings publication.
-- `lambo_frontend_settings` checks that the four Driving-tab options default to the
+- `lambo_frontend_settings` checks that the seven Driving-tab options default to the
   original game, survive a save and reload of `driving-controls.json`, and
   reach the game thread.
 - `lambo_vehicle_update_parity` passes 2304 deterministic cases against the
   independently generated vehicle updater with the steering settings at their
-  defaults. Sensitivity and exponent coverage is host math/ABI and settings
-  persistence; no physical-stick playtest has been recorded.
+  defaults. The fixture also enables the host transformation query with a neutral
+  identity response and checks that the compiled updater advances exactly one
+  input query per frame while direct mode's repeat read does not. Sensitivity,
+  exponent and smoothing coverage is host math/ABI and settings persistence; no
+  physical-stick playtest has been recorded.
 - Defaults are bit-identical: the sweep replay produced a byte-identical
   per-frame `LAMBO_CAR_TRACE` dump with the hooks at their defaults, with
   `LAMBO_STEERING_DIRECT=0 LAMBO_STEERING_DEADZONE=4`, and on a build of the

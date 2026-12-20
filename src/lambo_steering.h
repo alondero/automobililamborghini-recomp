@@ -27,12 +27,20 @@ constexpr double kDefaultExponent = 1.0;
 constexpr double kMaxExponent = 3.0;
 // Largest index the ROM uses in either response curve (it caps the trimmed value).
 constexpr int kCurveMaxIndex = 61;
+// Optional smoothing rates in integer stick units per steering update.
+constexpr int kMinSmoothingRate = 1;
+constexpr int kDefaultSmoothingAttack = 8;
+constexpr int kDefaultSmoothingRelease = 16;
+constexpr int kMaxSmoothingRate = kStickMax;
 
 struct Settings {
     bool direct{false};                          // bypass the ROM's slew limit and speed suppression
     int native_deadzone{kAuthoredDeadzone};      // [0, kMaxDeadzone] stick units trimmed by the ROM
     double sensitivity{kDefaultSensitivity};     // [kMinSensitivity, 1.0] input gain
     double response_exponent{kDefaultExponent};  // [kMinExponent, kMaxExponent] input exponent
+    bool smoothing{false};                       // rate-limit shaped stick input
+    int smoothing_attack{kDefaultSmoothingAttack};    // units/update while winding into a corner
+    int smoothing_release{kDefaultSmoothingRelease};  // units/update while returning toward center
     bool operator==(const Settings&) const = default;
 };
 
@@ -44,9 +52,14 @@ Settings sanitize(Settings settings);
 //   LAMBO_STEERING_DEADZONE=<native deadzone>
 //   LAMBO_STEERING_SENSITIVITY=<gain>
 //   LAMBO_STEERING_EXPONENT=<exponent>
+//   LAMBO_STEERING_SMOOTHING=1/0
+//   LAMBO_STEERING_ATTACK=<units per update>
+//   LAMBO_STEERING_RELEASE=<units per update>
 // Malformed values are ignored. The result is sanitized.
 Settings with_overrides(Settings settings, const char* direct, const char* deadzone,
-                        const char* sensitivity, const char* exponent);
+                        const char* sensitivity, const char* exponent,
+                        const char* smoothing = nullptr, const char* attack = nullptr,
+                        const char* release = nullptr);
 
 // Pure input shaping in physical stick units. Deadzone trimming is normalized
 // over the remaining throw, then exponent and gain are applied and the result
@@ -54,12 +67,20 @@ Settings with_overrides(Settings settings, const char* direct, const char* deadz
 std::int32_t shape_raw(std::int32_t raw, const Settings& settings);
 
 // Packed game-thread settings query: bits 0-7 deadzone, bit 8 direct mode and
-// bit 9 host shaping active. In direct mode the exponent is not active.
+// bit 9 host input transformation active. In direct mode the exponent is not active.
 std::uint32_t guest_settings_bits(const Settings& settings);
 
-// Packed shaping query: bits 8-15 contain the signed raw stick and bit 16 marks
-// direct mode (which bypasses the exponent but keeps sensitivity gain).
+// Packed shaping query: bits 8-15 contain the signed raw stick, bit 16 marks
+// direct mode (which bypasses the exponent but keeps sensitivity gain), and bit
+// 17 marks the one updater query that may advance smoothing for this frame.
 std::int32_t shape_guest_query(std::uint32_t packed, const Settings& settings);
+
+// Stateful game-thread input transformation. Shaping is pure; smoothing is
+// frame-counted. Queries without bit 17 reuse the current frame's output, which
+// keeps the direct-mode second read from consuming another frame.
+std::int32_t transform_guest_query(std::uint32_t packed, const Settings& settings);
+std::int32_t last_transformed_input();
+void reset_smoothing_state();
 
 // Diagnostic curve index for this raw stick and deadzone: -1 for a centred
 // stick or inside the deadzone (no curve entry), else 0..61.

@@ -23,6 +23,7 @@ extern "C" float vehicle_reference_brake_ramp(unsigned);
 extern "C" { volatile int g_log_threshold = -1; }
 extern "C" void lambo_log_write(LamboLogLevel, const char*, const char*, ...) {}
 static std::vector<std::array<uint32_t, 4>> calls;
+static std::vector<uint32_t> shape_queries;
 static uint32_t samples[4][3]{};
 static gpr addr(uint32_t a) { return (gpr)(int32_t)a; }
 static void half(uint8_t* rdram, uint32_t a, int v) { MEM_H(0, addr(a)) = v; }
@@ -38,6 +39,14 @@ extern "C" int vehicle_reference_field_car(uint8_t* rdram, int index) {
     return index >= 0 && index < 64 && (MEM_HU(0, addr(0x80910000u + index * 0x10c)) & 8);
 }
 extern "C" void lambo_vehicle_input(uint8_t*, recomp_context* c) {
+    if (c->r5 == 3) {
+        shape_queries.push_back(static_cast<uint32_t>(c->r4));
+        // Neutral transformation for parity: decode the packed signed stick byte
+        // unchanged. The integration assertions below check the query phases.
+        const auto raw = static_cast<int8_t>((static_cast<uint32_t>(c->r4) >> 8) & 0xffu);
+        c->r2 = (gpr)(int32_t)raw;
+        return;
+    }
     c->r2 = (gpr)(int32_t)(c->r4 < 4 && c->r5 < 3 ? samples[c->r4][c->r5] : 0);
 }
 static unsigned slip_observations = 0;
@@ -143,7 +152,7 @@ int main(int argc, char** argv) {
             const uint16_t normalized=uint16_t((variant%5)*65535/4);
             const bool analog=variant%4!=0;
             samples[p][0]=samples[p][1]=(analog?0x80000000u:0)|normalized;
-            samples[p][2]=unsigned(deadzones[variant%4])|(direct?256u:0u);
+            samples[p][2]=unsigned(deadzones[variant%4])|(direct?256u:0u)|512u;
             lambo::reference_analog_throttle::publish(p,analog,float(normalized)/65535.f);
             lambo::reference_analog_brake::publish(p,analog,float(normalized)/65535.f);
         }
@@ -218,5 +227,20 @@ int main(int argc, char** argv) {
         }
     }
     if (slip_observations == 0) { std::cerr << "slip observer not exercised\n"; return 1; }
+    if (shape_queries.empty()) { std::cerr << "compiled steering never used the host transform query\n"; return 1; }
+    bool phase_error = false;
+    unsigned repeated_reads = 0;
+    for (size_t i = 0; i < shape_queries.size(); ++i) {
+        const bool advance = (shape_queries[i] & 0x20000u) != 0;
+        if (!advance) {
+            ++repeated_reads;
+            if ((shape_queries[i] & 0x10000u) == 0 ||
+                i == 0 || (shape_queries[i - 1] & 0x20000u) == 0) phase_error = true;
+        }
+    }
+    if (repeated_reads == 0 || phase_error) {
+        std::cerr << "steering transform query phase mismatch\n";
+        return 1;
+    }
     std::cout << "Vehicle update parity: " << count << " cases; guest ramp snapshot replay passed\n";
 }

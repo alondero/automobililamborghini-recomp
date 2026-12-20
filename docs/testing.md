@@ -463,8 +463,9 @@ opening settings while tilted, a phone without sensors, braking, and finishing
 a race. These hardware checks are not replaced by host tests.
 
 `lambo_steering_response` checks steering defaults, clamping, environment
-overrides, sensitivity/exponent math, sign preservation, the packed guest
-query ABI, and settings publication. `lambo_frontend_settings` checks the
+overrides, sensitivity/exponent math, sign preservation, smoothing step,
+release, reversal, repeat-read and deterministic-sequence behavior, the packed
+guest query ABI, and settings publication. `lambo_frontend_settings` checks the
 Driving-tab round trip. `lambo_vehicle_update_parity` checks the compiled
 updater at default steering settings against the independently generated
 vehicle oracle. `scenarios/steering-sweep.json` replays a stick sweep; run the

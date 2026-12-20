@@ -1,6 +1,7 @@
 #include "lambo_steering.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -42,6 +43,10 @@ constexpr std::uint16_t kSchemeWithoutCurve = 2;
 
 std::mutex g_settings_mutex;
 lambo::steering::Settings g_published;
+
+// Game-thread smoothing state. The updater advances it once through the bit-17
+// query; the later direct-mode read reuses it. No wall clock is involved.
+std::atomic<std::int32_t> g_smoothed_input{0};
 
 // The updater is reading player one's pad (channel 1, port-zero pad record).
 bool player_one_pad(std::uint8_t* rdram) {
@@ -106,6 +111,8 @@ Settings sanitize(Settings s) {
     s.native_deadzone = std::clamp(s.native_deadzone, 0, kMaxDeadzone);
     s.sensitivity = std::clamp(s.sensitivity, kMinSensitivity, kDefaultSensitivity);
     s.response_exponent = std::clamp(s.response_exponent, kMinExponent, kMaxExponent);
+    s.smoothing_attack = std::clamp(s.smoothing_attack, kMinSmoothingRate, kMaxSmoothingRate);
+    s.smoothing_release = std::clamp(s.smoothing_release, kMinSmoothingRate, kMaxSmoothingRate);
     return s;
 }
 
@@ -118,22 +125,35 @@ double parse_double_override(const char* text, double fallback) {
     return end != text && *end == '\0' && std::isfinite(value) ? value : fallback;
 }
 
+int parse_int_override(const char* text, int fallback, int minimum, int maximum) {
+    if (text == nullptr) return fallback;
+    char* end = nullptr;
+    const long value = std::strtol(text, &end, 10);
+    if (end == text || *end != '\0') return fallback;
+    return static_cast<int>(std::clamp(value, long(minimum), long(maximum)));
+}
+
 } // namespace
 
 Settings with_overrides(Settings s, const char* direct, const char* deadzone,
-                        const char* sensitivity, const char* exponent) {
+                        const char* sensitivity, const char* exponent,
+                        const char* smoothing, const char* attack, const char* release) {
     if (direct != nullptr) {
         if (std::strcmp(direct, "1") == 0) s.direct = true;
         else if (std::strcmp(direct, "0") == 0) s.direct = false;
     }
-    if (deadzone != nullptr) {
-        char* end = nullptr;
-        const long value = std::strtol(deadzone, &end, 10);
-        if (end != deadzone && *end == '\0')
-            s.native_deadzone = static_cast<int>(std::clamp(value, 0L, long(kMaxDeadzone)));
-    }
+    if (deadzone != nullptr)
+        s.native_deadzone = parse_int_override(deadzone, s.native_deadzone, 0, kMaxDeadzone);
     s.sensitivity = parse_double_override(sensitivity, s.sensitivity);
     s.response_exponent = parse_double_override(exponent, s.response_exponent);
+    if (smoothing != nullptr) {
+        if (std::strcmp(smoothing, "1") == 0) s.smoothing = true;
+        else if (std::strcmp(smoothing, "0") == 0) s.smoothing = false;
+    }
+    s.smoothing_attack = parse_int_override(attack, s.smoothing_attack,
+                                            kMinSmoothingRate, kMaxSmoothingRate);
+    s.smoothing_release = parse_int_override(release, s.smoothing_release,
+                                             kMinSmoothingRate, kMaxSmoothingRate);
     return sanitize(s);
 }
 
@@ -154,7 +174,7 @@ std::int32_t shape_raw(std::int32_t raw, const Settings& settings_value) {
 std::uint32_t guest_settings_bits(const Settings& settings_value) {
     const Settings settings = sanitize(settings_value);
     const bool shaped = settings.sensitivity != kDefaultSensitivity ||
-        (!settings.direct && settings.response_exponent != kDefaultExponent);
+        (!settings.direct && settings.response_exponent != kDefaultExponent) || settings.smoothing;
     return static_cast<std::uint32_t>(settings.native_deadzone) |
         (settings.direct ? 256u : 0u) | (shaped ? 512u : 0u);
 }
@@ -166,6 +186,55 @@ std::int32_t shape_guest_query(std::uint32_t packed, const Settings& settings_va
     return shape_raw(raw, settings);
 }
 
+namespace {
+
+int sign_of(std::int32_t value) {
+    return value < 0 ? -1 : 1;
+}
+
+std::int32_t advance_smoothing(std::int32_t output, std::int32_t target,
+                               const Settings& settings) {
+    if (output == target) return output;
+    const bool opposite = output != 0 && target != 0 && sign_of(output) != sign_of(target);
+    if (opposite) {
+        // A reversal first pays the release cost back to center. It does not
+        // spend part of the same update winding into the opposite corner.
+        const std::int32_t magnitude = std::abs(output);
+        const std::int32_t step = std::min(magnitude, settings.smoothing_release);
+        return output - sign_of(output) * step;
+    }
+    const bool releasing = target == 0 ||
+        (output != 0 && sign_of(output) == sign_of(target) && std::abs(target) < std::abs(output));
+    const std::int32_t rate = releasing ? settings.smoothing_release : settings.smoothing_attack;
+    const std::int32_t delta = target - output;
+    return output + std::clamp(delta, -rate, rate);
+}
+
+} // namespace
+
+std::int32_t transform_guest_query(std::uint32_t packed, const Settings& settings_value) {
+    const Settings settings = sanitize(settings_value);
+    const std::int32_t target = shape_guest_query(packed, settings);
+    if (!settings.smoothing) {
+        g_smoothed_input.store(0, std::memory_order_relaxed);
+        return target;
+    }
+    if ((packed & 0x20000u) != 0) {
+        const std::int32_t advanced = advance_smoothing(
+            g_smoothed_input.load(std::memory_order_relaxed), target, settings);
+        g_smoothed_input.store(advanced, std::memory_order_relaxed);
+    }
+    return g_smoothed_input.load(std::memory_order_relaxed);
+}
+
+std::int32_t last_transformed_input() {
+    return g_smoothed_input.load(std::memory_order_relaxed);
+}
+
+void reset_smoothing_state() {
+    g_smoothed_input.store(0, std::memory_order_relaxed);
+}
+
 // Diagnostic curve lookup mirrors the guest index; it does not reshape input.
 int curve_index(std::int32_t raw, int native_deadzone) {
     const std::int32_t trimmed = std::abs(raw) - native_deadzone;
@@ -173,8 +242,12 @@ int curve_index(std::int32_t raw, int native_deadzone) {
 }
 
 void publish(const Settings& settings) {
-    std::lock_guard lock(g_settings_mutex);
-    g_published = sanitize(settings);
+    const Settings sanitized = sanitize(settings);
+    {
+        std::lock_guard lock(g_settings_mutex);
+        g_published = sanitized;
+    }
+    if (!sanitized.smoothing) reset_smoothing_state();
 }
 
 Settings current() {
@@ -187,7 +260,11 @@ Settings current() {
     static const char* const deadzone = std::getenv("LAMBO_STEERING_DEADZONE");
     static const char* const sensitivity = std::getenv("LAMBO_STEERING_SENSITIVITY");
     static const char* const exponent = std::getenv("LAMBO_STEERING_EXPONENT");
-    return with_overrides(published, direct, deadzone, sensitivity, exponent);
+    static const char* const smoothing = std::getenv("LAMBO_STEERING_SMOOTHING");
+    static const char* const attack = std::getenv("LAMBO_STEERING_ATTACK");
+    static const char* const release = std::getenv("LAMBO_STEERING_RELEASE");
+    return with_overrides(published, direct, deadzone, sensitivity, exponent,
+                          smoothing, attack, release);
 }
 
 } // namespace lambo::steering
@@ -202,8 +279,10 @@ extern "C" void lambo_steering_observe(std::uint8_t* rdram, std::int32_t authore
     const int raw = static_cast<std::int8_t>(MEM_B(2, guest(kPortZeroPadAddr)));
     const std::uint32_t shape_query = (std::uint32_t(std::uint8_t(raw)) << 8) |
         ((snapshot & 256u) != 0 ? 0x10000u : 0u);
+    const Settings current_settings = current();
     const int shaped = (snapshot & 512u) != 0 ?
-        static_cast<int>(shape_guest_query(shape_query, current())) : raw;
+        (current_settings.smoothing ? static_cast<int>(last_transformed_input()) :
+         static_cast<int>(shape_guest_query(shape_query, current_settings))) : raw;
     const int selector = static_cast<std::int16_t>(MEM_H(0, guest(LAMBO_GUEST_RACE_DIFFICULTY_ADDR)));
     const int index = curve_index(shaped, static_cast<int>(snapshot & 255u));
     const std::uint32_t table = selector != 0 ? kCurveAAddr : kCurveBAddr;
