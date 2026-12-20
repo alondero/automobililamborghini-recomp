@@ -983,8 +983,8 @@ Android SDL consumers share SDL's generated header tree rather than the flat
 source `include/` directory: SDL copies its public headers into
 `build-android/native/SDL/include/SDL2` and writes the generated `SDL_config.h`
 to a sibling `build-android/native/SDL/include-config-<build type>/SDL2`
-directory. `cmake/Android.cmake` and `cmake/android/FindSDL2.cmake` both take
-that tree from the `SDL2::SDL2` target. RT64 compiles against it without
+directory. `cmake/Android.cmake` and `cmake/android/FindSDL2.cmake` both name
+that configured tree directly. RT64 compiles against it without
 linking SDL, so the root `CMakeLists.txt` orders `rt64` after
 `sdl_headers_copy`; `recompui` links the SDL target because it uses the
 `<SDL2/...>` prefix. A missing generated header on this platform means that
