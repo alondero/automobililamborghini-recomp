@@ -500,6 +500,22 @@ int main(int argc, char** argv) {
         enhancements.set_option_value("slip_rumble", true);
         for (const char* key : {"automatic_pit_stops", "fog_match", "sky_match", "no_lod", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "menu_stick_sensitivity"})
             require(enhancements.has_option(key), "missing enhancement");
+        require(enhancements.get_option("no_lod").name == "Track geometry: all circuits" &&
+                enhancements.get_option("no_lod").description.find("Master switch") != std::string::npos,
+                "track geometry master control is not explained");
+        const auto& enhancement_schema = enhancements.get_config_schema();
+        const size_t circuit1_index = enhancement_schema.options_by_id.at("circuit_1");
+        require(enhancements.get_option("circuit_1").name == "Track geometry: circuit 1" &&
+                enhancements.get_option("circuit_1").description.find("all-circuits control") != std::string::npos,
+                "per-circuit geometry control is not explained");
+        require(!enhancements.is_config_option_disabled(circuit1_index),
+                "circuit geometry starts disabled while the master is on");
+        enhancements.set_option_value("no_lod", false);
+        require(enhancements.is_config_option_disabled(circuit1_index),
+                "circuit geometry stays active while the master is off");
+        enhancements.set_option_value("no_lod", true);
+        require(!enhancements.is_config_option_disabled(circuit1_index),
+                "circuit geometry does not re-enable with the master");
         // Ray-traced shadows are pre-alpha, so they live on the Debug tab and
         // must not appear in the player-facing Enhancements tab.
         for (const char* key : {"rt_shadows", "rt_shadow_rays", "rt_shadow_softness"}) {
