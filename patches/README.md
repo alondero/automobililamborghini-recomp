@@ -20,6 +20,10 @@ build scripts reset dependencies first unless `-PreserveSubmodules` is given.
 Run `python tools/apply_patches.py` after changing the patch stack: it checks
 that `series.txt` lists every patch file once. `tests/test_patch_composability.py`
 replays every platform's series against the pinned submodules.
+`tools/ci/expected_submodule_shas.json` independently records the reviewed
+upstream pins for RT64 and N64ModernRuntime; an intentional bump updates the
+gitlink and that file in the same change, and the native CI job checks both on
+Linux and Windows.
 
 A patch file is itself a diff, so a blank context line inside a hunk is a line
 holding one space â€” exactly what `git diff` emits. Never strip that space:
