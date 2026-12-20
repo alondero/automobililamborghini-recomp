@@ -246,10 +246,14 @@ int main(int argc, char** argv) {
         // Steering response: stock defaults, then a saved change reaches the game thread.
         require(!std::get<bool>(driving.get_option_value("steering_direct")) &&
                 std::get<double>(driving.get_option_value("steering_game_deadzone")) == 4.0 &&
+                std::get<double>(driving.get_option_value("steering_sensitivity")) == 1.0 &&
+                std::get<double>(driving.get_option_value("steering_exponent")) == 1.0 &&
                 lambo::steering::current() == lambo::steering::Settings{},
                 "steering options must default to the original game");
         driving.set_option_value("steering_direct", true);
         driving.set_option_value("steering_game_deadzone", 2.0);
+        driving.set_option_value("steering_sensitivity", 0.65);
+        driving.set_option_value("steering_exponent", 2.0);
         require(driving.save_config(), "steering settings save failed");
         driving.update_option_value("steering_direct", false);
         driving.apply_option_value("steering_direct");
@@ -258,7 +262,10 @@ int main(int argc, char** argv) {
             const auto steering = lambo::steering::current();
             require(std::get<bool>(driving.get_option_value("steering_direct")) &&
                     std::get<double>(driving.get_option_value("steering_game_deadzone")) == 2.0 &&
-                    steering.direct && steering.native_deadzone == 2,
+                    std::get<double>(driving.get_option_value("steering_sensitivity")) == 0.65 &&
+                    std::get<double>(driving.get_option_value("steering_exponent")) == 2.0 &&
+                    steering.direct && steering.native_deadzone == 2 &&
+                    steering.sensitivity == 0.65 && steering.response_exponent == 2.0,
                     "steering options did not persist and publish");
         }
         // The legacy pedals.json fixture above must have seeded the pedal options

@@ -8,10 +8,14 @@ extern "C" void lambo_slip_rumble_observe(std::uint8_t*);
 extern "C" std::uint32_t lambo_vehicle_input_snapshot(std::uint32_t port, std::uint32_t kind) {
     if (kind == 0) return lambo::analog_throttle::guest_snapshot(port);
     if (kind == 1) return lambo::analog_brake::guest_snapshot(port);
-    if (kind == 2) {
-        const auto settings = lambo::steering::current();
-        return static_cast<std::uint32_t>(settings.native_deadzone) |
-            (settings.direct ? 256u : 0u);
+    if (kind == 2) return lambo::steering::guest_settings_bits(lambo::steering::current());
+    if (kind == 3) {
+        // The guest passes the raw signed stick byte in bits 8-15 and direct mode in
+        // bit 16 because the query ABI exposes one packed value plus the kind. Direct mode
+        // bypasses the exponent but keeps sensitivity gain. Shaping stays host-side so the
+        // MIPS patch does not need libm's pow().
+        return static_cast<std::uint32_t>(
+            lambo::steering::shape_guest_query(port, lambo::steering::current()));
     }
     return 0;
 }

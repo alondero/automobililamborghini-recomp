@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -88,7 +89,7 @@ std::FILE* trace_file() {
                 std::fprintf(stderr, "[steering] cannot open trace %s: %s\n", path,
                              std::strerror(errno));
             } else {
-                std::fputs("update,raw,selector,index,curve,authored,demand,accumulator,speed,direct\n",
+                std::fputs("update,raw,shaped,selector,index,curve,authored,demand,accumulator,speed,direct\n",
                            g_trace.file);
                 std::atexit(close_trace);
             }
@@ -103,10 +104,24 @@ namespace lambo::steering {
 
 Settings sanitize(Settings s) {
     s.native_deadzone = std::clamp(s.native_deadzone, 0, kMaxDeadzone);
+    s.sensitivity = std::clamp(s.sensitivity, kMinSensitivity, kDefaultSensitivity);
+    s.response_exponent = std::clamp(s.response_exponent, kMinExponent, kMaxExponent);
     return s;
 }
 
-Settings with_overrides(Settings s, const char* direct, const char* deadzone) {
+namespace {
+
+double parse_double_override(const char* text, double fallback) {
+    if (text == nullptr) return fallback;
+    char* end = nullptr;
+    const double value = std::strtod(text, &end);
+    return end != text && *end == '\0' && std::isfinite(value) ? value : fallback;
+}
+
+} // namespace
+
+Settings with_overrides(Settings s, const char* direct, const char* deadzone,
+                        const char* sensitivity, const char* exponent) {
     if (direct != nullptr) {
         if (std::strcmp(direct, "1") == 0) s.direct = true;
         else if (std::strcmp(direct, "0") == 0) s.direct = false;
@@ -117,7 +132,38 @@ Settings with_overrides(Settings s, const char* direct, const char* deadzone) {
         if (end != deadzone && *end == '\0')
             s.native_deadzone = static_cast<int>(std::clamp(value, 0L, long(kMaxDeadzone)));
     }
+    s.sensitivity = parse_double_override(sensitivity, s.sensitivity);
+    s.response_exponent = parse_double_override(exponent, s.response_exponent);
     return sanitize(s);
+}
+
+std::int32_t shape_raw(std::int32_t raw, const Settings& settings_value) {
+    const Settings settings = sanitize(settings_value);
+    if (raw == 0) return 0;
+    const std::int32_t sign = raw < 0 ? -1 : 1;
+    const std::int32_t magnitude = std::min<std::int32_t>(std::abs(raw), kStickMax);
+    const std::int32_t trimmed = magnitude - settings.native_deadzone;
+    if (trimmed < 0) return sign * magnitude;
+    const double span = static_cast<double>(kStickMax - settings.native_deadzone);
+    const double normalized = std::min<double>(trimmed, span) / span;
+    const double shaped = std::pow(normalized, settings.response_exponent) * settings.sensitivity;
+    const auto output_trimmed = static_cast<std::int32_t>(std::floor(shaped * span + 0.5));
+    return sign * std::min<std::int32_t>(settings.native_deadzone + output_trimmed, kStickMax);
+}
+
+std::uint32_t guest_settings_bits(const Settings& settings_value) {
+    const Settings settings = sanitize(settings_value);
+    const bool shaped = settings.sensitivity != kDefaultSensitivity ||
+        (!settings.direct && settings.response_exponent != kDefaultExponent);
+    return static_cast<std::uint32_t>(settings.native_deadzone) |
+        (settings.direct ? 256u : 0u) | (shaped ? 512u : 0u);
+}
+
+std::int32_t shape_guest_query(std::uint32_t packed, const Settings& settings_value) {
+    Settings settings = sanitize(settings_value);
+    if ((packed & 0x10000u) != 0) settings.response_exponent = kDefaultExponent;
+    const auto raw = static_cast<std::int8_t>((packed >> 8) & 0xffu);
+    return shape_raw(raw, settings);
 }
 
 // Diagnostic curve lookup mirrors the guest index; it does not reshape input.
@@ -139,7 +185,9 @@ Settings current() {
     }
     static const char* const direct = std::getenv("LAMBO_STEERING_DIRECT");
     static const char* const deadzone = std::getenv("LAMBO_STEERING_DEADZONE");
-    return with_overrides(published, direct, deadzone);
+    static const char* const sensitivity = std::getenv("LAMBO_STEERING_SENSITIVITY");
+    static const char* const exponent = std::getenv("LAMBO_STEERING_EXPONENT");
+    return with_overrides(published, direct, deadzone, sensitivity, exponent);
 }
 
 } // namespace lambo::steering
@@ -152,14 +200,18 @@ extern "C" void lambo_steering_observe(std::uint8_t* rdram, std::int32_t authore
     int vehicle = -1;
     if (!player_one_update(rdram, vehicle)) return;
     const int raw = static_cast<std::int8_t>(MEM_B(2, guest(kPortZeroPadAddr)));
+    const std::uint32_t shape_query = (std::uint32_t(std::uint8_t(raw)) << 8) |
+        ((snapshot & 256u) != 0 ? 0x10000u : 0u);
+    const int shaped = (snapshot & 512u) != 0 ?
+        static_cast<int>(shape_guest_query(shape_query, current())) : raw;
     const int selector = static_cast<std::int16_t>(MEM_H(0, guest(LAMBO_GUEST_RACE_DIFFICULTY_ADDR)));
-    const int index = curve_index(raw, static_cast<int>(snapshot & 255u));
+    const int index = curve_index(shaped, static_cast<int>(snapshot & 255u));
     const std::uint32_t table = selector != 0 ? kCurveAAddr : kCurveBAddr;
     const int curve = index < 0 ? 0 : static_cast<std::int16_t>(MEM_H(0, guest(table + index * 2u)));
     const int demand = static_cast<std::int16_t>(MEM_H(0, guest(kWorkValueAddr)));
     const int accumulator = static_cast<std::int16_t>(MEM_H(0, guest(vehicle_field(vehicle, kAccumulatorOffset))));
     const long speed = static_cast<std::int32_t>(MEM_W(0, guest(vehicle_field(vehicle, kSpeedOffset))));
-    std::fprintf(trace, "%lu,%d,%d,%d,%d,%d,%d,%d,%ld,%d\n", ++g_trace.update,
-                 raw, selector, index, curve, static_cast<int>(authored), demand,
+    std::fprintf(trace, "%lu,%d,%d,%d,%d,%d,%d,%d,%d,%ld,%d\n", ++g_trace.update,
+                 raw, shaped, selector, index, curve, static_cast<int>(authored), demand,
                  accumulator, speed, (snapshot & 256u) ? 1 : 0);
 }
