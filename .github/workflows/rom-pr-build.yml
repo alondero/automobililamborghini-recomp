@@ -120,7 +120,7 @@ jobs:
           COMMENT
           body=$(cat comment.md)
           comments_url="repos/${REPOSITORY}/issues/${PR_NUMBER}/comments"
-          comment_id=$(gh api "$comments_url" --paginate --slurp --jq '[.[][] | select(.body | contains("<!-- rom-pr-artifact -->")) | .id][0] // empty')
+          comment_id=$(gh api "$comments_url" --paginate --jq '.[] | select(.body | contains("<!-- rom-pr-artifact -->")) | .id' | head -n 1)
           if [ -n "$comment_id" ]; then
             gh api --method PATCH "repos/${REPOSITORY}/issues/comments/${comment_id}" -f body="$body" >/dev/null
           else
