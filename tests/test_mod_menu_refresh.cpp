@@ -98,9 +98,16 @@ struct Panel {
     std::string displayed_name;
     Element builtin_controls;
     Button* get_enable_toggle() { return &toggle; }
-    void set_mod_details(const recomp::mods::ModDetails& details, const std::string&, bool, bool,
-                         bool, bool, recomp::mods::DeprecationStatus) {
+    bool toggle_enabled = false;
+    bool toggle_label_visible = false;
+    std::string toggle_notice;
+    void set_mod_details(const recomp::mods::ModDetails& details, const std::string&, bool, bool enabled,
+                         bool label_visible, bool, recomp::mods::DeprecationStatus,
+                         const std::string& notice = "") {
         displayed_name = details.display_name;
+        toggle_enabled = enabled;
+        toggle_label_visible = label_visible;
+        toggle_notice = notice;
     }
     void set_builtin_mod_details(const recomp::mods::ModDetails& details,
                                  const std::function<void(ContextId, Element*)>& create_controls) {
@@ -113,6 +120,7 @@ struct BuiltinMod {
     std::function<bool()> is_enabled;
     std::function<void(ContextId, Element*)> create_controls;
 };
+using ModToggleNoticeProvider = std::function<std::string(const recomp::mods::ModDetails&)>;
 namespace config {
 inline ContextId get_config_context_id() { return {}; }
 }
@@ -127,6 +135,7 @@ struct ModMenu {
     Container *body_empty_container = &body_empty;
     std::vector<recomp::mods::ModDetails> mod_details;
     std::vector<BuiltinMod> builtin_mods;
+    ModToggleNoticeProvider toggle_notice_provider;
     std::vector<Entry*> mod_entry_buttons;
     std::vector<ModEntrySpacer*> mod_entry_spacers;
     std::vector<size_t> mod_entry_middles;
@@ -183,6 +192,9 @@ int main() {
     selected.runtime_toggleable = true;
     menu.mod_details.push_back(selected);
     menu.active_mod_index = 0;
+    menu.toggle_notice_provider = [](const recomp::mods::ModDetails& details) {
+        return details.mod_id == "texture" ? std::string("Device-specific warning.") : std::string{};
+    };
     menu.process_event({EventType::Update});
     require(menu.panel.toggle.enabled && deprecation_queries == 1,
             "selected texture pack must allow toggling during play");
@@ -215,9 +227,15 @@ int main() {
     menu.process_event({EventType::Update});
     require(controls_created == 1 && deprecation_queries == package_queries,
             "built-in controls must survive repeat focus events and bypass package checks");
+    running = true;
+    menu.mod_details[0].runtime_toggleable = false;
     menu.mod_selected(0);
     require(package_entry.selected && !builtin_entry.selected && menu.panel.displayed_name == "Texture pack",
             "switching back to a package must restore its details");
+    require(!menu.panel.toggle_enabled &&
+               menu.panel.toggle_notice == "Restart required before changing this mod.\nDevice-specific warning.",
+            "startup-only package selection must explain the restart beside its enable control");
+    running = false;
 
     bool builtin_enabled = true;
     menu.builtin_mods.back().is_enabled = [&] { return builtin_enabled; };

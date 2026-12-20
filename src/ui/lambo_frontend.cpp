@@ -41,15 +41,32 @@ lambo::StartupController* startup = nullptr;
 recompui::IconButton* reset_button = nullptr;
 recompui::IconButton* quit_button = nullptr;
 
+recompui::ModToggleNoticeProvider mod_toggle_notice_provider() {
+    return [](const recomp::mods::ModDetails& details) {
+        (void)details;
+#if defined(__ANDROID__)
+        if (details.mod_id == "lambo_jp_weather") {
+            return std::string("JP weather is known to crash during startup on the tested SM-T720.");
+        }
+#endif
+        return std::string{};
+    };
+}
+
 void create_frontend_mods_tab() {
     using namespace recompui;
+    const auto notice_provider = mod_toggle_notice_provider();
 #if defined(__ANDROID__)
-    // The native launcher owns Android's ROM picker.
-    recompui::config::create_mods_tab();
+    // The native launcher owns Android's ROM picker; the WDC row is desktop-only here.
+    recompui::config::create_tab(recompui::config::mods::tab_name, recompui::config::mods::id,
+        [notice_provider](ContextId context, Element* parent) {
+            context.create_element<ModMenu>(parent, std::vector<BuiltinMod>{}, notice_provider);
+        });
+    recompui::update_mod_list(false);
 #else
     recompui::config::create_tab(recompui::config::mods::tab_name, recompui::config::mods::id,
-        [](ContextId context, Element* parent) {
-            context.create_element<ModMenu>(parent, std::vector<BuiltinMod>{create_wdc_mod_entry()});
+        [notice_provider](ContextId context, Element* parent) {
+            context.create_element<ModMenu>(parent, std::vector<BuiltinMod>{create_wdc_mod_entry()}, notice_provider);
         });
 #endif
 }
@@ -137,7 +154,9 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
             recompui::config::open();
             recompui::config::set_tab("mods");
             recompui::update_mod_list(false);
-            recompui::open_info_prompt("Unable to start with these mods", error, "OK", {}, recompui::ButtonStyle::Tertiary);
+            recompui::open_info_prompt("Unable to start with these mods",
+                error + "\n\nDisable or update the incompatible package in the Mods tab, then choose Play again.",
+                "OK", {}, recompui::ButtonStyle::Tertiary);
         }
     }
     const OverlayRequest action = overlay.take_request();

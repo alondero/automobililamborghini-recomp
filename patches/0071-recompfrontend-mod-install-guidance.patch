@@ -1,0 +1,234 @@
+diff --git a/recompui/src/composites/ui_mod_menu.cpp b/recompui/src/composites/ui_mod_menu.cpp
+--- a/recompui/src/composites/ui_mod_menu.cpp
++++ b/recompui/src/composites/ui_mod_menu.cpp
+@@ -30,6 +30,22 @@ static bool is_mod_enabled_or_auto(const std::string &mod_id) {
+     return recomp::mods::is_mod_enabled(mod_id) || recomp::mods::is_mod_auto_enabled(mod_id);
+ }
+ 
++static std::string toggle_notice_for_mod(const recomp::mods::ModDetails &details,
++        const ModToggleNoticeProvider &provider) {
++    std::string notice;
++    if (ultramodern::is_game_started() && !details.runtime_toggleable) {
++        notice = "Restart required before changing this mod.";
++    }
++    if (provider) {
++        const std::string platform_notice = provider(details);
++        if (!platform_notice.empty()) {
++            if (!notice.empty()) notice += "\n";
++            notice += platform_notice;
++        }
++    }
++    return notice;
++}
++
+ Modal *mod_config_modal = nullptr;
+ void create_mod_config_modal() {
+     if (mod_config_modal == nullptr) {
+@@ -307,6 +323,11 @@ void ModMenu::open_mods_folder() {
+ }
+ 
+ void ModMenu::open_install_dialog() {
++#if defined(__ANDROID__)
++    recompui::open_info_prompt("Mod installation unavailable",
++        "This Android build cannot install packages from this screen yet.",
++        "OK", {}, recompui::ButtonStyle::Tertiary);
++#else
+     recompui::file::open_file_dialog_multiple([](bool success, const std::list<std::filesystem::path>& paths) {
+         if (success) {
+             ContextId old_context = recompui::try_close_current_context();
+@@ -318,6 +339,7 @@ void ModMenu::open_install_dialog() {
+             }
+         }
+     });
++#endif
+ }
+ 
+ void ModMenu::mod_toggled(bool enabled) {
+@@ -358,7 +380,9 @@ void ModMenu::mod_selected(uint32_t mod_index) {
+         bool deprecated = recomp::mods::is_mod_deprecated(mod_details[mod_index].mod_id, mod_details[mod_index].version);
+         bool toggle_enabled = !auto_enabled && !deprecated && (mod_details[mod_index].runtime_toggleable || !ultramodern::is_game_started());
+         bool configure_enabled = !config_schema.options.empty();
+-        mod_details_panel->set_mod_details(mod_details[mod_index], thumbnail_src, toggle_checked, toggle_enabled, auto_enabled || deprecated, configure_enabled, deprecation_status);
++        const std::string toggle_notice = toggle_notice_for_mod(mod_details[mod_index], toggle_notice_provider);
++        mod_details_panel->set_mod_details(mod_details[mod_index], thumbnail_src, toggle_checked, toggle_enabled,
++            auto_enabled || deprecated, configure_enabled, deprecation_status, toggle_notice);
+         mod_entry_buttons[active_mod_index]->set_selected(true);
+     }
+ }
+@@ -674,8 +698,10 @@ void ModMenu::process_event(const Event &e) {
+     }
+ }
+ 
+-ModMenu::ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builtin_mods)
+-    : Element(rid, parent), builtin_mods(std::move(builtin_mods)) {
++ModMenu::ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builtin_mods,
++        ModToggleNoticeProvider toggle_notice_provider)
++    : Element(rid, parent), builtin_mods(std::move(builtin_mods)),
++      toggle_notice_provider(std::move(toggle_notice_provider)) {
+     if (current_game_mod_id.empty()) {
+         throw std::runtime_error("ModMenu created before game mod ID was set. call update_game_mod_id() first.");
+     }
+@@ -724,7 +750,13 @@ ModMenu::ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builti
+         body_empty_container->set_display(Display::None);
+         {
+             context.create_element<Element>(body_empty_container);
+-            context.create_element<Label>(body_empty_container, "You have no mods. Go get some!", LabelStyle::Large);
++#if defined(__ANDROID__)
++            context.create_element<Label>(body_empty_container,
++                "No packages installed. This Android build cannot install packages from this screen yet.", LabelStyle::Large);
++#else
++            context.create_element<Label>(body_empty_container,
++                "No packages installed. Install a .nrm code mod or .rtz texture pack, enable it, then choose Play.", LabelStyle::Large);
++#endif
+             context.create_element<Element>(body_empty_container);
+         } // body_empty_container
+ 
+@@ -741,7 +773,11 @@ ModMenu::ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builti
+         footer_container->set_border_bottom_right_radius(16.0f);
+         {
+             Button* configure_button = mod_details_panel->get_configure_button();
++#if defined(__ANDROID__)
+             install_mods_button = context.create_element<Button>(footer_container, "Install Mods", recompui::ButtonStyle::Primary);
++#else
++            install_mods_button = context.create_element<Button>(footer_container, "Install .nrm/.rtz Mods", recompui::ButtonStyle::Primary);
++#endif
+             install_mods_button->add_pressed_callback([this](){ open_install_dialog(); });
+ 
+             Element* footer_spacer = context.create_element<Element>(footer_container);
+diff --git a/recompui/src/composites/ui_mod_menu.h b/recompui/src/composites/ui_mod_menu.h
+--- a/recompui/src/composites/ui_mod_menu.h
++++ b/recompui/src/composites/ui_mod_menu.h
+@@ -16,6 +16,8 @@ struct BuiltinMod {
+     std::function<void(ContextId, Element*)> create_controls;
+ };
+ 
++using ModToggleNoticeProvider = std::function<std::string(const recomp::mods::ModDetails&)>;
++
+ void refresh_builtin_mod_states();
+ 
+ class ModEntryView : public Element {
+@@ -81,7 +83,7 @@ public:
+ 
+ class ModMenu : public Element {
+ public:
+-    ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builtin_mods = {});
++    ModMenu(ResourceId rid, Element *parent, std::vector<BuiltinMod> builtin_mods = {}, ModToggleNoticeProvider toggle_notice_provider = {});
+     virtual ~ModMenu();
+     void set_mods_dirty(bool scan_mods) { mods_dirty = true; mod_scan_queued = scan_mods; }
+     void set_game_mod_id(const std::string &mod_game_id) { game_mod_id = mod_game_id; set_mods_dirty(true); }
+@@ -125,6 +127,7 @@ private:
+     uint32_t mod_drag_target_index = 0;
+     std::vector<recomp::mods::ModDetails> mod_details{};
+     std::vector<BuiltinMod> builtin_mods;
++    ModToggleNoticeProvider toggle_notice_provider;
+     std::unordered_set<std::string> loaded_thumbnails;
+     std::string game_mod_id;
+     bool mods_dirty = false;
+diff --git a/recompui/src/composites/ui_mod_details_panel.cpp b/recompui/src/composites/ui_mod_details_panel.cpp
+--- a/recompui/src/composites/ui_mod_details_panel.cpp
++++ b/recompui/src/composites/ui_mod_details_panel.cpp
+@@ -83,7 +83,7 @@ void ModDetailsPanel::disable_toggle() {
+     enable_toggle->set_enabled(false);
+ }
+ 
+-void ModDetailsPanel::set_mod_details(const recomp::mods::ModDetails& details, const std::string &thumbnail, bool toggle_checked, bool toggle_enabled, bool toggle_label_visible, bool configure_enabled, recomp::mods::DeprecationStatus deprecation_status) {
++void ModDetailsPanel::set_mod_details(const recomp::mods::ModDetails& details, const std::string &thumbnail, bool toggle_checked, bool toggle_enabled, bool toggle_label_visible, bool configure_enabled, recomp::mods::DeprecationStatus deprecation_status, const std::string &toggle_notice) {
+     if (builtin_controls) {
+         builtin_controls->clear_children();
+         builtin_controls->set_display(Display::None);
+@@ -112,13 +112,21 @@ void ModDetailsPanel::set_mod_details(const recomp::mods::ModDetails& details, c
+     enable_toggle->set_checked(toggle_checked);
+     enable_toggle->set_enabled(toggle_enabled);
+     configure_button->set_enabled(configure_enabled);
+-    enable_label->set_display(toggle_label_visible ? Display::Block : Display::None);
++    enable_label->set_display((toggle_label_visible || !toggle_notice.empty()) ? Display::Block : Display::None);
+ 
++    std::string enable_text;
+     if (toggle_label_visible && (deprecation_status != recomp::mods::DeprecationStatus::Unknown)) {
+-        enable_label->set_text(recomp::mods::deprecation_status_to_message(deprecation_status));
++        enable_text = recomp::mods::deprecation_status_to_message(deprecation_status);
+     }
+     else if (toggle_label_visible) {
+-        enable_label->set_text("A currently enabled mod requires this mod");
++        enable_text = "A currently enabled mod requires this mod";
++    }
++    if (!toggle_notice.empty()) {
++        if (!enable_text.empty()) enable_text += "\n";
++        enable_text += toggle_notice;
++    }
++    if (!enable_text.empty()) {
++        enable_label->set_text(enable_text);
+     }
+ }
+ 
+diff --git a/recompui/src/composites/ui_mod_details_panel.h b/recompui/src/composites/ui_mod_details_panel.h
+--- a/recompui/src/composites/ui_mod_details_panel.h
++++ b/recompui/src/composites/ui_mod_details_panel.h
+@@ -15,7 +15,7 @@ class ModDetailsPanel : public Element {
+ public:
+     ModDetailsPanel(ResourceId rid, Element *parent);
+     virtual ~ModDetailsPanel();
+-    void set_mod_details(const recomp::mods::ModDetails& details, const std::string &thumbnail, bool toggle_checked, bool toggle_enabled, bool toggle_label_visible, bool configure_enabled, recomp::mods::DeprecationStatus deprecation_status);
++    void set_mod_details(const recomp::mods::ModDetails& details, const std::string &thumbnail, bool toggle_checked, bool toggle_enabled, bool toggle_label_visible, bool configure_enabled, recomp::mods::DeprecationStatus deprecation_status, const std::string &toggle_notice = "");
+     void set_builtin_mod_details(const recomp::mods::ModDetails& details, const std::function<void(ContextId, Element*)>& create_controls);
+     void set_mod_toggled_callback(std::function<void(bool)> callback);
+     void set_mod_configure_pressed_callback(std::function<void()> callback);
+diff --git a/recompui/src/composites/ui_mod_installer.cpp b/recompui/src/composites/ui_mod_installer.cpp
+--- a/recompui/src/composites/ui_mod_installer.cpp
++++ b/recompui/src/composites/ui_mod_installer.cpp
+@@ -76,7 +76,7 @@ namespace recompui {
+             }
+         }
+         else {
+-            result.error_messages.emplace_back(file_path.string() + " is not a mod.");
++            result.error_messages.emplace_back(file_path.string() + " is not a mod. Choose a .nrm code mod, a .rtz texture pack, or a ZIP containing one.");
+             std::filesystem::remove(target_write_path, ec);
+             return;
+         }
+@@ -143,7 +143,7 @@ namespace recompui {
+                 recomp::mods::ModOpenError open_error;
+                 std::unique_ptr<recomp::mods::ZipModFileHandle> extracted_file_handle = std::make_unique<recomp::mods::ZipModFileHandle>(target_write_path, open_error);
+                 if (open_error != recomp::mods::ModOpenError::Good) {
+-                    result.error_messages.emplace_back("Invalid mod (" + target_path.filename().string() + ") in " + path.filename().string() + ".");
++                    result.error_messages.emplace_back("Invalid mod (" + target_path.filename().string() + ") in " + path.filename().string() + ". Remove it or choose a valid .nrm/.rtz package.");
+                     extracted_file_handle.reset();
+                     std::filesystem::remove(target_write_path, ec);
+                     continue;
+@@ -186,7 +186,7 @@ namespace recompui {
+                 }
+ 
+                 if (!exists) {
+-                    result.error_messages.emplace_back("Invalid mod (" + target_path.filename().string() + ") in " + path.filename().string() + ".");
++                    result.error_messages.emplace_back("Invalid mod (" + target_path.filename().string() + ") in " + path.filename().string() + ". Remove it or choose a valid .nrm/.rtz package.");
+                     skip_mod = true;
+                 }
+ 
+@@ -267,7 +267,7 @@ namespace recompui {
+         }
+ 
+         if (!found_mod) {
+-            result.error_messages.emplace_back("No mods found in " + path.filename().string() + ".");
++            result.error_messages.emplace_back("No mods found in " + path.filename().string() + ". Choose a .nrm code mod, a .rtz texture pack, or a ZIP containing one.");
+         }
+     }
+ 
+@@ -316,7 +316,7 @@ namespace recompui {
+             recomp::mods::ModOpenError open_error;
+             recomp::mods::ZipModFileHandle file_handle(path, open_error);
+             if (open_error != recomp::mods::ModOpenError::Good) {
+-                result.error_messages.emplace_back(path.filename().string() + " is not a valid zip or mod.");
++                result.error_messages.emplace_back(path.filename().string() + " is not a valid zip or mod. Choose a .nrm code mod, a .rtz texture pack, or a ZIP containing one.");
+                 continue;
+             }
+ 
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -1086,6 +1086,7 @@ void recompui::release_image(const std::string &src) {
+ void recompui::drop_files(const std::list<std::filesystem::path> &file_list) {
+     // Prevent mod installation after the game has started.
+     if (ultramodern::is_game_started()) {
++        open_notification("Mod installation unavailable", "Restart is required before installing mods.");
+         return;
+     }
+ 

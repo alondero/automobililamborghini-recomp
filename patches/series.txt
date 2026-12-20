@@ -82,6 +82,7 @@
 0065-recompfrontend-idempotent-controller-add.patch
 0067-recompfrontend-builtin-mod-rows.patch
 0068-recompfrontend-menu-touch.patch
+0071-recompfrontend-mod-install-guidance.patch
 
 # SDL is fetched by scripts/build_android.py, not a submodule.
 [build-android/deps/SDL]

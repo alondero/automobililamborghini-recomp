@@ -10,14 +10,16 @@ game-specific prerequisites.
 
 1. In Settings > General, enable **Show launcher at startup**, then Apply and restart.
 2. Choose **Mods** in the launcher, or open Settings > Mods.
-3. Use **Install Mods**, or drag a package onto the game window before Play.
+3. Use **Install .nrm/.rtz Mods**, or drag a package onto the game window
+   before Play.
 4. Enable the mods you want, adjust their order or configuration, then close
    Settings and choose Play.
 
 The Mods tab is also available during play. Code mods require a restart before
-they can be installed or toggled. Texture-only packs can be toggled and ordered
-while playing. If a code mod fails to load, an error appears over the Mods tab;
-disable the incompatible mod and return to the launcher to retry Play.
+they can be installed or toggled; the enable control says when a restart is
+required. Texture-only packs can be toggled and ordered while playing. If a
+code mod fails to load, an error appears over the Mods tab; disable the
+incompatible mod and return to the launcher to retry Play.
 
 **Refresh** discovers newly added packages during play. New texture-only packs
 start disabled; enable them and adjust their order without restarting. Existing
@@ -65,8 +67,11 @@ tab is the only place to install, enable, disable, and order texture packs.
 See [Texture packs](TEXTURES.md) for artwork formats and texture dumping.
 
 Android's native file picker is not connected to this tab. Installing through
-the tab and desktop drag-and-drop are desktop workflows; Android mod loading
-and ARM64 code patching still need device verification.
+the tab and desktop drag-and-drop are desktop workflows; the Android button
+explains that installation is unavailable instead of silently doing nothing.
+Android mod loading and ARM64 code patching still need device verification.
+The experimental JP weather package is known to crash during startup on the
+tested SM-T720, and its details say so where it is enabled.
 
 ## Legacy texture pack setting
 

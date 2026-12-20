@@ -36,17 +36,18 @@ def extract_method(source, name):
     return _extract_at(source, code.index(signature))
 
 
-def extract_function(source, name):
+def extract_function(source, name, return_type="void"):
     code = CPP_NON_CODE.sub(lambda match: " " * len(match.group()), source)
-    signature = f"void {name}("
+    signature = f"{return_type} {name}("
     return _extract_at(source, code.index(signature))
 
 
 if __name__ == "__main__":
     source = Path(sys.argv[1]).read_text(encoding="utf-8-sig")
-    functions = [
+    functions = [extract_function(source, "toggle_notice_for_mod", "static std::string")]
+    functions.extend(
         extract_method(source, name)
         for name in ("refresh_mods", "mod_selected", "process_event", "create_mod_list")
-    ]
+    )
     functions.append(extract_function(source, "refresh_builtin_mod_states"))
     Path(sys.argv[2]).write_text("\n".join(functions), encoding="utf-8")
