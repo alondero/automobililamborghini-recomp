@@ -25,6 +25,8 @@ typedef struct LamboPakIoResult {
     char error[192];
 } LamboPakIoResult;
 
+int lambo_pak_file_exists(const char* path);
+
 LamboPakIoResult lambo_pak_probe_file(const char* path);
 
 LamboPakIoResult lambo_pak_read_file(const char* path, uint8_t image[LAMBO_PAK_SIZE]);

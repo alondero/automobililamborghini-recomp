@@ -134,6 +134,19 @@ static int path_remove(const char* path) {
 }
 #endif
 
+int lambo_pak_file_exists(const char* path) {
+    FILE* file = path_open(path,
+#if defined(_WIN32)
+                           L"rb"
+#else
+                           "rb"
+#endif
+    );
+    if (file == NULL) return 0;
+    fclose(file);
+    return 1;
+}
+
 static LamboPakIoResult result_ok(const PakContainer* container) {
     LamboPakIoResult result;
     memset(&result, 0, sizeof(result));

@@ -2,6 +2,7 @@
 #include "lambo_log.h"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -14,13 +15,15 @@
 namespace {
 
 constexpr auto kSaveDebounce = std::chrono::milliseconds(250);
+constexpr unsigned kChannelCount = 4;
 
 struct StorageState {
     std::mutex mutex;
     std::condition_variable changed;
     std::thread worker;
     std::string path{"lambo_controller_pak.mpk"};
-    // The game-thread image. Writes go through lambo_pak_storage_write_block()
+    std::string legacy_path;
+    // The game-thread image. Writes go through the channel-aware block API
     // under image_mutex; the worker copies it once at the debounce deadline
     // instead of copying 32 KiB on every 32-byte Joybus block write.
     std::mutex image_mutex;
@@ -37,17 +40,22 @@ struct StorageState {
     bool flush_requested = false;
     bool stopping = false;
     bool shutdown_in_progress = false;
-    bool exit_handler_registered = false;
     LamboPakIoResult last_result{};
 #if defined(LAMBO_PAK_STORAGE_TESTING)
     LamboPakStorageWriteHook write = lambo_pak_write_file;
 #endif
 };
 
-StorageState& state() {
-    static StorageState value;
+std::array<StorageState, kChannelCount>& states() {
+    static std::array<StorageState, kChannelCount> value;
     return value;
 }
+
+StorageState& state(unsigned channel) {
+    return states()[channel < kChannelCount ? channel : kChannelCount - 1];
+}
+
+std::atomic_bool exit_handler_registered{false};
 
 LamboPakIoResult idle_result() {
     LamboPakIoResult result{};
@@ -55,6 +63,22 @@ LamboPakIoResult idle_result() {
     result.format = LAMBO_PAK_FORMAT_RAW;
     result.container_size = LAMBO_PAK_SIZE;
     return result;
+}
+
+std::string port_path(const std::string& primary_path, unsigned channel) {
+    if (channel == 0) return primary_path;
+    const size_t slash = primary_path.find_last_of("/\\");
+    const size_t dot = primary_path.find_last_of('.');
+    const bool has_extension = dot != std::string::npos &&
+        (slash == std::string::npos || dot > slash);
+    std::string stem = has_extension ? primary_path.substr(0, dot) : primary_path;
+    const std::string extension = has_extension ? primary_path.substr(dot) : std::string();
+    // configure_ports() normally names port one .p1. Strip that suffix before
+    // deriving siblings; an exact legacy file selected by configure() has no
+    // such suffix and is left intact.
+    if (stem.size() >= 3 && stem.compare(stem.size() - 3, 3, ".p1") == 0)
+        stem.resize(stem.size() - 3);
+    return stem + ".p" + std::to_string(channel + 1) + extension;
 }
 
 void publish_snapshot(StorageState& storage, std::unique_lock<std::mutex>& lock,
@@ -75,8 +99,7 @@ void publish_snapshot(StorageState& storage, std::unique_lock<std::mutex>& lock,
     storage.changed.notify_all();
 }
 
-void storage_worker() {
-    StorageState& storage = state();
+void storage_worker(StorageState& storage) {
     std::unique_lock lock(storage.mutex);
     for (;;) {
         storage.changed.wait(lock, [&storage] { return storage.dirty || storage.stopping; });
@@ -124,75 +147,21 @@ void storage_worker() {
     }
 }
 
+void register_exit_handler() {
+    if (!exit_handler_registered.exchange(true, std::memory_order_acq_rel))
+        std::atexit(lambo_pak_storage_shutdown);
+}
+
 bool start_worker(StorageState& storage) {
     if (storage.shutdown_in_progress || storage.stopping) return false;
     if (storage.worker.joinable()) return true;
     storage.stopping = false;
-    storage.worker = std::thread(storage_worker);
-    if (!storage.exit_handler_registered) {
-        std::atexit(lambo_pak_storage_shutdown);
-        storage.exit_handler_registered = true;
-    }
+    storage.worker = std::thread(storage_worker, std::ref(storage));
+    register_exit_handler();
     return true;
 }
 
-} // namespace
-
-extern "C" void lambo_pak_storage_configure(const char* path) {
-    if (path == nullptr || path[0] == '\0') return;
-    lambo_pak_storage_shutdown();
-    StorageState& storage = state();
-    std::lock_guard lock(storage.mutex);
-    storage.path = path;
-    storage.last_result = idle_result();
-}
-
-extern "C" const char* lambo_pak_storage_path(void) {
-    return state().path.c_str();
-}
-
-extern "C" LamboPakIoResult lambo_pak_storage_load(uint8_t image[LAMBO_PAK_SIZE]) {
-    StorageState& storage = state();
-    std::lock_guard lock(storage.mutex);
-    return lambo_pak_read_file(storage.path.c_str(), image);
-}
-
-extern "C" void lambo_pak_storage_schedule_save(const uint8_t image[LAMBO_PAK_SIZE]) {
-    StorageState& storage = state();
-    std::lock_guard lock(storage.mutex);
-    if (!start_worker(storage)) {
-        LAMBO_LOG_WARN("pak", "save during shutdown dropped\n");
-        return;
-    }
-    const bool first_dirty = !storage.dirty;
-    storage.live_image = image;
-    storage.dirty = true;
-    storage.generation++;
-    storage.deadline = std::chrono::steady_clock::now() + kSaveDebounce;
-    // Later blocks in a burst only extend the deadline; the worker does not
-    // need a wakeup until it either reaches the quiet deadline or flushes.
-    if (first_dirty) storage.changed.notify_all();
-}
-
-extern "C" void lambo_pak_storage_write_block(uint8_t image[LAMBO_PAK_SIZE],
-                                              unsigned address,
-                                              const uint8_t* data,
-                                              size_t size) {
-    StorageState& storage = state();
-    std::lock_guard lock(storage.image_mutex);
-    for (size_t k = 0; k < size; k++) {
-        image[(address + k) & (LAMBO_PAK_SIZE - 1u)] = data[k];
-    }
-}
-
-extern "C" uint64_t lambo_pak_storage_copy_count(void) {
-    StorageState& storage = state();
-    std::lock_guard lock(storage.mutex);
-    return storage.copy_count;
-}
-
-extern "C" LamboPakIoResult lambo_pak_storage_flush(void) {
-    StorageState& storage = state();
+LamboPakIoResult flush_one(StorageState& storage) {
     std::unique_lock lock(storage.mutex);
     if (storage.dirty || storage.writing) {
         storage.flush_requested = true;
@@ -205,8 +174,7 @@ extern "C" LamboPakIoResult lambo_pak_storage_flush(void) {
            (storage.last_result.error[0] != '\0' ? storage.last_result : idle_result());
 }
 
-extern "C" void lambo_pak_storage_shutdown(void) {
-    StorageState& storage = state();
+void shutdown_one(StorageState& storage) {
     std::unique_lock lock(storage.mutex);
     if (storage.shutdown_in_progress) {
         storage.changed.wait(lock, [&storage] { return !storage.shutdown_in_progress; });
@@ -215,7 +183,7 @@ extern "C" void lambo_pak_storage_shutdown(void) {
     storage.shutdown_in_progress = true;
     lock.unlock();
 
-    (void)lambo_pak_storage_flush();
+    (void)flush_one(storage);
 
     lock.lock();
     storage.stopping = true;
@@ -231,10 +199,122 @@ extern "C" void lambo_pak_storage_shutdown(void) {
     storage.changed.notify_all();
 }
 
+} // namespace
+
+extern "C" void lambo_pak_storage_configure_ports(const char* primary_path, const char* legacy_path) {
+    if (primary_path == nullptr || primary_path[0] == '\0') return;
+    lambo_pak_storage_shutdown();
+    for (unsigned channel = 0; channel < kChannelCount; ++channel) {
+        StorageState& storage = state(channel);
+        std::lock_guard lock(storage.mutex);
+        storage.path = port_path(primary_path, channel);
+        storage.legacy_path = channel == 0 && legacy_path != nullptr ? legacy_path : "";
+        storage.last_result = idle_result();
+    }
+}
+
+extern "C" void lambo_pak_storage_configure(const char* path) {
+    lambo_pak_storage_configure_ports(path, nullptr);
+}
+
+extern "C" const char* lambo_pak_storage_path(void) {
+    return lambo_pak_storage_path_for_channel(0);
+}
+
+extern "C" const char* lambo_pak_storage_path_for_channel(unsigned channel) {
+    return state(channel).path.c_str();
+}
+
+extern "C" LamboPakIoResult lambo_pak_storage_load_channel(unsigned channel, uint8_t image[LAMBO_PAK_SIZE]) {
+    StorageState& storage = state(channel);
+    std::lock_guard lock(storage.mutex);
+    if (lambo_pak_file_exists(storage.path.c_str()))
+        return lambo_pak_read_file(storage.path.c_str(), image);
+    if (!storage.legacy_path.empty() && lambo_pak_file_exists(storage.legacy_path.c_str()))
+        return lambo_pak_read_file(storage.legacy_path.c_str(), image);
+    return lambo_pak_read_file(storage.path.c_str(), image);
+}
+
+extern "C" LamboPakIoResult lambo_pak_storage_load(uint8_t image[LAMBO_PAK_SIZE]) {
+    return lambo_pak_storage_load_channel(0, image);
+}
+
+extern "C" void lambo_pak_storage_schedule_save_channel(unsigned channel, const uint8_t image[LAMBO_PAK_SIZE]) {
+    StorageState& storage = state(channel);
+    std::lock_guard lock(storage.mutex);
+    if (!start_worker(storage)) {
+        LAMBO_LOG_WARN("pak", "save during shutdown dropped\n");
+        return;
+    }
+    const bool first_dirty = !storage.dirty;
+    storage.live_image = image;
+    storage.dirty = true;
+    storage.generation++;
+    storage.deadline = std::chrono::steady_clock::now() + kSaveDebounce;
+    // Later blocks in a burst only extend the deadline; the worker does not
+    // need a wakeup until it either reaches the quiet deadline or flushes.
+    if (first_dirty) storage.changed.notify_all();
+}
+
+extern "C" void lambo_pak_storage_schedule_save(const uint8_t image[LAMBO_PAK_SIZE]) {
+    lambo_pak_storage_schedule_save_channel(0, image);
+}
+
+extern "C" void lambo_pak_storage_write_block_channel(unsigned channel,
+                                              uint8_t image[LAMBO_PAK_SIZE],
+                                              unsigned address,
+                                              const uint8_t* data,
+                                              size_t size) {
+    StorageState& storage = state(channel);
+    std::lock_guard lock(storage.image_mutex);
+    for (size_t k = 0; k < size; k++) {
+        image[(address + k) & (LAMBO_PAK_SIZE - 1u)] = data[k];
+    }
+}
+
+extern "C" void lambo_pak_storage_write_block(uint8_t image[LAMBO_PAK_SIZE],
+                                              unsigned address,
+                                              const uint8_t* data,
+                                              size_t size) {
+    lambo_pak_storage_write_block_channel(0, image, address, data, size);
+}
+
+extern "C" uint64_t lambo_pak_storage_copy_count(void) {
+    uint64_t total = 0;
+    for (unsigned channel = 0; channel < kChannelCount; ++channel) {
+        StorageState& storage = state(channel);
+        std::lock_guard lock(storage.mutex);
+        total += storage.copy_count;
+    }
+    return total;
+}
+
+extern "C" LamboPakIoResult lambo_pak_storage_flush(void) {
+    LamboPakIoResult first_error{};
+    LamboPakIoResult port_one = idle_result();
+    bool have_error = false;
+    for (unsigned channel = 0; channel < kChannelCount; ++channel) {
+        const LamboPakIoResult result = flush_one(state(channel));
+        if (channel == 0) port_one = result;
+        if (!result.ok && !have_error) {
+            first_error = result;
+            have_error = true;
+        }
+    }
+    return have_error ? first_error : port_one;
+}
+
+extern "C" void lambo_pak_storage_shutdown(void) {
+    for (unsigned channel = 0; channel < kChannelCount; ++channel)
+        shutdown_one(state(channel));
+}
+
 #if defined(LAMBO_PAK_STORAGE_TESTING)
 extern "C" void lambo_pak_storage_set_write_hook(LamboPakStorageWriteHook hook) {
-    StorageState& storage = state();
-    std::lock_guard lock(storage.mutex);
-    storage.write = hook != nullptr ? hook : lambo_pak_write_file;
+    for (unsigned channel = 0; channel < kChannelCount; ++channel) {
+        StorageState& storage = state(channel);
+        std::lock_guard lock(storage.mutex);
+        storage.write = hook != nullptr ? hook : lambo_pak_write_file;
+    }
 }
 #endif

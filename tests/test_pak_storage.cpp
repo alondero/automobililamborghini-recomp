@@ -67,6 +67,8 @@ int main() {
     lambo_pak_storage_configure(second.string().c_str());
     expect(std::strcmp(lambo_pak_storage_path(), second.string().c_str()) == 0,
            "reconfiguration is not hidden by one-shot path caching");
+    expect(std::strcmp(lambo_pak_storage_path_for_channel(1), "pak_storage_second.p2.mpk") == 0,
+           "exact-file configuration does not derive the port-two sibling path");
 
     // A full Pak save is 1,024 32-byte block writes. Before issue #402 this
     // copied the whole 32 KiB image per block (~32 MiB of memcpy); now the
@@ -112,8 +114,58 @@ int main() {
     const LamboPakIoResult loaded = lambo_pak_read_file(second.string().c_str(), actual.data());
     expect(loaded.ok && actual == image, "a save burst publishes the final Pak image");
 
+    // Normal profile storage migrates port one lazily: read the legacy image
+    // while it is the only copy, but publish the first new save to .p1 and
+    // leave the legacy file untouched as the compatibility fallback.
+    const std::filesystem::path migration_primary = "pak_storage_migration.p1.mpk";
+    const std::filesystem::path migration_legacy = "pak_storage_migration.mpk";
+    const std::filesystem::path migration_port_two = "pak_storage_migration.p2.mpk";
+    std::filesystem::remove(migration_primary);
+    std::filesystem::remove(migration_legacy);
+    std::filesystem::remove(migration_port_two);
+    const std::array<uint8_t, LAMBO_PAK_SIZE> legacy_image = image;
+    expect(lambo_pak_write_file(migration_legacy.string().c_str(), legacy_image.data()).ok,
+           "could not seed the legacy port-one image");
+    lambo_pak_storage_configure_ports(migration_primary.string().c_str(),
+                                      migration_legacy.string().c_str());
+    expect(std::strcmp(lambo_pak_storage_path_for_channel(1), migration_port_two.string().c_str()) == 0,
+           "per-port configuration does not derive port two beside .p1");
+    actual.fill(0);
+    const LamboPakIoResult fallback = lambo_pak_storage_load_channel(0, actual.data());
+    expect(fallback.ok && actual == legacy_image,
+           "port one does not read the legacy image while .p1 is absent");
+    const uint8_t migrated_byte = image[0x700] ^ 0xffu;
+    lambo_pak_storage_write_block_channel(0, image.data(), 0x700, &migrated_byte, 1);
+    image[0x700] = migrated_byte;
+    lambo_pak_storage_schedule_save_channel(0, image.data());
+    expect(lambo_pak_storage_flush().ok, "the migrated port-one save did not flush");
+    actual.fill(0);
+    const LamboPakIoResult migrated = lambo_pak_read_file(migration_primary.string().c_str(), actual.data());
+    expect(migrated.ok && actual == image, "the first port-one save did not publish .p1");
+    actual.fill(0);
+    const LamboPakIoResult untouched = lambo_pak_read_file(migration_legacy.string().c_str(), actual.data());
+    expect(untouched.ok && actual == legacy_image, "lazy migration rewrote the legacy fallback");
+
+    // Once the canonical port-one file exists it wins over the compatibility
+    // fallback, preserving the one-way migration boundary.
+    std::array<uint8_t, LAMBO_PAK_SIZE> canonical_image = legacy_image;
+    canonical_image[0x780] ^= 0x5au;
+    make_valid_pak(canonical_image);
+    expect(lambo_pak_write_file(migration_primary.string().c_str(), canonical_image.data()).ok,
+           "could not seed the canonical port-one image");
+    lambo_pak_storage_configure_ports(migration_primary.string().c_str(),
+                                      migration_legacy.string().c_str());
+    actual.fill(0);
+    const LamboPakIoResult canonical = lambo_pak_storage_load_channel(0, actual.data());
+    expect(canonical.ok && actual == canonical_image,
+           "the legacy fallback shadows an existing .p1 image");
+
     lambo_pak_storage_shutdown();
     std::filesystem::remove(first);
     std::filesystem::remove(second);
+    std::filesystem::remove("pak_storage_second.p2.mpk");
+    std::filesystem::remove(migration_primary);
+    std::filesystem::remove(migration_legacy);
+    std::filesystem::remove(migration_port_two);
     return failures == 0 ? 0 : 1;
 }

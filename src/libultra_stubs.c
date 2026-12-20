@@ -118,13 +118,13 @@ static unsigned char lambo_joybus_data_crc(uint8_t* rdram, gpr addr) {
 // a dead pak. Port of the proven legacy HLE (src/recomp/recomp_support.c lambo_pak_image_format):
 // ID areas at pages 1/3/4/6 (device id bit0, 1 bank = 32 KB, id16 + inverted checksums),
 // inode table page 1 + backup page 2 with slots 5..127 = 0x03 (empty).
-uint8_t g_lambo_pak_image[LAMBO_PAK_SIZE];
+uint8_t g_lambo_pak_image[4][LAMBO_PAK_SIZE];
 
-static void lambo_pak_format(void) {
-    uint8_t* img = g_lambo_pak_image;
+static void lambo_pak_format(unsigned channel) {
+    uint8_t* img = g_lambo_pak_image[channel];
     static const uint8_t id_areas[4] = { 1, 3, 4, 6 };
     int a, h, page, slot, i;
-    memset(img, 0, sizeof(g_lambo_pak_image));
+    memset(img, 0, LAMBO_PAK_SIZE);
     for (a = 0; a < 4; a++) {
         uint32_t base = (uint32_t)id_areas[a] * 0x20u;
         uint16_t checksum = 0, inverted = 0;
@@ -174,20 +174,20 @@ static int lambo_pak_enabled(void) {
 // We deliberately do NOT write the file here -- a fresh pak has nothing to persist yet, and the
 // 32 KB write is slow on WSL /mnt drives, so keeping it off the boot/read hot path avoids stalling
 // the game thread during boot. The file is created on the first real save (lambo_pak_save).
-static void lambo_pak_ensure_loaded(void) {
-    static int loaded = 0;
+static void lambo_pak_ensure_loaded(unsigned channel) {
+    static int loaded[4] = { 0, 0, 0, 0 };
     LamboPakIoResult result;
-    if (loaded) return;
-    loaded = 1;
-    result = lambo_pak_storage_load(g_lambo_pak_image);
+    if (channel >= 4 || loaded[channel]) return;
+    loaded[channel] = 1;
+    result = lambo_pak_storage_load_channel(channel, g_lambo_pak_image[channel]);
     if (result.ok) {
         lambo_mod_pak_loaded();
         LAMBO_LOG_INFO("pak", "loaded %s from %s\n",
-                       lambo_pak_format_name(result.format), lambo_pak_storage_path());
+                       lambo_pak_format_name(result.format), lambo_pak_storage_path_for_channel(channel));
         return;
     }
     LAMBO_LOG_WARN("pak", "%s; using a fresh formatted Pak in memory\n", result.error);
-    lambo_pak_format();                                         /* fresh formatted pak (memory only) */
+    lambo_pak_format(channel);                              /* fresh formatted pak (memory only) */
     lambo_mod_pak_loaded();
 }
 
@@ -195,8 +195,8 @@ static void lambo_pak_ensure_loaded(void) {
 // Joybus writes and copies the image once at the debounce boundary, then atomically publishes
 // it, keeping filesystem I/O off this emulation thread. Explicit application-exit paths flush
 // any pending image.
-static void lambo_pak_save(void) {
-    lambo_pak_storage_schedule_save(g_lambo_pak_image);
+static void lambo_pak_save(unsigned channel) {
+    lambo_pak_storage_schedule_save_channel(channel, g_lambo_pak_image[channel]);
     lambo_mod_pak_written();
 }
 
@@ -224,18 +224,19 @@ extern void lambo_pak_set_rumble(int on);
 // Answer a 0x40-byte joybus/PIF command buffer IN PLACE, the way the PIF hardware does.
 // The game hand-rolls its SI kernel and stages real joybus frames: 0x00 = channel skip,
 // 0xFF = pad byte, 0xFE = end, 0xFD = channel reset, else [tx][rx][cmd + tx-1 args][rx resp].
-// We emulate 4 standard controllers (matching ares: count D_8011C681 = 4) with controller 0
-// carrying live input AND a formatted Controller Pak (a Rumble Pak in the same virtual socket --
-// see below); sockets 1-3 are empty.
-//   cmd 0x00/0xFF (status/reset) -> type 0x05 0x00 + pak-status (bit0 = pak present on ch0)
-//   cmd 0x01 (read)              -> buttons HIGH,LOW + stick x,y (channel 0; others zero)
-//   cmd 0x02 (pak read)  ch0     -> 32 bytes from the .mpk image (blocks < 0x8000), or the bank/
-//                                   rumble-detect echo byte31=0x80 (blocks >= 0x8000), + REAL CRC
-//   cmd 0x03 (pak write) ch0     -> store block into the image + flush file (blocks < 0x8000);
-//                                   MOTOR block 0xC000 -> drive SDL rumble; + REAL CRC
-//   pak read/write on empty sockets -> INVERTED CRC ("no pak"), the empty-socket convention.
+// We emulate 4 standard controllers (matching ares: count D_8011C681 = 4), each
+// carrying live input and its own formatted Controller Pak image/file.
+//   cmd 0x00/0xFF (status/reset) -> type 0x05 0x00 + pak-status (bit0 = pak present)
+//   cmd 0x01 (read)              -> buttons HIGH,LOW + stick x,y for that channel
+//   cmd 0x02 (pak read)          -> 32 bytes from that channel's .mpk image (blocks < 0x8000),
+//                                   or the bank/rumble-detect echo byte31=0x80 (blocks >= 0x8000),
+//                                   + REAL CRC
+//   cmd 0x03 (pak write)         -> store block into that channel's image + flush its file
+//                                   (blocks < 0x8000); MOTOR block 0xC000 on ch0 -> SDL rumble;
+//                                   + REAL CRC
+//   pak read/write on absent sockets -> INVERTED CRC ("no pak"), the empty-socket convention.
 //
-// The virtual socket reports a Controller Pak to the guest. The game therefore skips osMotorInit,
+// Each virtual socket reports a Controller Pak to the guest. The game therefore skips osMotorInit,
 // as real hardware must when that accessory occupies the socket. Native rumble remains available
 // through the game's actual start/stop request wrappers below, without setting the guest's Rumble
 // Pak-present flag and confusing its Controller Pak swap/save state machine.
@@ -248,8 +249,7 @@ extern void lambo_pak_set_rumble(int on);
 // overrides remain as a defensive boundary, although these wrappers are their only live callers.
 static void lambo_joybus_answer(uint8_t* rdram, gpr buf, const LamboPad* pads) {
     int pos = 0, channel = 0;
-    int pak_ch0 = lambo_pak_enabled();  /* ch0 carries a formatted pak */
-    if (pak_ch0) lambo_pak_ensure_loaded();
+    int pak_enabled = lambo_pak_enabled();
     while (pos < 0x40) {
         unsigned t = MEM_BU(pos, buf);
         if (t == 0xFE) break;
@@ -264,7 +264,7 @@ static void lambo_joybus_answer(uint8_t* rdram, gpr buf, const LamboPad* pads) {
             int has_pak;
             if (pos + 2 + tx + rx > 0x40) break;
             cmd = MEM_BU(pos + 2, buf);
-            has_pak = (channel == 0) && pak_ch0;
+            has_pak = channel < 4 && pak_enabled;
             MEM_B(pos + 1, buf) = (signed char)rx; /* clear stale error bits */
             resp = buf + (gpr)(pos + 2 + tx);
             if (channel < 4) {
@@ -294,8 +294,9 @@ static void lambo_joybus_answer(uint8_t* rdram, gpr buf, const LamboPad* pads) {
                             for (k = 0; k < CONTROLLER_PAK_BLOCK_SIZE; k++) MEM_B(k, resp) = 0;
                             MEM_B(31, resp) = (signed char)0x80; /* motor-init echo (byte31==0x80) */
                         } else {                               /* RAM: serve the .mpk image */
+                            lambo_pak_ensure_loaded((unsigned)channel);
                             for (k = 0; k < CONTROLLER_PAK_BLOCK_SIZE; k++)
-                                MEM_B(k, resp) = (signed char)g_lambo_pak_image[(addr + k) & CONTROLLER_PAK_IMAGE_ADDRESS_MASK];
+                                MEM_B(k, resp) = (signed char)g_lambo_pak_image[channel][(addr + k) & CONTROLLER_PAK_IMAGE_ADDRESS_MASK];
                         }
                         /* present pak -> REAL (non-inverted) data CRC over the 32-byte block */
                         MEM_B(32, resp) = (signed char)lambo_joybus_data_crc(rdram, resp);
@@ -307,8 +308,8 @@ static void lambo_joybus_answer(uint8_t* rdram, gpr buf, const LamboPad* pads) {
                         /* gate the addr bytes on tx>=3 (same as the WRITE tracer): a degenerate
                          * short read frame near the end of the 0x40 buffer passes the pos+2+tx+rx
                          * guard but has no addr bytes, so reading pos+3/pos+4 would run off the end */
-                        LAMBO_LOG_TRACE("paktrc", "READ  ch=%d tx=%d rx=%d addr=%04x served=%s crc=%02x\n",
-                                channel, tx, rx,
+                        LAMBO_LOG_TRACE("paktrc", "READ  ch=%d file=%s tx=%d rx=%d addr=%04x served=%s crc=%02x\n",
+                                channel, has_pak ? lambo_pak_storage_path_for_channel((unsigned)channel) : "-", tx, rx,
                                 (unsigned)(tx >= 3 ? (((MEM_BU(pos + 3, buf) << 8) | MEM_BU(pos + 4, buf)) & CONTROLLER_PAK_ADDRESS_MASK) : 0xFFFFu),
                                 (has_pak && rx == 33) ? "image" : "nopak",
                                 (unsigned)(rx > 0 ? MEM_BU(rx - 1, resp) : 0));
@@ -319,16 +320,17 @@ static void lambo_joybus_answer(uint8_t* rdram, gpr buf, const LamboPad* pads) {
                     unsigned char crc = (tx >= 3) ? lambo_joybus_data_crc(rdram, data) : 0;
                     if (has_pak && tx >= 3) {
                         unsigned addr = ((MEM_BU(pos + 3, buf) << 8) | MEM_BU(pos + 4, buf)) & CONTROLLER_PAK_ADDRESS_MASK;
-                        if (addr == RUMBLE_PAK_COMMAND_REG) { /* MOTOR control block -> SDL rumble */
-                            lambo_pak_set_rumble(MEM_BU(0, data) != 0);
+                        if (addr == RUMBLE_PAK_COMMAND_REG) { /* MOTOR control block -> ch0 SDL rumble only */
+                            if (channel == 0) lambo_pak_set_rumble(MEM_BU(0, data) != 0);
                         } else if (addr < CONTROLLER_PAK_BANK_SELECT_REG) { /* RAM: persist into the .mpk image */
                             uint8_t block[CONTROLLER_PAK_BLOCK_SIZE];
                             int k;
+                            lambo_pak_ensure_loaded((unsigned)channel);
                             for (k = 0; k < CONTROLLER_PAK_BLOCK_SIZE; k++)
                                 block[k] = (uint8_t)MEM_BU(k, data);
-                            lambo_pak_storage_write_block(g_lambo_pak_image, addr, block,
-                                                          CONTROLLER_PAK_BLOCK_SIZE);
-                            lambo_pak_save();
+                            lambo_pak_storage_write_block_channel((unsigned)channel, g_lambo_pak_image[channel],
+                                                                  addr, block, CONTROLLER_PAK_BLOCK_SIZE);
+                            lambo_pak_save((unsigned)channel);
                         }
                         /* else bank-select (0x8000): accept, no store */
                         if (rx > 0) MEM_B(0, resp) = (signed char)crc;          /* accepted */
@@ -336,8 +338,8 @@ static void lambo_joybus_answer(uint8_t* rdram, gpr buf, const LamboPad* pads) {
                         MEM_B(0, resp) = (signed char)(crc ^ 0xFF);             /* no pak */
                     }
                     if (lambo_pak_trace())
-                        LAMBO_LOG_TRACE("paktrc", "WRITE ch=%d tx=%d rx=%d addr=%04x data0=%02x served=%s ack=%02x\n",
-                                channel, tx, rx,
+                        LAMBO_LOG_TRACE("paktrc", "WRITE ch=%d file=%s tx=%d rx=%d addr=%04x data0=%02x served=%s ack=%02x\n",
+                                channel, has_pak ? lambo_pak_storage_path_for_channel((unsigned)channel) : "-", tx, rx,
                                 (unsigned)(tx >= 3 ? (((MEM_BU(pos + 3, buf) << 8) | MEM_BU(pos + 4, buf)) & CONTROLLER_PAK_ADDRESS_MASK) : 0xFFFFu),
                                 (unsigned)(tx >= 3 ? MEM_BU(0, data) : 0),
                                 (has_pak && tx >= 3) ? "image" : "nopak",
@@ -427,9 +429,10 @@ void func_8007F780(uint8_t* rdram, recomp_context* ctx) {
     buf = ctx->r5;                          /* a1 = game controller read buffer (D_8011C6D0) */
     osContStartReadData_recomp(rdram, ctx); /* native: poll_input + send_si (unblocks osRecvMesg) */
 
-    /* A Controller Pak occupies the guest accessory socket. Keep this truthful even after loading
+    /* A Controller Pak occupies each guest accessory socket. Keep this truthful even after loading
      * a developer state captured by a build that incorrectly forced the Rumble Pak flag. */
-    if (lambo_pak_enabled()) MEM_W(0, (gpr)(int32_t)0x80110F08u) = 0;
+    if (lambo_pak_enabled())
+        for (c = 0; c < 4; c++) MEM_W(0, (gpr)(int32_t)(0x80110F08u + (uint32_t)c * 4u)) = 0;
 
     /* Zero ALL fields (incl. stick_x/y): osContGetReadData only fills pads[c] for
      * c < max_controllers, which is 0 until osContInit runs. Early boot reads (vi~51)

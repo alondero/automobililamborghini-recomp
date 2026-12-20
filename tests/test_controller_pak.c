@@ -53,6 +53,12 @@ void func_8007AF60(uint8_t* rdram, recomp_context* ctx) {
 
 int main(void) {
     static const char* pak_path = "controller_pak_joybus_test.mpk";
+    static const char* port_paths[4] = {
+        "controller_pak_joybus_test.mpk",
+        "controller_pak_joybus_test.p2.mpk",
+        "controller_pak_joybus_test.p3.mpk",
+        "controller_pak_joybus_test.p4.mpk"
+    };
     uint8_t* rdram = calloc(1, 0x800000);
     recomp_context ctx = { 0 };
     gpr pak_status = (gpr)(int32_t)0x8011C6D0u;
@@ -65,7 +71,7 @@ int main(void) {
         return 1;
     }
 
-    remove(pak_path);
+    for (int channel = 0; channel < 4; ++channel) remove(port_paths[channel]);
     lambo_pak_storage_configure(pak_path);
 
     /* Exercise the actual guest PIF bridge, not just host input snapshots. */
@@ -95,14 +101,35 @@ int main(void) {
     }
     memset(test_pads, 0, sizeof(test_pads));
 
+    for (int channel = 0; channel < 4; ++channel) {
+        int frame;
+        memset(rdram + 0x11C6D0u, 0, 0x40);
+        for (frame = 0; frame < channel; ++frame)
+            MEM_B(frame, pak_status) = 0x00;
+        MEM_B(channel, pak_status) = 0x01;
+        MEM_B(channel + 1, pak_status) = 0x03;
+        MEM_B(channel + 2, pak_status) = 0x00;
+        MEM_B(channel + 6, pak_status) = (signed char)0xFE;
+        ctx.r5 = pak_status;
+        func_8007F780(rdram, &ctx);
+        if (MEM_BU(channel + 3, pak_status) != 0x05 ||
+            MEM_BU(channel + 4, pak_status) != 0x00 ||
+            MEM_BU(channel + 5, pak_status) != 0x01) {
+            fprintf(stderr, "channel-%d status did not report its Controller Pak\n", channel);
+            free(rdram);
+            return 1;
+        }
+    }
+
     ctx.r5 = pak_status;
     MEM_B(0, pak_status) = (signed char)0xFE;
     MEM_W(0, rumble_present) = 1;
+    MEM_W(4, rumble_present) = 1;
 
     func_8007F780(rdram, &ctx);
 
-    if (MEM_W(0, rumble_present) != 0) {
-        fprintf(stderr, "Controller Pak poll left the Rumble Pak present flag set\n");
+    if (MEM_W(0, rumble_present) != 0 || MEM_W(4, rumble_present) != 0) {
+        fprintf(stderr, "Controller Pak poll left a Rumble Pak present flag set\n");
         free(rdram);
         return 1;
     }
@@ -122,6 +149,49 @@ int main(void) {
         ctx.r5 = pak_status;
         func_8007F780(rdram, &ctx);
     }
+    /* Nonzero-channel frames skip the preceding channels, then use the same
+     * write shape. They must persist to their derived images rather than
+     * clobbering port one. */
+    for (int channel = 1; channel < 4; ++channel) {
+        const unsigned address = 0x500u + (unsigned)channel * 0x20u;
+        const unsigned marker = 0x80u + (unsigned)channel * 0x20u;
+        int frame;
+        memset(rdram + 0x11C6D0u, 0, 0x40);
+        for (frame = 0; frame < channel; ++frame)
+            MEM_B(frame, pak_status) = 0x00;
+        MEM_B(channel, pak_status) = 0x23;
+        MEM_B(channel + 1, pak_status) = 0x01;
+        MEM_B(channel + 2, pak_status) = 0x03;
+        MEM_B(channel + 3, pak_status) = (signed char)(address >> 8);
+        MEM_B(channel + 4, pak_status) = (signed char)address;
+        for (unsigned byte = 0; byte < 32; ++byte)
+            MEM_B(channel + 5 + (int)byte, pak_status) = (signed char)(marker + byte);
+        MEM_B(channel + 38, pak_status) = (signed char)0xFE;
+        ctx.r5 = pak_status;
+        func_8007F780(rdram, &ctx);
+    }
+    for (int channel = 1; channel < 4; ++channel) {
+        const unsigned address = 0x500u + (unsigned)channel * 0x20u;
+        const unsigned marker = 0x80u + (unsigned)channel * 0x20u;
+        int frame;
+        memset(rdram + 0x11C6D0u, 0, 0x40);
+        for (frame = 0; frame < channel; ++frame)
+            MEM_B(frame, pak_status) = 0x00;
+        MEM_B(channel, pak_status) = 0x03;
+        MEM_B(channel + 1, pak_status) = 33;
+        MEM_B(channel + 2, pak_status) = 0x02;
+        MEM_B(channel + 3, pak_status) = (signed char)(address >> 8);
+        MEM_B(channel + 4, pak_status) = (signed char)address;
+        MEM_B(channel + 38, pak_status) = (signed char)0xFE;
+        ctx.r5 = pak_status;
+        func_8007F780(rdram, &ctx);
+        if (MEM_BU(channel + 5, pak_status) != marker ||
+            MEM_BU(channel + 36, pak_status) != marker + 31u) {
+            fprintf(stderr, "channel-%d Pak read did not come from its own image\n", channel);
+            free(rdram);
+            return 1;
+        }
+    }
     {
         FILE* synchronous_write = fopen(pak_path, "rb");
         if (synchronous_write != NULL) {
@@ -135,6 +205,27 @@ int main(void) {
         fprintf(stderr, "batched Joybus Pak writes did not flush\n");
         free(rdram);
         return 1;
+    }
+    for (int channel = 1; channel < 4; ++channel) {
+        const unsigned address = 0x500u + (unsigned)channel * 0x20u;
+        const unsigned marker = 0x80u + (unsigned)channel * 0x20u;
+        FILE* port_file = fopen(port_paths[channel], "rb");
+        unsigned char block[32];
+        size_t got;
+        if (port_file == NULL) {
+            fprintf(stderr, "channel-%d Pak write did not create its own file\n", channel);
+            free(rdram);
+            return 1;
+        }
+        if (fseek(port_file, (long)address, SEEK_SET) != 0 ||
+            (got = fread(block, 1, sizeof(block), port_file)) != sizeof(block) ||
+            block[0] != marker || block[31] != marker + 31u) {
+            fprintf(stderr, "channel-%d Pak write landed in the wrong image\n", channel);
+            fclose(port_file);
+            free(rdram);
+            return 1;
+        }
+        fclose(port_file);
     }
 
     ctx.r4 = 0;
@@ -179,12 +270,12 @@ int main(void) {
     }
 
     lambo_pak_storage_shutdown();
-    if (mod_pak_loads != 1 || mod_pak_writes != 20) {
-        fprintf(stderr, "mod notifications did not match Pak initialization/block writes\n");
+    if (mod_pak_loads != 4 || mod_pak_writes != 23) {
+        fprintf(stderr, "mod notifications did not match per-port Pak initialization/block writes\n");
         free(rdram);
         return 1;
     }
-    remove(pak_path);
+    for (int channel = 0; channel < 4; ++channel) remove(port_paths[channel]);
     free(rdram);
     return 0;
 }
