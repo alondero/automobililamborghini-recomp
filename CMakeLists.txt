@@ -777,6 +777,12 @@ else()
     set(NFD_PORTAL ON CACHE BOOL "" FORCE)
 endif()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64 ${CMAKE_BINARY_DIR}/rt64)
+if(ANDROID)
+    # rt64 compiles SDL headers but deliberately does not link SDL on Android.
+    # Its generated include tree is produced by this custom target, so keep the
+    # compile ordering explicit without changing linker behavior.
+    add_dependencies(rt64 sdl_headers_copy)
+endif()
 include(cmake/RayTracing.cmake)
 
 if(BUILD_TESTING)
@@ -1173,12 +1179,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_include_directories(${frontend_target} PRIVATE ${SDL2_INCLUDE_DIRS})
     endforeach()
     if(ANDROID)
-        # recompui includes SDL through the installed <SDL2/...> prefix, which the
-        # shared SDL2_INCLUDE_DIRS above (SDL's flat source include/) cannot satisfy.
-        # Linking the target supplies SDL's generated header tree and orders this
-        # compile after sdl_headers_copy has produced it. See docs/ANDROID.md; scoped
-        # to recompui because it is the only target here whose sources include SDL
-        # with the SDL2/ prefix.
+        # Linking supplies the same generated SDL header tree shared by Android
+        # SDL consumers and orders this compile after sdl_headers_copy. Keep the
+        # explicit edge because recompui includes SDL through the <SDL2/...> prefix.
         target_link_libraries(recompui PRIVATE SDL2::SDL2)
     endif()
     # recompui/src/renderer/rt64_render_context.cpp assigns ultramodern's
