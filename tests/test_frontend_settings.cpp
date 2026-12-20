@@ -962,6 +962,7 @@ int main(int argc, char** argv) {
         open_event.key.keysym.scancode = SDL_SCANCODE_X;
         require(!recompui::is_config_open_event(open_event), "gameplay key refreshes hidden settings");
         open_event.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+        open_event.key.keysym.sym = SDLK_ESCAPE;
         require(recompui::is_config_open_event(open_event), "Escape lost opening-frame refresh");
         open_event.type = SDL_KEYUP;
         require(!recompui::is_config_open_event(open_event), "release opens config");

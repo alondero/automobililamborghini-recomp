@@ -23,6 +23,11 @@ class KeyboardMenuActionsPatchTests(unittest.TestCase):
             source,
         )
 
+    def test_keyboard_open_uses_translated_keycode(self):
+        source = patch_source()
+        self.assertIn("-        return event.key.keysym.scancode == SDL_SCANCODE_ESCAPE;", source)
+        self.assertIn("+        return event.key.keysym.sym == SDLK_ESCAPE;", source)
+
     def test_sdl_backend_converts_canonical_tab_actions(self):
         source = (ROOT / "patches" / "0075-rmlui-sdl-f16-f17.patch").read_text(encoding="utf-8")
         self.assertIn("+\tcase SDLK_F16:          return Rml::Input::KI_F16;", source)

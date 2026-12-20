@@ -28,3 +28,15 @@ diff --git a/recompui/src/config/ui_config_page_controls.cpp b/recompui/src/conf
              break;
          }
      }
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -660,7 +660,7 @@
+ bool recompui::is_config_open_event(const SDL_Event& event) {
+     switch (event.type) {
+     case SDL_KEYDOWN:
+-        return event.key.keysym.scancode == SDL_SCANCODE_ESCAPE;
++        return event.key.keysym.sym == SDLK_ESCAPE;
+     case SDL_CONTROLLERBUTTONDOWN:
+         return check_menu_button_pressed(controller_menu_profile_index(event.cbutton.which),
+             recompinput::GameInput::TOGGLE_MENU, event.cbutton.button);
