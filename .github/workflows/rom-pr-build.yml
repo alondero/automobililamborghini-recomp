@@ -1,0 +1,128 @@
+name: ROM-backed pull request build
+
+on:
+  workflow_call:
+    secrets:
+      ROM_ASSETS_PAT:
+        required: true
+
+env:
+  ROM_FILENAME: "Automobili Lamborghini (USA).z64"
+
+jobs:
+  build-linux:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout the exact reviewed PR head
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build python3 clang lld pkg-config \
+            libsdl2-dev libvulkan-dev libfreetype-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libdbus-1-dev
+
+      - name: Check ROM asset config
+        env:
+          ROM_ASSETS_REPO: ${{ vars.ROM_ASSETS_REPO }}
+          ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
+        run: |
+          if [ -z "$ROM_ASSETS_REPO" ] || [ -z "$ROM_ASSETS_PAT" ]; then
+            echo "::error::vars.ROM_ASSETS_REPO and/or secrets.ROM_ASSETS_PAT are not set — cannot recompile without a ROM."
+            exit 1
+          fi
+
+      - name: Fetch ROM from private assets repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.ROM_ASSETS_REPO }}
+          token: ${{ secrets.ROM_ASSETS_PAT }}
+          path: rom-assets
+          persist-credentials: false
+
+      - name: Place ROM and remove its source checkout
+        run: |
+          cp "rom-assets/$ROM_FILENAME" "./$ROM_FILENAME"
+          rm -rf rom-assets
+
+      - name: Build via shared script
+        env:
+          ROM_FILENAME: ${{ env.ROM_FILENAME }}
+        run: bash build.sh
+
+      - name: Build and run native regressions
+        run: |
+          cmake --build build --target lambo_host_tests --parallel 2
+          ctest --test-dir build --output-on-failure --no-tests=error
+          python tools/run_runtime_acceptance.py --headless
+
+      - name: Remove ROM before packaging
+        if: always()
+        run: rm -f "$ROM_FILENAME"
+
+      - name: Package Linux validation build
+        run: |
+          set -euo pipefail
+          test ! -e "$ROM_FILENAME"
+          mkdir -p dist
+          cp build/lamborghini_modern dist/
+          cp -r build/assets dist/
+          cp scripts/install_linux_launcher.sh dist/
+          cp lamborghini.syms.toml dist/
+          cp recomplauncher.json dist/
+          python scripts/stage_release_notices.py dist --platform linux
+          archive="lamborghini-recomp-pr${{ github.event.pull_request.number }}-linux-x64.tar.gz"
+          tar -czf "$archive" -C dist .
+          if tar -tzf "$archive" | grep -F "$ROM_FILENAME"; then
+            echo "::error::Packaging aborted — raw ROM entered the validation artifact."
+            exit 1
+          fi
+
+      - name: Upload validation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lamborghini-recomp-pr-linux-x64
+          path: lamborghini-recomp-pr${{ github.event.pull_request.number }}-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  comment:
+    needs: build-linux
+    permissions:
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post artifact link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          marker='<!-- rom-pr-artifact -->'
+          link="https://nightly.link/${REPOSITORY}/actions/runs/${RUN_ID}/lamborghini-recomp-pr-linux-x64.zip"
+          cat > comment.md <<COMMENT
+          ${marker}
+          ROM-backed Linux validation succeeded for this exact PR head.
+
+          [Download the validation build](${link}). The artifact does not contain the raw ROM; supply your own legally dumped copy at runtime. Artifacts expire after seven days.
+          COMMENT
+          body=$(cat comment.md)
+          comments_url="repos/${REPOSITORY}/issues/${PR_NUMBER}/comments"
+          comment_id=$(gh api "$comments_url" --paginate --jq '.[] | select(.body | contains("<!-- rom-pr-artifact -->")) | .id' | head -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${REPOSITORY}/issues/comments/${comment_id}" -f body="$body" >/dev/null
+          else
+            gh api --method POST "$comments_url" -f body="$body" >/dev/null
+          fi
