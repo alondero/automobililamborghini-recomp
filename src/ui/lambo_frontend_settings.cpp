@@ -316,10 +316,17 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     boolean(enhancements, "automatic_pit_stops", "Automatic pit-stops (refuelling and tyres)", port::automatic_pit_stops(), port::set_automatic_pit_stops);
     boolean(enhancements, "fog_match", "Match multiplayer fog to single player", port::widescreen_fog_match(), port::set_widescreen_fog_match);
     boolean(enhancements, "sky_match", "Show sky in 3-4 player races", port::widescreen_sky_match(), port::set_widescreen_sky_match);
-    boolean(enhancements, "no_lod", "Full track geometry", port::no_lod(), port::set_no_lod);
+    boolean(enhancements, "no_lod", "Track geometry: all circuits", port::no_lod(), port::set_no_lod);
+    enhancements.update_option_description("no_lod",
+        "Master switch for expanded track visibility. Turn it off to use the original geometry everywhere; the six circuit choices are inactive while off.");
+    std::vector<ConfigValueVariant> geometry_master_off{false};
     for (int circuit = 0; circuit < 6; ++circuit) {
-        boolean(enhancements, "circuit_" + std::to_string(circuit + 1), "Full geometry: circuit " + std::to_string(circuit + 1),
+        const std::string id = "circuit_" + std::to_string(circuit + 1);
+        boolean(enhancements, id, "Track geometry: circuit " + std::to_string(circuit + 1),
             port::no_lod_circuit(circuit), [circuit](bool value) { port::set_no_lod_circuit(circuit, value); });
+        enhancements.update_option_description(id,
+            "Use expanded track visibility on this circuit when the all-circuits control above is on. The saved choice is kept while that master switch is off.");
+        enhancements.add_option_disable_dependency(id, "no_lod", geometry_master_off);
     }
     number(enhancements, "draw_distance", "Draw distance (0 = unlimited)", port::global_draw_distance(), 0, 3, .25, port::set_global_draw_distance);
     number(enhancements, "fog_scale", "Fog density", port::global_fog_scale(), 0, 2, .05, port::set_global_fog_scale);
