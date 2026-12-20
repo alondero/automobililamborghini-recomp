@@ -71,14 +71,22 @@ static s32 player_one_steering(void) {
         control_schemes[1] != 2 && update_vehicle_index >= 0;
 }
 
+static s32 steering_shape_query(s8 raw, s32 direct) {
+    return (s32)lambo_vehicle_input((((u32)(direct != 0)) << 16) | (((u32)(raw & 0xff)) << 8), 3);
+}
+
 static s16 steering_raw(s8 raw) {
     u32 settings = lambo_vehicle_input(0, 2);
     s32 deadzone = settings & 255u;
-    if (deadzone == 4 || !player_one_steering()) return raw;
-    s32 magnitude = raw < 0 ? -raw : raw;
-    if (raw == 0 || magnitude < deadzone) return 0;
+    s32 shaped = raw;
+    s32 magnitude;
+    if (!player_one_steering()) return raw;
+    if ((settings & 512u) != 0) shaped = steering_shape_query(raw, 0);
+    if (deadzone == 4 && shaped == raw) return raw;
+    magnitude = shaped < 0 ? -shaped : shaped;
+    if (shaped == 0 || magnitude < deadzone) return 0;
     magnitude = magnitude - deadzone + 4;
-    return (s16)(raw < 0 ? -magnitude : magnitude);
+    return (s16)(shaped < 0 ? -magnitude : magnitude);
 }
 
 static void steering_direct(void) {
@@ -87,10 +95,14 @@ static void steering_direct(void) {
     s16 authored = steering_work;
     if (settings & 256u) {
         s32 raw = controller_pads[0].stick_x;
-        s32 magnitude = raw < 0 ? -raw : raw;
-        s32 index = magnitude - (s32)(settings & 255u);
+        s32 magnitude;
+        s32 index;
+        s32 curve;
+        if ((settings & 512u) != 0) raw = steering_shape_query((s8)raw, 1);
+        magnitude = raw < 0 ? -raw : raw;
+        index = magnitude - (s32)(settings & 255u);
         if (index > 61) index = 61;
-        s32 curve = raw == 0 || index < 0 ? 0 : (update_difficulty != 0 ?
+        curve = raw == 0 || index < 0 ? 0 : (update_difficulty != 0 ?
             expert_steering_curve[index] : novice_steering_curve[index]);
         steering_work = (s16)(raw < 0 ? -curve : curve);
         vehicles_update[update_vehicle_index].steering_accumulator = steering_work;

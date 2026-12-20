@@ -10,8 +10,8 @@ hooks described below are historical evidence for the independent parity oracle.
 The host publishes settings and records read-only traces; guest code owns the
 steering work and accumulator writes.
 
-The Driving tab offers two optional steering settings for player one. Both
-defaults are the original game. Nothing changes until you move a setting.
+The Driving tab offers four optional steering settings for player one. Every
+default is the original game. Nothing changes until you move a setting.
 
 ## Player settings
 
@@ -19,6 +19,8 @@ defaults are the original game. Nothing changes until you move a setting.
 | --- | --- | --- |
 | Direct steering response | Off | The car follows the stick at once, without the game's steering delay or its weaker response to small movements. |
 | Game steering deadzone | 4 | Stick units the game ignores at center. 4 is the original game. |
+| Steering sensitivity | 1.00 | Fraction of stick travel passed to the game after the deadzone. Lower values make full stick turn less sharply. |
+| Steering response curve | 1.00 | Input exponent after the deadzone. Above 1 is finer near center; below 1 is sharper. Ignored while Direct steering response is on. |
 
 These settings are global for player one and are stored with the Driving tab,
 like the pedal settings. They are not part of a controller profile, because
@@ -91,6 +93,15 @@ vehicle index (`0x80098398`) and a channel scheme (`0x800A3A10`) other than 2.
 Scheme 2 takes a separate path (`0x8001B594`) without the curve and is left
 stock.
 
+- Gain and response-curve shaping run host-side before the guest deadzone
+  remap. The host normalizes throw outside the deadzone over the remaining
+  stick travel, applies the exponent and sensitivity gain, then converts back
+  to integer stick units. Inputs inside the deadzone remain unchanged, so the
+  guest still returns zero there and the deadzone edge still starts at curve
+  entry 0 rather than leaving a center gap.
+- Direct mode bypasses the exponent but keeps sensitivity gain. The exponent
+  and direct response are alternative shaping modes; direct still uses the
+  ROM's curve table.
 - Game deadzone `D`: the raw register becomes 0 when `|raw| < D` and
   `sign * (|raw| - D + 4)` otherwise, so the ROM's own -4 trim leaves exactly
   `D` and the curve starts at entry 0 at the edge, as in the original game.
@@ -109,7 +120,8 @@ steering function with a settings parameter would replace both hooks.
 
 ### Settings storage
 
-The Driving tab stores `steering_direct` and `steering_game_deadzone` in
+The Driving tab stores `steering_direct`, `steering_game_deadzone`,
+`steering_sensitivity` and `steering_exponent` in
 `driving-controls.json` (defaults and ranges in
 [Configuration](configuration.md#driving-controls-file)). Out-of-range values
 are clamped. They share the Driving tab's file rather than `graphics.json` so
@@ -121,11 +133,15 @@ Headless overrides win over the saved values:
 | --- | --- |
 | `LAMBO_STEERING_DIRECT` | `1` or `0` |
 | `LAMBO_STEERING_DEADZONE` | game deadzone, 0-20 |
+| `LAMBO_STEERING_SENSITIVITY` | steering gain, 0.25-1 |
+| `LAMBO_STEERING_EXPONENT` | response exponent, 0.5-3 |
 | `LAMBO_STEERING_TRACE` | CSV path: one row per player-one update |
 
-Trace columns: `update, raw, selector, index, curve, authored, demand,
-accumulator, speed, direct`. `authored` is the game's value before direct mode,
-`demand` is what is stored to `vehicle+0xB2`.
+Trace columns: `update, raw, shaped, selector, index, curve, authored, demand,
+accumulator, speed, direct`. `raw` is the physical stick byte, `shaped` is the
+value after gain/curve shaping (or `raw` when shaping is off), `authored` is
+the game's value before direct mode, and `demand` is what is stored to
+`vehicle+0xB2`.
 
 ## Limits
 
@@ -136,18 +152,24 @@ accumulator, speed, direct`. `authored` is the game's value before direct mode,
   the same game deadzone and direct-mode setting.
 - Direct mode removes the game's own protection against sudden steering at
   speed. That is the point of the option, but it can make high-speed driving
-  harder.
+  harder. Direct mode ignores the response exponent; use sensitivity there for
+  a less aggressive overall throw.
 
 ## Verification
 
 - `lambo_steering_response` (`tests/test_steering.cpp`): settings defaults and
-  clamping, overrides, the raw reshape over every stick value at the authored
-  deadzone, deadzone edges, curve index trimming and capping, and both hooks
-  against synthetic RAM (other players, scheme 2, a foreign pad and the
-  inactive-vehicle sentinel stay stock).
-- `lambo_frontend_settings` checks that both Driving-tab options default to the
+  clamping, overrides, shaping math over every stick value at the authored
+  defaults, sensitivity, response exponents above and below one, sign
+  preservation, monotonicity, deadzone composition, direct/exponent
+  mutual exclusion in the packed guest query, curve index trimming and
+  capping, and settings publication.
+- `lambo_frontend_settings` checks that the four Driving-tab options default to the
   original game, survive a save and reload of `driving-controls.json`, and
   reach the game thread.
+- `lambo_vehicle_update_parity` passes 2304 deterministic cases against the
+  independently generated vehicle updater with the steering settings at their
+  defaults. Sensitivity and exponent coverage is host math/ABI and settings
+  persistence; no physical-stick playtest has been recorded.
 - Defaults are bit-identical: the sweep replay produced a byte-identical
   per-frame `LAMBO_CAR_TRACE` dump with the hooks at their defaults, with
   `LAMBO_STEERING_DIRECT=0 LAMBO_STEERING_DEADZONE=4`, and on a build of the

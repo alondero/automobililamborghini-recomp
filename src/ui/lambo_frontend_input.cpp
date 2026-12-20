@@ -89,6 +89,8 @@ void read_steering() {
     lambo::steering::Settings steering;
     steering.direct = std::get<bool>(page.get_option_value("steering_direct"));
     steering.native_deadzone = int(std::lround(std::get<double>(page.get_option_value("steering_game_deadzone"))));
+    steering.sensitivity = std::get<double>(page.get_option_value("steering_sensitivity"));
+    steering.response_exponent = std::get<double>(page.get_option_value("steering_exponent"));
     lambo::steering::publish(steering);
 }
 using namespace recompinput;
@@ -222,11 +224,13 @@ void create_frontend_driving_settings() {
     add_pedal("throttle_", "Throttle", throttle);
     add_pedal("brake_", "Brake", brake);
 
-    // Steering response, player one, races only. Both defaults are the original
+    // Steering response, player one, races only. Every default is the original
     // game's response; see docs/steering.md for the measured behaviour.
     const lambo::steering::Settings steering{};
     page.add_bool_option("steering_direct", "Direct steering response", "The car follows the stick at once, without the game's built-in steering delay or its reduced response to small movements at speed.", steering.direct);
     page.add_number_option("steering_game_deadzone", "Game steering deadzone", "Stick units the game ignores at center, out of 80. 4 is the original game.", 0, lambo::steering::kMaxDeadzone, 1, 0, false, double(steering.native_deadzone));
+    page.add_number_option("steering_sensitivity", "Steering sensitivity", "Fraction of stick travel passed to the game. Lower values make full stick turn less sharply. 1.00 is the original game.", lambo::steering::kMinSensitivity, lambo::steering::kDefaultSensitivity, .01, 2, false, steering.sensitivity);
+    page.add_number_option("steering_exponent", "Steering response curve", "Shapes stick response after the deadzone. Above 1 is finer near center; below 1 is sharper. 1.00 is the original game. Ignored while Direct steering response is on.", lambo::steering::kMinExponent, lambo::steering::kMaxExponent, .05, 2, false, steering.response_exponent);
 
     page.add_bool_option("gyro", "Gyro steering", "Player one only, during races. Tilt your Android phone like a steering wheel. Requires a phone gyroscope and accelerometer; keep the screen upright. Hold it comfortably when starting or resuming a race to center steering. Button mappings are in Controls.", false);
     page.add_bool_option("auto_accelerate", "Auto-accelerate", "Accelerate automatically during races. Hold the brake to stop automatic acceleration. Player one only; off in menus and while paused.", false);

@@ -462,13 +462,14 @@ On Android, additionally check both landscape orientations, background/resume,
 opening settings while tilted, a phone without sensors, braking, and finishing
 a race. These hardware checks are not replaced by host tests.
 
-`lambo_steering_response` checks the steering settings and overrides and both
-native steering hooks against synthetic RAM: the authored deadzone is a no-op
-over every stick value, other deadzones start the curve exactly at their edge,
-and direct mode writes the selected curve entry with the stick's sign.
-`scenarios/steering-sweep.json` replays a stick sweep; run the executable with
-`LAMBO_STEERING_TRACE` and the `LAMBO_STEERING_*` overrides to compare modes,
-as in [Steering response](steering.md#verification).
+`lambo_steering_response` checks steering defaults, clamping, environment
+overrides, sensitivity/exponent math, sign preservation, the packed guest
+query ABI, and settings publication. `lambo_frontend_settings` checks the
+Driving-tab round trip. `lambo_vehicle_update_parity` checks the compiled
+updater at default steering settings against the independently generated
+vehicle oracle. `scenarios/steering-sweep.json` replays a stick sweep; run the
+executable with `LAMBO_STEERING_TRACE` and the `LAMBO_STEERING_*` overrides to
+compare modes, as in [Steering response](steering.md#verification).
 
 The Android asset extraction check uses the installed debug APK's AssetManager
 and the launcher's real extraction code in empty cache storage. It checks all
