@@ -20,12 +20,14 @@ concurrency:
 jobs:
   internal-gate:
     if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions: {}
     runs-on: ubuntu-latest
     steps:
       - run: echo "Same-repository PR; ROM validation starts immediately."
 
   fork-gate:
     if: github.event.pull_request.head.repo.full_name != github.repository && vars.ROM_PR_APPROVAL_CONFIGURED == 'true'
+    permissions: {}
     environment: rom-pr-approval
     runs-on: ubuntu-latest
     steps:
