@@ -349,11 +349,6 @@ EvaluatedState evaluate(const Profile& profile, const RawState& state) {
     return result;
 }
 
-std::uint32_t pack(const EvaluatedState& state) {
-    return state.buttons | (std::uint32_t(std::uint8_t(state.stick_x)) << 16) |
-           (std::uint32_t(std::uint8_t(state.stick_y)) << 24);
-}
-
 std::string_view target_name(Target target) { return target_names.at(static_cast<std::size_t>(target)); }
 std::string_view target_label(Target target) { return target_labels.at(static_cast<std::size_t>(target)); }
 std::string_view button_name(LogicalButton button) { return button_names.at(static_cast<std::size_t>(button)); }
