@@ -48,6 +48,18 @@ python -m unittest discover tests
 This exercises the Python tests under `tests/` without a ROM, generated game
 code, a graphics backend, or a native build.
 
+The decompilation progress report is regenerated and checked with:
+
+~~~powershell
+python tools/build_decompilation_progress.py
+python tools/build_decompilation_progress.py --check
+python -m unittest tests.test_decompilation_progress -v
+~~~
+
+The first command rewrites `docs/decompilation-progress/index.html` from the
+checked-in registry, symbol table, and recompilation configuration. The check
+fails when that generated interface is stale.
+
 The branch check compares the merge base with `HEAD`, then checks staged and
 unstaged edits when `--worktree` is present. Use `--base REF --head REF` for a
 specific review. A clean working tree alone does not check committed changes.

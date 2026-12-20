@@ -177,8 +177,8 @@ and generate:
 Both are ignored and must not be edited or committed. A second CMake configure
 is required so the generated files become build inputs.
 
-The checked-in TOML files, dump.toml, force_stub.txt, source hooks, tests, and
-patches remain human-owned. See
+The checked-in TOML files, dump.toml, force_stub.txt, decompilation.toml,
+source hooks, tests, and patches remain human-owned. See
 [Architecture](docs/architecture.md) before changing a generation boundary.
 
 ## Dependency patches

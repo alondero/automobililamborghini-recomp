@@ -12,6 +12,14 @@ GENERATED = '''set(SDL2_INCLUDE_DIRS
     "${LAMBO_ANDROID_SDL_BINARY_DIR}/include-config-$<LOWER_CASE:$<CONFIG>>/SDL2")'''
 
 
+def cmake_path(path):
+    cmake = shutil.which("cmake")
+    cygpath = shutil.which("cygpath")
+    if cmake and cygpath and "msys2" in cmake.replace("\\", "/").lower():
+        return subprocess.check_output([cygpath, str(path)], text=True).strip()
+    return str(path)
+
+
 class AndroidSdlIncludeTests(unittest.TestCase):
     def test_android_values_use_sdl_generated_tree(self):
         for name in ("cmake/Android.cmake", "cmake/android/FindSDL2.cmake"):
@@ -66,14 +74,14 @@ add_dependencies(rt64 sdl_headers_copy)
 """, encoding="utf-8")
             build = root / "build"
             configure = subprocess.run(
-                ["cmake", "-S", str(root), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release"],
+                ["cmake", "-S", cmake_path(root), "-B", cmake_path(build), "-DCMAKE_BUILD_TYPE=Release"],
                 capture_output=True, text=True)
             self.assertEqual(configure.returncode, 0, configure.stdout + configure.stderr)
             (build / "SDL/include/SDL2").mkdir(parents=True)
             (build / "SDL/include-config-release/SDL2").mkdir(parents=True)
             (build / "SDL/include/SDL2/SDL_lambo_generated_copy.h").write_text("#pragma once\n#include \"SDL_lambo_config_fixture.h\"\n", encoding="utf-8")
             (build / "SDL/include-config-release/SDL2/SDL_lambo_config_fixture.h").write_text("#pragma once\n", encoding="utf-8")
-            compile_result = subprocess.run(["cmake", "--build", str(build), "--target", "rt64"],
+            compile_result = subprocess.run(["cmake", "--build", cmake_path(build), "--target", "rt64"],
                                             capture_output=True, text=True)
             self.assertEqual(compile_result.returncode, 0, compile_result.stdout + compile_result.stderr)
 

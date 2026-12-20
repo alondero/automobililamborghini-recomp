@@ -35,12 +35,13 @@ WHAT it does (validated against N64Recomp/src/config.cpp + main.cpp + elf.cpp):
     means in-section jal misses self-heal into static_ funcs; only cross-section misses are
     fatal. No relocs / no datasyms needed for absolutely-linked runtime code.
 
-Usage:  python recomp/gen_syms_toml.py   (run from repo root; reads recomp/dump.toml +
-        tools/n64recomp_race.toml, writes recomp/lamborghini.syms.toml)
+Usage:  python scripts/gen_syms_toml.py  (run from repo root; reads dump.toml,
+        scripts/n64recomp_race.toml, and decompilation.toml; writes lamborghini.syms.toml)
 """
 import re
 import struct
 import sys
+import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -48,6 +49,12 @@ DUMP = REPO / "dump.toml"
 RACE_TOML = Path(__file__).resolve().parent / "n64recomp_race.toml"
 OUT = REPO / "lamborghini.syms.toml"
 CONFIG = REPO / "lamborghini.us.toml"
+DECOMPILATION = REPO / "decompilation.toml"
+
+def load_guest_source_replacements(path=DECOMPILATION):
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return [entry["symbol"] for entry in data.get("replacement", [])]
+
 
 SPLAT_SHIFT = 0xC00          # runtime = splat - 0xC00 for addrs >= SHIFT_THRESHOLD
 SHIFT_THRESHOLD = 0x80001000
@@ -2686,7 +2693,7 @@ def main():
     race_ignored += [n for n in extra_ignore if n in present and n not in race_ignored]
     race_ignored += [n for n in NATIVE_OVERRIDES if n in present and n not in race_ignored]
     # Replaced by readable MIPS source in guest/, built by CMake.
-    race_ignored += ["func_8006B470", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20"]
+    race_ignored += load_guest_source_replacements()
     force = list(FORCE_STUB)
     if FORCE_STUB_FILE.exists():
         force += parse_force_stub_file(FORCE_STUB_FILE)

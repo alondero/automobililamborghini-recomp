@@ -5,6 +5,7 @@ reproducible and cover all code, and with a built N64Recomp the Japanese recompi
 complete without a function that branches outside its own boundaries and must compile.
 """
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 from pathlib import Path
 import re
 import shutil
@@ -116,6 +117,14 @@ class JapaneseInputStructureTests(unittest.TestCase):
         # for one jump target. Alternate entries inside a body start elsewhere.
         vrams = [f["vram"] for _, f in FUNCS]
         self.assertEqual(len(vrams), len(set(vrams)), "two functions start at one address")
+
+    def test_usa_input_digest_includes_the_guest_source_registry(self):
+        # The registry controls which USA ignored entries must remain original JP
+        # bodies, so changing it must invalidate the recorded JP input digest.
+        digest = hashlib.sha1()
+        for path in (gen.US_SYMS, gen.US_CONFIG, ROOT / "decompilation.toml"):
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+        self.assertEqual(gen.usa_inputs_digest(), digest.hexdigest())
 
     def test_derived_from_the_current_usa_inputs(self):
         # Pull requests run without ROMs, so this is what catches a USA symbol or

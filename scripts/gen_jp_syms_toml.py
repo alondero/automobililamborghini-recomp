@@ -38,21 +38,26 @@ US_SYMS = REPO / "lamborghini.syms.toml"
 US_CONFIG = REPO / "lamborghini.us.toml"
 OUT_SYMS = REPO / "lamborghini.jp.syms.toml"
 OUT_CONFIG = REPO / "lamborghini.jp.toml"
+DECOMPILATION = REPO / "decompilation.toml"
 
 US_SHA1 = "78b36b48040426478011caef5e11884af2e80375"
 JP_SHA1 = "98009e4948faf885864e52e1268700a0144c1b2e"
 
 # The generated configuration records this digest of the USA inputs, so a test
-# without ROMs can tell that the Japanese tables predate a USA symbol or patch change.
+# without ROMs can tell that the Japanese tables predate a USA symbol, patch, or
+# guest-source replacement-registry change.
 USA_INPUTS_PREFIX = "# Derived from USA inputs with SHA-1 "
 
 # These complete guest-source replacements bind USA entry addresses and layouts.
 # JP does not link them: carrying their USA `ignored` entries would silently
 # remove the Japanese originals without providing replacements. Keep the JP
 # bodies even if a future USA configuration lists one as a stub instead.
-USA_ONLY_SOURCE_REPLACEMENTS = frozenset({
-    "func_8006B470", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20",
-})
+def load_usa_only_source_replacements():
+    data = tomllib.loads(DECOMPILATION.read_text(encoding="utf-8"))
+    return frozenset(entry["symbol"] for entry in data.get("replacement", []))
+
+
+USA_ONLY_SOURCE_REPLACEMENTS = load_usa_only_source_replacements()
 
 
 def jp_patch_lists(us_patches: dict, present: set[str]) -> tuple[list[str], list[str]]:
@@ -119,7 +124,7 @@ def sha1(path: Path) -> str:
 
 def usa_inputs_digest() -> str:
     h = hashlib.sha1()
-    for path in (US_SYMS, US_CONFIG):
+    for path in (US_SYMS, US_CONFIG, DECOMPILATION):
         h.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
 

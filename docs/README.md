@@ -36,6 +36,8 @@ Developers need evidence, ownership, and exact boundaries.
 
 - [Architecture](architecture.md) defines runtime ownership, generated code,
   threads, guest memory, patches, and the intended direction.
+- [Decompilation](decompilation.md) defines the long-term source-recovery
+  approach, measurement contract, and current progress map.
 - [Testing](testing.md) lists host, ROM-backed, and end-to-end checks with
   exact commands.
 - [Performance audit](performance.md) ranks lower-hardware opportunities,
