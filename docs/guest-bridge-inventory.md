@@ -57,9 +57,10 @@ owners, evidence and parity plans for selectors, menu input and vehicle update.
 [#338](https://github.com/alondero/automobililamborghini-recomp/issues/338)
 owns regional address/layout selection; moving an address into guest C does not
 make it region-independent. [#394](https://github.com/alondero/automobililamborghini-recomp/issues/394)
-owns the broader gameplay-extension contract. Asset replacement under
-[#20](https://github.com/alondero/automobililamborghini-recomp/issues/20) is a
-separate concern from gameplay state ownership.
+owns the broader gameplay-extension contract. Asset replacement is a separate
+concern from gameplay state ownership; the
+[mod API boundary](mod-api.md#asset-replacement-boundary) keeps it outside a
+unified override namespace.
 
 The original premise of
 [#337](https://github.com/alondero/automobililamborghini-recomp/issues/337)

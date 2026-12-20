@@ -44,6 +44,20 @@ deliver a pending notification.
 [Per-mod save-file extensions](https://github.com/alondero/automobililamborghini-recomp/issues/21)
 are separate; per-mod configuration already persists difficulty/weather choices.
 
+## Asset replacement boundary
+
+Version 1 intentionally does not adopt a ReAsset-style unified asset namespace.
+Texture replacement remains the explicit `rt64.json` content type, supplied
+through `.rtz` or manifest packages and ordered in the Mods tab. Other game
+assets require their own explicit content type or versioned export before they
+are supported. Mods must not treat package file paths as a shared override
+namespace or rely on replacing another package's files.
+
+This keeps asset conflicts visible at content-type and mod-order boundaries. If
+a future ecosystem needs cross-package asset names, specify that as a new
+versioned interface with migration and conflict rules rather than layering raw
+file overlays into v1.
+
 ## Named data
 
 `lambo_get_game_value_v1` returns the signed halfword selected by
