@@ -1,71 +1,29 @@
 name: ROM-backed pull request validation
 
-# pull_request_target is required for fork pull requests because ordinary
-# pull_request runs never receive secrets there. The trusted workflow in the base
-# branch is the only code that runs before fork approval; the exact PR head commit is
-# checked out only after the fork gate completes.
+# Same-repository pull requests only. An ordinary pull_request run receives
+# repository secrets for those, but never for forks, so fork code cannot reach
+# the private ROM or its token. Do not switch to pull_request_target: GitHub
+# blocks it on public repositories by default, and it would run fork code beside
+# those secrets. A maintainer can validate a reviewed fork change by pushing it
+# to a branch in this repository.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: rom-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  internal-gate:
+  validate:
     if: github.event.pull_request.head.repo.full_name == github.repository
-    permissions: {}
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Same-repository PR; ROM validation starts immediately."
-
-  fork-gate:
-    if: github.event.pull_request.head.repo.full_name != github.repository && vars.ROM_PR_APPROVAL_CONFIGURED == 'true'
-    permissions:
-      actions: read
-    environment: rom-pr-approval
-    runs-on: ubuntu-latest
-    steps:
-      - name: Confirm fork approval is configured
-        env:
-          ROM_PR_APPROVAL_CONFIGURED: ${{ vars.ROM_PR_APPROVAL_CONFIGURED }}
-        run: |
-          if [ "$ROM_PR_APPROVAL_CONFIGURED" != "true" ]; then
-            echo "::error::Configure required reviewers on the rom-pr-approval environment, then set vars.ROM_PR_APPROVAL_CONFIGURED=true."
-            exit 1
-          fi
-      - name: Verify reviewer protection still exists
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          reviewers=$(gh api "repos/${REPOSITORY}/environments/rom-pr-approval" --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length')
-          if [ "$reviewers" -eq 0 ]; then
-            echo "::error::The rom-pr-approval environment has no required reviewers; refusing fork ROM validation."
-            exit 1
-          fi
-      - run: echo "Maintainer approved this exact fork PR head for ROM validation."
-
-  validate-internal:
-    needs: internal-gate
     permissions:
       contents: read
-      issues: write
-    uses: ./.github/workflows/rom-pr-build.yml
-    secrets:
-      ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
-
-  validate-fork:
-    needs: fork-gate
-    permissions:
-      contents: read
-      issues: write
+      pull-requests: write
     uses: ./.github/workflows/rom-pr-build.yml
     secrets:
       ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
