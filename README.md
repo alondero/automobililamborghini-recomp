@@ -68,7 +68,8 @@ is experimental and is not supported by release builds.
   variants for Time Trials and Single Race.
 - **Weather and experimental graphics.** The optional Japanese weather package
   adds wet races with Retro or Modern rain on desktop. The Debug tab also has
-  pre-alpha Direct3D 12 ray-traced sunlight shadows.
+  pre-alpha Direct3D 12 ray-traced sunlight shadows. Graphics has an
+  experimental [HDR output](docs/hdr.md) option for HDR screens.
 - **Race information and cheats.** Optional car-select cards show each car's
   name, power, top speed and acceleration. Session-only cheats can reach
   locked vehicles, enable reverse tracks, stop the race countdown, or freeze
@@ -317,6 +318,7 @@ does not support general custom tracks, collision, navigation, or AI. See
 - Miyoo Mini is experimental. Packages are published with each release, but
   speed, sound and some fixes still need a device check.
 - No current macOS release or end-to-end support claim is documented.
+- HDR output is experimental and has not been checked on a real HDR screen.
 - Mod support is experimental; port-patched functions have hook restrictions.
 - The port is pre-1.0 and under active development. A problem may depend on
   the graphics driver, controller, save format, or platform.

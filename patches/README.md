@@ -108,6 +108,8 @@ significant single-space lines from `git diff --check`;
 | 0074 | RecompFrontend | Shows menu-action bindings on keyboard control profiles and keeps those menu defaults when multiplayer keyboard gameplay mappings are cleared. Keyboard players can therefore discover and rebind Toggle/Accept/Back/Apply/tab navigation separately from N64 controls. The port owns the physical-key translation and usable F2/F3/F4 defaults; the open resolver reads the translated keycode rather than the physical Escape scancode, and patch 0075 makes the canonical F16/F17 tab actions reachable through SDL keyboard input. Applied after 0073. Pinned/upstream RecompFrontend hides the menu section for keyboard profiles and clears every input on multiplayer keyboard profiles. `lambo_frontend_settings` exercises the port translation, migration and custom-binding behavior; rendered menu navigation remains unverified. |
 | 0075 | RmlUi inside RecompFrontend | Maps SDL F16/F17 keycodes to RmlUi `KI_F16`/`KI_F17`, the canonical tab-left/tab-right menu actions already used by RecompFrontend. Pinned RmlUi 6.0 maps SDL function keys only through F15, while its X11/GLFW/Win32 backends and core enum already include F16/F17. This is generic backend completion, kept local; `tests/test_keyboard_menu_actions_patch.py` checks the conversion and the port fixture checks translation, but neither is a rendered menu pass. |
 | 0076 | RecompFrontend | Adds `config::set_tab_layout`: an optional, presentation-only grouping of a config tab. A layout gives the page an intro for the empty description panel and orders options into titled sections, any of which can start closed behind a Show/Hide button. It never changes values, storage or the option schema. Options a layout leaves out still appear at the end; unknown or repeated ids throw at startup. Mod option pages and tabs without a layout keep the flat list. It also reapplies an option's disabled state after it is shown, because enabling a container re-enabled every choice inside it. Applied after 0074. Pinned RecompFrontend lists every option in registration order with no grouping. The port owns the actual groups in `src/ui/lambo_frontend_settings.cpp` and `src/ui/lambo_frontend_input.cpp`. `lambo_frontend_settings` checks that every option has a place and a description. `lambo_frontend_settings_launch_values` checks that unknown and repeated ids are rejected. Section rendering, mouse use and keyboard navigation were checked on Linux with Vulkan software rendering, in a settings-only host without the game; other platforms, controllers and touch remain unverified. |
+| 0077 | Plume | Adds opt-in HDR swap chains: `setHdrRequested`, `getColorSpace` and `getDisplayPeakNits`, plus a 10-bit format. D3D12 switches to scRGB only while Windows reports the window's display in HDR mode. Vulkan switches to HDR10 only when the surface lists it, and falls back to the caller's format if the driver then fails to create the chain. Android ignores the request. Pinned Plume has no colour-space support. `tests.test_vulkan_swapchain` covers Vulkan; the D3D12 code has only been compiled. See [HDR output](../docs/hdr.md). |
+| 0078 | RT64 | Presents to those swap chains. The game and the interface draw into separate layers, then one pass expands highlights and encodes scRGB or HDR10. Settings are live through `PresentQueue::setHdrSettings`. The previous path is used whenever the swap chain is SDR. Applied after 0070; needs 0077. Pinned RT64's HDR support covers internal framebuffers only. `tests.test_hdr_output_curve` checks the brightness curve. |
 
 ## Aligned TMEM loads
 
@@ -613,6 +615,15 @@ compiles on every platform but only activates on D3D12 with DXR 1.1 and
 Shader Model 6.5; other backends report the unsupported reason and stay
 native. Evidence and limits are in [rt-shadows.md](../docs/rt-shadows.md).
 No upstream issue was opened.
+
+Compared on 2026-12-21 with RT64 upstream `HEAD`
+`d9817c68ffd7328cd0af383af124971489366e18` (the pinned commit) and Plume upstream
+`HEAD` `c0a9bf93b1f9bbe688e053e3e7ef1120f8777240`: Plume creates sRGB swap chains
+only and has no display HDR query, and RT64 presents 8-bit SDR. Patches 0077 and
+0078 add HDR presentation. They hold no Lamborghini policy: the port owns the
+settings and passes them through `PresentQueue::setHdrSettings`. The D3D12 swap
+chain code and the DXIL shader have not been run, and no HDR display was used.
+Design and limits are in [hdr.md](../docs/hdr.md). No upstream issue was opened.
 
 For an initialized Windows checkout with local dependency edits, use
 `./build.ps1 -PreserveSubmodules`. It verifies recursive dependency pins and

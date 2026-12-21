@@ -217,6 +217,10 @@ void seed_graphics() {
     // ordering. The legacy graphics.json key stays readable by lambo_config and
     // is preserved verbatim by the save path, so an existing pack keeps loading.
     sync_value(page, "texture_dump", port::texture_dump_dir());
+    sync_value(page, "hdr", port::hdr());
+    sync_value(page, "hdr_highlights", to_percent(port::hdr_highlights()));
+    sync_value(page, "hdr_paper_white", port::hdr_paper_white());
+    sync_value(page, "hdr_peak_brightness", uint32_t(port::hdr_peak_brightness()));
     page.revert_temp_config();
     seeded_graphics = cfg;
 }
@@ -513,6 +517,34 @@ void create_frontend_settings(void (*create_mods_tab)()) {
                 recompui::config::get_graphics_config().update_option_value("performance_preset", kKeepGraphicsChoices);
             });
     });
+    boolean(graphics, "hdr", "HDR output (experimental)",
+        "Makes bright areas such as the sky and lights stand out on an HDR screen. "
+        "Turn on HDR in your system's display settings first. "
+        "Nothing changes if the game cannot use HDR on this screen.",
+        port::hdr(), port::set_hdr);
+    percent(graphics, "hdr_highlights", "HDR highlights",
+        "How much brighter than normal white the brightest areas get. 0% keeps the usual look.",
+        port::hdr_highlights(), 0, 100, port::set_hdr_highlights);
+    number(graphics, "hdr_paper_white", "HDR normal brightness",
+        "Brightness of the menus and of normal white, in nits. Raise it if the picture looks dim.",
+        port::hdr_paper_white(), 80, 500, 10, 0, port::set_hdr_paper_white);
+    std::vector<recomp::config::ConfigOptionEnumOption> hdr_peaks;
+    for (const int nits : port::kHdrPeakChoices) {
+        const std::string label = nits == 0 ? "Auto" : std::to_string(nits);
+        hdr_peaks.emplace_back(uint32_t(nits), label, label);
+    }
+    choice(graphics, "hdr_peak_brightness", "HDR peak brightness",
+        "The brightest your screen can go, in nits. Auto uses what the screen reports, or 600 if it reports nothing.",
+        hdr_peaks, uint32_t(port::hdr_peak_brightness()),
+        [](uint32_t nits) { port::set_hdr_peak_brightness(int(nits)); });
+#if defined(__ANDROID__)
+    // The Android swap chain has no HDR path.
+    for (const char* id : {"hdr", "hdr_highlights", "hdr_paper_white", "hdr_peak_brightness"})
+        graphics.update_option_hidden(id, true);
+#else
+    for (const char* id : {"hdr_highlights", "hdr_paper_white", "hdr_peak_brightness"})
+        graphics.add_option_hidden_dependency(id, "hdr", false);
+#endif
     // Registered last: seed_graphics reads the window_size schema entry, so the
     // load callback must not run before the option exists.
     graphics.set_load_callback(seed_graphics);
@@ -523,6 +555,9 @@ void create_frontend_settings(void (*create_mods_tab)()) {
                      {"hr_option", "HUD position"}}},
         {"Quality", {{"res_option"}, {"msaa_option", "Anti-aliasing"},
                      {"rr_option", "Frame rate"}, {"rr_manual_value", "Frame rate limit"}}},
+#if !defined(__ANDROID__)
+        {"HDR", {{"hdr"}, {"hdr_highlights"}, {"hdr_paper_white"}, {"hdr_peak_brightness"}}},
+#endif
         {"advanced settings", {{"ds_option", "Supersampling"}, {"hpfb_option", "High-precision colour"},
                                {"api_option"}, {"texture_dump"}}, true},
     }});

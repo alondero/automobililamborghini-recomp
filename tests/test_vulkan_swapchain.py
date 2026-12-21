@@ -25,7 +25,8 @@ SCENARIOS = (
     "abandoned-surface", "short-image-count", "present-mode",
 )
 # Android 15 on an Adreno 730: the format query leaves gralloc's lock with its thread.
-ANDROID_SCENARIOS = SCENARIOS + ("gralloc-probe-lock",)
+ANDROID_SCENARIOS = SCENARIOS + ("gralloc-probe-lock", "hdr-ignored")
+DESKTOP_SCENARIOS = SCENARIOS + ("hdr-switch", "hdr-unavailable", "hdr-create-failure")
 LIFECYCLE_SCENARIOS = (
     "native-replacement", "native-unavailable", "native-create-failure",
     "native-repeated", "native-timeout", "native-present-loss",
@@ -101,7 +102,7 @@ class SwapChainCapabilityTests(unittest.TestCase):
         return result
 
     def test_scenarios(self):
-        for scenario in SCENARIOS:
+        for scenario in DESKTOP_SCENARIOS:
             with self.subTest(scenario=scenario):
                 self.run_scenario(scenario)
 

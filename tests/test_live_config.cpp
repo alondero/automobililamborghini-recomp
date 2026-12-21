@@ -190,6 +190,45 @@ int main() {
     lambo::config::load_and_apply_graphics();
     expect(!lambo::config::rt_shadows(), "Original restored");
 
+    // HDR output is opt-in and bounded, whatever the file or the caller says.
+    expect(!lambo::config::hdr() && lambo::config::hdr_paper_white() == 200 &&
+           lambo::config::hdr_peak_brightness() == 0 && lambo::config::hdr_highlights() == 0.5, "HDR defaults");
+    lambo::config::set_hdr(true);
+    lambo::config::set_hdr_paper_white(5000);
+    lambo::config::set_hdr_peak_brightness(1000);
+    lambo::config::set_hdr_highlights(-1);
+    expect(lambo::config::hdr_paper_white() == 500 && lambo::config::hdr_highlights() == 0, "HDR setters clamp");
+    lambo::config::flush_pending_graphics_updates();
+    {
+        auto saved = read_json(path);
+        expect(saved.at("hdr") == true && saved.at("hdr_paper_white") == 500.0 &&
+               saved.at("hdr_peak_brightness") == 1000 && saved.at("hdr_highlights") == 0.0, "HDR settings persist");
+        saved["hdr_paper_white"] = 1;
+        saved["hdr_peak_brightness"] = 90;
+        saved["hdr_highlights"] = 7;
+        std::ofstream file(path);
+        file << saved;
+    }
+    lambo::config::load_and_apply_graphics();
+    expect(lambo::config::hdr() && lambo::config::hdr_paper_white() == 80 &&
+           lambo::config::hdr_peak_brightness() == 400 && lambo::config::hdr_highlights() == 1, "HDR file values are bounded");
+    lambo::config::set_hdr_peak_brightness(1400);
+    expect(lambo::config::hdr_peak_brightness() == 1500, "peak brightness snaps to the nearest choice");
+    lambo::config::set_hdr_peak_brightness(2147483647);
+    expect(lambo::config::hdr_peak_brightness() == 4000, "peak brightness stops at the last choice");
+    lambo::config::set_hdr_peak_brightness(-5);
+    expect(lambo::config::hdr_peak_brightness() == 0, "a negative peak brightness means automatic");
+    environment("LAMBO_HDR", "0");
+    lambo::config::load_and_apply_graphics();
+    expect(!lambo::config::hdr(), "LAMBO_HDR=0 forces normal output");
+    environment("LAMBO_HDR", nullptr);
+    lambo::config::set_hdr(false);
+    lambo::config::set_hdr_paper_white(200);
+    lambo::config::set_hdr_highlights(0.5);
+    lambo::config::flush_pending_graphics_updates();
+    lambo::config::load_and_apply_graphics();
+    expect(!lambo::config::hdr() && lambo::config::hdr_paper_white() == 200, "HDR defaults restored");
+
     lambo::config::flush_pending_graphics_updates();
     expect(std::filesystem::exists(path), "first load creates graphics.json");
     expect(cfg.ar_option == ultramodern::renderer::AspectRatio::Expand,
@@ -483,11 +522,15 @@ int main() {
     CHECK_BOOL(widescreen_fog_match); CHECK_BOOL(widescreen_sky_match);
     CHECK_BOOL(automatic_pit_stops); CHECK_BOOL(remove_blue_hud_bar);
     CHECK_BOOL(car_select_info); CHECK_BOOL(no_lod); CHECK_BOOL(rt_shadows);
+    CHECK_BOOL(hdr);
     CHECK_SET(race_cars, port::race_cars() == 6 ? 8 : 6);
     CHECK_SET(global_fog_scale, port::global_fog_scale() == 1 ? 2 : 1);
     CHECK_SET(global_draw_distance, port::global_draw_distance() == 1 ? 2 : 1);
     CHECK_SET(rt_shadow_rays, port::rt_shadow_rays() == 4 ? 8 : 4);
     CHECK_SET(rt_shadow_softness, port::rt_shadow_softness() == 0 ? 1 : 0);
+    CHECK_SET(hdr_paper_white, port::hdr_paper_white() == 200 ? 300 : 200);
+    CHECK_SET(hdr_peak_brightness, port::hdr_peak_brightness() == 0 ? 600 : 0);
+    CHECK_SET(hdr_highlights, port::hdr_highlights() == 0 ? 1 : 0);
     CHECK_SET(camera_distance_scale, port::camera_distance_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_height_scale, port::camera_height_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_fov_add, port::camera_fov_add() == 0 ? 10 : 0);

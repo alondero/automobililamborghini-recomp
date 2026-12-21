@@ -567,7 +567,19 @@ public:
         app->state->listProcessEnd();
     }
 
+    // RT64 owns the display query and falls back to the normal output by itself.
+    // Render-evidence captures read the swap chain as 8-bit SDR, so they keep it.
+    void update_hdr_output() {
+        RT64::HdrOutputSettings settings;
+        settings.enabled = lambo::config::hdr() && (RT64::GetRenderEvidenceObserver() == nullptr);
+        settings.paperWhiteNits = float(lambo::config::hdr_paper_white());
+        settings.peakNits = float(lambo::config::hdr_peak_brightness());
+        settings.highlights = float(lambo::config::hdr_highlights());
+        app->presentQueue->setHdrSettings(settings);
+    }
+
     void update_screen() override {
+        update_hdr_output();
         if (auto paths = lambo::mods::take_texture_pack_update()) {
             std::vector<RT64::ReplacementDirectory> directories;
             for (const auto& path : *paths) directories.emplace_back(path);

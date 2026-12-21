@@ -23,7 +23,7 @@ struct SwapChain {
     enum class DrainResult { Complete, DeviceLost, Failed };
     DrainResult drain() { assert(!submitted); drained = drainSucceeds; return drained ? DrainResult::Complete : DrainResult::Failed; }
     bool resize() {
-        assert(drained && framebuffers == 0 && semaphores == 0);
+        assert(drained && framebuffers == 0 && semaphores == 0); // Includes the HDR layers.
         return createSucceeds;
     }
     int getWidth() { return 1280; }
@@ -43,7 +43,10 @@ struct PresentQueue {
     std::vector<std::unique_ptr<Framebuffer>> swapChainFramebuffers;
     std::vector<std::unique_ptr<Semaphore>> drawSemaphores;
     std::unique_ptr<Semaphore> acquiredSemaphore;
+    std::unique_ptr<Framebuffer> hdrOutput; // Its layers retire like the chain's framebuffers.
     Timestamp presentTimestamp = 99;
+    int hdrReports = 0;
+    void reportHdrStatus() { ++hdrReports; }
     void threadResize(bool &valid);
 };
 // PRODUCTION_RESIZE
@@ -57,11 +60,12 @@ int main() {
     queue.swapChainFramebuffers.emplace_back(std::make_unique<Framebuffer>());
     queue.acquiredSemaphore = device.createCommandSemaphore();
     queue.drawSemaphores.emplace_back(device.createCommandSemaphore());
+    queue.hdrOutput = std::make_unique<Framebuffer>();
     const int retainedSemaphore = queue.acquiredSemaphore->serial;
     drainSucceeds = false;
     queue.threadResize(valid);
     assert(!valid);
-    assert(framebuffers == 1 && semaphores == 2);
+    assert(framebuffers == 2 && semaphores == 2 && queue.hdrReports == 0);
     assert(queue.acquiredSemaphore->serial == retainedSemaphore);
     assert(queue.drawSemaphores.size() == 1);
     drainSucceeds = true;
@@ -70,10 +74,12 @@ int main() {
     for (bool success : {false, false, true, true, false, true}) {
         queue.swapChainFramebuffers.emplace_back(std::make_unique<Framebuffer>());
         queue.acquiredSemaphore = device.createCommandSemaphore();
+        queue.hdrOutput = std::make_unique<Framebuffer>();
         const int previous = queue.acquiredSemaphore->serial;
+        const int reports = queue.hdrReports;
         createSucceeds = success;
         queue.threadResize(valid);
-        assert(valid == success);
+        assert(valid == success && queue.hdrReports == reports + success);
         assert(queue.presentTimestamp == 99); // Resizing does not change desktop pacing.
         assert(queue.acquiredSemaphore->serial > previous);
         assert(queue.drawSemaphores.size() == (success ? 3 : 0));

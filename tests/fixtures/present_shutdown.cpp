@@ -27,7 +27,7 @@ struct PresentQueue {
     std::atomic<bool> presentThreadRunning = false;
     std::thread *presentThread = nullptr;
     std::vector<std::unique_ptr<GpuResource>> swapChainFramebuffers, drawSemaphores;
-    std::unique_ptr<GpuResource> acquiredSemaphore;
+    std::unique_ptr<GpuResource> acquiredSemaphore, hdrOutput;
     ~PresentQueue();
     void releaseSwapChainResources();
 };
@@ -48,10 +48,11 @@ int main() {
             queue.swapChainFramebuffers.emplace_back(std::make_unique<GpuResource>());
             queue.drawSemaphores.emplace_back(std::make_unique<GpuResource>());
             queue.acquiredSemaphore = std::make_unique<GpuResource>();
-            retained = {queue.swapChainFramebuffers[0].get(), queue.drawSemaphores[0].get(), queue.acquiredSemaphore.get()};
+            queue.hdrOutput = std::make_unique<GpuResource>();
+            retained = {queue.swapChainFramebuffers[0].get(), queue.drawSemaphores[0].get(), queue.acquiredSemaphore.get(), queue.hdrOutput.get()};
         } // Exercise the real PresentQueue destructor, including automatic member cleanup.
         if (result == RenderSwapChain::DrainResult::Failed) {
-            assert(resources == 3);
+            assert(resources == 4);
             // The fixture later establishes completion to clean up its deliberately
             // abandoned wrappers. Production does not reclaim them without that proof.
             canDestroy = true;
