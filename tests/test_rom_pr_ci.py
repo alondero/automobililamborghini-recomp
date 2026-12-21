@@ -7,23 +7,28 @@ BUILD = (ROOT / ".github/workflows/rom-pr-build.yml").read_text(encoding="utf-8"
 
 
 class RomPullRequestCiTests(unittest.TestCase):
-    def test_internal_and_fork_paths_have_the_required_gate_shape(self):
-        self.assertIn("pull_request_target:", CALLER)
+    def test_trigger_is_one_github_allows_on_public_repositories(self):
+        # GitHub's default Actions policy blocks pull_request_target on public
+        # repositories. The run then ends in startup_failure with no jobs.
+        self.assertIn("\non:\n  pull_request:\n", CALLER)
+        self.assertNotIn("\n  pull_request_target:", CALLER)
+        self.assertNotIn("\n  workflow_run:", CALLER)
+        self.assertNotIn("allow-unsafe-pr-checkout", CALLER + BUILD)
+
+    def test_only_same_repository_pull_requests_reach_the_rom_build(self):
+        self.assertEqual(CALLER.count("uses: ./.github/workflows/rom-pr-build.yml"), 1)
+        self.assertEqual(CALLER.count("    if: github.event.pull_request.head.repo.full_name == github.repository\n"), 1)
+        self.assertNotIn("fork-gate:", CALLER)
+        self.assertNotIn("ROM_PR_APPROVAL_CONFIGURED", CALLER)
         self.assertIn("cancel-in-progress: true", CALLER)
-        self.assertIn("internal-gate:", CALLER)
-        self.assertIn("fork-gate:", CALLER)
-        self.assertIn("environment: rom-pr-approval", CALLER)
-        self.assertIn("vars.ROM_PR_APPROVAL_CONFIGURED", CALLER)
-        self.assertIn("Configure required reviewers", CALLER)
-        self.assertIn("actions: read", CALLER)
-        self.assertIn('select(.type == "required_reviewers")', CALLER)
-        self.assertIn("refusing fork ROM validation", CALLER)
-        self.assertEqual(CALLER.count("uses: ./.github/workflows/rom-pr-build.yml"), 2)
+
+    def test_caller_passes_only_the_rom_token_and_minimal_permissions(self):
         self.assertNotIn("secrets: inherit", CALLER)
-        self.assertEqual(CALLER.count("ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}"), 2)
-        self.assertEqual(CALLER.count("issues: write"), 3)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", CALLER)
-        self.assertIn("github.event.pull_request.head.repo.full_name != github.repository && vars.ROM_PR_APPROVAL_CONFIGURED == 'true'", CALLER)
+        self.assertEqual(CALLER.count("${{ secrets."), 1)
+        self.assertIn("ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}", CALLER)
+        self.assertIn("\npermissions:\n  contents: read\n\n", CALLER)
+        self.assertEqual(CALLER.count(": write"), 1)
+        self.assertEqual(CALLER.count("issues: write"), 1)
 
     def test_build_pins_the_reviewed_head_and_uses_the_private_rom_only_for_validation(self):
         self.assertIn("repository: ${{ github.event.pull_request.head.repo.full_name }}", BUILD)

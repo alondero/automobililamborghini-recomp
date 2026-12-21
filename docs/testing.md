@@ -106,22 +106,21 @@ tests first and uploads only `AutomobiliLamborghini-miyoo.zip`. It does not
 test on handheld hardware.
 
 The ROM-backed pull request workflow closes that validation gap for Linux. It
-uses `pull_request_target` because fork pull requests cannot receive secrets
-through the ordinary `pull_request` event. Same-repository pull requests start
-the validation build immediately. Fork pull requests first stop in the
-`rom-pr-approval` GitHub environment. Configure that environment with required
-reviewers before enabling or relying on this workflow; without protection the
-environment is not an approval gate. As a fail-closed setup check, fork
-validation is skipped until the repository variable
-`ROM_PR_APPROVAL_CONFIGURED` is `true`. Set that variable only after the
-environment protection exists; the gate then fails closed if the variable is
-later removed. The gate also reads the environment before building and refuses
-the run if required reviewers have been removed. Review the exact head diff,
-especially build scripts and workflow-adjacent files, before approving because
-the PR's code runs after approval. The workflow pins the event's head SHA and cancels an
-older run when the PR moves.
+uses the ordinary `pull_request` event and runs only for branches in this
+repository. GitHub gives those runs the repository secrets needed to fetch the
+ROM, so anyone who can push a branch here can run code beside the ROM and its
+token. The workflow builds the PR's exact head SHA and cancels an older run when
+the PR moves. A pull request that edits the workflow tests its own edit.
 
-The approved Linux job fetches only the USA ROM through `ROM_ASSETS_REPO` and
+Fork pull requests are skipped: they receive no secrets and get no ROM-backed
+result. To validate one, review its exact head diff, especially build scripts
+and workflow files, then push that commit to a branch in this repository and
+open a pull request from it. Do not switch the workflow to
+`pull_request_target`. GitHub
+[blocks that event on public repositories by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target),
+and it would run fork code beside the ROM token.
+
+The Linux job fetches only the USA ROM through `ROM_ASSETS_REPO` and
 `ROM_ASSETS_PAT`, builds through `build.sh`, runs CTest and the headless
 runtime acceptance suite, deletes the ROM before packaging, and fails if the
 raw ROM name appears in the archive. A successful run updates one PR comment
