@@ -1,6 +1,6 @@
 # Automatic pit-stops
 
-Enable **Automatic pit-stops (refuelling and tyres)** in **Enhancements**.
+Enable **Automatic pit stops** in **Enhancements**.
 It is off by default and saved as `automatic_pit_stops` in `graphics.json`.
 Players still drive into the pits. Assistance supplies fuel and tyre input;
 the original pressure ramp, spill penalties, animations, completion rules and

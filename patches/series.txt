@@ -86,6 +86,7 @@
 0071-recompfrontend-mod-install-guidance.patch
 0073-recompfrontend-config-validation.patch
 0074-recompfrontend-keyboard-menu-actions.patch
+0076-recompfrontend-settings-sections.patch
 
 [lib/RecompFrontend/recompui/lib/RmlUi]
 0075-rmlui-sdl-f16-f17.patch

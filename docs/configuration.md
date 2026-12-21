@@ -40,7 +40,7 @@ The main configuration and save files are:
 | driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, and auto-accelerate. |
 | mods.json | runtime | Enabled mods and package order. |
 | mod_config/ | runtime | Individual mod configuration. |
-| general.json | frontend | General settings. Also keeps a copy of the Player Name and Show launcher at startup options. |
+| general.json | frontend | General settings. Also keeps a copy of the Player Name, Show launcher at startup, Slip rumble and Menu stick sensitivity options. |
 | lambo_controller_pak.p1.mpk … lambo_controller_pak.p4.mpk | port | The four per-controller-port 32 KiB Controller Pak save images. |
 | lambo_controller_pak.mpk | port | Legacy port-one image. It is read as a fallback and kept for compatibility. |
 
@@ -55,7 +55,7 @@ Logs use the state directory, not the Linux config directory:
 The LAMBO_GRAPHICS_CONFIG and LAMBO_CONTROLS_CONFIG variables can point at
 specific files for testing. LAMBO_LOG_DIR changes the log directory.
 
-Slip Rumble (experimental) in Enhancements defaults off and persists as
+Slip rumble (experimental) in General defaults off and persists as
 `slip_rumble` in `graphics.json`. It adds slide feedback using the existing
 Rumble Strength setting. See [scope and limitations](slip-rumble.md).
 
@@ -75,11 +75,10 @@ stays the same.
 
 The reviewed preset still uses the Graphics footer. Discard cancels the staged
 renderer choices. Graphics Apply saves them and replaces four Enhancements
-settings: Full track geometry is turned off, Draw distance is set to 1.0,
-Match multiplayer fog to single player is turned off, and Show sky in 3-4 player
-races is turned off. It also turns off ray-traced shadows, which are a Debug tab
+settings: Track detail and Draw distance are set to Original, and Clearer fog in
+3-4 player races and Sky in 3-4 player races are turned off. It also turns off ray-traced shadows, which are a Debug tab
 option. Restore the four Enhancements choices in Enhancements, and ray-traced
-shadows in Debug. After Apply, the selector returns to Keep current choices.
+shadows in Debug. After Apply, the selector returns to My settings.
 Window size, controller settings, camera settings and texture packs are kept.
 Launch-time environment overrides still take priority.
 
@@ -110,9 +109,9 @@ The port adds these keys:
 | widescreen_sky_match | true | Draw the sky panorama in three- and four-player views. |
 | race_cars | 6 | Total cars (2-16) in single-player races. Takes effect at the next race or championship; time trials, demos and multiplayer keep their original sizes. |
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
-| remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Remove blue bar from HUD in Enhancements; applies immediately. |
-| car_select_info | false | Show the car's name and stats on the car select screen. Toggle Show car details on car select in Enhancements; applies immediately. See [car select info](car-select-info.md). |
-| menu_stick_sensitivity | 1.0 | Multiplier on the pre-race menu analog-stick deflection; 1.0 = stock. |
+| remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
+| car_select_info | false | Show the car's name and stats on the car select screen. Toggle Car details on car select in Enhancements; applies immediately. See [car select info](car-select-info.md). |
+| menu_stick_sensitivity | 1.0 | Shown as a percentage in General's advanced settings. Multiplier on the pre-race menu analog-stick deflection; 1.0 = stock. |
 | no_lod | true | Master switch for port-side removal of some stock distance reductions. |
 | no_lod_circuit | [true,true,true,false,false,false] | Per-circuit expanded visibility-list choices, inactive while no_lod is false. |
 | fog_scale | 1.0 | Global fog density multiplier. |
@@ -126,6 +125,20 @@ The port adds these keys:
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |
 | rt_shadow_rays | 8 | Shadow quality on the Debug tab: 4, 8 or 16 rays per pixel. |
 | rt_shadow_softness | 0.5 | Shadow softness on the Debug tab, in degrees. 0 gives hard shadow edges; the maximum is 5. |
+
+Settings shows some of these keys in a simpler form:
+
+| Setting | Keys it writes |
+| --- | --- |
+| Track detail: Original | `no_lod` false; `no_lod_circuit` is kept |
+| Track detail: Enhanced | `no_lod` true, `no_lod_circuit` at its default |
+| Track detail: Maximum | `no_lod` true, all six `no_lod_circuit` entries true |
+| Draw distance: Original, Far, Very far, Unlimited | `draw_distance` 1.0, 1.5, 3.0, 0 |
+| Fog, camera Distance and Height | the matching multiplier, with 1.0 shown as 100% |
+
+A `no_lod_circuit` list or `draw_distance` set by hand to anything else shows as
+Custom. It is kept until you pick another choice. Picking Custom again before
+you close the game brings it back.
 
 Camera distance, height, and FOV settings apply during player race countdowns
 and driving, so the configured framing is already in place before GO.

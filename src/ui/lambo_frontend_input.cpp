@@ -174,6 +174,8 @@ PedalOptionDefaults pedal_option_defaults(const Pedal& pedal) {
 // Short axis keys for the pedal "source" enum. Index 0 is the "None" sentinel,
 // so a hardware axis option value is its index here (LX = 1 .. RT = 6).
 constexpr const char* kPedalAxisNames[] = {"None", "LX", "LY", "RX", "RY", "LT", "RT"};
+constexpr const char* kPedalAxisLabels[] = {"None", "Left stick X", "Left stick Y",
+    "Right stick X", "Right stick Y", "Left trigger", "Right trigger"};
 
 uint32_t pedal_mode_from_key(const std::string& key) { return key == "Analog" ? 1u : 0u; }
 
@@ -233,14 +235,19 @@ void create_frontend_driving_settings() {
     auto& page = recompui::config::create_config_tab("Driving", "driving-controls", true);
 
     auto add_pedal = [&page](const std::string& prefix, const std::string& label, const PedalOptionDefaults& pedal) {
-        page.add_enum_option(prefix + "mode", label + " mode", "Analog pedals affect player one during races; digital N64 bindings remain available in menus.",
-            {{0, "Digital"}, {1, "Analog"}}, pedal.mode);
-        std::vector<ConfigOptionEnumOption> axes{{0, kPedalAxisNames[0]}};
-        for (uint32_t axis = 1; axis < 7; ++axis) axes.emplace_back(axis, kPedalAxisNames[axis]);
-        page.add_enum_option(prefix + "axis", label + " source", "Uses the controller assigned to player one in Controls.", axes, pedal.axis);
-        page.add_bool_option(prefix + "negative", label + " negative half-axis", "Use the negative direction of a stick axis. Leave off for triggers.", pedal.negative);
-        page.add_number_option(prefix + "deadzone", label + " deadzone", "Input below this level is ignored.", 0, .95, .01, 2, false, pedal.deadzone);
-        page.add_number_option(prefix + "saturation", label + " saturation", "Input at this level reaches full demand.", .05, 1, .01, 2, false, pedal.saturation);
+        const std::string lower = prefix.substr(0, prefix.size() - 1);
+        page.add_enum_option(prefix + "mode", label + " type",
+            "Button: fully on or off, using the mapping in Controls.<br/><br/>"
+            "Analog: press a trigger or stick part way. Player one, during races.",
+            {{0, "Digital", "Button"}, {1, "Analog"}}, pedal.mode);
+        std::vector<ConfigOptionEnumOption> axes;
+        for (uint32_t axis = 0; axis < 7; ++axis) axes.emplace_back(axis, kPedalAxisNames[axis], kPedalAxisLabels[axis]);
+        page.add_enum_option(prefix + "axis", label + " input", "Pick the trigger or stick to use on player one's controller.", axes, pedal.axis);
+        page.add_bool_option(prefix + "negative", "Reverse " + lower + " direction", "Use the stick's left or up direction instead of right or down. Leave off for triggers.", pedal.negative);
+        page.add_number_option(prefix + "deadzone", label + " deadzone", "How far to press before anything happens. Raise it if the pedal reacts when you are not touching it.", 0, .95, .01, 2, false, pedal.deadzone);
+        page.add_number_option(prefix + "saturation", label + " full press point", "How far to press for full power. Lower it if you cannot reach full power.", .05, 1, .01, 2, false, pedal.saturation);
+        for (const char* detail : {"axis", "negative", "deadzone", "saturation"})
+            page.add_option_hidden_dependency(prefix + detail, prefix + "mode", 0u);
     };
 
     const nlohmann::json legacy_pedals = read_legacy_pedals();
@@ -262,11 +269,33 @@ void create_frontend_driving_settings() {
     page.add_number_option("steering_smoothing_attack", "Steering attack rate", "Stick units per frame while turning further into a corner. Higher is faster.", lambo::steering::kMinSmoothingRate, lambo::steering::kMaxSmoothingRate, 1, 0, false, double(steering.smoothing_attack));
     page.add_number_option("steering_smoothing_release", "Steering centering rate", "Stick units per frame while returning toward center or reversing direction. Higher is faster.", lambo::steering::kMinSmoothingRate, lambo::steering::kMaxSmoothingRate, 1, 0, false, double(steering.smoothing_release));
 
-    page.add_bool_option("gyro", "Gyro steering", "Player one only, during races. Tilt your Android phone like a steering wheel. Requires a phone gyroscope and accelerometer; keep the screen upright. Hold it comfortably when starting or resuming a race to center steering. Button mappings are in Controls.", false);
-    page.add_bool_option("auto_accelerate", "Auto-accelerate", "Accelerate automatically during races. Hold the brake to stop automatic acceleration. Player one only; off in menus and while paused.", false);
-    page.add_number_option("gyro_range", "Tilt for full steering (degrees)", "Smaller angles make steering more sensitive.", 15, 90, 5, 0, false, 35);
-    page.add_number_option("gyro_deadzone", "Gyro deadzone (degrees)", "Ignore small movements around the center.", 0, 10, 1, 0, false, 2);
-    page.add_bool_option("gyro_invert", "Invert gyro steering", "Reverse the steering direction.", false);
+    // Only Android has the phone sensors this reads, so other builds keep the saved
+    // values but do not show the rows.
+#if defined(__ANDROID__)
+    constexpr bool hide_gyro = false;
+#else
+    constexpr bool hide_gyro = true;
+#endif
+    page.add_bool_option("gyro", "Gyro steering", "Steer by tilting your Android phone. Hold it comfortably as a race starts or resumes; that position becomes straight ahead. Player one only.", false, hide_gyro);
+    page.add_bool_option("auto_accelerate", "Auto-accelerate", "Accelerate for you during races. Hold the brake to slow down. Player one only.", false);
+    page.add_number_option("gyro_range", "Tilt for full steering (degrees)", "Smaller angles make steering more sensitive.", 15, 90, 5, 0, false, 35, hide_gyro);
+    page.add_number_option("gyro_deadzone", "Gyro deadzone (degrees)", "Ignore small movements around the center.", 0, 10, 1, 0, false, 2, hide_gyro);
+    page.add_bool_option("gyro_invert", "Invert gyro steering", "Reverse the steering direction.", false, hide_gyro);
+
+    // Show a detail only while the choice it belongs to is on.
+    page.add_option_hidden_dependency("steering_exponent", "steering_direct", true);
+    for (const char* id : {"steering_smoothing_attack", "steering_smoothing_release"})
+        page.add_option_hidden_dependency(id, "steering_smoothing", false);
+    for (const char* id : {"gyro_range", "gyro_deadzone", "gyro_invert"})
+        page.add_option_hidden_dependency(id, "gyro", false);
+    recompui::config::set_tab_layout("driving-controls", {"How the car responds to player one's controls during races. To change which button does what, open the Controls tab.<br/><br/>Choose Apply to save your changes.", {
+        {"Assists", {{"auto_accelerate"}, {"gyro"}, {"gyro_range"}, {"gyro_deadzone"}, {"gyro_invert"}}},
+        {"Steering", {{"steering_sensitivity"}, {"steering_direct"}}},
+        {"Pedals", {{"throttle_mode"}, {"throttle_axis"}, {"throttle_negative"}, {"throttle_deadzone"}, {"throttle_saturation"},
+                    {"brake_mode"}, {"brake_axis"}, {"brake_negative"}, {"brake_deadzone"}, {"brake_saturation"}}},
+        {"advanced steering", {{"steering_game_deadzone"}, {"steering_exponent"}, {"steering_smoothing"},
+                               {"steering_smoothing_attack"}, {"steering_smoothing_release"}}, true},
+    }});
     const auto read_merged_page = [] {
         read_driving_settings();
         read_pedals();

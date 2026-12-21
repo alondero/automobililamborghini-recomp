@@ -1,7 +1,9 @@
+#include <array>
 #include <chrono>
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <cstdlib>
 #include "lambo_config.h"
@@ -599,34 +601,105 @@ int main(int argc, char** argv) {
         require(!std::get<bool>(enhancements.get_option_value("car_select_info")),
                 "car select info option must refresh from port config");
         enhancements.set_option_value("car_select_info", true);
-        require(enhancements.has_option("slip_rumble"), "missing slip rumble option");
-        require(!std::get<bool>(enhancements.get_option_value("slip_rumble")),
-                "slip rumble must default off");
-        enhancements.set_option_value("slip_rumble", true);
-        require(lambo::config::slip_rumble(), "slip rumble must apply immediately");
+        // Rumble and menu stick feel sit with the other controller options, so
+        // they follow General's Apply/Discard. graphics.json still owns them.
+        for (const char* key : {"slip_rumble", "menu_stick_sensitivity"}) {
+            require(general.has_option(key), "missing controller option on General");
+            require(!enhancements.has_option(key), "controller option is offered twice");
+        }
+        lambo::ui::refresh_frontend_settings(true);
+        require(!std::get<bool>(general.get_option_value("slip_rumble")), "slip rumble must default off");
+        general.set_option_value("slip_rumble", true);
+        require(!lambo::config::slip_rumble(), "unapplied slip rumble edit escaped");
+        lambo::ui::refresh_frontend_settings();
+        require(std::get<bool>(general.get_temp_option_value("slip_rumble")), "refresh discarded a pending slip rumble edit");
+        require(general.save_config() && lambo::config::slip_rumble(), "slip rumble did not apply");
         lambo::config::set_slip_rumble(false);
         lambo::ui::refresh_frontend_settings();
-        require(!std::get<bool>(enhancements.get_option_value("slip_rumble")),
+        require(!std::get<bool>(general.get_option_value("slip_rumble")),
                 "slip rumble option must refresh from port config");
-        enhancements.set_option_value("slip_rumble", true);
-        for (const char* key : {"automatic_pit_stops", "fog_match", "sky_match", "no_lod", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "menu_stick_sensitivity"})
+        general.set_option_value("slip_rumble", true);
+        general.set_option_value("menu_stick_sensitivity", 180.0);
+        require(general.save_config(), "controller options did not save");
+        for (const char* key : {"automatic_pit_stops", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov"})
             require(enhancements.has_option(key), "missing enhancement");
-        require(enhancements.get_option("no_lod").name == "Track geometry: all circuits" &&
-                enhancements.get_option("no_lod").description.find("Master switch") != std::string::npos,
-                "track geometry master control is not explained");
-        const auto& enhancement_schema = enhancements.get_config_schema();
-        const size_t circuit1_index = enhancement_schema.options_by_id.at("circuit_1");
-        require(enhancements.get_option("circuit_1").name == "Track geometry: circuit 1" &&
-                enhancements.get_option("circuit_1").description.find("all-circuits control") != std::string::npos,
-                "per-circuit geometry control is not explained");
-        require(!enhancements.is_config_option_disabled(circuit1_index),
-                "circuit geometry starts disabled while the master is on");
-        enhancements.set_option_value("no_lod", false);
-        require(enhancements.is_config_option_disabled(circuit1_index),
-                "circuit geometry stays active while the master is off");
-        enhancements.set_option_value("no_lod", true);
-        require(!enhancements.is_config_option_disabled(circuit1_index),
-                "circuit geometry does not re-enable with the master");
+        // One Track detail choice replaces the master switch and six circuit rows.
+        // The fixture's circuit list matches no level, so it shows as Custom and
+        // stays recoverable after trying the others.
+        require(!enhancements.has_option("no_lod") && !enhancements.has_option("circuit_1"),
+                "the per-circuit geometry rows are back");
+        const auto option_index = [](const recomp::config::Config& page, const char* id) {
+            return page.get_config_schema().options_by_id.at(id);
+        };
+        const auto enum_value = [&](const recomp::config::Config& page, const char* id, const std::string& key) {
+            for (const auto& entry : page.get_option_config<recomp::config::ConfigOptionEnum>(option_index(page, id)).options)
+                if (entry.key == key) return entry.value;
+            throw std::runtime_error("missing choice " + key);
+        };
+        const auto circuits = [] {
+            std::array<bool, 6> values{};
+            for (int i = 0; i < 6; ++i) values[i] = lambo::config::no_lod_circuit(i);
+            return values;
+        };
+        const std::array<bool, 6> custom_circuits{true, false, true, false, true, false};
+        const auto shown_detail = [&] { return std::get<uint32_t>(enhancements.get_option_value("track_detail")); };
+        require(shown_detail() == enum_value(enhancements, "track_detail", "Custom"), "a hand-edited circuit list must show as Custom");
+        enhancements.set_option_value("track_detail", enum_value(enhancements, "track_detail", "Original"));
+        require(!lambo::config::no_lod() && circuits() == custom_circuits, "Original detail must only turn the master switch off");
+        require(enhancements.is_config_option_hidden(option_index(enhancements, "draw_distance")),
+                "draw distance has no effect with Original detail and must be hidden");
+        enhancements.set_option_value("track_detail", enum_value(enhancements, "track_detail", "Maximum"));
+        require(lambo::config::no_lod() && circuits() == std::array<bool, 6>{true, true, true, true, true, true}, "Maximum detail");
+        require(!enhancements.is_config_option_hidden(option_index(enhancements, "draw_distance")), "draw distance stayed hidden");
+        enhancements.set_option_value("track_detail", enum_value(enhancements, "track_detail", "Enhanced"));
+        require(lambo::config::no_lod() && circuits() == std::array<bool, 6>{true, true, true, false, false, false}, "Enhanced detail");
+        enhancements.set_option_value("track_detail", enum_value(enhancements, "track_detail", "Custom"));
+        require(lambo::config::no_lod() && circuits() == custom_circuits, "Custom detail did not restore the hand-edited list");
+        lambo::config::set_no_lod(false);
+        lambo::ui::refresh_frontend_settings();
+        require(shown_detail() == enum_value(enhancements, "track_detail", "Original"), "track detail missed an external change");
+        lambo::config::set_no_lod(true);
+        lambo::ui::refresh_frontend_settings();
+        // Named distances write the existing multiplier.
+        for (const auto& [key, scale] : {std::pair<const char*, double>{"Original", 1.0}, {"VeryFar", 3.0}, {"Unlimited", 0.0}, {"Far", 1.5}}) {
+            enhancements.set_option_value("draw_distance", enum_value(enhancements, "draw_distance", key));
+            require(lambo::config::global_draw_distance() == scale, "draw distance choice wrote the wrong multiplier");
+        }
+        // Showing a value outside the named ones must not overwrite it.
+        lambo::config::set_global_draw_distance(2.25);
+        lambo::config::set_camera_height_scale(0.333);
+        lambo::ui::refresh_frontend_settings();
+        require(lambo::config::global_draw_distance() == 2.25 && lambo::config::camera_height_scale() == 0.333,
+                "refreshing the menu rewrote a saved value");
+        lambo::config::set_global_draw_distance(1.5);
+        lambo::config::set_camera_height_scale(1.0);
+        lambo::ui::refresh_frontend_settings();
+        // Layouts only arrange rows, so check that nothing a player can change was
+        // left out of one and that every row explains itself.
+        for (const char* id : {"general", "graphics", "enhancements", "driving-controls", "debug", "cheats"}) {
+            const auto& page = recompui::config::get_config(id);
+            const auto& layout = recompui::config::get_tab_layout(id).sections;
+            std::set<std::string> placed;
+            for (const auto& section : layout) {
+                require(!section.options.empty(), "empty settings section");
+                for (const auto& entry : section.options) placed.insert(entry.id);
+            }
+            for (const auto& option : page.get_config_schema().options) {
+                if (option.hidden) continue;
+                require(!option.description.empty(), ("setting has no description: " + option.id).c_str());
+                const bool retired = std::string(id) == "graphics" && option.id == "developer_mode";
+                require(layout.empty() || retired || placed.contains(option.id),
+                        ("setting is missing from its page layout: " + option.id).c_str());
+            }
+        }
+        // Dependent rows appear only while the choice they refine is on.
+        const auto hidden = [&](const recomp::config::Config& page, const char* id) { return page.is_config_option_hidden(option_index(page, id)); };
+        driving.set_option_value("throttle_mode", uint32_t(0));
+        require(hidden(driving, "throttle_axis") && hidden(driving, "throttle_saturation"), "button throttle still shows analog tuning");
+        driving.set_option_value("throttle_mode", uint32_t(1));
+        require(!hidden(driving, "throttle_axis") && !hidden(driving, "throttle_saturation"), "analog throttle hides its tuning");
+        driving.revert_temp_config();
+        require(hidden(debug, "rt_shadow_rays"), "shadow quality is shown while ray-traced shadows are off");
         // Ray-traced shadows are pre-alpha, so they live on the Debug tab and
         // must not appear in the player-facing Enhancements tab.
         for (const char* key : {"rt_shadows", "rt_shadow_rays", "rt_shadow_softness"}) {
@@ -654,11 +727,10 @@ int main(int argc, char** argv) {
         require(!lambo::config::automatic_pit_stops(), "pit assistance defaults off");
         enhancements.set_option_value("automatic_pit_stops", true);
         require(lambo::config::automatic_pit_stops(), "pit assistance live update");
-        enhancements.set_option_value("camera_distance", .8);
-        enhancements.set_option_value("circuit_2", true);
-        enhancements.set_option_value("menu_stick_sensitivity", 1.8);
+        enhancements.set_option_value("camera_distance", 80.0);
+        enhancements.set_option_value("track_detail", enum_value(enhancements, "track_detail", "Maximum"));
         require(lambo::config::camera_distance_scale() == .8, "camera update");
-        require(lambo::config::no_lod_circuit(1), "circuit update");
+        require(lambo::config::no_lod_circuit(1), "track detail update");
         require(lambo::config::menu_stick_sensitivity() == 1.8, "menu stick sensitivity update");
         lambo::config::flush_pending_graphics_updates();
         nlohmann::json saved;
@@ -1056,10 +1128,10 @@ int main(int argc, char** argv) {
                 low_hardware_review.find("environment overrides") != std::string::npos,
                 "review prompt does not identify the destination tabs and lifecycle");
         for (const char* copy : {
-                "Resolution = 2x original", "Supersampling = Off (1x)", "Anti-aliasing = None",
-                "Frame rate = Original", "Colour precision = standard",
-                "Track geometry: all circuits = Off", "Draw distance = 1.0",
-                "Match multiplayer fog to single player = Off", "Show sky in 3-4 player races = Off",
+                "Resolution = 2x original", "Supersampling = Off", "Anti-aliasing = None",
+                "Frame rate = Original", "High-precision colour = Off",
+                "Track detail = Original", "Draw distance = Original",
+                "Clearer fog in 3-4 player races = Off", "Sky in 3-4 player races = Off",
                 "Ray-traced shadows = Off"}) {
             require(low_hardware_review.find(copy) != std::string::npos,
                     "review prompt omits a value changed by the preset");

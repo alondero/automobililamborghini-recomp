@@ -4,7 +4,7 @@ Status: **Experimental**, implemented and default off. Candidate vectors and
 controller feel have not been calibrated in gameplay. This follows the
 [research proposal in PR 437](https://github.com/alondero/automobililamborghini-recomp/pull/437).
 
-Enable **Slip Rumble (experimental)** in Enhancements. It adds pulsed feedback
+Enable **Slip rumble (experimental)** in General and choose Apply. It adds pulsed feedback
 when the vehicle's candidate facing and movement vectors diverge. The choice
 is saved as `slip_rumble` in `graphics.json`. General's Rumble Strength controls
 both original and added feedback. Turning the enhancement off preserves the

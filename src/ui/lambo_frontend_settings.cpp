@@ -1,3 +1,5 @@
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <iterator>
 #include <stdexcept>
@@ -68,6 +70,69 @@ size_t window_preset_option_index(const Config& page, uint32_t value) {
     throw std::runtime_error("window size preset is missing from the picker schema");
 }
 
+// Track detail is one choice over two saved keys: no_lod (the master switch) and
+// no_lod_circuit (six entries). A hand-edited circuit list matches neither named
+// level. graphics.json is only read at startup, so such a list is known when the
+// page is built: Custom is offered then, and picking it again restores the list.
+enum class TrackDetail : uint32_t { Original, Enhanced, Maximum, Custom };
+constexpr std::array<bool, 6> kEnhancedCircuits{true, true, true, false, false, false};
+constexpr std::array<bool, 6> kMaximumCircuits{true, true, true, true, true, true};
+
+std::array<bool, 6> saved_circuits() {
+    std::array<bool, 6> circuits{};
+    for (int i = 0; i < 6; ++i) circuits[i] = lambo::config::no_lod_circuit(i);
+    return circuits;
+}
+
+bool is_custom(const std::array<bool, 6>& circuits) {
+    return circuits != kEnhancedCircuits && circuits != kMaximumCircuits;
+}
+
+TrackDetail track_detail() {
+    if (!lambo::config::no_lod()) return TrackDetail::Original;
+    const auto circuits = saved_circuits();
+    if (circuits == kEnhancedCircuits) return TrackDetail::Enhanced;
+    if (circuits == kMaximumCircuits) return TrackDetail::Maximum;
+    return TrackDetail::Custom;
+}
+
+void set_track_detail(TrackDetail detail, const std::array<bool, 6>& custom) {
+    // Original leaves the list alone: the master switch already disables it.
+    if (detail != TrackDetail::Original) {
+        const auto& circuits = detail == TrackDetail::Enhanced ? kEnhancedCircuits :
+            detail == TrackDetail::Maximum ? kMaximumCircuits : custom;
+        for (int i = 0; i < 6; ++i) lambo::config::set_no_lod_circuit(i, circuits[i]);
+    }
+    lambo::config::set_no_lod(detail != TrackDetail::Original);
+}
+
+// Named draw distances. The saved draw_distance multiplier may hold any other
+// number; Custom then works as it does for Track detail.
+struct DrawDistancePreset { uint32_t value; const char* key; const char* name; double scale; };
+constexpr DrawDistancePreset kDrawDistances[] = {
+    {0, "Original", "Original", 1.0}, {1, "Far", "Far", 1.5},
+    {2, "VeryFar", "Very far", 3.0}, {3, "Unlimited", "Unlimited", 0.0},
+};
+constexpr uint32_t kDrawDistanceCustom = uint32_t(std::size(kDrawDistances));
+
+uint32_t draw_distance_choice() {
+    const double scale = lambo::config::global_draw_distance();
+    for (const auto& preset : kDrawDistances)
+        if (preset.scale == scale || (preset.scale == 0.0 && scale < 0.0)) return preset.value;
+    return kDrawDistanceCustom;
+}
+
+void set_draw_distance_choice(uint32_t choice, double custom) {
+    double scale = custom;
+    for (const auto& preset : kDrawDistances)
+        if (preset.value == choice) scale = preset.scale;
+    lambo::config::set_global_draw_distance(scale);
+}
+
+// Multipliers are stored as 1.0 = original and shown as 100%. Rounding only
+// removes binary noise (0.65 * 100); it does not snap a hand-edited value.
+double to_percent(double scale) { return std::round(scale * 100.0 * 1e6) / 1e6; }
+
 void append_review_group(std::string& text, std::string_view tab, const std::vector<std::string_view>& changes) {
     if (changes.empty()) return;
     text += tab;
@@ -85,16 +150,16 @@ void append_review_group(std::string& text, std::string_view tab, const std::vec
 std::string low_hardware_review_text() {
     const std::vector<std::string_view> graphics_changes{
         "Resolution = 2x original",
-        "Supersampling = Off (1x)",
+        "Supersampling = Off",
         "Anti-aliasing = None",
         "Frame rate = Original",
-        "Colour precision = standard",
+        "High-precision colour = Off",
     };
     const std::vector<std::string_view> enhancement_changes{
-        "Track geometry: all circuits = Off",
-        "Draw distance = 1.0",
-        "Match multiplayer fog to single player = Off",
-        "Show sky in 3-4 player races = Off",
+        "Track detail = Original",
+        "Draw distance = Original",
+        "Clearer fog in 3-4 player races = Off",
+        "Sky in 3-4 player races = Off",
     };
     const std::vector<std::string_view> debug_changes{
         "Ray-traced shadows = Off",
@@ -108,8 +173,17 @@ std::string low_hardware_review_text() {
     return text;
 }
 
+// True while a page is being brought in line with the port. The option callbacks
+// skip their setters then: showing a value must never write one, or a launch-time
+// environment override would be saved just by opening the menu.
+bool syncing_from_port = false;
+
 void sync_value(Config& page, const std::string& id, ConfigValueVariant value) {
     if (page.get_option_value(id) == value) return;
+    struct Scope {
+        Scope() { syncing_from_port = true; }
+        ~Scope() { syncing_from_port = false; }
+    } scope;
     page.update_option_value(id, value);
     if (page.requires_confirmation) page.apply_option_value(id);
 }
@@ -173,19 +247,41 @@ void set_rt_shadows_with_feedback(bool enabled) {
     }
 }
 
-void boolean(Config& page, const std::string& id, const std::string& label,
+bool committed(OptionChangeContext context) {
+    return context == OptionChangeContext::Permanent && !syncing_from_port;
+}
+
+void boolean(Config& page, const std::string& id, const std::string& label, const std::string& description,
              bool initial, std::function<void(bool)> setter) {
-    page.add_bool_option(id, label, "", initial);
+    page.add_bool_option(id, label, description, initial);
     page.add_option_change_callback(id, [setter](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
-        if (context == OptionChangeContext::Permanent) setter(std::get<bool>(value));
+        if (committed(context)) setter(std::get<bool>(value));
     });
 }
 
-void number(Config& page, const std::string& id, const std::string& label,
-            double initial, double min, double max, double step, std::function<void(double)> setter) {
-    page.add_number_option(id, label, "", min, max, step, 2, false, initial);
+void number(Config& page, const std::string& id, const std::string& label, const std::string& description,
+            double initial, double min, double max, double step, int precision, std::function<void(double)> setter) {
+    page.add_number_option(id, label, description, min, max, step, precision, false, initial);
     page.add_option_change_callback(id, [setter](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
-        if (context == OptionChangeContext::Permanent) setter(std::get<double>(value));
+        if (committed(context)) setter(std::get<double>(value));
+    });
+}
+
+// A saved multiplier edited as a percentage.
+void percent(Config& page, const std::string& id, const std::string& label, const std::string& description,
+             double initial_scale, double min, double max, std::function<void(double)> setter) {
+    page.add_number_option(id, label, description, min, max, 5, 0, true, to_percent(initial_scale));
+    page.add_option_change_callback(id, [setter](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
+        if (committed(context)) setter(std::get<double>(value) / 100.0);
+    });
+}
+
+void choice(Config& page, const std::string& id, const std::string& label, const std::string& description,
+            const std::vector<recomp::config::ConfigOptionEnumOption>& options, uint32_t initial,
+            std::function<void(uint32_t)> setter) {
+    page.add_enum_option(id, label, description, options, initial);
+    page.add_option_change_callback(id, [setter](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
+        if (committed(context)) setter(std::get<uint32_t>(value));
     });
 }
 
@@ -222,7 +318,7 @@ void text(Config& page, const std::string& id, const std::string& label,
            std::function<void(std::string)> temporary_callback = {}) {
     page.add_string_option(id, label, description, initial);
     page.add_option_change_callback(id, [setter, temporary_callback](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
-        if (context == OptionChangeContext::Permanent) {
+        if (committed(context)) {
             setter(std::get<std::string>(value));
         }
         else if (context == OptionChangeContext::Temporary && temporary_callback) {
@@ -266,18 +362,15 @@ bool refresh_frontend_settings(bool force) {
         sync_value(cheats, entry.id, lambo::cheats::enabled(entry.cheat));
     sync_value(enhancements, "fog_match", port::widescreen_fog_match());
     sync_value(enhancements, "sky_match", port::widescreen_sky_match());
-    sync_value(enhancements, "no_lod", port::no_lod());
+    sync_value(enhancements, "track_detail", uint32_t(track_detail()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
     sync_value(enhancements, "remove_blue_hud_bar", port::remove_blue_hud_bar());
     sync_value(enhancements, "car_select_info", port::car_select_info());
-    sync_value(enhancements, "slip_rumble", port::slip_rumble());
-    sync_value(enhancements, "menu_stick_sensitivity", port::menu_stick_sensitivity());
-    for (int i = 0; i < 6; ++i) sync_value(enhancements, "circuit_" + std::to_string(i + 1), port::no_lod_circuit(i));
-    sync_value(enhancements, "draw_distance", port::global_draw_distance());
-    sync_value(enhancements, "fog_scale", port::global_fog_scale());
-    sync_value(enhancements, "camera_distance", port::camera_distance_scale());
-    sync_value(enhancements, "camera_height", port::camera_height_scale());
+    sync_value(enhancements, "draw_distance", draw_distance_choice());
+    sync_value(enhancements, "fog_scale", to_percent(port::global_fog_scale()));
+    sync_value(enhancements, "camera_distance", to_percent(port::camera_distance_scale()));
+    sync_value(enhancements, "camera_height", to_percent(port::camera_height_scale()));
     sync_value(enhancements, "camera_fov", port::camera_fov_add());
     // Refreshed only while the option is clean, so a Championship save can
     // appear in the page without replacing a text edit still being typed.
@@ -285,7 +378,12 @@ bool refresh_frontend_settings(bool force) {
         sync_value(general, "name", lambo::player::saved_name());
         update_player_name_validation_description(std::get<std::string>(general.get_temp_option_value("name")));
     }
-    sync_value(general, "show_launcher", port::show_launcher());
+    if (!option_pending_edit(general, "show_launcher"))
+        sync_value(general, "show_launcher", port::show_launcher());
+    if (!option_pending_edit(general, "slip_rumble"))
+        sync_value(general, "slip_rumble", port::slip_rumble());
+    if (!option_pending_edit(general, "menu_stick_sensitivity"))
+        sync_value(general, "menu_stick_sensitivity", to_percent(port::menu_stick_sensitivity()));
     return true;
 }
 
@@ -333,12 +431,30 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         page.update_option_description("name", std::string{player_name_description});
         return std::optional<std::string>{};
     });
-    boolean(general, "show_launcher", "Show launcher at startup", port::show_launcher(), port::set_show_launcher);
+    boolean(general, "show_launcher", "Show launcher at startup",
+        "Open the launcher first instead of going straight into the game.",
+        port::show_launcher(), port::set_show_launcher);
+    boolean(general, "slip_rumble", "Slip rumble (experimental)",
+        "Pulse the controller when the car slides. Uses the Rumble strength above.",
+        port::slip_rumble(), port::set_slip_rumble);
+    percent(general, "menu_stick_sensitivity", "Menu stick sensitivity",
+        "Raise this if the stick needs too much movement to change a selection in the game's menus. Steering is not affected. 100% is the original game.",
+        port::menu_stick_sensitivity(), 100, 250, port::set_menu_stick_sensitivity);
+    settings::set_tab_layout("general", {"Player, controller and startup options.<br/><br/>Choose Apply to save your changes.", {
+        {"Player", {{"name"}}},
+        {"Controller", {{"rumble_strength", "Rumble strength"}, {"slip_rumble"},
+                        {"joystick_deadzone", "Stick deadzone"}}},
+        {"Startup", {{"show_launcher"}}},
+        {"advanced settings", {{"menu_stick_sensitivity"},
+                               {"background_input_mode", "Controller input in background"}}, true},
+    }});
     auto& graphics = settings::create_graphics_tab();
     // The port remains the single owner of graphics.json, including unknown keys,
     // environment overrides, enhancement values and restart-only API changes.
     graphics.external_storage = true;
-    graphics.update_option_description("api_option", "Graphics backend. Changes take effect after restarting the application.");
+    graphics.update_option_description("api_option", "Leave this on Auto unless the game has display problems. Restart the game after changing it.");
+    graphics.update_option_description("ds_option", "Draws a larger picture and shrinks it for smoother edges. Needs Resolution set to Original or Original 2x. Higher values need a faster graphics card.");
+    graphics.update_option_description("hpfb_option", "Stores colours more precisely, which can reduce banding. Auto decides from your graphics card.");
     // The framework's Graphics page carries its own developer_mode option. It is
     // a diagnostic overlay rather than a graphics setting, so the Debug tab owns
     // the control and this copy is hidden to avoid two owners of one value.
@@ -367,12 +483,12 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     }
     window_preset_options.emplace_back(kWindowPresetCustom, "Custom", "Custom");
     graphics.add_enum_option("window_size", "Window size",
-        "Windowed size, applied with the Apply button. The window resizes straight away; in fullscreen the new size is used when you leave fullscreen. Pick a common resolution; a size typed directly into graphics.json shows as Custom and is kept unless you pick a preset.",
+        "Size of the game window. In fullscreen, the new size is used when you leave fullscreen.",
         window_preset_options,
         window_preset_from_size(port::window_size().width, port::window_size().height));
     graphics.add_enum_option("performance_preset", "Graphics preset",
-        "Low hardware opens a review of the Graphics, Enhancements and Debug values it changes. Apply preset stages the renderer choices. Graphics Apply saves the reviewed preset, and Discard cancels it. Cancel leaves current choices unchanged. Other options can still be adjusted before Apply.",
-        {{kKeepGraphicsChoices, "Keep", "Keep current choices"},
+        "Pick Low hardware if the game runs slowly. You can review every change before it is made.",
+        {{kKeepGraphicsChoices, "Keep", "My settings"},
          {kLowHardwarePreset, "LowHardware", "Low hardware"}}, kKeepGraphicsChoices);
     // Stage the extra 1x supersampling choice with the renderer fields. The
     // save callback reads the committed preset; Discard restores Keep first.
@@ -395,7 +511,16 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     // Registered last: seed_graphics reads the window_size schema entry, so the
     // load callback must not run before the option exists.
     graphics.set_load_callback(seed_graphics);
-    graphics.add_string_option("texture_dump", "Texture dump directory (restart)", "Destination for dumped textures. Leave blank to disable. Texture packs are installed and enabled in the Mods tab.", port::texture_dump_dir());
+    graphics.add_string_option("texture_dump", "Texture dump folder", "For texture pack authors. The game saves its textures to this folder. Leave blank to turn it off. Restart the game after changing it. To use a texture pack, open the Mods tab.", port::texture_dump_dir());
+    settings::set_tab_layout("graphics", {"How the game looks and how fast it runs. If it runs slowly, start with Graphics preset.<br/><br/>Choose Apply to save your changes.", {
+        {"", {{"performance_preset"}}},
+        {"Display", {{"wm_option", "Window mode"}, {"window_size"}, {"ar_option", "Aspect ratio"},
+                     {"hr_option", "HUD position"}}},
+        {"Quality", {{"res_option"}, {"msaa_option", "Anti-aliasing"},
+                     {"rr_option", "Frame rate"}, {"rr_manual_value", "Frame rate limit"}}},
+        {"advanced settings", {{"ds_option", "Supersampling"}, {"hpfb_option", "High-precision colour"},
+                               {"api_option"}, {"texture_dump"}}, true},
+    }});
     graphics.set_save_callback([] {
         apply_graphics();
         auto& page = recompui::config::get_graphics_config();
@@ -430,38 +555,77 @@ void create_frontend_settings(void (*create_mods_tab)()) {
 
     auto& enhancements = settings::create_config_tab("Enhancements", "enhancements", false);
     enhancements.external_storage = true;
-    boolean(enhancements, "remove_blue_hud_bar", "Remove blue bar from HUD", port::remove_blue_hud_bar(), port::set_remove_blue_hud_bar);
-    enhancements.update_option_description("remove_blue_hud_bar", "Hide the decorative blue strip during races. Applies immediately.");
-    boolean(enhancements, "car_select_info", "Show car details on car select", port::car_select_info(), port::set_car_select_info);
-    boolean(enhancements, "slip_rumble", "Slip Rumble (experimental)", port::slip_rumble(), port::set_slip_rumble);
-    enhancements.update_option_description("car_select_info", "Show the car's name, power, top speed and acceleration on the car select screen. Acceleration follows the chosen difficulty. Applies immediately.");
-    enhancements.add_number_option("race_cars", "Cars per race",
-        "Total cars including you. Applies to the next single-player race or championship. Default: 6. Time trials and multiplayer keep their usual fields.",
-        2, 16, 1, 0, false, double(port::race_cars()));
-    enhancements.add_option_change_callback("race_cars", [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
-        if (context == OptionChangeContext::Permanent) lambo::config::set_race_cars(int(std::get<double>(value)));
-    });
-    boolean(enhancements, "automatic_pit_stops", "Automatic pit-stops (refuelling and tyres)", port::automatic_pit_stops(), port::set_automatic_pit_stops);
-    boolean(enhancements, "fog_match", "Match multiplayer fog to single player", port::widescreen_fog_match(), port::set_widescreen_fog_match);
-    boolean(enhancements, "sky_match", "Show sky in 3-4 player races", port::widescreen_sky_match(), port::set_widescreen_sky_match);
-    boolean(enhancements, "no_lod", "Track geometry: all circuits", port::no_lod(), port::set_no_lod);
-    enhancements.update_option_description("no_lod",
-        "Master switch for expanded track visibility. Turn it off to use the original geometry everywhere; the six circuit choices are inactive while off.");
-    std::vector<ConfigValueVariant> geometry_master_off{false};
-    for (int circuit = 0; circuit < 6; ++circuit) {
-        const std::string id = "circuit_" + std::to_string(circuit + 1);
-        boolean(enhancements, id, "Track geometry: circuit " + std::to_string(circuit + 1),
-            port::no_lod_circuit(circuit), [circuit](bool value) { port::set_no_lod_circuit(circuit, value); });
-        enhancements.update_option_description(id,
-            "Use expanded track visibility on this circuit when the all-circuits control above is on. The saved choice is kept while that master switch is off.");
-        enhancements.add_option_disable_dependency(id, "no_lod", geometry_master_off);
-    }
-    number(enhancements, "draw_distance", "Draw distance (0 = unlimited)", port::global_draw_distance(), 0, 3, .25, port::set_global_draw_distance);
-    number(enhancements, "fog_scale", "Fog density", port::global_fog_scale(), 0, 2, .05, port::set_global_fog_scale);
-    number(enhancements, "camera_distance", "Camera distance", port::camera_distance_scale(), .2, 3, .05, port::set_camera_distance_scale);
-    number(enhancements, "camera_height", "Camera height", port::camera_height_scale(), .2, 3, .05, port::set_camera_height_scale);
-    number(enhancements, "camera_fov", "Additional field of view (degrees)", port::camera_fov_add(), -20, 60, 1, port::set_camera_fov_add);
-    number(enhancements, "menu_stick_sensitivity", "Menu stick sensitivity", port::menu_stick_sensitivity(), 1.0, 2.5, 0.1, port::set_menu_stick_sensitivity);
+    // Races
+    number(enhancements, "race_cars", "Cars per race",
+        "Total cars, including you, in single-player races. Starts with your next race or championship. The original game has 6.",
+        double(port::race_cars()), 2, 16, 1, 0, [](double cars) { port::set_race_cars(int(cars)); });
+    boolean(enhancements, "automatic_pit_stops", "Automatic pit stops",
+        "Refuel and change tyres for you. You still drive into the pits yourself.",
+        port::automatic_pit_stops(), port::set_automatic_pit_stops);
+
+    // Camera
+    percent(enhancements, "camera_distance", "Distance",
+        "How far the camera sits behind the car. 100% is the original game.",
+        port::camera_distance_scale(), 20, 300, port::set_camera_distance_scale);
+    percent(enhancements, "camera_height", "Height",
+        "How high the camera sits above the road. Lower feels faster. 100% is the original game.",
+        port::camera_height_scale(), 20, 300, port::set_camera_height_scale);
+    number(enhancements, "camera_fov", "Extra field of view",
+        "Degrees added to the view. Higher shows more of the track and feels faster. 0 is the original game.",
+        port::camera_fov_add(), -20, 60, 1, 0, port::set_camera_fov_add);
+
+    // Scenery
+    const std::string custom_note = "<br/><br/>Custom: your own value from graphics.json.";
+    const auto startup_circuits = saved_circuits();
+    const bool custom_circuits = is_custom(startup_circuits);
+    std::vector<recomp::config::ConfigOptionEnumOption> track_details{
+        {TrackDetail::Original, "Original"}, {TrackDetail::Enhanced, "Enhanced"}, {TrackDetail::Maximum, "Maximum"}};
+    if (custom_circuits) track_details.emplace_back(TrackDetail::Custom, "Custom");
+    choice(enhancements, "track_detail", "Track detail",
+        "How much of the track is drawn.<br/><br/>"
+        "Original: as on the N64, with scenery popping in.<br/><br/>"
+        "Enhanced (recommended): less pop-in. Circuits 4-6 keep some of their original limits, because drawing everything there can show the backs of buildings.<br/><br/>"
+        "Maximum: draw every circuit in full." + (custom_circuits ? custom_note : ""),
+        track_details, uint32_t(track_detail()),
+        [startup_circuits](uint32_t value) { set_track_detail(TrackDetail(value), startup_circuits); });
+    std::vector<recomp::config::ConfigOptionEnumOption> draw_distances;
+    for (const auto& preset : kDrawDistances) draw_distances.emplace_back(preset.value, preset.key, preset.name);
+    const double startup_distance = port::global_draw_distance();
+    const bool custom_distance = draw_distance_choice() == kDrawDistanceCustom;
+    if (custom_distance) draw_distances.emplace_back(kDrawDistanceCustom, "Custom");
+    choice(enhancements, "draw_distance", "Draw distance",
+        "How far ahead scenery appears. Far is recommended. Unlimited can show distant pieces of track floating in the air." +
+            (custom_distance ? custom_note : ""),
+        draw_distances, draw_distance_choice(),
+        [startup_distance](uint32_t value) { set_draw_distance_choice(value, startup_distance); });
+    // The game keeps its own distances while Track detail is Original.
+    enhancements.add_option_hidden_dependency("draw_distance", "track_detail", TrackDetail::Original);
+    percent(enhancements, "fog_scale", "Fog",
+        "How thick the fog is. 0% removes it. 100% is the original game.",
+        port::global_fog_scale(), 0, 200, port::set_global_fog_scale);
+
+    // On screen
+    boolean(enhancements, "car_select_info", "Car details on car select",
+        "Show each car's name, power, top speed and acceleration when choosing a car.",
+        port::car_select_info(), port::set_car_select_info);
+    boolean(enhancements, "remove_blue_hud_bar", "Hide blue HUD bar",
+        "Hide the decorative blue strip shown during races.",
+        port::remove_blue_hud_bar(), port::set_remove_blue_hud_bar);
+
+    // Split screen
+    boolean(enhancements, "fog_match", "Clearer fog in 3-4 player races",
+        "Use the lighter single-player fog. The original game uses thick fog here.",
+        port::widescreen_fog_match(), port::set_widescreen_fog_match);
+    boolean(enhancements, "sky_match", "Sky in 3-4 player races",
+        "Draw the sky. The original game leaves it out here.",
+        port::widescreen_sky_match(), port::set_widescreen_sky_match);
+    settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
+        {"Races", {{"race_cars"}, {"automatic_pit_stops"}}},
+        {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}}},
+        {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}}},
+        {"On screen", {{"car_select_info"}, {"remove_blue_hud_bar"}}},
+        {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
+    }});
 
     // Tabs appear in registration order. Keep Driving beside Controls and
     // complete each config before registering the next (references invalidate).
@@ -471,9 +635,8 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     auto& cheats = settings::create_config_tab("Cheats", "cheats", false);
     cheats.external_storage = true; // Session-only: never restore cheats on launch.
     for (const auto& entry : lambo::cheats::catalog) {
-        boolean(cheats, entry.id, entry.name, lambo::cheats::enabled(entry.cheat),
+        boolean(cheats, entry.id, entry.name, entry.description, lambo::cheats::enabled(entry.cheat),
             [cheat = entry.cheat](bool value) { lambo::cheats::set_enabled(cheat, value); });
-        cheats.update_option_description(entry.id, entry.description);
     }
 
     create_mods_tab();
@@ -482,33 +645,33 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     // still owns the graphics.json key, so the tab borrows the schema only.
     auto& debug = settings::create_config_tab("Debug", "debug", false);
     debug.external_storage = true;
-    boolean(debug, "developer_mode", "Developer mode", port::developer_mode(), port::set_developer_mode);
-    debug.update_option_description("developer_mode", "RT64 developer overlay. Changes take effect after restarting the application.");
+    boolean(debug, "developer_mode", "Developer overlay",
+        "Show the renderer's developer tools. Restart the game after changing it.",
+        port::developer_mode(), port::set_developer_mode);
 
     // Ray-traced sun shadows are pre-alpha: expect bugs, missing or wrong
     // shadows, and lighting that does not match the rest of the scene. They sit
     // on the diagnostic tab rather than Enhancements so a player does not read
     // them as a finished feature. Moving them changes no saved value: the
     // graphics.json keys above still belong to the port.
-    boolean(debug, "rt_shadows", "Ray-traced shadows (pre-alpha)", port::rt_shadows(), set_rt_shadows_with_feedback);
-    debug.update_option_description("rt_shadows",
+    boolean(debug, "rt_shadows", "Ray-traced shadows (pre-alpha)",
         "Pre-alpha: expect bugs and lighting issues at this stage. "
         "Replaces the car's shadow with sunlight shadows from the car and solid scenery. "
         "Needs DirectX 12 and a graphics card with ray tracing. "
         "Works with every car on all six circuits in one-player races. Other scenes keep the original shadow. "
-        "If it cannot run, a one-time message explains why.");
+        "If it cannot run, a one-time message explains why.",
+        port::rt_shadows(), set_rt_shadows_with_feedback);
     // Each row's description is read on its own, so the warning repeats here
     // rather than relying on the toggle above.
-    debug.add_enum_option("rt_shadow_rays", "Shadow quality",
+    choice(debug, "rt_shadow_rays", "Shadow quality",
         "Pre-alpha: expect bugs and lighting issues. "
         "Rays per pixel for soft shadow edges. More rays look smoother and cost more.",
         {{4, "Rays4", "Low (4 rays)"}, {8, "Rays8", "Medium (8 rays)"}, {16, "Rays16", "High (16 rays)"}},
-        uint32_t(port::rt_shadow_rays()));
-    debug.add_option_change_callback("rt_shadow_rays", [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
-        if (context == OptionChangeContext::Permanent) lambo::config::set_rt_shadow_rays(int(std::get<uint32_t>(value)));
-    });
-    number(debug, "rt_shadow_softness", "Shadow softness (degrees)", port::rt_shadow_softness(), 0, 5, .25, port::set_rt_shadow_softness);
-    debug.update_option_description("rt_shadow_softness",
-        "Pre-alpha: expect bugs and lighting issues. Size of the sun. 0 gives hard shadow edges.");
+        uint32_t(port::rt_shadow_rays()), [](uint32_t rays) { port::set_rt_shadow_rays(int(rays)); });
+    number(debug, "rt_shadow_softness", "Shadow softness (degrees)",
+        "Pre-alpha: expect bugs and lighting issues. Size of the sun. 0 gives hard shadow edges.",
+        port::rt_shadow_softness(), 0, 5, .25, 2, port::set_rt_shadow_softness);
+    for (const char* id : {"rt_shadow_rays", "rt_shadow_softness"})
+        debug.add_option_hidden_dependency(id, "rt_shadows", false);
 }
 }
