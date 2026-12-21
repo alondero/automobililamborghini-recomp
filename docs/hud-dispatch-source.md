@@ -149,7 +149,7 @@ builder is guest source as well and sends its own requests; see
 
 ### `lambo_hud_blue_bar_removed()`, `0x8F000054`
 
-Returns 1 in `v0` when **Remove blue bar from HUD** is on. The guest writes
+Returns 1 in `v0` when **Hide blue HUD bar** is on. The guest writes
 the decorative strip call (`G_DL` to `0x80167170`) at both original sites,
 asks the host, and turns its own command into `G_SPNOOP` when told to. The
 cursor and neighbouring commands do not move. The host no longer writes that

@@ -4,7 +4,7 @@ Status: implemented for the USA ROM; checked in RT64 on the one-player car
 select screen, including the menu reached after a race. Acceleration figures
 are port measurements, not reference-emulator measurements.
 
-Enable **Show car details on car select** in **Enhancements**. It is off by
+Enable **Car details on car select** in **Enhancements**. It is off by
 default and is saved as `car_select_info` in `graphics.json`. Changes apply
 immediately.
 

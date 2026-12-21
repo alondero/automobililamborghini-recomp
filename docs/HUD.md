@@ -15,7 +15,7 @@ name space); runtime vram = splat − 0xC00.
 
 ## Optional blue strip removal
 
-The Enhancements option **Remove blue bar from HUD** defaults to off and
+The Enhancements option **Hide blue HUD bar** defaults to off and
 persists as `remove_blue_hud_bar` in graphics.json. It applies on the next
 HUD emission, including when disabled again.
 

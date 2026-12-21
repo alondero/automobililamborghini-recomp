@@ -293,16 +293,25 @@ more to leave them onto Quit.
 
 | Tab | Options | Persistence |
 | --- | --- | --- |
-| General | Rumble strength, stick deadzone, background input, Player Name, startup launcher preference, and a hidden `debug_mode` that enables the [frontend debugger](#frontend-debugger) | Framework `general.json`, Apply/Discard; the name and launcher preference are also saved to `player.json` and `graphics.json` |
+| General | Player Name, rumble strength, slip rumble, stick deadzone, startup launcher preference, menu stick sensitivity, background input, and a hidden `debug_mode` that enables the [frontend debugger](#frontend-debugger) | Framework `general.json`, Apply/Discard; the name is also saved to `player.json`, and the launcher preference, slip rumble and menu stick sensitivity to `graphics.json` |
 | Graphics | Resolution, 1/2/3/4x downsampling, aspect, HUD placement, window mode, window size, original/display/manual presentation rate, MSAA through 8x, HPFB, graphics API, texture dump path | Existing `graphics.json`, Apply/Discard |
-| Enhancements | Automatic pit-stops (off by default), car select info (off by default), multiplayer fog/sky matching, full geometry and six circuit switches, draw distance, fog density, camera distance/height/FOV, menu stick sensitivity | Existing `graphics.json`, immediate |
+| Enhancements | Cars per race, automatic pit stops, camera distance/height/FOV, track detail, draw distance, fog, car select details, HUD bar removal, split-screen fog and sky | Existing `graphics.json`, immediate |
 | Controls | N64 button/stick remapping, keyboard/controller profiles, 1-4 player assignment | Framework `controls-framework.json` |
 | Driving | Analog/digital throttle and brake (source axis/direction, deadzone, saturation) plus default-off Android gyro steering, steering range/deadzone/inversion, and auto-accelerate | Framework `driving-controls.json`, Apply/Discard |
 | Cheats | Session-only cheat toggles; see [Cheats](cheats.md) | Not saved; reset on each launch |
 | Mods | Package installation, enable/disable, ordering, per-mod settings, and texture packs | Runtime `mods.json` and `mod_config/` |
 | Debug | Pre-alpha ray-traced shadows (off by default) with shadow quality and softness, and the developer overlay | Existing `graphics.json`, immediate save, restart for the overlay |
 
-API, the Debug tab's developer overlay and the texture dump path require
+Options are grouped by `config::set_tab_layout` (patch 0076). Common options are visible; the
+rest sit in a section that starts closed. An option that only refines another one is hidden
+until that choice is on: analog pedal tuning, steering smoothing rates, gyro tuning, shadow
+quality, and draw distance under Track detail. Gyro rows are shown only on Android. A new
+option needs a description and a place in its tab's layout; `lambo_frontend_settings` checks both.
+
+Refreshing a page from the port never writes a setting back, so opening the menu cannot save a
+launch-time environment override.
+
+The graphics API, the Debug tab's developer overlay and the texture dump path require
 restart. Window size is not one of them: applying a size resizes the window
 straight away, and a size picked in fullscreen is used when you leave
 fullscreen.
@@ -350,7 +359,7 @@ publishes the field rather than on every keystroke, so a half-typed name never r
 record. A pending name edit is judged on its own, so an unrelated pending slider does not stop a
 Championship name save from appearing in the field. General is not external-storage: because the
 framework owns `general.json` and serialises every option on the page, that file also carries a
-copy of the two values. `player.json` and `graphics.json` remain the port's authoritative copies.
+copy of the port's values. `player.json` and `graphics.json` remain the port's authoritative copies.
 
 Legacy `controls.json` is left untouched. On first launch its custom controller mappings are
 imported as selectable `Imported ...` profiles. Startup matches the actual connected device's

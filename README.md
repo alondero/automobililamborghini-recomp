@@ -189,11 +189,11 @@ Driving holds the pedal bindings and offers optional Android gyro steering and
 auto-accelerate for player one. The assists default to off and activate only
 during races. See [controller help](docs/controllers.md) for setup and tuning.
 
-The Enhancements settings tab also offers an optional menu stick sensitivity so
+The advanced settings in General also offer an optional menu stick sensitivity so
 a shorter stick deflection moves between pre-race menu options. It defaults to
 off and does not affect race steering.
 
-**Show car details on car select** adds each car's name, power, top speed and
+**Car details on car select** adds each car's name, power, top speed and
 acceleration to the car select screen. It is off by default. See
 [car select info](docs/car-select-info.md).
 
@@ -220,8 +220,11 @@ The settings screen includes:
 Tabs are ordered General, Graphics, Enhancements, Controls, Driving, Cheats,
 Mods, Debug.
 
-Some changes apply immediately. Graphics backend, window size, and texture
-packs need a restart. The screen shows when Apply or Discard is required.
+Each tab groups related options. Less common ones sit behind a button such as
+**Show advanced settings**. Select an option to read what it does.
+
+General, Graphics and Driving changes take effect when you choose Apply. The
+other tabs save changes straight away. A change of graphics API needs a restart.
 
 ## Saves and configuration
 

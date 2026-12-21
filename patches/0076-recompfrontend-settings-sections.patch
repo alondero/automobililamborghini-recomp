@@ -1,0 +1,491 @@
+diff --git a/recompui/include/recompui/config.h b/recompui/include/recompui/config.h
+--- a/recompui/include/recompui/config.h
++++ b/recompui/include/recompui/config.h
+@@ -95,6 +95,40 @@ namespace recompui {
+          */
+         recomp::config::Config &create_config_tab(const std::string &name, const std::string &id, bool requires_confirmation);
+ 
++        // One option in a config tab's layout.
++        struct OptionLayout {
++            std::string id;
++            // Replaces the option's own name on the page when not empty.
++            std::string label = {};
++        };
++
++        // A titled group of options in a config tab's layout.
++        struct SectionLayout {
++            std::string title;
++            std::vector<OptionLayout> options;
++            // Starts closed behind a button when true.
++            bool collapsed = false;
++        };
++
++        struct TabLayout {
++            // Fills the description panel while no option is hovered or focused.
++            std::string intro;
++            std::vector<SectionLayout> sections;
++        };
++
++        /**
++         * @brief Groups and orders the options of a tab created with `create_config_tab`. Presentation only: values, storage
++         * and the option schema are unaffected.
++         *
++         * Options missing from the layout are shown after the last section. Tabs without a layout list every option in schema order.
++         * A section whose options are all hidden is hidden too.
++         *
++         * Call before the config modal is created.
++         */
++        void set_tab_layout(const std::string &id, TabLayout layout);
++        // Returns an empty layout when none was set.
++        const TabLayout &get_tab_layout(const std::string &id);
++
+         /**
+          * @brief Adds a new tab to the config modal. This is for manually rendering your own tab's UI.
+          * 
+diff --git a/recompui/src/config/ui_config.cpp b/recompui/src/config/ui_config.cpp
+--- a/recompui/src/config/ui_config.cpp
++++ b/recompui/src/config/ui_config.cpp
+@@ -1,3 +1,6 @@
++#include <unordered_map>
++#include <unordered_set>
++
+ #include "recompui/config.h"
+ #include "elements/ui_modal.h"
+ #include "elements/ui_icon_button.h"
+@@ -15,6 +18,7 @@ struct PendingTab {
+     bool hidden = false;
+ };
+ static std::vector<PendingTab> pending_tabs;
++static std::unordered_map<std::string, recompui::config::TabLayout> tab_layouts;
+ static bool loaded_configs = false;
+ 
+ namespace recompui {
+@@ -107,6 +111,29 @@ namespace recompui {
+         return new_config;
+     }
+ 
++    void config::set_tab_layout(const std::string &id, TabLayout layout) {
++        // Fail at startup rather than silently dropping a row the layout misnames.
++        const recomp::config::Config &config = config::get_config(id);
++        std::unordered_set<std::string> seen;
++        for (const auto &section : layout.sections) {
++            for (const auto &option : section.options) {
++                if (!config.has_option(option.id)) {
++                    throw std::runtime_error("Layout for config '" + id + "' names unknown option '" + option.id + "'.");
++                }
++                if (!seen.insert(option.id).second) {
++                    throw std::runtime_error("Layout for config '" + id + "' repeats option '" + option.id + "'.");
++                }
++            }
++        }
++        tab_layouts[id] = std::move(layout);
++    }
++
++    const config::TabLayout &config::get_tab_layout(const std::string &id) {
++        static const TabLayout empty;
++        auto it = tab_layouts.find(id);
++        return it == tab_layouts.end() ? empty : it->second;
++    }
++
+     void config::finalize() {
+         if (loaded_configs) {
+             throw std::runtime_error("Configurations have already been loaded.");
+diff --git a/recompui/src/config/ui_config_option.cpp b/recompui/src/config/ui_config_option.cpp
+--- a/recompui/src/config/ui_config_option.cpp
++++ b/recompui/src/config/ui_config_option.cpp
+@@ -47,6 +47,12 @@ ConfigOptionElement::ConfigOptionElement(
+     update_hidden();
+ }
+ 
++void ConfigOptionElement::set_label(const std::string &label) {
++    name_label->set_text(label);
++    // Unnamed options drop their top padding to hug the row above.
++    set_padding_top(config_option_element_margin_vertical);
++}
++
+ recomp::config::ConfigValueVariant ConfigOptionElement::get_value() {
+     if (config->requires_confirmation) {
+         return config->get_temp_option_value(option_id);
+diff --git a/recompui/src/config/ui_config_option.h b/recompui/src/config/ui_config_option.h
+--- a/recompui/src/config/ui_config_option.h
++++ b/recompui/src/config/ui_config_option.h
+@@ -23,7 +23,6 @@ namespace recompui {
+ 
+         recomp::config::ConfigValueVariant get_value();
+         bool get_disabled();
+-        bool get_hidden();
+ 
+         virtual void process_event(const Event &e) override;
+         std::string_view get_type_name() override { return "ConfigOptionElement"; }
+@@ -38,6 +37,8 @@ namespace recompui {
+             on_option_hover_t on_hover
+         );
+         virtual ~ConfigOptionElement() = default;
++        void set_label(const std::string &label);
++        bool get_hidden();
+         // required overrides
+         virtual void update_value() = 0;
+         virtual void update_disabled() = 0;
+diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/config/ui_config_page_options_menu.cpp
+--- a/recompui/src/config/ui_config_page_options_menu.cpp
++++ b/recompui/src/config/ui_config_page_options_menu.cpp
+@@ -1,9 +1,25 @@
+ #include "ui_config_page_options_menu.h"
++#include "elements/ui_label.h"
++#include "recompui/config.h"
+ 
++#include <unordered_set>
+ #include <optional>
+ 
+ namespace recompui {
+ 
++ConfigSectionToggle::ConfigSectionToggle(ResourceId rid, Element *parent, const std::string &text, std::function<void()> on_active)
++    : Button(rid, parent, text, ButtonStyle::Tertiary, ButtonSize::Medium), on_active(std::move(on_active)) {}
++
++void ConfigSectionToggle::process_event(const Event &e) {
++    Button::process_event(e);
++    if (e.type == EventType::Focus && std::get<EventFocus>(e.variant).active) {
++        on_active();
++        scroll_into_view();
++    } else if (e.type == EventType::Hover && std::get<EventHover>(e.variant).active) {
++        on_active();
++    }
++}
++
+ ConfigPageOptionsMenu::ConfigPageOptionsMenu(
+     ResourceId rid,
+     Element *parent,
+@@ -21,7 +37,7 @@ ConfigPageOptionsMenu::ConfigPageOptionsMenu(
+     description_container->set_typography(theme::Typography::Body);
+     description_container->set_line_height(28.0f);
+     description_container->set_padding(8.0f);
+-    set_description_text("");
++    set_description_text(get_layout().intro);
+ 
+     if (config->requires_confirmation) {
+         add_footer();
+@@ -66,11 +82,12 @@ void ConfigPageOptionsMenu::perform_option_render_updates() {
+         for (auto &update_type :option_update.updates) {
+             switch (update_type) {
+                 case ConfigOptionUpdateType::Disabled: {
+-                    element->update_disabled();
++                    refresh_option_state(element);
+                     break;
+                 }
+                 case ConfigOptionUpdateType::Hidden: {
+-                    element->update_hidden();
++                    refresh_option_state(element);
++                    update_section_visibility();
+                     break;
+                 }
+                 case ConfigOptionUpdateType::EnumDetails: {
+@@ -109,7 +126,7 @@ void ConfigPageOptionsMenu::process_event(const Event &e) {
+     case EventType::Hover: {
+         bool active = std::get<EventHover>(e.variant).active;
+         if (!active) {
+-            set_description_text("");
++            set_description_text(get_layout().intro);
+         }
+         break;
+     }
+@@ -127,6 +144,7 @@ void ConfigPageOptionsMenu::process_event(const Event &e) {
+             }
+         }
+         perform_option_render_updates();
++        scroll_opened_section_into_view();
+         break;
+     }
+     case EventType::MenuAction: {
+@@ -190,66 +208,175 @@ void ConfigPageOptionsMenu::render_config_options() {
+         bound_set_option_value = [this](const std::string &option_id, recomp::config::ConfigValueVariant value) {
+             this->on_set_option_value(option_id, value);
+         };
+-        auto schema = config->get_config_schema();
+-        for (size_t i = 0; i < schema.options.size(); i++) {
+-            auto &config_option = schema.options[i];
+-            ConfigOptionElement *element = nullptr;
+-            switch (config_option.type) {
+-                case recomp::config::ConfigOptionType::Enum: {
+-                    element = context.create_element<ConfigOptionEnum>(
+-                        body_left_scroll,
+-                        config_option.id,
+-                        i,
+-                        config,
+-                        bound_set_option_value,
+-                        bound_on_option_hover
+-                    );
+-                    break;
+-                }
+-                case recomp::config::ConfigOptionType::Number: {
+-                    element = context.create_element<ConfigOptionNumber>(
+-                        body_left_scroll,
+-                        config_option.id,
+-                        i,
+-                        config,
+-                        bound_set_option_value,
+-                        bound_on_option_hover
+-                    );
+-                    break;
+-                }
+-                case recomp::config::ConfigOptionType::String: {
+-                    element = context.create_element<ConfigOptionString>(
+-                        body_left_scroll,
+-                        config_option.id,
+-                        i,
+-                        config,
+-                        bound_set_option_value,
+-                        bound_on_option_hover
+-                    );
+-                    break;
+-                }
+-                case recomp::config::ConfigOptionType::Bool: {
+-                    element = context.create_element<ConfigOptionBool>(
+-                        body_left_scroll,
+-                        config_option.id,
+-                        i,
+-                        config,
+-                        bound_set_option_value,
+-                        bound_on_option_hover
+-                    );
+-                    break;
+-                }
+-                default: {
+-                    assert(false && "Unknown config option type");
++        const auto &schema = config->get_config_schema();
++        const auto &layout = get_layout().sections;
++
++        scroll_to_section.reset();
++        sections.clear();
++        sections.resize(layout.size() + 1);
++        std::unordered_set<size_t> placed;
++        for (size_t s = 0; s < layout.size(); s++) {
++            render_section(body_left_scroll, layout[s].title, layout[s].collapsed, s);
++            for (const auto &entry : layout[s].options) {
++                const size_t option_index = schema.options_by_id.at(entry.id);
++                ConfigOptionElement *element = render_config_option(sections[s].body, option_index);
++                if (!entry.label.empty()) {
++                    element->set_label(entry.label);
+                 }
+-            };
+-            element->update_disabled();
+-            element->update_hidden();
+-            config_option_elements.push_back(element);
++                sections[s].option_indices.push_back(option_index);
++                placed.insert(option_index);
++            }
++            set_section_open(s, !layout[s].collapsed);
++        }
++
++        // Everything the layout does not mention, or the whole page without one.
++        const size_t rest = layout.size();
++        render_section(body_left_scroll, "", false, rest);
++        for (size_t i = 0; i < schema.options.size(); i++) {
++            if (!placed.contains(i)) {
++                render_config_option(sections[rest].body, i);
++                sections[rest].option_indices.push_back(i);
++            }
++        }
++        update_section_visibility();
++    }
++}
++
++const config::TabLayout &ConfigPageOptionsMenu::get_layout() const {
++    // Mod option pages share this class but have no host-provided layout.
++    static const config::TabLayout no_layout;
++    return is_internal ? config::get_tab_layout(config->id) : no_layout;
++}
++
++void ConfigPageOptionsMenu::render_section(Element *parent, const std::string &title, bool collapsed, size_t section_index) {
++    ContextId context = recompui::get_current_context();
++    Section &section = sections[section_index];
++    section.title = title;
++
++    section.root = context.create_element<Element>(parent, 0, "div", false);
++    section.root->set_display(Display::Block);
++    section.root->set_width(100.0f, Unit::Percent);
++    section.root->set_as_navigation_container(NavigationType::Vertical);
++
++    if (section_index > 0 && !title.empty()) {
++        section.root->set_margin_top(16.0f);
++        section.root->set_padding_top(16.0f);
++        section.root->set_border_top_width(theme::border::width);
++        section.root->set_border_top_color(theme::color::BorderSoft);
++    }
++
++    if (collapsed) {
++        section.toggle = context.create_element<ConfigSectionToggle>(section.root, title, [this]() {
++            description_option_id.clear();
++            set_description_text(get_layout().intro);
++        });
++        section.toggle->set_margin_left(12.0f);
++        section.toggle->set_margin_bottom(8.0f);
++        // Keep the button as wide as its text inside the block container.
++        section.toggle->set_display(Display::InlineFlex);
++        section.toggle->add_pressed_callback([this, section_index]() {
++            const bool open = !sections[section_index].open;
++            set_section_open(section_index, open);
++            scroll_delay_updates = 2;
++            scroll_to_section = open ? std::optional<size_t>(section_index) : std::nullopt;
++        });
++    } else if (!title.empty()) {
++        Label *heading = context.create_element<Label>(section.root, title, theme::Typography::LabelMD);
++        heading->set_color(theme::color::PrimaryL);
++        heading->set_padding(12.0f);
++    }
++
++    section.body = context.create_element<Element>(section.root, 0, "div", false);
++    section.body->set_display(Display::Block);
++    section.body->set_width(100.0f, Unit::Percent);
++    section.body->set_as_navigation_container(NavigationType::Vertical);
++}
++
++void ConfigPageOptionsMenu::set_section_open(size_t section_index, bool open) {
++    Section &section = sections[section_index];
++    section.open = open;
++    section.body->set_display(open ? Display::Block : Display::None);
++    // Closed options must also leave keyboard and controller navigation.
++    section.body->set_enabled(open);
++    if (open) {
++        // Enabling the container re-enables every choice inside it.
++        for (size_t option_index : section.option_indices) {
++            refresh_option_state(get_element_from_option_id(config->get_option(option_index).id));
++        }
++    }
++    if (section.toggle != nullptr) {
++        section.toggle->set_text((open ? "Hide " : "Show ") + section.title);
++    }
++}
++
++void ConfigPageOptionsMenu::refresh_option_state(ConfigOptionElement *element) {
++    // Showing an option enables it, so its disabled state must be applied last.
++    // A hidden option stays disabled to keep it out of navigation. So does every
++    // option in a closed section: a disabled parent overrides set_enabled(true).
++    element->update_hidden();
++    if (!element->get_hidden()) {
++        element->update_disabled();
++    }
++}
++
++void ConfigPageOptionsMenu::scroll_opened_section_into_view() {
++    if (!scroll_to_section || scroll_delay_updates-- > 0) {
++        return;
++    }
++    const size_t section_index = *scroll_to_section;
++    scroll_to_section.reset();
++    if (section_index >= sections.size() || sections[section_index].toggle == nullptr) {
++        return;
++    }
++    const Section &section = sections[section_index];
++    // Reveal as much of the section as fits, and keep its button on screen.
++    section.body->scroll_into_view();
++    section.toggle->scroll_into_view();
++}
++
++void ConfigPageOptionsMenu::update_section_visibility() {
++    for (auto &section : sections) {
++        bool visible = false;
++        for (size_t option_index : section.option_indices) {
++            visible |= !config->is_config_option_hidden(option_index);
++        }
++        section.root->set_display(visible ? Display::Block : Display::None);
++        if (section.toggle != nullptr) {
++            section.toggle->set_enabled(visible);
+         }
+     }
+ }
+ 
++ConfigOptionElement *ConfigPageOptionsMenu::render_config_option(Element *parent, size_t option_index) {
++    ContextId context = recompui::get_current_context();
++    const auto &config_option = config->get_option(option_index);
++    ConfigOptionElement *element = nullptr;
++    switch (config_option.type) {
++        case recomp::config::ConfigOptionType::Enum:
++            element = context.create_element<ConfigOptionEnum>(
++                parent, config_option.id, option_index, config, bound_set_option_value, bound_on_option_hover);
++            break;
++        case recomp::config::ConfigOptionType::Number:
++            element = context.create_element<ConfigOptionNumber>(
++                parent, config_option.id, option_index, config, bound_set_option_value, bound_on_option_hover);
++            break;
++        case recomp::config::ConfigOptionType::String:
++            element = context.create_element<ConfigOptionString>(
++                parent, config_option.id, option_index, config, bound_set_option_value, bound_on_option_hover);
++            break;
++        case recomp::config::ConfigOptionType::Bool:
++            element = context.create_element<ConfigOptionBool>(
++                parent, config_option.id, option_index, config, bound_set_option_value, bound_on_option_hover);
++            break;
++        default:
++            assert(false && "Unknown config option type");
++            return nullptr;
++    }
++    refresh_option_state(element);
++    config_option_elements.push_back(element);
++    return element;
++}
++
+ void ConfigPageOptionsMenu::on_option_hover(const std::string &option_id) {
+     if (description_container) {
+         description_option_id = option_id;
+diff --git a/recompui/src/config/ui_config_page_options_menu.h b/recompui/src/config/ui_config_page_options_menu.h
+--- a/recompui/src/config/ui_config_page_options_menu.h
++++ b/recompui/src/config/ui_config_page_options_menu.h
+@@ -4,16 +4,44 @@
+ #include "elements/ui_config_page.h"
+ #include "elements/ui_modal.h"
+ #include "elements/ui_button.h"
++#include <functional>
++#include <optional>
+ #include "librecomp/config.hpp"
+ #include "librecomp/mods.hpp"
++#include "recompui/config.h"
+ 
+ namespace recompui {
++    // Opens and closes a collapsible section. Reports focus so that the page can
++    // keep the button in view and replace the previous option's description.
++    class ConfigSectionToggle : public Button {
++    protected:
++        std::function<void()> on_active;
++        void process_event(const Event &e) override;
++        std::string_view get_type_name() override { return "ConfigSectionToggle"; }
++    public:
++        ConfigSectionToggle(ResourceId rid, Element *parent, const std::string &text, std::function<void()> on_active);
++    };
++
+     class ConfigPageOptionsMenu : public ConfigPage {
+     protected:
+         recomp::config::Config *config;
+         bool is_internal = false;
+ 
++        // A group of options; see config::SectionLayout.
++        struct Section {
++            Element *root = nullptr;
++            Element *body = nullptr;
++            ConfigSectionToggle *toggle = nullptr;
++            std::string title;
++            std::vector<size_t> option_indices;
++            bool open = true;
++        };
++
+         std::vector<ConfigOptionElement*> config_option_elements;
++        std::vector<Section> sections;
++        // A section just opened, scrolled to once its options have been laid out.
++        std::optional<size_t> scroll_to_section;
++        int scroll_delay_updates = 0;
+         Element *description_container = nullptr;
+         std::string description_option_id = "";
+         Button *apply_button = nullptr;
+@@ -25,6 +53,13 @@ namespace recompui {
+         set_option_value_t bound_set_option_value;
+ 
+         void render_config_options();
++        const config::TabLayout &get_layout() const;
++        void render_section(Element *parent, const std::string &title, bool collapsed, size_t section_index);
++        ConfigOptionElement *render_config_option(Element *parent, size_t option_index);
++        void set_section_open(size_t section_index, bool open);
++        void update_section_visibility();
++        void refresh_option_state(ConfigOptionElement *element);
++        void scroll_opened_section_into_view();
+         void render_confirmation_footer();
+         void on_option_hover(const std::string &option_id);
+         void on_set_option_value(const std::string &option_id, recomp::config::ConfigValueVariant value);

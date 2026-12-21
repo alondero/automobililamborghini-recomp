@@ -8,8 +8,9 @@ The pre-race menus turn the analog stick into menu movement with a fixed
 threshold of about 51 on the game's 80-point stick scale. A device with a limited
 analog range can therefore feel unresponsive.
 
-**Enhancements > Menu stick sensitivity** is an opt-in multiplier (1.0 = stock,
-up to 2.5), saved as `menu_stick_sensitivity` in `graphics.json`. Only stick
+**General > Show advanced settings > Menu stick sensitivity** is an opt-in
+multiplier (100% = stock, up to 250%), saved as `menu_stick_sensitivity` (1.0 to
+2.5) in `graphics.json`. Only stick
 values read by the menu handler are scaled. Digital D-pad/keyboard buttons and
 race steering retain their original behavior.
 
