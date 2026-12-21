@@ -41,7 +41,7 @@ what the branch actually gates:
 | func_80009158 | 0x8000874C | position-delta > 35.0 sets a flag | no |
 | func_8000A6C0, func_8000F068, func_800152BC, func_800165FC | various | ratio/range/normalisation math on shared globals (0x800CE7C8 cluster) | no |
 | func_800102D8 (sky emitter) | 0x8000F730 | angle wraparound at 360.0 | no |
-| func_800170C4, func_8001EC1C, func_8005AC84 | various | clamps (±151, 6144, 135-fold) | no |
+| func_800170C4, func_8001EC1C (now `guest/vehicle_physics.c`), func_8005AC84 | various | clamps (±151, 6144, 135-fold) | no |
 | func_80019D20, func_80028250, func_80037F5C | various | dot-product sign / atan2 quadrant handling | no |
 | func_8002622C, func_8002D37C | various | progress/AI table comparisons | no |
 | func_8002AE94 | 0x8002BEC8 | lap/position race logic (12.0 threshold on struct+0x58) | no |

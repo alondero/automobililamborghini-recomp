@@ -162,9 +162,11 @@ Likewise the eight readable floats beginning at ROM `0x89F0C` are
 `0.75, 0.45, 1e-5, 1e-6, 8e-5, 8e-6, 1e-5, 1e-6`. The reviewer correctly
 identified the original copy/paste error at indices 4/5. The relevant lookup
 uses **difficulty**, so only `0.75/0.45` are legal values at this seam.
-At `0x8001FC58-0x8001FCA0` it imposes a lower bound on a working physics
-quantity using the category/difficulty parameter. It is not a top-speed
-array or a per-car grip table.
+At `0x8001FC58-0x8001FCA0` it limits tire wear: a tire keeps at least that
+share of its new value from the category/difficulty table below. The next
+three pairs are the wear rates for front slides, rear slides and rear wheel
+spin ([vehicle physics source](vehicle-physics-source.md)). It is not a
+top-speed array.
 
 Tables `0x8013E290` / `0x8013E2D0` use `category*8 + difficulty*4`.
 Their eight rows are identical: `.54/.27` and `.90/.45` respectively.

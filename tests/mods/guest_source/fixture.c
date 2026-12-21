@@ -8,7 +8,7 @@ __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
 extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[8], returns[8];
+static unsigned entries[9], returns[9];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -40,6 +40,20 @@ void return_race_frame(void) {
     ++returns[7];
     if (returns[7] == 2 && entries[7] == 2 && returns[6] == 2)
         lambo_log_v1("[guest-source-smoke] race frame entry/return passed");
+}
+/* Physics takes the vehicle index in a0. The entry hook must see a real index
+ * and each call must return before the next one starts. */
+static unsigned physics_faults;
+__attribute__((retain, section(".recomp_hook.func_8001EC1C")))
+void enter_vehicle_physics(s16 car) {
+    if (car < 0 || car >= 64 || entries[8] != returns[8]) ++physics_faults;
+    ++entries[8];
+}
+__attribute__((retain, section(".recomp_hook_return.func_8001EC1C")))
+void return_vehicle_physics(void) {
+    ++returns[8];
+    if (returns[8] == 12 && entries[8] == 12 && !physics_faults)
+        lambo_log_v1("[guest-source-smoke] vehicle physics entry/return passed");
 }
 /* The race draws its first scene after its first update, so report once the
  * updater, race/AI and scene builder pairs have all completed in a race. */

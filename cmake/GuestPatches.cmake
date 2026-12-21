@@ -28,6 +28,7 @@ add_custom_command(
         guest/scene_builder.c guest/scene_builder.h
         guest/hud_dispatch.c guest/hud_dispatch.h guest/hud_anchor.h
         guest/game_flow.c guest/game_flow.h guest/flow_seam.h
+        guest/vehicle_physics.c guest/vehicle_physics.h
         guest/patches.ld guest/symbols.ld lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
     VERBATIM)
 add_library(GuestPatches STATIC "${LAMBO_GUEST_DIR}/guest_patches.c")
@@ -98,6 +99,20 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${RACE_AI_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
     lambo_test_guest_functions(lambo_race_ai_parity_tests func_8002D37C)
     add_test(NAME lambo_race_ai_parity COMMAND lambo_race_ai_parity_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
+    set(PHYSICS_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/physics-reference")
+    add_custom_command(OUTPUT "${PHYSICS_REFERENCE_DIR}/physics_reference.c"
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_physics_reference.py"
+            "${LAMBO_GUEST_RECOMPILER}" "${PHYSICS_REFERENCE_DIR}"
+        DEPENDS tests/build_physics_reference.py scripts/race_field_patches.py
+            "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
+        VERBATIM)
+    add_executable(lambo_vehicle_physics_parity_tests tests/test_vehicle_physics_parity.cpp
+        "${PHYSICS_REFERENCE_DIR}/physics_reference.c")
+    target_include_directories(lambo_vehicle_physics_parity_tests PRIVATE src "${LAMBO_GUEST_DIR}"
+        "${PHYSICS_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
+    lambo_test_guest_functions(lambo_vehicle_physics_parity_tests func_8001EC1C)
+    add_test(NAME lambo_vehicle_physics_parity COMMAND lambo_vehicle_physics_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(HUD_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/hud-reference")
     add_custom_command(OUTPUT "${HUD_REFERENCE_DIR}/hud_reference.c"

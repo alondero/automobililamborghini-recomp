@@ -20,8 +20,9 @@ The stock digital path inside `func_80019D20`:
 - The release handler (`func_8002A070`, vram tail `0x800295D8`) runs every
   B-free frame: it masks the halfword at `vehicle + 0xAC` down to bit 15
   (clearing the braking latch) and stores `0.0f` into the demand.
-- The **physics pass** (`func_8001EC1C`, consumers at vram `0x8001F618` and
-  `0x80022810`) applies deceleration of `demand * 10` per update — but only
+- The **physics pass** (`func_8001EC1C`, now
+  [guest source](vehicle-physics-source.md), consumers originally at vram
+  `0x8001F618` and `0x80022810`) applies deceleration of `demand * 10` per update — but only
   while the **signed** halfword at `vehicle + 0xAC` is `> 0`. The pressed
   branch latches bit 0 of that halfword while B is held.
 - The throttle field (`+0xAA`, see `docs/analog-throttle.md`) is fully

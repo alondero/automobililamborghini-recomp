@@ -94,6 +94,9 @@ void func_800676B4(uint8_t*, recomp_context*);
 void func_8006A8B4(uint8_t*, recomp_context*);
 void func_80071148(uint8_t*, recomp_context*);
 void func_80075500(uint8_t*, recomp_context*);
+void func_8001EC1C(uint8_t*, recomp_context*);
+void func_800139DC(uint8_t*, recomp_context*);
+void func_80037780(uint8_t*, recomp_context*);
 #ifdef __cplusplus
 }
 #endif

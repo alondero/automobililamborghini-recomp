@@ -81,6 +81,7 @@ status line before relying on a historical measurement.
 | [Vehicle selection source](guest-vehicle-select.md) | Complete selector replacements, ROM evidence and parity checks. |
 | [Engine audio](engine-audio.md) | Procedural engine replacement, guest voice controls, tuning and tests. |
 | [Vehicle update source](vehicle-source.md) | Complete race updater, guest input ownership and verification limits. |
+| [Vehicle physics source](vehicle-physics-source.md) | Complete USA vehicle physics replacement, layouts, kept original behavior and parity fixtures. |
 | [Race/AI control source](race-ai-source.md) | Complete USA race/AI body replacement, layouts, cap seam and parity fixtures. |
 | [Scene builder source](scene-builder-source.md) | Complete USA scene builder replacement, boundary evidence, layouts, host seams and parity fixtures. |
 | [2D dispatcher source](hud-dispatch-source.md) | Complete USA per-frame 2D dispatcher replacement, presentation seams and parity fixtures. |

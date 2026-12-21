@@ -85,7 +85,8 @@ ROM body independently with frozen old input helpers and the existing race
 relocations. [The parity harness](../tests/test_vehicle_update_parity.cpp)
 compares persistent RAM and ordered external calls. Compiler stack scratch and
 the newly guest-owned ramp have separate treatment. Service stubs cannot prove
-full downstream physics or presentation behavior, so the full build, driving
+full downstream physics or presentation behavior ([vehicle physics](vehicle-physics-source.md)
+has its own oracle), so the full build, driving
 smoke, mod-hook compatibility and interactive checks must be reported separately.
 
 The parity matrix passed 2,304 updates: 16 channels, 48 variants and three
