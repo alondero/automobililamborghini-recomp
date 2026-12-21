@@ -82,6 +82,12 @@ class MiyooReleaseJobTests(unittest.TestCase):
     def test_release_verifier_and_documentation_include_the_package(self):
         verifier = (ROOT / ".claude/skills/release/scripts/verify-release.sh").read_text(encoding="utf-8")
         self.assertIn('"AutomobiliLamborghini-miyoo.zip"', verifier)
+        notes_template = (ROOT / ".claude/skills/release/references/release-notes-template.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "https://github.com/alondero/automobililamborghini-recomp/blob/<TAG>/docs/MIYOO.md",
+            notes_template,
+        )
+        self.assertNotIn("](../../../../docs/MIYOO.md)", notes_template)
         miyoo_doc = (ROOT / "docs/MIYOO.md").read_text(encoding="utf-8")
         self.assertIn("https://github.com/alondero/automobililamborghini-recomp/releases/latest", miyoo_doc)
         building = (ROOT / "BUILDING.md").read_text(encoding="utf-8")

@@ -50,8 +50,9 @@ below, and the approximate in-game location.
   `lamborghini-recomp-<VERSION>-android-arm64.apk` and import your USA ROM
   through the app. Device and driver limits remain.
 - **Miyoo Mini, experimental:** download `AutomobiliLamborghini-miyoo.zip` and
-  follow the [Miyoo Mini guide](../../../../docs/MIYOO.md) to copy the package
-  and your USA ROM to the SD card. Device verification remains partial.
+  follow the [Miyoo Mini guide](https://github.com/alondero/automobililamborghini-recomp/blob/<TAG>/docs/MIYOO.md)
+  to copy the package and your USA ROM to the SD card. Device verification
+  remains partial.
 
 This release also attaches `lambo_jp_weather.nrm`, the JP weather
 <MOD_VERSION> package. It needs port <MIN_VERSION> or newer, so install it
