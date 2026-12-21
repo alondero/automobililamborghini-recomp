@@ -71,6 +71,29 @@ void func_80058C48(uint8_t*, recomp_context*);
 void func_80059564(uint8_t*, recomp_context*);
 void func_80059C2C(uint8_t*, recomp_context*);
 void func_800717E0(uint8_t*, recomp_context*);
+void lambo_flow_seam(uint8_t*, recomp_context*);
+void lambo_flow_fov(uint8_t*, recomp_context*);
+void lambo_flow_sky_visible(uint8_t*, recomp_context*);
+void func_800030F8(uint8_t*, recomp_context*);
+void func_80008E90(uint8_t*, recomp_context*);
+void func_80008ECC(uint8_t*, recomp_context*);
+void func_80009158(uint8_t*, recomp_context*);
+void func_8000F068(uint8_t*, recomp_context*);
+void func_800102D8(uint8_t*, recomp_context*);
+void func_800152BC(uint8_t*, recomp_context*);
+void func_800165FC(uint8_t*, recomp_context*);
+void func_800256C0(uint8_t*, recomp_context*);
+void func_8002807C(uint8_t*, recomp_context*);
+void func_80031960(uint8_t*, recomp_context*);
+void func_80032450(uint8_t*, recomp_context*);
+void func_80036854(uint8_t*, recomp_context*);
+void func_800657CC(uint8_t*, recomp_context*);
+void func_800671F8(uint8_t*, recomp_context*);
+void func_80067328(uint8_t*, recomp_context*);
+void func_800676B4(uint8_t*, recomp_context*);
+void func_8006A8B4(uint8_t*, recomp_context*);
+void func_80071148(uint8_t*, recomp_context*);
+void func_80075500(uint8_t*, recomp_context*);
 #ifdef __cplusplus
 }
 #endif

@@ -10,6 +10,7 @@ import tempfile
 PASS = "[guest-source-smoke] original calls, entry/return hooks and setting helper passed"
 RACE_PASS = "[guest-source-smoke] active race updater entry/return passed"
 HUD_PASS = "[guest-source-smoke] 2D dispatcher entry/return passed"
+FLOW_PASS = "[guest-source-smoke] race frame entry/return passed"
 CONFLICT = "Attempted to replace a function that's been patched by the base recomp"
 
 
@@ -25,7 +26,7 @@ def main():
         parser.error("Use an executable without portable.txt to keep the test profile isolated")
     args.output.mkdir(parents=True, exist_ok=True)
     failed = False
-    for variant in ["hooks", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20", "func_8002D37C", "func_8000A6C0", "func_80050860"]:
+    for variant in ["hooks", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20", "func_8002D37C", "func_8000A6C0", "func_80050860", "func_800030F8"]:
         with tempfile.TemporaryDirectory(prefix="lambo-guest-source-") as directory:
             root = Path(directory)
             profile = root / "LamborghiniRecomp"
@@ -50,6 +51,7 @@ def main():
                     passed = (result.returncode == 0 and output.count(PASS) == 1 and
                               output.count(RACE_PASS) == 1 and
                               output.count(HUD_PASS) == 1 and
+                              output.count(FLOW_PASS) == 1 and
                               "analog throttle field:" in output and "analog brake field:" in output and
                               "[guest-source-smoke] FAILED" not in output and
                               "Error loading mods:" not in output)

@@ -86,3 +86,12 @@ status = "behavioral"
 source = "guest/hud_dispatch.c"
 documentation = "docs/hud-dispatch-source.md"
 verification = "15,750 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800030F8"
+label = "USA race frame state machine"
+unit = "game-flow"
+status = "behavioral"
+source = "guest/game_flow.c"
+documentation = "docs/game-flow-source.md"
+verification = "17,194 deterministic ROM-oracle updates"

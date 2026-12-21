@@ -51,7 +51,7 @@ were not visually checked in this session.
   value. Native code can inject F3DEX (v1) commands at this cursor — this is the seam
   the widescreen brackets use (`src/lambo_hud_widescreen.c`).
 - **Per-frame 2D dispatcher: `func_80050860`** (runtime 0x8004FC60), called each frame
-  by the game-logic state machine `func_800030F8`. It is a mode-keyed wall of inline
+  by the race frame state machine `func_800030F8` ([game-flow-source.md](game-flow-source.md)). It is a mode-keyed wall of inline
   draw sections: 1P race, 2P split (two variants), pause, results, etc. It is now guest
   source in `guest/hud_dispatch.c`. The runtime addresses quoted below are positions in
   the original ROM body; the equivalent requests are `lambo_hud_anchor()` calls in that
@@ -171,8 +171,8 @@ Fix (two coupled pieces):
   correctly with no new math; `computeOrigin()` maps `WIDE` to centre so the half-width
   scissor is still produced. No-op at 4:3 (`aspectRatioScale == 1`).
 - **Game (`func_800030F8`)**: `viewportOrigin` is sticky global RSP state, so
-  `gEXSetViewportAlign(WIDE)` is emitted once before the scene's DL calls (hook at
-  `0x800044DC`) and reset to `NONE` by the first request of the guest 2D dispatcher
+  `gEXSetViewportAlign(WIDE)` is emitted once before the scene's DL calls (the
+  `SPLIT_WIDE_BEGIN` request in `guest/game_flow.c`, original position `0x800044DC`) and reset to `NONE` by the first request of the guest 2D dispatcher
   `func_80050860` — which `func_800030F8` calls after emitting the whole 3D scene. This spans
   every quadrant viewport (six perspective viewports/frame: four quadrants + full-width
   sky/minimap; `WIDE` is a no-op on the already-full-width ones) but resets before the HUD's

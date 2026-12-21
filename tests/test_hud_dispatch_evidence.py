@@ -63,14 +63,12 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertNotRegex(fields, rf"hook\(\s*'{SYMBOL}'")
         self.assertNotRegex(fields, rf"\('{SYMBOL}',")
 
-    def test_only_the_frame_tail_and_outline_hooks_keep_widescreen_natives(self):
-        # Call sites outside the dispatcher still bracket their own draws.
+    def test_only_the_outline_hook_keeps_a_widescreen_native(self):
+        # The frame builder's brackets are guest calls in guest/game_flow.c.
         config = tomllib.loads(text("lamborghini.us.toml"))
         remaining = sorted((hook["func"], hook["before_vram"])
                            for hook in config["patches"]["hook"] if "lambo_ws_" in hook["text"])
-        self.assertEqual(remaining, [
-            ("func_800030F8", 0x800044DC), ("func_800030F8", 0x800051D4),
-            ("func_800030F8", 0x80005208), ("func_8004384C", 0x80043C88)])
+        self.assertEqual(remaining, [("func_8004384C", 0x80043C88)])
 
     def test_guest_build_and_manual_calls_are_registered(self):
         self.assertIn('"hud_dispatch"', text("scripts/build_guest_patches.py"))

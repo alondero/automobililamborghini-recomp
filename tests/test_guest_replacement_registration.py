@@ -31,6 +31,29 @@ class GuestReplacementRegistrationTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(self.registered[name], self.layout[name])
 
+    def test_every_service_called_by_guest_source_has_a_base_entry(self):
+        # When a mod hooks a replacement, the runtime regenerates the compiled
+        # guest body and resolves its calls through the base table. A missing
+        # entry fails the whole mod load with an internal error.
+        config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
+        ignored = set(config["patches"]["ignored"])
+        source = (ROOT / "src/register_overlays.cpp").read_text(encoding="utf-8")
+        block = source[source.index("const FuncEntry native_overrides[] = {"):]
+        block = block[:block.index("};")]
+        native = {name: (int(vram, 16), int(size, 0)) for name, vram, size in
+                  re.findall(r"\{(\w+), (0x[0-9a-fA-F]+)u, (\w+)\}", block)}
+        for name, (vram, size) in native.items():
+            with self.subTest(native=name):
+                self.assertIn(name, ignored)
+                self.assertEqual(vram, self.layout[name][0])
+                self.assertEqual(size, 0, "a native body cannot be regenerated from the ROM")
+        called = set()
+        for path in (ROOT / "guest").glob("*.c"):
+            called |= set(re.findall(r"\b(func_[0-9A-F]{8})\(", path.read_text(encoding="utf-8")))
+        self.assertIn("func_8006A8B4", called)
+        available = (set(self.layout) - ignored) | set(self.registered) | set(native)
+        self.assertEqual(called - available, set())
+
     def test_each_replacement_is_declared_for_the_registration_unit(self):
         calls = (ROOT / "src/lambo_guest_calls.h").read_text(encoding="utf-8")
         for name in self.replaced:

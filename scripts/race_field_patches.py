@@ -115,8 +115,7 @@ def patch_blocks(rom, functions):
                        (0x8003B3B8, 4), (0x8003AEDC, 4), (0x8003AF78, 0), (0x8003AFDC, 1),
                        (0x8003B1B8, 2), (0x8003B210, 3)):
         hook('func_80038D6C', pc, f'extern void lambo_field_standings(uint8_t*, recomp_context*, int); lambo_field_standings(rdram, ctx, {column});')
-    hook('func_800030F8', 0x800032B0,
-         'extern void lambo_field_restart(uint8_t*); lambo_field_restart(rdram);')
+    # The pause-menu restart marker is sent by guest/game_flow.c.
     setup = "boot_pad_apply_calibration"
     hook(setup, 0x80005A24, 'extern void lambo_field_prepare(uint8_t*); lambo_field_prepare(rdram);')
     for pc in (0x80005AE0, 0x80005C94, 0x80005D78):
