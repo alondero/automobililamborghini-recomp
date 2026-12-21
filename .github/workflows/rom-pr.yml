@@ -23,7 +23,7 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
-      issues: write
+      pull-requests: write
     uses: ./.github/workflows/rom-pr-build.yml
     secrets:
       ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}

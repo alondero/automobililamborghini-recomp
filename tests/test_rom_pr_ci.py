@@ -28,7 +28,7 @@ class RomPullRequestCiTests(unittest.TestCase):
         self.assertIn("ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}", CALLER)
         self.assertIn("\npermissions:\n  contents: read\n\n", CALLER)
         self.assertEqual(CALLER.count(": write"), 1)
-        self.assertEqual(CALLER.count("issues: write"), 1)
+        self.assertEqual(CALLER.count("pull-requests: write"), 1)
 
     def test_build_pins_the_reviewed_head_and_uses_the_private_rom_only_for_validation(self):
         self.assertIn("repository: ${{ github.event.pull_request.head.repo.full_name }}", BUILD)
@@ -61,7 +61,10 @@ class RomPullRequestCiTests(unittest.TestCase):
         self.assertIn("| head -n 1", BUILD)
         self.assertNotIn("--slurp", BUILD)
         self.assertIn("needs: build-linux", BUILD)
-        self.assertIn("issues: write", BUILD)
+        # GitHub answers 403 when a token with only "issues: write" comments on a
+        # pull request, even though the endpoint is under /issues/.
+        self.assertEqual(BUILD.count(": write"), 1)
+        self.assertEqual(BUILD.count("pull-requests: write"), 1)
         self.assertIn("retention-days: 7", BUILD)
 
 
