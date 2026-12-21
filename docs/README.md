@@ -84,6 +84,7 @@ status line before relying on a historical measurement.
 | [Race/AI control source](race-ai-source.md) | Complete USA race/AI body replacement, layouts, cap seam and parity fixtures. |
 | [Scene builder source](scene-builder-source.md) | Complete USA scene builder replacement, boundary evidence, layouts, host seams and parity fixtures. |
 | [2D dispatcher source](hud-dispatch-source.md) | Complete USA per-frame 2D dispatcher replacement, presentation seams and parity fixtures. |
+| [Race frame source](game-flow-source.md) | Complete USA race frame state machine replacement, task order, host seams, parity fixtures and the menu-setup follow-on assessment. |
 | [Cheats](cheats.md) | Live cheat toggles, reference review, native seams and tests. |
 | [Analog throttle](analog-throttle.md) | Throttle bridge measurements and tests. |
 | [Analog brake](analog-brake.md) | Brake bridge measurements and tests. |

@@ -27,6 +27,7 @@ add_custom_command(
         guest/race_ai.c guest/race_ai.h
         guest/scene_builder.c guest/scene_builder.h
         guest/hud_dispatch.c guest/hud_dispatch.h guest/hud_anchor.h
+        guest/game_flow.c guest/game_flow.h guest/flow_seam.h
         guest/patches.ld guest/symbols.ld lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
     VERBATIM)
 add_library(GuestPatches STATIC "${LAMBO_GUEST_DIR}/guest_patches.c")
@@ -127,6 +128,22 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     endif()
     lambo_test_guest_functions(lambo_hud_dispatch_parity_tests func_80050860)
     add_test(NAME lambo_hud_dispatch_parity COMMAND lambo_hud_dispatch_parity_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
+    set(FLOW_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/flow-reference")
+    add_custom_command(OUTPUT "${FLOW_REFERENCE_DIR}/flow_reference.c"
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_flow_reference.py"
+            "${LAMBO_GUEST_RECOMPILER}" "${FLOW_REFERENCE_DIR}"
+        DEPENDS tests/build_flow_reference.py scripts/race_field_patches.py
+            "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
+        VERBATIM)
+    add_executable(lambo_game_flow_parity_tests tests/test_game_flow_parity.cpp
+        src/lambo_game_flow.cpp "${FLOW_REFERENCE_DIR}/flow_reference.c")
+    target_include_directories(lambo_game_flow_parity_tests PRIVATE src "${LAMBO_GUEST_DIR}"
+        "${FLOW_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
+    # The harness stands in for the three callees that are guest source too.
+    lambo_test_guest_functions(lambo_game_flow_parity_tests func_800030F8
+        --service func_80019D20 --service func_8000A6C0 --service func_80050860)
+    add_test(NAME lambo_game_flow_parity COMMAND lambo_game_flow_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(MENU_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/menu-reference")
     add_custom_command(OUTPUT "${MENU_REFERENCE_DIR}/menu_reference.c"

@@ -3,7 +3,7 @@
 # stubs and ignored carry the USA lists across by matched name, except USA-only
 # guest-source replacements: JP retains its original bodies and layouts.
 # Gameplay and platform hooks are not carried yet. Evidence: docs/japanese-rom.md.
-# Derived from USA inputs with SHA-1 e6f1eb63757d81b345e066e142b2511e63ad22fd.
+# Derived from USA inputs with SHA-1 bdabac50461d1dc4e38fe607db7455ba61739ff9.
 #
 # Run from the repository root:
 #   ./build/lib/N64ModernRuntime/librecomp/N64Recomp/N64Recomp lamborghini.jp.toml

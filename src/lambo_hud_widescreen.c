@@ -308,7 +308,7 @@ void lambo_ws_quad_text_end(uint8_t* rdram) {
 // output centre (the quadrant divide), right edge to the output right edge, each with
 // the rebase for its game-space coordinate (160 -> CENTER, 320 -> RIGHT). Rects need
 // the wide scissor or RT64 crops the moved edge at the 4:3 band; the reset is
-// flag-guarded because the hook after the emission sits on a merge label.
+// flag-guarded because guest/game_flow.c sends it after every played frame.
 static int s_quad_panel_bg_open;
 
 void lambo_ws_quad_panel_bg_stretch(uint8_t* rdram) {

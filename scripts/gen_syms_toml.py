@@ -974,11 +974,6 @@ before_vram = 0x8000102C
 text = "{ extern void lambo_rt_probe_task_begin(uint8_t*); lambo_rt_probe_task_begin(rdram); extern void lambo_rain_frame(uint8_t*); lambo_rain_frame(rdram); }"
 
 [[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80002560
-text = "{ extern void lambo_rt_probe_task_begin(uint8_t*); lambo_rt_probe_task_begin(rdram); extern void lambo_rain_frame(uint8_t*); lambo_rain_frame(rdram); }"
-
-[[patches.hook]]
 func = "func_80036854"
 before_vram = 0x80035C54
 text = "{ extern void lambo_rt_probe_sun_art(uint8_t*); lambo_rt_probe_sun_art(rdram); extern unsigned lambo_rain_active(uint8_t*); if (lambo_rain_active(rdram)) return; }"
@@ -992,17 +987,8 @@ before_vram = 0x80035C40
 text = "{ extern void lambo_rt_probe_sun_art(uint8_t*); lambo_rt_probe_sun_art(rdram); }"
 
 # Rain producers use the same fenced task slots. The road and spray seams are
-# guest calls in guest/scene_builder.c; camera seams precede native HUD.
-# Source witnesses and failure behavior: docs/rain.md.
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80005114
-text = "{ extern void lambo_rain_camera(uint8_t*); lambo_rain_camera(rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x800053F4
-text = "{ extern void lambo_rain_camera(uint8_t*); lambo_rain_camera(rdram); }"
+# guest calls in guest/scene_builder.c; the camera seams are guest calls in
+# guest/game_flow.c. Source witnesses and failure behavior: docs/rain.md.
 
 # Apply HUD/fog policy, then copy native records before osSendMesg publishes the completed task.
 # At 0x80005728, t5 holds the scheduler message; OSTask begins at t5 + 0x10.
@@ -1062,68 +1048,12 @@ func = "func_80036854"
 before_vram = 0x80036A60
 text = "lambo_flare_ws_aspect_reset(rdram);"
 
-# Issue #42 follow-up — widescreen 3P/4P split screen. The race renderer func_800030F8
-# sets up each player's 3D view as a 2x2 quadrant viewport (six perspective viewports per
-# frame: four half-width quadrants + full-width sky/minimap). Each quadrant covers only half
-# the framebuffer width, so under ar_option Expand RT64 squeezes it to the 4:3 centre and the
-# composite is pillarboxed (dark side bars). Setting gEXSetViewportAlign(G_EX_ORIGIN_WIDE)
-# makes RT64 render a tagged quadrant wide -- filling its output quarter with a Hor+-widened
-# FOV (patches/0009); it is a no-op on the already-full-width viewports. The origin is sticky
-# global RSP state, so WIDE is set once before the scene's DL calls (0x800044DC, the cursor
-# alloc for the first gSPDisplayList of the tail) and reset by the first request of the
-# guest 2D dispatcher (guest/hud_dispatch.c), which func_800030F8 calls after emitting
-# the whole 3D scene -- so it spans every quadrant viewport but never reaches the HUD's
-# 2D/ortho draws. The natives self-gate on the player count (0x800CE6A4 >= 3): 1P (full
-# screen) and 2P (top/bottom, already full width) never set WIDE. Natives in
-# src/lambo_hud_widescreen.c; no-op at 4:3. See docs/HUD.md.
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x800044DC
-text = "lambo_ws_split_wide_begin(rdram);"
-
-# Issue #84 — 3P/4P split screen skips the sky panorama (the horizon band above the fog is
-# the frame-clear fill colour, authored = the near-black variant-2 fog colour). The frame
-# dispatcher func_800030F8 selects environment variant 2 for players >= 3 and guards the
-# per-viewport sky-emitter call (jal 0x8000F6D8 at 0x80004E9C) with `slti $at, players, 0x3`
-# (0x80004E90) + `beq $at, $zero` (0x80004E94). Routing $at through the native lets the
-# game's own emitter run for 3P/4P exactly as it does for 1P/2P (it builds its matrices from
-# the per-viewport camera angles at 0x800A2EC0/0x800A2EE8, so it is viewport-correct).
-# Native in src/lambo_sky_widescreen.cpp; graphics.json key "widescreen_sky_match".
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80004E94
-text = "{ extern uint32_t lambo_sky_match_1p_guard(uint8_t*, uint32_t); ctx->r1 = lambo_sky_match_1p_guard(rdram, (uint32_t)ctx->r1); }"
-
-# Both calls assemble the finite sky panorama with a rotation-only view and the
-# current race projection. Tag the projection load as well as the emitted draw
-# so RT64 allocates a backdrop-only transform; tagging after the load would also
-# modify later world/HUD draws that reuse its transform index. The first load has
-# two mutually-exclusive branches. The first end hook sits on the sky guard's
-# merge label, so the native ignores an unmatched end.
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80004DEC
-text = "{ extern void lambo_sky_backdrop_begin(uint8_t*); lambo_sky_backdrop_begin(rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80004E34
-text = "{ extern void lambo_sky_backdrop_begin(uint8_t*); lambo_sky_backdrop_begin(rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80004EA4
-text = "{ extern void lambo_sky_backdrop_end(uint8_t*); lambo_sky_backdrop_end(rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x800052C0
-text = "{ extern void lambo_sky_backdrop_begin(uint8_t*); lambo_sky_backdrop_begin(rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80005308
-text = "{ extern void lambo_sky_backdrop_end(uint8_t*); lambo_sky_backdrop_end(rdram); }"
+# The race frame state machine func_800030F8 is guest source (guest/game_flow.c). Its
+# split-viewport tag, sky decision and backdrop bracket, rain frame and camera producers,
+# field-of-view query, map-panel bracket, restart marker and diagnostic task start are
+# named guest calls instead of hooks here. Contracts: docs/game-flow-source.md; the
+# natives stay in src/lambo_hud_widescreen.c, src/lambo_sky_widescreen.cpp,
+# src/lambo_rain_runtime.cpp and src/lambo_camera.cpp.
 
 # Remember the tile commands after the sky matrices and material setup. The
 # native replacement commits only after validating/building its entire list.
@@ -1250,20 +1180,6 @@ text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); c
 # src/lambo_interpolation.cpp.
 # Issue #78 — 3P/4P per-quadrant HUD text anchors are sent by guest/hud_dispatch.c.
 
-# 3P map-panel background: func_800030F8's tail emits the static sub-DL 0x8011F1C0
-# (black fillrect over the unused 4th quadrant) at 0x800051D4-0x80005204. Stretch it
-# from the output centre to the right edge (mixed-origin align + wide scissor); the
-# reset sits on the merge label 0x80005208, hence flag-guarded.
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x800051D4
-text = "lambo_ws_quad_panel_bg_stretch(rdram);"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80005208
-text = "lambo_ws_quad_panel_bg_reset(rdram);"
-
 # Sense of speed -- opt-in chase-camera + FOV knobs (graphics.json keys
 # "camera_distance_scale" / "camera_height" / "camera_fov_add"; defaults are exactly
 # the ROM's values, so stock presentation is unchanged unless configured). Natives in
@@ -1356,31 +1272,6 @@ text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); c
 func = "func_80032450"
 before_vram = 0x80034A08
 text = "{ extern unsigned int lambo_camera_height_bits(unsigned int, uint8_t*); ctx->f4.u32l = lambo_camera_height_bits((uint32_t)ctx->f4.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x800041AC
-text = "{ extern unsigned int lambo_camera_fov_bits(unsigned int, uint8_t*); ctx->r6 = (gpr)(int32_t)lambo_camera_fov_bits((uint32_t)ctx->r6, rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80004248
-text = "{ extern unsigned int lambo_camera_fov_bits(unsigned int, uint8_t*); ctx->r6 = (gpr)(int32_t)lambo_camera_fov_bits((uint32_t)ctx->r6, rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x800042A4
-text = "{ extern unsigned int lambo_camera_fov_bits(unsigned int, uint8_t*); ctx->r6 = (gpr)(int32_t)lambo_camera_fov_bits((uint32_t)ctx->r6, rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80004300
-text = "{ extern unsigned int lambo_camera_fov_bits(unsigned int, uint8_t*); ctx->r6 = (gpr)(int32_t)lambo_camera_fov_bits((uint32_t)ctx->r6, rdram); }"
-
-[[patches.hook]]
-func = "func_800030F8"
-before_vram = 0x80004374
-text = "{ extern unsigned int lambo_camera_fov_bits(unsigned int, uint8_t*); ctx->r6 = (gpr)(int32_t)lambo_camera_fov_bits((uint32_t)ctx->r6, rdram); }"
 
 # Remember player one's name across launches. The name editor owns four one-based,
 # 13-byte buffers at 0x800A4819 + driver*13 (12 chars + NUL); player one is therefore

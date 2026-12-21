@@ -11,8 +11,9 @@ requiring another updater entry/return, completed race/AI control and scene
 builder entry/return hooks and both read-only probe outputs. This exercises
 active updater helpers and host query/observer calls after runtime
 regeneration. The race also needs two completed entry/return pairs on the 2D
-dispatcher `func_80050860`. Separate packages attempt ordinary replacements of
-each of the seven guest-source functions and must be rejected as base-recomp
+dispatcher `func_80050860` and on the race frame `func_800030F8` that owns the
+other race calls. Separate packages attempt ordinary replacements of
+each of the eight guest-source functions and must be rejected as base-recomp
 conflicts.
 
 Build with the same Zig and pinned RecompModTool used by the port, then run
@@ -63,6 +64,13 @@ were combined with it, that set of seven cases passed against a rebuilt
 Windows/MinGW GCC 15.2 port: the hook case logged the synthetic check, the
 dispatcher pairs and the race updater pair, reached 600 VIs, 274 swaps and
 race state 8, and exited normally.
+
+Later on 2026-12-21 the set grew to nine cases with `func_800030F8` at USA
+`0x800024F8`. The first run of the hook case failed: the hooked race frame calls
+the native rumble request `func_8006A8B4`, which had no base-table entry, so the
+runtime could not regenerate the body. With that entry registered all nine cases
+passed. The hook case reached 600 VIs, 251 swaps and race state 8, and exited
+normally.
 
 
 ## Normal menu traversal

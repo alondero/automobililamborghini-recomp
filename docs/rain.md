@@ -75,7 +75,7 @@ display-list root; track assets and the native cursor remain unchanged.
 | 0x800CE794 | s16 circuit index; a change starts a new cache epoch, read once per task |
 | `lambo_scene_road(segment)` | guest call from the [scene builder](scene-builder-source.md) after each road display-list command (original 0x8000CF2C and 0x8000D7C0); the argument is the segment record |
 | `lambo_scene_spray(body)` | guest call under the translucent car overlay's modelview (original 0x8000E310), made only when scene flag 4 at 0x80098830 is set; the argument is the parent body index from 0x800986E8 |
-| 0x80005114 / 0x800053F4 | viewport completion / one-player pre-HUD seam |
+| `CAMERA_OVERLAY` request | guest call from the [race frame source](game-flow-source.md) after each completed viewport (original 0x80005114) and once before the HUD (0x800053F4) |
 | Vehicle pool 0x80910000, stride 0x10C | read only; +0 s16 flag 8 marks a populated car, +0x0E s16 channel, +0x90 s32 speed in km/h, +0xB2 s16 steering demand |
 
 The existing [sky producer](sky-panorama.md) supplies clouds through immutable

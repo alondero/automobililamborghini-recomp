@@ -86,3 +86,8 @@ lambo_scene_spray = 0x8F00004C;
 /* 2D dispatcher host seams; docs/hud-dispatch-source.md. */
 lambo_hud_anchor = 0x8F000050;
 lambo_hud_blue_bar_removed = 0x8F000054;
+
+/* Race frame state machine host seams; docs/game-flow-source.md. */
+lambo_flow_seam = 0x8F000058;
+lambo_flow_fov = 0x8F00005C;
+lambo_flow_sky_visible = 0x8F000060;

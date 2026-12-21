@@ -143,7 +143,9 @@ bytes at 4:3, 16:9 and 21:9.
 
 The 1P minimap track outline is still a generated hook in `func_8004384C`
 (`lambo_ws_minimap_outline_x`). It reads the frame counter that
-`MINIMAP_PIN` sets. The frame-builder hooks in `func_800030F8` also remain.
+`MINIMAP_PIN` sets. The frame
+builder is guest source as well and sends its own requests; see
+[game-flow-source.md](game-flow-source.md).
 
 ### `lambo_hud_blue_bar_removed()`, `0x8F000054`
 

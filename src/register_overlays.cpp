@@ -46,12 +46,25 @@ void register_overlays() {
             {func_8002D37C, 0x8002c77cu, 0x45dc},
             {func_8000A6C0, 0x80009ac0u, 0x49a8},
             {func_80050860, 0x8004fc60u, 0x3dec},
+            {func_800030F8, 0x800024f8u, 0x2f20},
+        };
+        // Native services that guest source calls. Regenerating a hooked guest
+        // body resolves its calls through this table, so each needs an entry.
+        // Zero size keeps the ROM body from being regenerated over the native.
+        const FuncEntry native_overrides[] = {
+            {func_8006A8B4, 0x80069cb4u, 0},
         };
         base_functions[i].assign(sec.funcs, sec.funcs + sec.num_funcs);
-        for (auto replacement : replacements) {
-            if (replacement.offset < sec.ram_addr || replacement.offset >= sec.ram_addr + sec.size) continue;
-            replacement.offset -= sec.ram_addr;
-            base_functions[i].push_back(replacement);
+        const auto add_entry = [&](FuncEntry entry) {
+            if (entry.offset < sec.ram_addr || entry.offset >= sec.ram_addr + sec.size) return false;
+            entry.offset -= sec.ram_addr;
+            base_functions[i].push_back(entry);
+            return true;
+        };
+        for (const auto& replacement : replacements) add_entry(replacement);
+        for (const auto& native : native_overrides) {
+            // Ordinary mod replacements of a native report a conflict.
+            if (add_entry(native)) patched_functions[i].push_back(base_functions[i].back());
         }
         if (base_functions[i].size() != sec.num_funcs) {
             sec.funcs = base_functions[i].data();

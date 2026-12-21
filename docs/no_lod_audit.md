@@ -140,10 +140,8 @@ has nothing to scale. This axis is empty.
 - **Lights match (ticket 1):** two implementation shapes, decide by measurement first —
   (a) DL-rewrite in the existing `lambo_fog_widescreen.cpp` walker pass (rewrite the
   `G_MW_NUMLIGHT` moveword / light movemem to variant-0 values when
-  `no_lod() && players >= 3`), or (b) a `[[patches.hook]]` at the variant-2 light-count
-  selection in func_800030F8 (same mechanism as #84's sky guard; needs the exact vram,
-  found by diffing the variant rows). (a) touches only shipped C files; (b) needs
-  toml + `scripts/gen_syms_toml.py` PATCH_BLOCKS + recompile.
+  `no_lod() && players >= 3`), or (b) a query at the variant-2 light-count selection in
+  `emit_environment` of `guest/game_flow.c` (same mechanism as #84's sky decision).
 - **Sprite gate (ticket 2, if probe confirms visible pop):** smallest fix is a
   `[[patches.hook]]` at the 0x8005659C compare routing the condition through a native
   helper that returns "always draw" when `no_lod()` (pattern: #84's

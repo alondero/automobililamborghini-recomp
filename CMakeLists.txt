@@ -297,6 +297,10 @@ if(BUILD_TESTING)
         ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include ${N64MR}/thirdparty)
     add_test(NAME lambo_hud_blue_bar COMMAND lambo_hud_blue_bar_tests)
 
+    add_executable(lambo_game_flow_seam_tests tests/test_game_flow_seams.cpp src/lambo_game_flow.cpp)
+    target_include_directories(lambo_game_flow_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
+    add_test(NAME lambo_game_flow_seams COMMAND lambo_game_flow_seam_tests)
+
     add_executable(lambo_car_card_tests tests/test_car_card.cpp src/lambo_car_card.cpp)
     target_include_directories(lambo_car_card_tests PRIVATE src
         ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include ${N64MR}/thirdparty)
@@ -1033,6 +1037,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_pak_storage.cpp
         src/lambo_hud_widescreen.c  # extended-GBI alignment around race HUD elements
         src/lambo_hud.cpp          # host seams of the guest 2D dispatcher
+        src/lambo_game_flow.cpp    # host seams of the guest race frame state machine
         src/lambo_car_card.cpp     # optional car-select info card
         src/lambo_flare_widescreen.c  # extended-GBI aspect policy for lens flares
         src/lambo_fog_widescreen.cpp  # wider fog policy for three/four-player views
