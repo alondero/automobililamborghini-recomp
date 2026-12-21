@@ -24,6 +24,7 @@ add_custom_command(
     DEPENDS scripts/build_guest_patches.py guest/pit_stop.c guest/pit_stop.h guest/vehicle_select.c
         guest/menu_input.c guest/menu_input.h
         guest/vehicle_update.c guest/vehicle_update.h
+        guest/race_ai.c guest/race_ai.h
         guest/patches.ld guest/symbols.ld lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
     VERBATIM)
 add_library(GuestPatches STATIC "${LAMBO_GUEST_DIR}/guest_patches.c")
@@ -62,6 +63,20 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${VEHICLE_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
     lambo_test_guest_functions(lambo_vehicle_parity_tests func_80019D20)
     add_test(NAME lambo_vehicle_update_parity COMMAND lambo_vehicle_parity_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
+    set(RACE_AI_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/race-ai-reference")
+    add_custom_command(OUTPUT "${RACE_AI_REFERENCE_DIR}/race_ai_reference.c"
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_race_ai_reference.py"
+            "${LAMBO_GUEST_RECOMPILER}" "${RACE_AI_REFERENCE_DIR}"
+        DEPENDS tests/build_race_ai_reference.py scripts/race_field_patches.py
+            "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
+        VERBATIM)
+    add_executable(lambo_race_ai_parity_tests tests/test_race_ai_parity.cpp
+        "${RACE_AI_REFERENCE_DIR}/race_ai_reference.c")
+    target_include_directories(lambo_race_ai_parity_tests PRIVATE src "${LAMBO_GUEST_DIR}"
+        "${RACE_AI_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
+    lambo_test_guest_functions(lambo_race_ai_parity_tests func_8002D37C)
+    add_test(NAME lambo_race_ai_parity COMMAND lambo_race_ai_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(MENU_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/menu-reference")
     add_custom_command(OUTPUT "${MENU_REFERENCE_DIR}/menu_reference.c"

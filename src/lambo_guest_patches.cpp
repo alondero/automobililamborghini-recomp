@@ -25,6 +25,7 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000004, lambo_get_extra_vehicles},
         {0x8f000008, lambo_get_menu_stick_sensitivity},
         {0x8f00000c, lambo_vehicle_input},
-        {0x8f000010, lambo_vehicle_observe}, {0, nullptr}};
+        {0x8f000010, lambo_vehicle_observe},
+        {0x8f000014, lambo_ai_maneuver_cap_query}, {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

@@ -32,8 +32,9 @@ the supplied ROM and the checked-in recompiler configuration. The port still
 contains unnamed symbols, stubs, native hooks, and direct guest-memory access.
 
 Guest source replacements include the [pit handler](automatic-pit-stops.md),
-[vehicle selectors](guest-vehicle-select.md), [menu input](menu-input.md) and
-[vehicle update](vehicle-source.md). The [decompilation approach](decompilation.md)
+[vehicle selectors](guest-vehicle-select.md), [menu input](menu-input.md),
+[vehicle update](vehicle-source.md) and [race/AI control](race-ai-source.md).
+The [decompilation approach](decompilation.md)
 defines their long-term measurement and preservation direction.
 `guest/` C is compiled to MIPS by Clang/LLD and passed through N64Recomp.
 The host exposes settings/input queries and read-only diagnostics; guest source

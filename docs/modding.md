@@ -143,7 +143,8 @@ thread. The helper reads the word each time, uses values 0 through 100, and
 falls back to the stock 100 for other values or no registration. A new game
 clears the pointer before mods load. This is not a global throttle clamp; see
 [the weather investigation](jp-weather.md#mod-integration-boundary) for its two
-instruction sites. Developer snapshots exclude normal mod allocations.
+guest comparison and cap-store sites. Developer snapshots exclude normal mod
+allocations.
 
 ## Developer smoke package
 

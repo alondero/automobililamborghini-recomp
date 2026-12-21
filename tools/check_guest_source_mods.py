@@ -24,7 +24,7 @@ def main():
         parser.error("Use an executable without portable.txt to keep the test profile isolated")
     args.output.mkdir(parents=True, exist_ok=True)
     failed = False
-    for variant in ["hooks", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20"]:
+    for variant in ["hooks", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20", "func_8002D37C"]:
         with tempfile.TemporaryDirectory(prefix="lambo-guest-source-") as directory:
             root = Path(directory)
             profile = root / "LamborghiniRecomp"

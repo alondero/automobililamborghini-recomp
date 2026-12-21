@@ -24,12 +24,13 @@ class RaceFieldPatchTests(unittest.TestCase):
         rom = (ROOT / 'Automobili Lamborghini (USA).z64').read_bytes()
         refs = fields.references(rom, functions)
         fingerprint = hashlib.sha256('\n'.join(f'{pc:08x}:{word:08x}' for _,pc,word,_ in refs).encode()).hexdigest()
-        # Compiled pit and vehicle source now own their relocated fields.
+        # Compiled pit, vehicle and race/AI source now own their relocated fields.
         # All remaining hook/instruction records match the pre-migration map.
         names = {name for name, _, _ in functions}
         self.assertNotIn('func_8006B470', names)
         self.assertNotIn('func_80019D20', names)
-        self.assertEqual(fingerprint, '677a0d2c41d43527cda930dc28c52d4c05d380d45b8e01661aaa3ed6bb15a399')
+        self.assertNotIn('func_8002D37C', names)
+        self.assertEqual(fingerprint, 'd09b934bd8f9e42dce042f991b89b976559337e183be45798ce924c07f07ffcb')
         # Minimap aliases start at entrant one while its loop is zero-based.
         # Both the AI route point and the player-label body lookup must move.
         pcs = {pc for _, pc, _, _ in refs}

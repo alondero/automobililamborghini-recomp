@@ -1,111 +1,32 @@
-"""Compile the emitted throttle hooks and verify their bounded register effects."""
+"""Verify the maneuver-cap seam is owned by guest race/AI source."""
 import hashlib
 from pathlib import Path
-import shutil
 import struct
-import subprocess
-import tempfile
 import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-CXX = shutil.which('g++') or shutil.which('clang++')
 ROMS = {
     'usa': ('Automobili Lamborghini (USA).z64', 'cab2467684a58bc19c787423d704a961aa497629763367d9fe691172de58591c'),
     'japan': ('Super Speed Race 64 (Japan).z64', '06c9c992014da5982e747117c690c1590a011c0c6756b0522df126366bf8b9a1'),
 }
 
 
-def hooks():
-    data = tomllib.loads((ROOT / 'lamborghini.us.toml').read_text())
-    result = {}
-    for address in (0x8002FEFC, 0x8002FF14):
-        matches = [hook for hook in data['patches']['hook'] if hook.get('before_vram') == address]
-        if len(matches) != 1 or matches[0]['func'] != 'func_8002D37C':
-            raise AssertionError(f'Expected one scoped throttle hook at {address:#x}')
-        result[address] = matches[0]['text']
-    return result
-
-
 class ThrottleBridgeTests(unittest.TestCase):
-    @unittest.skipUnless(CXX, 'a host C++ compiler is required')
-    def test_emitted_hooks_reproduce_signed_cap_edges_and_preserve_registers(self):
-        snippets = hooks()
-        registers = ', '.join(f'r{i}' for i in range(32))
-        source = r'''
-#include <cassert>
-#include <cstdint>
-#include <cstring>
-#define SIGNED(value) static_cast<int64_t>(value)
-struct Context { uint64_t REGISTERS; };
-static unsigned cap;
-unsigned lambo_ai_maneuver_cap(uint8_t*) { return cap; }
-static void compare(Context* ctx, uint8_t* rdram) { COMPARE }
-static void store(Context* ctx, uint8_t* rdram) { STORE }
-static int16_t half(int value) {
-    const unsigned bits = static_cast<unsigned>(value) & 65535u;
-    return static_cast<int16_t>(bits < 32768 ? static_cast<int>(bits) : static_cast<int>(bits) - 65536);
-}
-static int reference(int speed, int initial, unsigned limit) {
-    const int next = half(initial + (speed < 60 ? 10 : -10));
-    return speed < 60 ? (next > static_cast<int>(limit) ? limit : next) : (next < 0 ? 0 : next);
-}
-static int execute(int speed, int initial, bool bridge) {
-    if (speed >= 60) {
-        const int next = half(initial - 10);
-        return next < 0 ? 0 : next;
-    }
-    Context context{};
-    Context* ctx = &context;
-    uint8_t* rdram = nullptr;
-    int result = half(initial + 10); // SH then signed LH, before the original SLTI.
-    ctx->r24 = static_cast<int64_t>(result);
-    ctx->r1 = SIGNED(ctx->r24) < 101;
-    if (bridge) compare(ctx, rdram);
-    if (ctx->r1 == 0) {
-        ctx->r8 = 100;
-        if (bridge) store(ctx, rdram);
-        result = half(static_cast<int>(ctx->r8));
-    }
-    return result;
-}
-int main() {
-    const int speeds[] = {-1, 0, 59, 60, 61, 200};
-    const int values[] = {-32768, -20, -10, -1, 0, 9, 10, 49, 50, 51, 59, 60, 61, 90, 91, 100, 101, 32757, 32758, 32760, 32767};
-    for (cap = 0; cap <= 100; ++cap) {
-        for (int speed : speeds) for (int initial : values)
-            assert(execute(speed, initial, true) == reference(speed, initial, cap));
-        for (int next : values) {
-            Context context{};
-            uint64_t before[32], after[32];
-            for (unsigned i = 0; i < 32; ++i) before[i] = 0x1234567800000000ULL + i;
-            std::memcpy(&context, before, sizeof(context));
-            context.r24 = static_cast<int64_t>(next);
-            std::memcpy(before, &context, sizeof(context));
-            compare(&context, nullptr);
-            std::memcpy(after, &context, sizeof(context));
-            for (unsigned i = 0; i < 32; ++i)
-                assert(after[i] == (i == 1 ? uint64_t(next < int(cap + 1)) : before[i]));
-            std::memcpy(before, &context, sizeof(context));
-            store(&context, nullptr);
-            std::memcpy(after, &context, sizeof(context));
-            for (unsigned i = 0; i < 32; ++i)
-                assert(after[i] == (i == 8 ? cap : before[i]));
-        }
-    }
-    cap = 100;
-    for (int speed : speeds) for (int initial = -32768; initial <= 32767; ++initial)
-        assert(execute(speed, initial, true) == execute(speed, initial, false));
-}
-'''.replace('REGISTERS', registers).replace('COMPARE', snippets[0x8002FEFC]).replace('STORE', snippets[0x8002FF14])
-        with tempfile.TemporaryDirectory() as directory:
-            cpp = Path(directory) / 'bridge.cpp'
-            exe = Path(directory) / 'bridge.exe'
-            cpp.write_text(source)
-            build = subprocess.run([CXX, '-std=c++17', '-Wall', '-Wextra', '-Werror', str(cpp), '-o', str(exe)], capture_output=True, text=True)
-            self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
-            run = subprocess.run([str(exe)], capture_output=True, text=True)
-            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+    def test_guest_source_owns_cap_seam_without_generated_hooks(self):
+        config = tomllib.loads((ROOT / 'lamborghini.us.toml').read_text())
+        self.assertFalse(
+            [hook for hook in config['patches']['hook'] if hook.get('func') == 'func_8002D37C'])
+        self.assertFalse(
+            [item for item in config['patches']['instruction'] if item.get('func') == 'func_8002D37C'])
+        source = (ROOT / 'guest/race_ai.c').read_text(encoding='utf-8')
+        self.assertEqual(source.count('lambo_ai_maneuver_cap_query()'), 2)
+        self.assertIn('u32 cap = lambo_ai_maneuver_cap_query();', source)
+        self.assertIn('(s16) lambo_ai_maneuver_cap_query();', source)
+        header = (ROOT / 'guest/race_ai.h').read_text(encoding='utf-8')
+        self.assertIn('u32 lambo_ai_maneuver_cap_query(void);', header)
+        symbols = (ROOT / 'guest/symbols.ld').read_text(encoding='utf-8')
+        self.assertIn('lambo_ai_maneuver_cap_query = 0x8F000014;', symbols)
 
     def test_verified_roms_have_matching_speed_gate_and_only_cap_difference(self):
         if any(not (ROOT / name).exists() for name, _ in ROMS.values()):
