@@ -245,9 +245,10 @@ be added later, but must not be invented just to make the map look complete.
 ## Current Lamborghini application
 
 The current complete replacements are the pit-stop handler, both vehicle
-selection handlers, the pre-race menu input handler, and the linked-object
-vehicle updater. Their evidence pages are linked from the report and from the
-registry. They are behavioral source, not byte-matched preservation.
+selection handlers, the pre-race menu input handler, the linked-object vehicle
+updater, and the USA race/AI control body. Their evidence pages are linked from
+the report and from the registry. They are behavioral source, not byte-matched
+preservation.
 
 High-value future work is not simply the next large unnamed function. The best
 candidates are clusters where several fragile mechanisms share one owner:

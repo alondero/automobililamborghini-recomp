@@ -192,25 +192,25 @@ configuration. A shared package can own one `weather.mode` option for issues
 340, 72 and 73. The experimental package now registers it without changing the
 base, alongside per-round selections for championship races.
 
-The identified USA AI routine is protected: `lamborghini.us.toml` supplies
-hooks and instruction replacements for `func_8002D37C`, including relocated
-vehicle/AI pool accesses. The [guard generator](../scripts/gen_mod_patch_guards.py)
-marks it unhookable. Forcing a replacement with the original ROM routine would
-discard those fixes. A data-table update through another verified lifecycle
-hook is a possible design, but its consumers, restoration and ownership have
-not been validated for the full set of JP effects. The loader-tail hook below
-supports the current data-table changes, not the instruction-encoded AI cap.
+The USA race/AI routine `func_8002D37C` is now [guest source](race-ai-source.md):
+the generated hooks and relocation instruction patches were removed and the
+guest body owns the relocated vehicle/AI accesses plus the optional maneuver-cap
+query seam. Ordinary replacement conflict checks still protect compiled guest
+source patches. A data-table update through another verified lifecycle hook is
+a possible design, but its consumers, restoration and ownership have not been
+validated for the full set of JP effects. The loader-tail hook below supports
+the current data-table changes, not the guest-owned AI cap path.
 
 The user selected reproduction of JP race-slot behavior and authorized the
 minimal base-port bridge needed for the protected throttle branch. The package uses the
 unprotected `func_80066F84` loader-tail call at USA `0x800081E0` for confirmed
 data changes. A versioned export registers an aligned guest word containing the
-maneuver cap. Two injected hooks in `func_8002D37C` use it before USA
-`0x8002FEFC` (comparison result in `r1`) and `0x8002FF14` (store value in `r8`).
-They follow the original comparison and constant load, retaining every vehicle
-relocation patch. The base returns 100 without registration or for an invalid
-cap value. Wet registers 60; other modes register 100. Initialization clears
-registration before any new game's mods execute.
+maneuver cap. The guest race/AI body calls `lambo_ai_maneuver_cap_query()` at the
+original comparison and cap-store positions (USA `0x8002FEFC` and `0x8002FF14`),
+sampling it once before the comparison and once only when the store is taken.
+The base returns 100 without registration or for an invalid cap value. Wet
+registers 60; other modes register 100. Initialization clears registration
+before any new game's mods execute.
 
 Both regions first check signed speed below 60, add 10 to throttle, store a
 halfword and reload it signed. USA compares against 101 and caps at 100; JP wet
@@ -220,12 +220,12 @@ The bridge does not run in that branch. For example, speed 59/throttle 90 gives
 60 in wet and 100 in dry; speed 60/throttle 100 gives 90 in either mode.
 
 `tests/test_jp_weather_throttle_bridge.py` verifies those ROM instructions and
-compiles the actual emitted hook text. It covers signed overflow, every cap
-from 0 through 100, unchanged unrelated registers and exhaustive equivalence
-to the unmodified branch for all 65,536 halfword inputs when the cap is 100.
-These scoped differential tests do not establish full race-trajectory parity.
-The developer savestate format omits the mod heap, so restoring between races
-with different weather settings remains unsupported.
+that the guest race/AI source owns the cap seam without generated hooks. The
+[race/AI parity harness](race-ai-source.md#verification) covers every cap from 0
+through 100 against signed-halfword throttle edges, including the seam query
+count and ordering. These scoped differential tests do not establish full
+race-trajectory parity. The developer savestate format omits the mod heap, so
+restoring between races with different weather settings remains unsupported.
 
 ## Reproduce
 

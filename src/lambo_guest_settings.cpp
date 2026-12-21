@@ -3,6 +3,7 @@
 namespace lambo::config { double menu_stick_sensitivity(); }
 extern "C" uint32_t lambo_vehicle_input_snapshot(uint32_t port, uint32_t kind);
 extern "C" void lambo_vehicle_observe_native(uint8_t*, uint32_t, int32_t, uint32_t);
+extern "C" unsigned lambo_ai_maneuver_cap(uint8_t* rdram);
 
 // Called synchronously by guest menu code. No guest state crosses this seam.
 extern "C" void lambo_get_menu_stick_sensitivity(uint8_t*, recomp_context* ctx) {
@@ -19,4 +20,9 @@ extern "C" void lambo_vehicle_input(uint8_t*, recomp_context* ctx) {
 extern "C" void lambo_vehicle_observe(uint8_t* rdram, recomp_context* ctx) {
     lambo_vehicle_observe_native(rdram, static_cast<uint32_t>(ctx->r4),
         static_cast<int32_t>(ctx->r5), static_cast<uint32_t>(ctx->r6));
+}
+
+// o32 word results are sign-extended in the VR4300's 64-bit registers.
+extern "C" void lambo_ai_maneuver_cap_query(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo_ai_maneuver_cap(rdram)));
 }

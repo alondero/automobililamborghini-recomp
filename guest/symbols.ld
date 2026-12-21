@@ -65,3 +65,4 @@ menu_names = 0x800A4819;
 menu_button_scratch = 0x80098830;
 lambo_vehicle_input = 0x8F00000C;
 lambo_vehicle_observe = 0x8F000010;
+lambo_ai_maneuver_cap_query = 0x8F000014;

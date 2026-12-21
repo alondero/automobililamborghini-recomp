@@ -59,3 +59,12 @@ source = "guest/vehicle_update.c"
 documentation = "docs/vehicle-source.md"
 verification = "2,304 deterministic ROM-oracle updates"
 absorbs = ["func_8001E01C"]
+
+[[replacement]]
+symbol = "func_8002D37C"
+label = "USA race/AI control"
+unit = "race-ai"
+status = "behavioral"
+source = "guest/race_ai.c"
+documentation = "docs/race-ai-source.md"
+verification = "4,989 deterministic ROM-oracle updates"

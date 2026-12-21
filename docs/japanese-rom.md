@@ -143,22 +143,23 @@ The generator prints these counts:
 | ... named by link-order slot (inferred) | 26 |
 | Japanese functions | 1102 |
 | USA stubs carried | 101 of 148 |
-| USA ignored functions carried | 27 of 40 |
-| USA source replacements retained as Japanese originals | 5 |
-| USA hooked or patched functions with no Japanese name | 10 of 75 |
+| USA ignored functions carried | 27 of 41 |
+| USA source replacements retained as Japanese originals | 6 |
+| USA hooked or patched functions with no Japanese name | 10 of 74 |
 
 It also names the functions behind each gap:
 
 - One carried stub, `func_8007DAB4`, relies on an inferred name. A wrong
   inference would stub the wrong Japanese function.
 - The pit handler `func_8006B470`, selectors `func_8003F40C`/`func_8003F56C`,
-  menu handler `func_800427D4` and vehicle updater `func_80019D20` retain their
-  original Japanese bodies despite being ignored in USA generation. Matching a
-  name does not authorize installing the USA source replacement at a JP address.
+  menu handler `func_800427D4`, vehicle updater `func_80019D20` and race/AI
+  control body `func_8002D37C` retain their original Japanese bodies despite
+  being ignored in USA generation. Matching a name does not authorize
+  installing the USA source replacement at a JP address.
 - All 47 USA stubs that were not carried are alternate entries inside larger
   USA functions. Their Japanese code is recompiled as ordinary code, so whatever
   the USA stub avoids is live there.
-- Apart from the five intentionally retained originals, eight ignored USA names
+- Apart from the six intentionally retained originals, eight ignored USA names
   have no Japanese name; seven of those are alternate entries.
   `func_8007E4E0` has two equally good Japanese candidates, `0x800694E0` and
   `0x80074FD0`.

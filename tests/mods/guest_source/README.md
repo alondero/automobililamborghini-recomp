@@ -7,10 +7,11 @@ hooks to execute once each. Synthetic guest fields are saved and restored around
 the calls. Menu sensitivity 1.5 checks the guest helper and host double query.
 
 The runner then warps into a race with partial analog throttle and brake,
-requiring another updater entry/return and both read-only probe outputs. This
-exercises active updater helpers and host query/observer calls after runtime
-regeneration. Separate packages attempt ordinary replacements of each of the
-four functions and must be rejected as base-recomp conflicts.
+requiring another updater entry/return, completed race/AI control entry/return
+hooks and both read-only probe outputs. This exercises active updater helpers
+and host query/observer calls after runtime regeneration. Separate packages
+attempt ordinary replacements of each of the five guest-source functions and
+must be rejected as base-recomp conflicts.
 
 Build with the same Zig and pinned RecompModTool used by the port, then run
 against the newly built executable:
@@ -28,18 +29,25 @@ establish interactive menu feel, visual correctness or Android behavior.
 
 ## Recorded result
 
-On 2026-11-07, all five cases passed against the rebuilt Windows/MinGW GCC 15.2
-port using the USA ROM documented in the source-patch pages. Packages were built
-with Zig 0.13.0 and the pinned RecompModTool. The hook case logged one successful
-synthetic original-call/entry-return/helper check, then a successful active-race
-updater hook check. Throttle and brake observer output confirmed analog samples
-32768 and 16384, with the brake ramp reaching 4.0. The run reached 600 VIs,
-272 swaps and race state 8, then exited normally.
+On 2026-11-07, the original five cases (the hook fixture and four replacement
+cases) passed against the rebuilt Windows/MinGW GCC 15.2 port using the USA ROM
+documented in the source-patch pages. Packages were built with Zig 0.13.0 and
+the pinned RecompModTool. The hook case logged one successful synthetic
+original-call/entry-return/helper check, then a successful active-race updater
+hook check. Throttle and brake observer output confirmed analog samples 32768
+and 16384, with the brake ramp reaching 4.0. The run reached 600 VIs, 272 swaps
+and race state 8, then exited normally.
 
 Each ordinary replacement was rejected before the game thread started, naming
 the expected USA entry: `0x8003E80C`, `0x8003E96C`, `0x80041BD4` and
 `0x80019120`. Logs are generated locally under `build/guest-source-mod-check`.
 The isolated temporary profiles were removed and no game process remained.
+
+The fixture now also requires a completed race/AI control entry/return pair at
+USA `0x8002C77C` during the active-race check and builds an ordinary-replacement
+conflict package for `func_8002D37C`. That new case has not been rerun in the
+isolated game process since the race/AI body became guest source; the source
+parity and build checks cover the body itself.
 
 
 ## Normal menu traversal
