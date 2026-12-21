@@ -8,7 +8,7 @@ __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
 extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[6], returns[6];
+static unsigned entries[7], returns[7];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -23,6 +23,14 @@ __attribute__((retain, section(".recomp_hook.func_8002D37C")))
 void enter_race_ai(void) { ++entries[4]; }
 __attribute__((retain, section(".recomp_hook_return.func_8002D37C")))
 void return_race_ai(void) { ++returns[4]; }
+__attribute__((retain, section(".recomp_hook.func_80050860")))
+void enter_hud_dispatch(void) { ++entries[6]; }
+__attribute__((retain, section(".recomp_hook_return.func_80050860")))
+void return_hud_dispatch(void) {
+    ++returns[6];
+    if (returns[6] == 2 && entries[6] == 2)
+        lambo_log_v1("[guest-source-smoke] 2D dispatcher entry/return passed");
+}
 /* The race draws its first scene after its first update, so report once the
  * updater, race/AI and scene builder pairs have all completed in a race. */
 static void report_race(void) {

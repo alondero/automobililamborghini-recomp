@@ -820,17 +820,10 @@ func = "func_800028D0"
 before_vram = 0x80002480
 text = "{ extern void lambo_car_card_draw(uint8_t*); lambo_car_card_draw(rdram); }"
 
-# Optional decorative blue-strip removal, after the complete G_DL write.
-# Both sites leave the command pointer in t3; see src/lambo_hud.cpp.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FE78
-text = "{ extern void lambo_hud_remove_blue_bar(uint8_t*, recomp_context*); lambo_hud_remove_blue_bar(rdram, ctx); }"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051144
-text = "{ extern void lambo_hud_remove_blue_bar(uint8_t*, recomp_context*); lambo_hud_remove_blue_bar(rdram, ctx); }"
+# The decorative blue strip, the per-element widescreen anchors, the split-screen
+# quadrant text anchors and the two-digit place text of the 2D dispatcher
+# func_80050860 are owned by guest/hud_dispatch.c. The dispatcher has no generated
+# hook here. docs/hud-dispatch-source.md describes its host seams.
 
 # Native, session-only cheats. Evidence and contracts: docs/cheats.md.
 # Setup-menu direction gates, after masking saved progress with 0x2. The
@@ -881,74 +874,14 @@ vram = 0x8005FA3C
 func = "func_80060464"
 value = 0x00000000
 
-# Issue #2 — per-element widescreen HUD (gEXSetRectAlign). The 1P race screen of the 2D
-# dispatcher func_80050860 draws three edge-anchored HUD elements back-to-back (verified
-# live 2026-07-05 by probing every 2D helper's (x,y) args during a driven race):
-#   jal 0x8004FF60 -> func_80056318 (runtime 0x80055718): speedometer dial at x=0xDC,
-#                     which internally also draws the digital speed + gear texrects
-#   jal 0x8004FF88 -> func_800583B8 (runtime 0x800577B8): RANK label+value block, x=0x118
-#   jal 0x8004FFA0 -> func_80058464 (runtime 0x80057864): LAP label+values block, x=0x28
-# Each jal is bracketed with a text hook that writes gEXEnable + gEXSetRectAlign
-# (RIGHT/LEFT pin, then ORIGIN_NONE reset) into the game DL through its cursor global
-# 0x800A39CC; natives in src/lambo_hud_widescreen.c. TIME stays centered (no tag needed
-# under RT64 Expand); the minimap is polyline/viewport-drawn, not texrects — pinning it
-# is a separate follow-up (rect-align cannot move it).
 # Menu input and sensitivity are reconstructed in guest/menu_input.c.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FF60
-text = "lambo_ws_pin_right(rdram);"
 
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FF68
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FF88
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FF90
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FFA0
-text = "lambo_ws_pin_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FFA8
-text = "lambo_ws_pin_reset(rdram);"
-
-# The speedo NEEDLE (triangle geometry via a G_MTX chain built inside the dial drawer
-# func_80056318) is handled natively inside the existing dial bracket: pin records the
-# DL cursor and reset patches the needle's LOAD matrix translation (see
-# src/lambo_hud_widescreen.c). No extra hooks needed.
-
-# Issue #41 — pin the 1P minimap composite to the left edge. Three pieces:
-#   dots + P1 label: texrects from the overlay func_80054FFC (jal 0x80050588 in the 1P
-#     race section) — LEFT rect-align bracket, same mechanism as LAP/RANK above;
-#   player arrow: two quads via pool G_MTX LOADs built inside the same overlay call —
-#     the bracket reset shifts their translation in game space (same walker as the
-#     needle, different delta);
-#   track outline: 3D geometry drawn by the frame builder func_8004384C through the
-#     race perspective projection; its placement translate(-2.05, -2.4, 0) is built by
-#     the jal at 0x80043C88 — hook rewrites the x argument ($a1 float bits) in flight,
-#     gated to frames where the 1P bracket ran (see lambo_ws_minimap_outline_x).
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050588
-text = "lambo_ws_minimap_pin(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050590
-text = "lambo_ws_minimap_reset(rdram);"
-
+# Issue #41 — the 1P minimap track outline is 3D geometry drawn by the frame builder
+# func_8004384C through the race perspective projection; its placement
+# translate(-2.05, -2.4, 0) is built by the jal at 0x80043C88. This hook rewrites the x
+# argument ($a1 float bits) in flight, gated to frames where the guest dispatcher sent
+# the 1P minimap anchor (see lambo_ws_minimap_outline_x). The dots, label and player
+# arrow are anchored from guest/hud_dispatch.c.
 [[patches.hook]]
 func = "func_8004384C"
 before_vram = 0x80043C88
@@ -956,165 +889,6 @@ before_vram = 0x80043C88
 # each extern and call in a block; this is valid for desktop and preserves the
 # same hook order in every generated build.
 text = "{ extern unsigned int lambo_ws_minimap_outline_x(unsigned int); ctx->r5 = S32(lambo_ws_minimap_outline_x((uint32_t)ctx->r5)); }"
-
-# Issue #42 — widescreen HUD for 2P split screen. func_80050860 keys on the player
-# count at 0x800CE6A4 ($s0): ==2 branches to the top/bottom section (L_80050BEC).
-# Verified live (probe printf + LAMBO_WARP=circuit:laps:car:2): in 2P only the top-half
-# (y=0x10) and bottom-half (y=0x80) sections run; the 1P-style sections D/E never fire.
-# Each half reuses the 1P RANK (x=0x10E right) / LAP (x=0x28 left) helpers and anchors.
-#   top:    RANK jal 0x80050CE8, LAP jal 0x80050D00
-#   bottom: RANK jal 0x80050F2C, LAP jal 0x80050F44
-#
-# The ordinary speed and place text is a different branch from the alternate dial.
-# Each half loads one halfword (top 0x800A5FBC, bottom 0x800A6040; stride 0x84 from
-# the 0x800A5EE8 records). Nonzero takes func_800717E0, which is bracketed below.
-# Zero draws the speed and place as texrects and then RANK/LAP:
-#   speed func_80058614 at x=0xEB, place func_80058770 at x=0x118.
-#   top:    jal 0x80050CC0, jal 0x80050CD0 (reset before 0x80050CD8, not a delay slot)
-#   bottom: jal 0x80050F04, jal 0x80050F14 (reset before 0x80050F1C)
-# Both anchors are on the right. Leaving them unbracketed keeps the readout in the
-# 4:3 column after RANK has travelled to the expanded edge. The helpers emit no
-# G_MTX LOAD, so the reset's matrix walker does not move them a second time.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050CC0
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050CD8
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050F04
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050F1C
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050CE8
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050CF0
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050D00
-text = "lambo_ws_pin_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050D08
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050F2C
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050F34
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050F44
-text = "lambo_ws_pin_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050F4C
-text = "lambo_ws_pin_reset(rdram);"
-
-# Nonzero gate (the halfwords above): the alternate-dial orchestrator func_800717E0
-# (a0 = player index; not called in a 1P race) draws that half instead, on the right
-# (x=0xDC). Bracket each call so its texrects and gauge matrix track the same edge.
-#   top half (a0=0):    DIALORCH jal 0x80050E0C
-#   bottom half (a0=1): DIALORCH jal 0x80051050
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050E0C
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050E14
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051050
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051058
-text = "lambo_ws_pin_reset(rdram);"
-
-# Issue #56 — pin the 2P split minimap. The game does not edge-pin the 2P minimap, so
-# the whole composite floats inboard of the widened edge. Unlike 1P, the 2P minimap is
-# drawn ENTIRELY as 2D by the overlay func_80054FFC (dots + P1 + player arrow + the
-# track OUTLINE) — verified live: the outline moves with the LEFT rect-align bracket, and
-# the 1P 3D outline builder (func_8004384C @ 0x80043F4C) never fires in 2P. So one LEFT
-# bracket per viewport pins the whole composite together, no 3D camera translate needed.
-# The overlay runs once per half (top jal 0x80050DB4, bottom jal 0x80050FF8); reset walks
-# the arrow's LOAD matrix (reuses lambo_ws_minimap_reset, same as 1P).
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050DB4
-text = "{ extern void lambo_ws_minimap_pin_2p(unsigned char*); lambo_ws_minimap_pin_2p(rdram); }"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050DBC
-text = "lambo_ws_minimap_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80050FF8
-text = "{ extern void lambo_ws_minimap_pin_2p(unsigned char*); lambo_ws_minimap_pin_2p(rdram); }"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051000
-text = "lambo_ws_minimap_reset(rdram);"
-
-# Issue #42 — widescreen HUD for TIME TRIAL (race mode 0; halfword 0x800CE6B4 == 0).
-# In the 1P section the mode-0 branch (L_8004FFB0, beq at 0x8004FF70) skips RANK/LAP and
-# draws its own texrect top HUD: PREVIOUS (left), LAPTIME (centre), RECORD + BEST LAP
-# (right). Shared speedo (0x8004FF60) + minimap (0x80050588) are already pinned; only
-# this top row floats. One rect-align bracket per side (all glyphs/table draws — reset's
-# matrix walker finds no G_MTX LOAD).
-#   left  (PREVIOUS):        draws 0x8004FFF8 .. 0x800501D8
-#   right (RECORD/BEST LAP): draws 0x800501F4 .. 0x80050274
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FFF8
-text = "lambo_ws_pin_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x800501E0
-text = "lambo_ws_pin_reset(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x800501F4
-text = "lambo_ws_pin_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8005027C
-text = "lambo_ws_pin_reset(rdram);"
 
 # Issue #3 — widescreen skybox coverage is coordinated by the ROM hooks below and RT64's
 # explicit backdrop projection mode. The sky hooks tag each finite panorama projection with
@@ -1296,21 +1070,16 @@ text = "lambo_flare_ws_aspect_reset(rdram);"
 # makes RT64 render a tagged quadrant wide -- filling its output quarter with a Hor+-widened
 # FOV (patches/0009); it is a no-op on the already-full-width viewports. The origin is sticky
 # global RSP state, so WIDE is set once before the scene's DL calls (0x800044DC, the cursor
-# alloc for the first gSPDisplayList of the tail) and reset at the entry of the 2D HUD
-# dispatcher func_80050860 (0x8004FC60) -- which func_800030F8 calls after emitting the whole
-# 3D scene -- so it spans every quadrant viewport but never reaches the HUD's 2D/ortho draws.
-# The natives self-gate on the player count (0x800CE6A4 >= 3): 1P (full screen) and 2P
-# (top/bottom, already full width) never set WIDE. Natives in src/lambo_hud_widescreen.c;
-# no-op at 4:3. See docs/HUD.md.
+# alloc for the first gSPDisplayList of the tail) and reset by the first request of the
+# guest 2D dispatcher (guest/hud_dispatch.c), which func_800030F8 calls after emitting
+# the whole 3D scene -- so it spans every quadrant viewport but never reaches the HUD's
+# 2D/ortho draws. The natives self-gate on the player count (0x800CE6A4 >= 3): 1P (full
+# screen) and 2P (top/bottom, already full width) never set WIDE. Natives in
+# src/lambo_hud_widescreen.c; no-op at 4:3. See docs/HUD.md.
 [[patches.hook]]
 func = "func_800030F8"
 before_vram = 0x800044DC
 text = "lambo_ws_split_wide_begin(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8004FC60
-text = "lambo_ws_split_wide_end(rdram);"
 
 # Issue #84 — 3P/4P split screen skips the sky panorama (the horizon band above the fog is
 # the frame-clear fill colour, authored = the near-black variant-2 fog colour). The frame
@@ -1479,219 +1248,7 @@ text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); c
 # bracket and the diagnostic span are named guest calls instead of hooks here. Seam
 # contracts: docs/scene-builder-source.md; natives stay in src/lambo_no_lod.cpp and
 # src/lambo_interpolation.cpp.
-# Issue #78 — 3P/4P per-quadrant HUD text pinning. The quad section (L_800517A8) draws
-# each player's RANK (x=0x20/0x110), speed readout (x=0x14-0x46 / 0xEB-0x11D), lap-notify
-# glyph (x=0x19/0x118) and the inline per-player tag texrects in the outer columns, plus
-# quadrant-centred message glyphs (x=0x50/0xF0) and the 3P map panel (centred 240,180).
-# Control flow merges at branch labels and hook text at a label runs on every incoming
-# path, so instead of per-element scissor pin/reset pairs (unbalanceable across the
-# 4P-only branches) one full-width scissor spans the section (begin at 0x800517D0, popped
-# flag-guarded at the shared exit L_80052C00) and the hooks in between only switch the
-# sticky rect-align state: LEFT for the left column, RIGHT for the right, 25%/75%
-# fractional origins for quadrant-centred elements, NONE for centre-anchored ones (LAP
-# row at x=0x60/0xB4 and the 4P map overlay at screen centre are correct untagged).
-# Natives in src/lambo_hud_widescreen.c; no-op at 4:3. See docs/HUD.md.
-
-# RANK corners: Q1 left, Q2 right, Q3 left, Q4 (4P-only body) right; NONE at the merge
-# label 0x80051898 before the untagged static DL 0x80166FF0.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x800517D0
-text = "lambo_ws_quad_text_begin(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051804
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051838
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051880
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051898
-text = "lambo_ws_quad_none(rdram);"
-
-# Speed readouts, mph branch (unit flag 0x800CE802 != 0): P1 left, P2 right, P3 left,
-# P4 (4P body) right; NONE at the branch's exit label 0x80051B30.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051938
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x800519C8
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051A58
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051AFC
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051B30
-text = "lambo_ws_quad_none(rdram);"
-
-# Speed readouts, km/h branch (unit flag == 0), same shape; the exit label 0x80051CFC is
-# also branch A's landing point, where align-NONE is an idempotent repeat.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051B70
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051BDC
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051C48
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051CC8
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051CFC
-text = "lambo_ws_quad_none(rdram);"
-
-# Lap-notify glyphs (drawn after the centre-anchored LAP row): P1 left (label 0x80051DB4,
-# both format paths converge before the draw), P2 right, P3 left, P4 right (labels inside
-# the 4P-only body); NONE before the 4P LAP draw (x=0xB4, centre-anchored) and at the
-# all-paths merge label 0x80051F90.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051DB4
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051E3C
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051EC4
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051F60
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051F78
-text = "lambo_ws_quad_none(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80051F90
-text = "lambo_ws_quad_left(rdram);"
-
-# Inline per-player tag texrects (two per quadrant, outer columns, one shared texture
-# loaded after 0x80051F90): the four blocks are bounded by labels — Q1 left from
-# 0x80051F90 above, Q2 right at 0x8005245C, Q3 left at 0x80052648, Q4 right at
-# 0x80052834, NONE at the merge 0x80052A34.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x8005245C
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052648
-text = "lambo_ws_quad_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052834
-text = "lambo_ws_quad_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052A34
-text = "lambo_ws_quad_none(rdram);"
-
-# Quadrant-centred message glyphs (x=0x50 left quadrants, 0xF0 right): pin to the 25%/75%
-# fractional origins inside each conditional body, NONE at each merge label.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052A80
-text = "lambo_ws_quad_quarter_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052AA8
-text = "lambo_ws_quad_none(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052AC0
-text = "lambo_ws_quad_quarter_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052AE8
-text = "lambo_ws_quad_none(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052B00
-text = "lambo_ws_quad_quarter_left(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052B28
-text = "lambo_ws_quad_none(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052B54
-text = "lambo_ws_quad_quarter_right(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052B7C
-text = "lambo_ws_quad_none(rdram);"
-
-# 3P map panel: the overlay call at 0x80052BB4 (3P-only body) pins to the 75% origin; the
-# reset also game-space-shifts any arrow LOAD matrices the overlay emitted (half an edge
-# pin's travel, rightward). The 4P overlay call (0x80052BE8) is screen-centred = untagged.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052B90
-text = "lambo_ws_quad_panel_pin(rdram);"
-
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052BBC
-text = "lambo_ws_quad_panel_reset(rdram);"
-
-# Common exit for every dispatcher path (1P/2P jump here too): pop the section scissor,
-# flag-guarded so non-quad paths are a no-op.
-[[patches.hook]]
-func = "func_80050860"
-before_vram = 0x80052C00
-text = "lambo_ws_quad_text_end(rdram);"
+# Issue #78 — 3P/4P per-quadrant HUD text anchors are sent by guest/hud_dispatch.c.
 
 # 3P map-panel background: func_800030F8's tail emits the static sub-DL 0x8011F1C0
 # (black fillrect over the unused 4th quadrant) at 0x800051D4-0x80005204. Stretch it

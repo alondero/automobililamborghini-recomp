@@ -10,8 +10,10 @@ The runner then warps into a race with partial analog throttle and brake,
 requiring another updater entry/return, completed race/AI control and scene
 builder entry/return hooks and both read-only probe outputs. This exercises
 active updater helpers and host query/observer calls after runtime
-regeneration. Separate packages attempt ordinary replacements of each of the
-six guest-source functions and must be rejected as base-recomp conflicts.
+regeneration. The race also needs two completed entry/return pairs on the 2D
+dispatcher `func_80050860`. Separate packages attempt ordinary replacements of
+each of the seven guest-source functions and must be rejected as base-recomp
+conflicts.
 
 Build with the same Zig and pinned RecompModTool used by the port, then run
 against the newly built executable:
@@ -53,6 +55,14 @@ were rejected as base-recomp conflicts naming those entries. Before this run
 neither entry was in the base function table, so the loader reported that the
 function did not exist; `tests/test_guest_replacement_registration.py` now ties
 that table to the replacement registry.
+
+The fixture also requires two completed 2D dispatcher entry/return pairs at
+USA `0x8004FC60` during the race and builds an ordinary-replacement conflict
+package for `func_80050860`. On 2026-12-21, before the scene builder cases
+were combined with it, that set of seven cases passed against a rebuilt
+Windows/MinGW GCC 15.2 port: the hook case logged the synthetic check, the
+dispatcher pairs and the race updater pair, reached 600 VIs, 274 swaps and
+race state 8, and exited normally.
 
 
 ## Normal menu traversal

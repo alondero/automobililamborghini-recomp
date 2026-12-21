@@ -1,14 +1,43 @@
+// Host seams of the guest 2D dispatcher: the strip query and the
+// presentation-request switch. The guest-side strip rewrite and its command
+// neighbours are covered by tests/test_hud_dispatch_parity.cpp.
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <vector>
 
 #include "recomp.h"
+#include "../guest/hud_anchor.h"
 
-extern "C" void lambo_hud_remove_blue_bar(uint8_t*, recomp_context*);
+extern "C" void lambo_hud_anchor(uint8_t*, recomp_context*);
+extern "C" void lambo_hud_blue_bar_removed(uint8_t*, recomp_context*);
 namespace lambo::config {
 static bool hide_bar = false;
 bool remove_blue_hud_bar() { return hide_bar; }
+}
+
+static std::vector<int> requests;
+static uint8_t* seen_rdram = nullptr;
+extern "C" {
+#define NATIVE(name, id) \
+    void lambo_ws_##name(uint8_t* rdram) { seen_rdram = rdram; requests.push_back(id); }
+NATIVE(split_wide_end, HUD_ANCHOR_SPLIT_WIDE_END)
+NATIVE(pin_left, HUD_ANCHOR_PIN_LEFT)
+NATIVE(pin_right, HUD_ANCHOR_PIN_RIGHT)
+NATIVE(pin_reset, HUD_ANCHOR_PIN_RESET)
+NATIVE(minimap_pin, HUD_ANCHOR_MINIMAP_PIN)
+NATIVE(minimap_pin_2p, HUD_ANCHOR_MINIMAP_PIN_2P)
+NATIVE(minimap_reset, HUD_ANCHOR_MINIMAP_RESET)
+NATIVE(quad_text_begin, HUD_ANCHOR_QUAD_TEXT_BEGIN)
+NATIVE(quad_left, HUD_ANCHOR_QUAD_LEFT)
+NATIVE(quad_right, HUD_ANCHOR_QUAD_RIGHT)
+NATIVE(quad_quarter_left, HUD_ANCHOR_QUAD_QUARTER_LEFT)
+NATIVE(quad_quarter_right, HUD_ANCHOR_QUAD_QUARTER_RIGHT)
+NATIVE(quad_none, HUD_ANCHOR_QUAD_NONE)
+NATIVE(quad_panel_pin, HUD_ANCHOR_QUAD_PANEL_PIN)
+NATIVE(quad_panel_reset, HUD_ANCHOR_QUAD_PANEL_RESET)
+NATIVE(quad_text_end, HUD_ANCHOR_QUAD_TEXT_END)
+#undef NATIVE
 }
 
 static void require(bool condition, const char* message) {
@@ -18,41 +47,32 @@ static void require(bool condition, const char* message) {
 int main() {
     std::vector<uint8_t> memory(8 * 1024 * 1024);
     uint8_t* rdram = memory.data();
+    const std::vector<uint8_t> before = memory;
     recomp_context context{};
-    context.r11 = static_cast<int32_t>(0x800BF400u);
-    const gpr command = context.r11;
-    const gpr cursor = static_cast<int32_t>(0x800A39CCu);
-    MEM_W(0, cursor) = static_cast<int32_t>(command + 8);
-    MEM_W(-4, command) = 0x12345678;
-    MEM_W(8, command) = 0x23456789;
-    auto emit = [&] {
-        MEM_W(0, command) = 0x06000000;
-        MEM_W(4, command) = static_cast<int32_t>(0x80167170u);
-    };
-    emit();
-    lambo_hud_remove_blue_bar(rdram, &context);
-    require(MEM_W(0, command) == 0x06000000 &&
-            static_cast<uint32_t>(MEM_W(4, command)) == 0x80167170u,
-            "default must keep the original strip call");
+
+    context.r2 = 0x55;
+    lambo_hud_blue_bar_removed(rdram, &context);
+    require(context.r2 == 0, "default must report the strip as kept");
     lambo::config::hide_bar = true;
-    lambo_hud_remove_blue_bar(rdram, &context);
-    require(MEM_W(0, command) == 0 && MEM_W(4, command) == 0,
-            "enabled must replace the strip call with G_SPNOOP");
-    require(MEM_W(0, cursor) == static_cast<int32_t>(command + 8) &&
-            MEM_W(-4, command) == 0x12345678 && MEM_W(8, command) == 0x23456789,
-            "cursor and adjacent HUD commands must stay intact");
-    emit();
-    MEM_W(4, command) = static_cast<int32_t>(0x80166FF0u);
-    lambo_hud_remove_blue_bar(rdram, &context);
-    require(MEM_W(0, command) == 0x06000000 &&
-            static_cast<uint32_t>(MEM_W(4, command)) == 0x80166FF0u,
-            "other display lists must stay intact");
-    emit();
-    MEM_W(0, command) = 0x01030040;
-    lambo_hud_remove_blue_bar(rdram, &context);
-    require(MEM_W(0, command) == 0x01030040, "other opcodes must stay intact");
+    lambo_hud_blue_bar_removed(rdram, &context);
+    require(context.r2 == 1, "enabled must report the strip as removed");
     lambo::config::hide_bar = false;
-    emit();
-    lambo_hud_remove_blue_bar(rdram, &context);
-    require(MEM_W(0, command) == 0x06000000, "disabling must restore the next frame's strip");
+    lambo_hud_blue_bar_removed(rdram, &context);
+    require(context.r2 == 0, "disabling must restore the next frame's strip");
+    require(memory == before, "the strip query must not write guest memory");
+
+    for (int request = 0; request < HUD_ANCHOR_COUNT; ++request) {
+        context.r4 = request;
+        lambo_hud_anchor(rdram, &context);
+        require(requests.size() == static_cast<size_t>(request) + 1 && requests.back() == request,
+                "each request must reach exactly its own native");
+        require(seen_rdram == rdram, "natives must receive the guest memory base");
+    }
+    for (int64_t unknown : {int64_t{-1}, int64_t{HUD_ANCHOR_COUNT}, int64_t{0x7fffffff},
+                            static_cast<int64_t>(static_cast<int32_t>(0x80000000u))}) {
+        context.r4 = static_cast<gpr>(unknown);
+        lambo_hud_anchor(rdram, &context);
+    }
+    require(requests.size() == HUD_ANCHOR_COUNT, "unknown requests must be ignored");
+    require(memory == before, "the request switch itself must not write guest memory");
 }

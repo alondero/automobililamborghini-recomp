@@ -16,6 +16,8 @@ void func_80019D20(uint8_t*, recomp_context*);
 void lambo_vehicle_input(uint8_t*, recomp_context*);
 void lambo_vehicle_observe(uint8_t*, recomp_context*);
 void lambo_ai_maneuver_cap_query(uint8_t*, recomp_context*);
+void lambo_hud_anchor(uint8_t*, recomp_context*);
+void lambo_hud_blue_bar_removed(uint8_t*, recomp_context*);
 void func_80014D50(uint8_t*, recomp_context*);
 void func_80025834(uint8_t*, recomp_context*);
 void func_8002622C(uint8_t*, recomp_context*);
@@ -52,6 +54,23 @@ void func_8000A6C0(uint8_t*, recomp_context*);
 void func_80045BDC(uint8_t*, recomp_context*);
 void func_80075278(uint8_t*, recomp_context*);
 void func_80076024(uint8_t*, recomp_context*);
+void func_80050860(uint8_t*, recomp_context*);
+void func_8004C070(uint8_t*, recomp_context*);
+void func_8004CCB4(uint8_t*, recomp_context*);
+void func_8004D468(uint8_t*, recomp_context*);
+void func_8004DB08(uint8_t*, recomp_context*);
+void func_8005464C(uint8_t*, recomp_context*);
+void func_80054FFC(uint8_t*, recomp_context*);
+void func_80056318(uint8_t*, recomp_context*);
+void func_800583B8(uint8_t*, recomp_context*);
+void func_80058464(uint8_t*, recomp_context*);
+void func_80058530(uint8_t*, recomp_context*);
+void func_80058614(uint8_t*, recomp_context*);
+void func_80058770(uint8_t*, recomp_context*);
+void func_80058C48(uint8_t*, recomp_context*);
+void func_80059564(uint8_t*, recomp_context*);
+void func_80059C2C(uint8_t*, recomp_context*);
+void func_800717E0(uint8_t*, recomp_context*);
 #ifdef __cplusplus
 }
 #endif

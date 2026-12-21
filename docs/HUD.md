@@ -19,28 +19,24 @@ The Enhancements option **Remove blue bar from HUD** defaults to off and
 persists as `remove_blue_hud_bar` in graphics.json. It applies on the next
 HUD emission, including when disabled again.
 
-Confirmed from current USA ROM generation: `func_80050860` emits calls to
-the decorative strip display list `0x80167170` at runtime `0x8004FE74` and
-`0x80051140`. Hooks immediately after those writes (`0x8004FE78` and
-`0x80051144`) call `lambo_hud_remove_blue_bar` in `src/lambo_hud.cpp`.
-Both sites hold the emitted command pointer in t3. On the game thread,
-`MEM_W` accesses the command's aligned 32-bit words directly in native host
-byte order without swapping bytes. The hook replaces only a matching G_DL
-command with G_SPNOOP. It preserves
-the cursor, adjacent HUD commands, and the shared strip display list.
-No host frame state is retained. A mismatched command is left alone.
+The 2D dispatcher `func_80050860` is guest source
+([hud-dispatch-source.md](hud-dispatch-source.md)). It writes the call to the
+decorative strip display list `0x80167170` at both original sites, asks the
+host through `lambo_hud_blue_bar_removed` in `src/lambo_hud.cpp`, and replaces
+its own command with G_SPNOOP when the option is on. The cursor, adjacent HUD
+commands and the shared strip display list are preserved. No host frame state
+is retained.
 
-`lambo_hud_blue_bar` tests the command replacement, default/disable behavior,
-and preservation of adjacent commands. Config and frontend tests cover live
-updates and persistence. These host tests do not prove rendered appearance.
+`lambo_hud_blue_bar` tests the host query and the presentation-request
+switch. `lambo_hud_dispatch_parity` compares the command bytes with the option
+on and off against the ROM oracle. Config and frontend tests cover live
+updates and persistence. These tests do not prove rendered appearance.
 
-`tests/test_hud_blue_bar_rom.py` pins both hook locations and the dispatcher's
-symbol address, then checks the USA ROM instructions that allocate each command,
-write its opcode and target, and leave its pointer in t3 at the hook.
+`tests/test_hud_blue_bar_rom.py` pins the USA ROM instructions that allocate
+each strip command and write its opcode and target. The ROM oracle applies its
+frozen strip hooks at those two addresses (`0x8004FE78` and `0x80051144`).
 The ROM check reads big-endian instruction words using the checked-in symbol
 section's ROM/VRAM mapping; it skips when the USA ROM is absent.
-The existing generation-hook test checks that regenerating the TOML preserves
-the same hooks. A re-splat that changes these assumptions must update the pins.
 
 Visual check on 2026-10-15: Windows, MinGW GCC 15.2, RT64 D3D12,
 1280x720 Expand, one-player Single Race on circuit 1. The Enhancements
@@ -56,7 +52,10 @@ were not visually checked in this session.
   the widescreen brackets use (`src/lambo_hud_widescreen.c`).
 - **Per-frame 2D dispatcher: `func_80050860`** (runtime 0x8004FC60), called each frame
   by the game-logic state machine `func_800030F8`. It is a mode-keyed wall of inline
-  draw sections: 1P race, 2P split (two variants), pause, results, etc.
+  draw sections: 1P race, 2P split (two variants), pause, results, etc. It is now guest
+  source in `guest/hud_dispatch.c`. The runtime addresses quoted below are positions in
+  the original ROM body; the equivalent requests are `lambo_hud_anchor()` calls in that
+  file. See [hud-dispatch-source.md](hud-dispatch-source.md).
 - The dispatcher's helpers (all take `(a0=data, a1=x, a2=y, ...)` with x,y in 320×240
   coords): `func_8004CCB4` text/string, `func_8004D468` glyph/number,
   `func_8004DB08` digit sequence, `func_8004C070` scaled text, `func_8005464C`
@@ -173,8 +172,8 @@ Fix (two coupled pieces):
   scissor is still produced. No-op at 4:3 (`aspectRatioScale == 1`).
 - **Game (`func_800030F8`)**: `viewportOrigin` is sticky global RSP state, so
   `gEXSetViewportAlign(WIDE)` is emitted once before the scene's DL calls (hook at
-  `0x800044DC`) and reset to `NONE` at the entry of the 2D HUD dispatcher `func_80050860`
-  (`0x8004FC60`) — which `func_800030F8` calls after emitting the whole 3D scene. This spans
+  `0x800044DC`) and reset to `NONE` by the first request of the guest 2D dispatcher
+  `func_80050860` — which `func_800030F8` calls after emitting the whole 3D scene. This spans
   every quadrant viewport (six perspective viewports/frame: four quadrants + full-width
   sky/minimap; `WIDE` is a no-op on the already-full-width ones) but resets before the HUD's
   2D/ortho draws. Natives self-gate on the player count (`0x800CE6A4 >= 3`): 1P/2P never set
@@ -198,14 +197,15 @@ generated code; y needs no repositioning, only x):
 | 3P map panel (overlay `func_80054FFC` at centre 240,180) | jal `0x80052BB4` (3P only) | centred on 240 | 75% origin + arrow matrix walker (+266.7 units·scale) |
 | 4P map overlay (same helper at screen centre 160,120) | jal `0x80052BE8` | centred | none (untagged = centred) |
 
-Mechanism notes specific to this section (see `lamborghini.us.toml` issue-#78 block and
-`lambo_ws_quad_*` natives):
-- **Hook text at a branch-target label runs on EVERY incoming path** (N64Recomp emits the
-  label before the hook text — `recompilation.cpp`, label pass before `process_instruction`).
-  Per-element scissor pin/reset pairs therefore cannot stay balanced across the 4P-only
-  branches; instead ONE full-width scissor spans the whole section (`lambo_ws_quad_text_begin`
-  at `0x800517D0`, flag-guarded pop at the shared exit `L_80052C00`) and the intermediate hooks
-  only switch the sticky rect-align state, which is idempotent and safe at merge labels.
+Mechanism notes specific to this section (see `hud_quad()` in `guest/hud_dispatch.c` and
+the `lambo_ws_quad_*` natives):
+- The section was first built from generated hooks. **Hook text at a branch-target label
+  runs on EVERY incoming path** (N64Recomp emits the label before the hook text —
+  `recompilation.cpp`, label pass before `process_instruction`), so per-element scissor
+  pin/reset pairs could not stay balanced across the 4P-only branches. ONE full-width
+  scissor spans the whole section (`QUAD_TEXT_BEGIN`, flag-guarded `QUAD_TEXT_END` at the
+  shared exit) and the requests in between only switch the sticky rect-align state, which
+  is idempotent. The guest source keeps that request order exactly, including repeats.
 - **Fractional origins**: RT64's `computeOrigin` is generic (`origin/0x400` of the output
   width, `rt64_framebuffer_renderer.cpp:57`), so quarter-centre pinning uses origins `0x100`
   (25%) / `0x300` (75%) with quarter-pixel rebases `-320`/`-960` (same pattern as `pin_right`'s
@@ -213,6 +213,9 @@ Mechanism notes specific to this section (see `lamborghini.us.toml` issue-#78 bl
   `hr_option`.
 
 ## Injection mechanism (no MIPS patch pipeline needed)
+
+The 2D dispatcher no longer uses this mechanism; its requests are ordinary calls in guest
+source. The rules below still apply to the remaining hooks in other functions.
 
 `[[patches.hook]]` in `lamborghini.us.toml` (`func`, `before_vram`, `text`) injects raw
 C text before the instruction at `before_vram` when N64Recomp emits the function

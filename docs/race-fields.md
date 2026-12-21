@@ -80,7 +80,8 @@ overlapped all dots and drew incorrect player labels. The minimap now reads
 the relocated records and repeats its eight authored colours for entrants 9-16.
 
 The finish animation and settled finish screen have separate rank-string
-builders; both format decimal ranks. The large font originally draws only
+builders; both format decimal ranks. They are part of the guest 2D dispatcher
+([hud-dispatch-source.md](hud-dispatch-source.md)). The large font originally draws only
 digits 1-6. Its measurement and emission now accept 0-9. Missing digits 0/7/8/9
 reuse the resident 16x16 HUD font with a gold tint in 24x24 RGBA32 scratch tiles
 at `0x80904000..0x80909A00`. The game thread fills each tile before emitting its
