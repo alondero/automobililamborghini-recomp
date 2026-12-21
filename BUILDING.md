@@ -166,6 +166,28 @@ The debug APK is written to
 dist/lamborghini-recomp-android-arm64-debug.apk. The APK contains no ROM. The
 launcher imports and validates the ROM on the device.
 
+## Miyoo Mini
+
+The experimental Miyoo Mini build is separate from the desktop and Android
+builds. It uses its own recompiler inputs, vendored runtime and cross toolchain,
+so it does not use `build.sh` or `build.ps1`. It needs Linux or WSL, Python 3
+with NumPy, CMake, a host compiler, the Miyoo Mini toolchain at
+`/opt/miyoomini-toolchain` (or `MIYOO_TOOLCHAIN`), and the USA ROM. See the
+[Miyoo Mini build guide](docs/MIYOO.md#build) for the toolchain release and
+optional settings.
+
+From the repository root, with the build directory outside the checkout:
+
+~~~bash
+miyoo/tools/setup.sh ../miyoo-build "Automobili Lamborghini (USA).z64"
+HH_VERSION="$(git rev-parse --short HEAD)" \
+  miyoo/tools/build_miyoo.sh ../miyoo-build AutomobiliLamborghini-miyoo.zip
+~~~
+
+The release workflow runs the same steps in its `build-miyoo` job. The output
+zip contains no ROM data; players copy their own ROM to the SD card as described
+in the guide.
+
 ## What the scripts generate
 
 The first CMake pass builds N64Recomp and RSPRecomp. Those tools read the ROM

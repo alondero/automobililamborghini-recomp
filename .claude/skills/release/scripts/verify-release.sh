@@ -31,6 +31,7 @@ EXPECTED_ASSETS=(
   "lamborghini-recomp-${VERSION_NUMBER}-linux-x64.tar.gz"
   "lamborghini-recomp-${VERSION_NUMBER}-windows-x64.zip"
   "lamborghini-recomp-${VERSION_NUMBER}-android-arm64.apk"
+  "AutomobiliLamborghini-miyoo.zip"
   "lambo_jp_weather.nrm"
   "automobili-lamborghini-rt64-hd.rtz"
   "automobili-lamborghini-rt64-hd-metadata.zip"

@@ -1,7 +1,7 @@
 name: Build & Release
 
 # Manual, on-demand release of Windows and Linux binaries, an Android ARM64 APK,
-# and optional add-ons on GitHub Releases.
+# an experimental Miyoo Mini package, and optional add-ons on GitHub Releases.
 #
 # The recompilation step (BUILDING.md step 3) needs the actual game ROM to translate
 # into C, and the port also reads the ROM at runtime for assets. The ROM is
@@ -393,6 +393,95 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-miyoo:
+    needs: validate-release
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check ROM asset config
+        env:
+          ROM_ASSETS_REPO: ${{ vars.ROM_ASSETS_REPO }}
+          ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
+        run: |
+          if [ -z "$ROM_ASSETS_REPO" ] || [ -z "$ROM_ASSETS_PAT" ]; then
+            echo "::error::vars.ROM_ASSETS_REPO and/or secrets.ROM_ASSETS_PAT are not set — cannot recompile without a ROM."
+            exit 1
+          fi
+
+      - name: Install build dependencies and Miyoo toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake gcc-multilib python3-numpy xz-utils
+          curl -fsSL -o "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" \
+            https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/v0.0.3/miyoomini-toolchain.tar.xz
+          sudo tar -xJf "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" -C /opt
+          rm -f "$RUNNER_TEMP/miyoomini-toolchain.tar.xz"
+          test -x /opt/miyoomini-toolchain/usr/bin/arm-linux-gnueabihf-gcc
+
+      - name: Cache N64Recomp
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/miyoo-build/N64Recomp
+          key: miyoo-n64recomp-${{ hashFiles('miyoo/N64RECOMP_COMMIT') }}
+
+      - name: Run Miyoo host tests
+        run: python3 -m unittest tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_joybus
+
+      - name: Fetch ROM from private assets repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.ROM_ASSETS_REPO }}
+          token: ${{ secrets.ROM_ASSETS_PAT }}
+          path: rom-assets
+
+      - name: Place ROM
+        run: |
+          cp "rom-assets/$ROM_FILENAME" "./$ROM_FILENAME"
+          rm -rf rom-assets
+
+      - name: Build recompiled inputs
+        run: |
+          set -euo pipefail
+          miyoo/tools/setup.sh "${{ runner.temp }}/miyoo-build" "$ROM_FILENAME"
+
+      - name: Smoke test the 32-bit PC build
+        run: |
+          set -euo pipefail
+          cd "${{ runner.temp }}/miyoo-build"
+          make -f "$GITHUB_WORKSPACE/miyoo/hh/Makefile.handheld" GEN=gen PLAT=pc -j"$(nproc)"
+          mkdir -p "${{ runner.temp }}/miyoo-save"
+          timeout 120s env \
+            LAMBO_ROM=rom.z64 \
+            LAMBO_SAVE_DIR="${{ runner.temp }}/miyoo-save" \
+            LAMBO_NOPACE=1 \
+            LAMBO_EXIT_AT=600 \
+            build/hh-pc/lamborghini
+
+      - name: Build and gate Miyoo package
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          export HH_VERSION="$(git rev-parse --short HEAD)"
+          miyoo/tools/build_miyoo.sh "${{ runner.temp }}/miyoo-build" "dist/AutomobiliLamborghini-miyoo.zip"
+
+      - name: Remove ROM and generated output before upload
+        if: always()
+        run: |
+          rm -f "$ROM_FILENAME" "${{ runner.temp }}/miyoo-build/rom.z64"
+          rm -rf rom-assets "${{ runner.temp }}/miyoo-build/gen" \
+            "${{ runner.temp }}/miyoo-build/build" "${{ runner.temp }}/miyoo-save"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lamborghini-recomp-miyoo
+          path: dist/AutomobiliLamborghini-miyoo.zip
+          if-no-files-found: error
+          retention-days: 14
+
   package-hd-textures:
     needs: validate-release
     runs-on: ubuntu-latest
@@ -436,7 +525,7 @@ jobs:
           retention-days: 14
 
   release:
-    needs: [validate-release, build-linux, build-windows, build-android, package-hd-textures]
+    needs: [validate-release, build-linux, build-windows, build-android, build-miyoo, package-hd-textures]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -460,6 +549,7 @@ jobs:
             echo "- Windows x64: portable ZIP archive."
             echo "- Linux x64: portable tar.gz archive."
             echo "- Android arm64: experimental signed APK."
+            echo "- Miyoo Mini: experimental ZIP package, AutomobiliLamborghini-miyoo.zip."
             echo
             echo "### Required game copy"
             echo "Automobili Lamborghini (USA), 4194304 bytes. Accepted extensions: .z64, .n64, .v64."
@@ -472,6 +562,7 @@ jobs:
             "artifacts/lamborghini-recomp-linux-x64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-linux-x64.tar.gz" \
             "artifacts/lamborghini-recomp-windows-x64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-windows-x64.zip" \
             "artifacts/lamborghini-recomp-android-arm64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-android-arm64.apk" \
+            artifacts/lamborghini-recomp-miyoo/AutomobiliLamborghini-miyoo.zip \
             artifacts/lamborghini-jp-weather/lambo_jp_weather.nrm \
             artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd.rtz \
             artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd-metadata.zip \

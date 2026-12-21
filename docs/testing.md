@@ -97,6 +97,14 @@ runtime acceptance suite before packaging. These jobs have the private ROM and
 fresh generated output. Pull-request host jobs do not compile or play the full
 game. Repository branch rules determine whether these checks block merging.
 
+The Miyoo Mini release job builds the handheld package from the same private
+USA ROM. It installs the pinned cross toolchain, caches N64Recomp keyed on
+`miyoo/N64RECOMP_COMMIT`, builds the 32-bit PC proxy and runs a short
+`LAMBO_EXIT_AT` smoke check, then cross-compiles and runs the package gates
+before removing the ROM and generated output. It runs the focused Miyoo host
+tests first and uploads only `AutomobiliLamborghini-miyoo.zip`. It does not
+test on handheld hardware.
+
 The ROM-backed pull request workflow closes that validation gap for Linux. It
 uses `pull_request_target` because fork pull requests cannot receive secrets
 through the ordinary `pull_request` event. Same-repository pull requests start

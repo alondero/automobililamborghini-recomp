@@ -15,8 +15,8 @@ The expected output is a published GitHub release at
 `https://github.com/alondero/automobililamborghini-recomp/releases/tag/<tag>`
 with `draft: false, prerelease: false` (every published release, from v0.1.0
 through v0.11.1), the workflow's
-platform builds (Linux, Windows, and Android), JP weather mod, and HD texture
-pack with its metadata ZIP attached. Replace the workflow's generated
+platform builds (Linux, Windows, Android, and Miyoo Mini), JP weather mod, and
+HD texture pack with its metadata ZIP attached. Replace the workflow's generated
 placeholder body with the release notes.
 
 ## When to invoke
@@ -125,10 +125,11 @@ Checks, in order:
 2. Release accessible via `gh api .../releases/tags/<version>` (not 404)
 3. `html_url` ends with `releases/tag/<version>` (NOT `untagged-<id>`)
 4. `isDraft: false`, `isPrerelease: false`
-5. Platform builds, the weather package and the HD texture pack files
-   uploaded (`lamborghini-recomp-<version>-linux-x64.tar.gz`,
+5. Platform builds, the Miyoo Mini package, the weather package and the HD
+   texture pack files uploaded (`lamborghini-recomp-<version>-linux-x64.tar.gz`,
    `lamborghini-recomp-<version>-windows-x64.zip`,
-   `lamborghini-recomp-<version>-android-arm64.apk`, `lambo_jp_weather.nrm`,
+   `lamborghini-recomp-<version>-android-arm64.apk`,
+   `AutomobiliLamborghini-miyoo.zip`, `lambo_jp_weather.nrm`,
    `automobili-lamborghini-rt64-hd.rtz`, and
    `automobili-lamborghini-rt64-hd-metadata.zip`)
 
