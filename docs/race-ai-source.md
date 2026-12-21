@@ -27,14 +27,18 @@ mod hooks. `tests/test_race_ai_evidence.py` checks the ROM hash, body bytes,
 frame evidence, caller/callee inventory, and replacement wiring.
 
 M2C assisted control-flow recovery; its unresolved type and byte-offset
-expressions were replaced with explicit guest layouts and named bindings. The
-independent ROM oracle is the behavioral check.
+expressions were replaced with byte-explicit `GUEST_FIELD` guest accesses and
+named address bindings. The body keeps offsets explicit in the source instead
+of declaring unused C structs for the same records. The independent ROM oracle
+is the behavioral check.
 
-## Guest layouts and data contract
+## Guest data contract
 
-[guest/race_ai.h](../guest/race_ai.h) declares the recovered guest layouts and
-compile-time offset assertions. They are big-endian MIPS layouts, compiled for
-the guest and never cast over host RDRAM. Unknown fields retain neutral names.
+[guest/race_ai.h](../guest/race_ai.h) declares the byte-explicit `GUEST_FIELD`
+accessor, relocated table bases, and named guest/global bindings. All accesses
+compile for the big-endian MIPS guest and are never cast over host RDRAM.
+Unknown fields remain unnamed raw offsets. The recovered record layouts and
+consumed fields are documented below.
 
 The body runs synchronously on the game thread. It reads the active channel
 s16 at `0x800CE6AA`, the live vehicle index s16 at `0x80098398`, race field size
@@ -86,7 +90,7 @@ access. With no registration, the value remains 100 and matches stock behavior.
 No host input sampling, package loading, file I/O, renderer policy, or mutable
 host gameplay state is owned by this function. All throttle, brake, steering,
 waypoint, counter, event-timer, and service-call ordering changes happen in
-guest RAM through the existing guest layouts.
+guest RAM through the existing guest bindings.
 
 ## Verification
 

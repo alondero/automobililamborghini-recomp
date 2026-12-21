@@ -171,7 +171,7 @@ static void configure_case(std::vector<uint8_t>& initial, const Params& p) {
     const bool linked = p.variant < 2;
     set_ranges(rdram, linked);
 
-    const bool narrow = (p.variant & 1u) == 0; // variant 1/3 approach point closely
+    const bool narrow = (p.variant & 1u) == 0; // variants 0/2 place the active racer at the point
     const unsigned active_range = (p.fixture + p.variant) % 2;
     const unsigned range_base = active_range ? 16 : 0;
     const unsigned range_last = active_range ? 31 : 15;

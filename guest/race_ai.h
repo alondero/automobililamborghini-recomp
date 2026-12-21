@@ -1,10 +1,11 @@
 #ifndef LAMBO_GUEST_RACE_AI_H
 #define LAMBO_GUEST_RACE_AI_H
 
-/* USA guest layouts for the race/AI control body at 0x8002C77C. These are
- * big-endian MIPS layouts, compiled for the guest and never cast over host
- * RDRAM. Unknown fields retain neutral names. Relocated racer/vehicle tables
- * use the port's expanded race-field storage at 0x80902000 / 0x80910000. */
+/* USA guest bindings for the race/AI control body at 0x8002C77C. All accesses
+ * compile for the big-endian MIPS guest and are never cast over host RDRAM.
+ * The recovered body uses explicit byte offsets through GUEST_FIELD; unknown
+ * fields remain unnamed. Relocated racer/vehicle tables use the port's
+ * expanded race-field storage at 0x80902000 / 0x80910000. */
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed short s16;
@@ -19,68 +20,6 @@ typedef double f64;
  * including negative offsets used by unrolled table walks. */
 #define GUEST_FIELD(base, type, offset) \
     (*(type)((u8 *)(u32)(base) + (s32)(offset)))
-
-typedef struct {
-    u8 unknown_00[2];
-    s16 field_02;
-    s16 field_04;
-    s16 field_06;
-    u8 unknown_08[4];
-    s16 range_index;   /* +0x0C: current range row */
-    s16 waypoint;      /* +0x0E: current waypoint index */
-    u8 unknown_10[4];
-    f32 field_14;
-    f32 field_18;
-    u8 unknown_1c[16];
-    s16 field_2c;
-    s16 field_2e;
-    s16 field_30;
-    s16 field_32;
-    s16 field_34;
-    u8 unknown_36[14];
-    s16 field_44;
-    u8 unknown_46[10];
-    s16 field_50;
-    u8 unknown_52[46];
-    s16 field_80;
-    u8 unknown_82[2];
-} RaceRacer;
-_Static_assert(sizeof(RaceRacer) == 0x84, "racer stride");
-_Static_assert(__builtin_offsetof(RaceRacer, range_index) == 0x0c, "racer range");
-_Static_assert(__builtin_offsetof(RaceRacer, waypoint) == 0x0e, "racer waypoint");
-_Static_assert(__builtin_offsetof(RaceRacer, field_14) == 0x14, "racer field 14");
-_Static_assert(__builtin_offsetof(RaceRacer, field_18) == 0x18, "racer field 18");
-_Static_assert(__builtin_offsetof(RaceRacer, field_44) == 0x44, "racer limit");
-_Static_assert(__builtin_offsetof(RaceRacer, field_50) == 0x50, "racer field 50");
-_Static_assert(__builtin_offsetof(RaceRacer, field_80) == 0x80, "racer event field");
-
-typedef struct {
-    u8 unknown_00[0x0c];
-    f32 field_0c;
-    f32 field_10;
-    f32 field_14;
-    f32 field_18;
-    u8 unknown_1c[8];
-} RaceCheckpoint;
-_Static_assert(sizeof(RaceCheckpoint) == 0x24, "checkpoint stride");
-
-typedef struct {
-    s16 first_waypoint;
-    s16 last_waypoint;
-    s16 previous_range;
-    s16 next_range;
-    u8 unknown_08[8];
-} RaceRange;
-_Static_assert(sizeof(RaceRange) == 0x10, "range stride");
-
-typedef struct {
-    f32 x;
-    f32 z;
-    s16 width_half;    /* +0x08: consumers use half of this stored scalar */
-    s16 event_code;    /* +0x0A: waypoint event code */
-    u8 unknown_0c[4];
-} RaceWaypoint;
-_Static_assert(sizeof(RaceWaypoint) == 0x10, "waypoint stride");
 
 /* Addresses below are USA runtime guest addresses. Racer and vehicle accesses
  * use the relocated tables; all other storage keeps its native ROM address. */
