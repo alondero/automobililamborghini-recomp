@@ -428,7 +428,7 @@ jobs:
           key: miyoo-n64recomp-${{ hashFiles('miyoo/N64RECOMP_COMMIT') }}
 
       - name: Run Miyoo host tests
-        run: python3 -m unittest tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_joybus
+        run: python3 -m unittest tests.test_gen_miyoo_recomp tests.test_opt_miyoo_recomp tests.test_miyoo_mips64 tests.test_miyoo_renderer tests.test_miyoo_joybus
 
       - name: Fetch ROM from private assets repo
         uses: actions/checkout@v4

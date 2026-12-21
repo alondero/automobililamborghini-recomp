@@ -36,4 +36,5 @@ python3 "$REPO/scripts/gen_miyoo_recomp.py" "$DIR/rom.z64" "$G"
 rm -rf "$G/funcs"; mkdir -p "$G/funcs"
 (cd "$G" && "$R" lambo.recomp.toml) > "$G/recomp.log" 2>&1 || { grep -v '^\[Info\]' "$G/recomp.log" | tail -20; exit 1; }
 grep -v '^\[Info\]' "$G/recomp.log" | tail -3
+python3 "$REPO/scripts/opt_miyoo_recomp.py" "$G/funcs"
 echo "setup: $G ready ($(ls "$G/funcs" | wc -l) files)"

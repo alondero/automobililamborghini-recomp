@@ -465,6 +465,23 @@ void hh_gfx_run_task(OSTask *task)
             }
         }
     }
+    {   /* LAMBO_STATEHASH=<n> (tests): every n-th frame, a hash of N64 RAM and of the picture on stdout. Two builds that
+         * run the game alike print the same lines. */
+        static int every SAVESTATE_EXCLUDE = -1;
+        if (every < 0) { const char *e = getenv("LAMBO_STATEHASH"); every = e ? atoi(e) : 0; }
+        if (every > 0 && hh_frames % (unsigned)every == 0) {
+            extern uint32_t *gfx_soft_get_framebuffer(int *w, int *h);
+            extern unsigned int hh_vicount;
+            const uint32_t *ram = (const uint32_t *)(uintptr_t)0x80000000u, *fb;
+            uint32_t a = 2166136261u, b = 2166136261u;
+            int w = 0, h = 0, i;
+            for (i = 0; i < 0x800000 / 4; i++) a = (a ^ ram[i]) * 16777619u;
+            fb = gfx_soft_get_framebuffer(&w, &h);
+            for (i = 0; fb && i < w * h; i++) b = (b ^ fb[i]) * 16777619u;
+            printf("STATE frame %u vi %u ram %08x picture %08x\n", (unsigned)hh_frames, hh_vicount, (unsigned)a, (unsigned)b);
+            fflush(stdout);
+        }
+    }
     {   /* LAMBO_RSPYIELD (hh_os.c): the time the kernel ran the audio and the scheduler during this task is not render */
         extern uint32_t hh_rsp_away_us;
         const uint32_t all = port_time_us() - t0;

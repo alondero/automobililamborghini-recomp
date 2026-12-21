@@ -49,7 +49,7 @@ class MiyooReleaseJobTests(unittest.TestCase):
 
     def test_setup_package_gates_and_pc_smoke_run_are_wired(self):
         self.assertIn(
-            "python3 -m unittest tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_joybus",
+            "python3 -m unittest tests.test_gen_miyoo_recomp tests.test_opt_miyoo_recomp tests.test_miyoo_mips64 tests.test_miyoo_renderer tests.test_miyoo_joybus",
             self.miyoo,
         )
         self.assertIn('miyoo/tools/setup.sh "${{ runner.temp }}/miyoo-build" "$ROM_FILENAME"', self.miyoo)
