@@ -1,4 +1,4 @@
-# Automatic pit-stops
+# Automatic pit stops
 
 Enable **Automatic pit stops** in **Enhancements**.
 It is off by default and saved as `automatic_pit_stops` in `graphics.json`.

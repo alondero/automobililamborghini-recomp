@@ -1261,6 +1261,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         endif()
         add_test(NAME lambo_frontend_settings COMMAND lambo_frontend_settings_tests
             ${CMAKE_BINARY_DIR}/frontend-settings-test-data)
+        # Separate process: the launch environment is captured once.
+        add_test(NAME lambo_frontend_settings_launch_values COMMAND lambo_frontend_settings_tests
+            ${CMAKE_BINARY_DIR}/frontend-settings-launch-test-data --launch-values)
     endif()
     # rt64's include_directories() are directory-scoped and do not propagate;
     # mirror Zelda64Recomp's include list for the game target.

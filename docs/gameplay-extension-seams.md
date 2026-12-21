@@ -169,7 +169,7 @@ If equivalent semantics cannot be demonstrated, keep it unavailable or design
 a separate capability, rather than silently approximating USA behavior.
 
 The current private pit patch uses USA bindings and relocated race records;
-see [automatic pit-stops](automatic-pit-stops.md). Stock symbol hooks, raw body
+see [automatic pit stops](automatic-pit-stops.md). Stock symbol hooks, raw body
 addresses and the six direct data symbols stay cartridge/layout-specific.
 Only validated named operations gain cross-ROM guarantees. Package game ID,
 host version and native-module ABI do not establish ROM compatibility.
@@ -193,7 +193,7 @@ These are required follow-up tests, not results from this documentation change:
    [guest-source checks](../tools/check_guest_source_mods.py). Preserve the
    current [game interface tests](../tests/test_mod_game.cpp).
 4. Guest semantics: retain the independent ROM parity and multi-update pit
-   tests documented in [automatic pit-stops](automatic-pit-stops.md#verification),
+   tests documented in [automatic pit stops](automatic-pit-stops.md#verification),
    including live disable, both slots and invalid slots. A public wrapper test
    alone is not proof of service behavior or visual correctness.
 5. Regional acceptance: #338 supplies per-ROM identity and matching adapter

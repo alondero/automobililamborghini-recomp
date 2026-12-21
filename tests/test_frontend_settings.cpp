@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <cstdlib>
 #include "lambo_config.h"
+#include "lambo_settings_revision.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
 #include "lambo_steering.h"
@@ -137,11 +138,97 @@ static void benchmark_hidden_settings() {
     }
 }
 
+// A launch-time override must reach the page without being saved by an Apply that
+// did not touch it. Also covers a startup file whose values all have names.
+static void check_launch_values(const std::filesystem::path& path) {
+    std::filesystem::remove_all(path);
+    std::filesystem::create_directories(path);
+    lambo::paths::set_executable_dir(path);
+    lambo::paths::set_portable_forced(true);
+    recomp::register_config_path(path);
+    const nlohmann::json initial = {{"menu_stick_sensitivity", 1.2}, {"slip_rumble", false}, {"show_launcher", false},
+        {"no_lod", true}, {"no_lod_circuit", {true, true, true, false, false, false}}, {"draw_distance", 1.5}};
+    { std::ofstream file(path / "graphics.json"); file << initial; }
+    set_environment("LAMBO_MENU_STICK_SENSITIVITY", "2.0");
+    set_environment("LAMBO_PLAYER_CONFIG", (path / "player.json").string());
+    lambo::config::load_and_apply_graphics();
+    lambo::ui::create_frontend_settings([] { recompui::config::create_mods_tab(); });
+
+    // A layout that misnames or repeats a row fails at startup and changes nothing.
+    const auto rejects = [](std::vector<recompui::config::OptionLayout> options) {
+        const auto before = recompui::config::get_tab_layout("enhancements").sections.size();
+        try {
+            recompui::config::set_tab_layout("enhancements", {"", {{"Broken", std::move(options)}}});
+        } catch (const std::runtime_error&) {
+            return recompui::config::get_tab_layout("enhancements").sections.size() == before;
+        }
+        return false;
+    };
+    require(rejects({{"no_such_option"}}), "a layout accepted an unknown option");
+    require(rejects({{"race_cars"}, {"race_cars"}}), "a layout accepted a repeated option");
+
+    recompui::config::finalize();
+    lambo::ui::refresh_frontend_settings(true);
+    auto& general = recompui::config::get_general_config();
+    const auto stored = [&] {
+        lambo::config::flush_pending_graphics_updates();
+        nlohmann::json saved;
+        std::ifstream file(path / "graphics.json");
+        file >> saved;
+        return saved;
+    };
+    require(std::get<double>(general.get_option_value("menu_stick_sensitivity")) == 200.0,
+            "the page does not show the launch-time stick override");
+    const double rumble = std::get<double>(general.get_option_value("rumble_strength"));
+    general.set_option_value("rumble_strength", rumble == 50.0 ? 60.0 : 50.0);
+    const auto revision = lambo::settings::revision();
+    require(general.save_config(), "unrelated General Apply failed");
+    require(lambo::settings::revision() == revision, "unrelated General Apply called a port setter");
+    general.set_option_value("name", std::string("RACER"));
+    require(general.save_config(), "player name Apply failed");
+    const auto after_apply = stored();
+    for (const char* key : {"menu_stick_sensitivity", "slip_rumble", "show_launcher"})
+        require(after_apply.at(key) == initial.at(key), "unrelated General Apply rewrote a stored setting");
+    // Editing the option itself is a real change and is saved.
+    general.set_option_value("menu_stick_sensitivity", 150.0);
+    require(general.save_config() && stored().at("menu_stick_sensitivity") == 1.5, "stick sensitivity edit was not saved");
+
+    // No Custom entry was offered. An unnamed value that appears later selects no
+    // entry, is not overwritten by showing the page, and gives way to a pick.
+    auto& enhancements = recompui::config::get_config("enhancements");
+    const auto selected = [&](const char* id) {
+        const auto index = enhancements.get_config_schema().options_by_id.at(id);
+        const auto value = std::get<uint32_t>(enhancements.get_option_value(id));
+        std::string key;
+        for (const auto& entry : enhancements.get_option_config<recomp::config::ConfigOptionEnum>(index).options) {
+            require(entry.key != "Custom", "Custom was offered without a hand-edited value");
+            if (entry.value == value) key = entry.key;
+        }
+        return key;
+    };
+    require(selected("track_detail") == "Enhanced" && selected("draw_distance") == "Far", "startup choices");
+    lambo::config::set_no_lod_circuit(4, true);
+    lambo::config::set_global_draw_distance(2.25);
+    lambo::ui::refresh_frontend_settings();
+    require(selected("track_detail").empty() && selected("draw_distance").empty(), "an unnamed value was shown as a named one");
+    require(lambo::config::no_lod_circuit(4) && lambo::config::global_draw_distance() == 2.25,
+            "showing an unnamed value overwrote it");
+    enhancements.set_option_value("track_detail", uint32_t(1));
+    enhancements.set_option_value("draw_distance", uint32_t(1));
+    require(!lambo::config::no_lod_circuit(4) && lambo::config::global_draw_distance() == 1.5,
+            "a named choice did not replace an unnamed value");
+    std::cout << "PASS launch-time overrides, unrelated Apply, unnamed values and layout validation\n";
+}
+
 int main(int argc, char** argv) {
     try {
-        require(argc == 2 || (argc == 3 && std::string(argv[2]) == "--benchmark"),
-                "pass an isolated test directory, optionally followed by --benchmark");
+        require(argc == 2 || (argc == 3 && (std::string(argv[2]) == "--benchmark" || std::string(argv[2]) == "--launch-values")),
+                "pass an isolated test directory, optionally followed by --benchmark or --launch-values");
         const std::filesystem::path path = argv[1];
+        if (argc == 3 && std::string(argv[2]) == "--launch-values") {
+            check_launch_values(path);
+            return 0;
+        }
         std::filesystem::create_directories(path);
         lambo::paths::set_executable_dir(path);
         lambo::paths::set_portable_forced(true);

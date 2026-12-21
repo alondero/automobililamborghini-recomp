@@ -74,6 +74,8 @@ size_t window_preset_option_index(const Config& page, uint32_t value) {
 // no_lod_circuit (six entries). A hand-edited circuit list matches neither named
 // level. graphics.json is only read at startup, so such a list is known when the
 // page is built: Custom is offered then, and picking it again restores the list.
+// Nothing changes the list to an unnamed one later. If something did, the page would
+// show no level as selected, and would write nothing until the player picks one.
 enum class TrackDetail : uint32_t { Original, Enhanced, Maximum, Custom };
 constexpr std::array<bool, 6> kEnhancedCircuits{true, true, true, false, false, false};
 constexpr std::array<bool, 6> kMaximumCircuits{true, true, true, true, true, true};
@@ -181,8 +183,9 @@ bool syncing_from_port = false;
 void sync_value(Config& page, const std::string& id, ConfigValueVariant value) {
     if (page.get_option_value(id) == value) return;
     struct Scope {
+        const bool previous = syncing_from_port;
         Scope() { syncing_from_port = true; }
-        ~Scope() { syncing_from_port = false; }
+        ~Scope() { syncing_from_port = previous; }
     } scope;
     page.update_option_value(id, value);
     if (page.requires_confirmation) page.apply_option_value(id);
@@ -247,6 +250,8 @@ void set_rt_shadows_with_feedback(bool enabled) {
     }
 }
 
+// Apply walks every option on a page, but the framework reports Permanent only for
+// an option whose value changed. An unrelated Apply therefore writes nothing here.
 bool committed(OptionChangeContext context) {
     return context == OptionChangeContext::Permanent && !syncing_from_port;
 }
@@ -398,7 +403,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     auto& general = settings::create_general_tab({.has_rumble_strength = true, .has_gyro_sensitivity = false, .has_mouse_sensitivity = false});
     general.requires_confirmation = true;
     text(general, "name", "Player Name", lambo::player::saved_name(), [](std::string name) {
-        // save_config() re-applies every option, so publish only a real change.
+        // The pre-save callback already wrote an applied edit; do not write it twice.
         if (name != lambo::player::saved_name()) lambo::player::set_saved_name(name);
     }, std::string{player_name_description}, update_player_name_validation_description);
     general.set_validation_callback([] {

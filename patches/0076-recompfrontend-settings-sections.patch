@@ -196,7 +196,7 @@ diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/
          break;
      }
      case EventType::MenuAction: {
-@@ -190,64 +208,167 @@ void ConfigPageOptionsMenu::render_config_options() {
+@@ -190,66 +208,175 @@ void ConfigPageOptionsMenu::render_config_options() {
          bound_set_option_value = [this](const std::string &option_id, recomp::config::ConfigValueVariant value) {
              this->on_set_option_value(option_id, value);
          };
@@ -254,6 +254,7 @@ diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/
 +        const auto &schema = config->get_config_schema();
 +        const auto &layout = get_layout().sections;
 +
++        scroll_to_section.reset();
 +        sections.clear();
 +        sections.resize(layout.size() + 1);
 +        std::unordered_set<size_t> placed;
@@ -283,7 +284,7 @@ diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/
 +                render_config_option(sections[rest].body, i);
 +                sections[rest].option_indices.push_back(i);
 +            }
-         }
++        }
 +        update_section_visibility();
 +    }
 +}
@@ -357,7 +358,8 @@ diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/
 +
 +void ConfigPageOptionsMenu::refresh_option_state(ConfigOptionElement *element) {
 +    // Showing an option enables it, so its disabled state must be applied last.
-+    // A hidden option stays disabled to keep it out of navigation.
++    // A hidden option stays disabled to keep it out of navigation. So does every
++    // option in a closed section: a disabled parent overrides set_enabled(true).
 +    element->update_hidden();
 +    if (!element->get_hidden()) {
 +        element->update_disabled();
@@ -368,8 +370,12 @@ diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/
 +    if (!scroll_to_section || scroll_delay_updates-- > 0) {
 +        return;
 +    }
-+    const Section &section = sections[*scroll_to_section];
++    const size_t section_index = *scroll_to_section;
 +    scroll_to_section.reset();
++    if (section_index >= sections.size() || sections[section_index].toggle == nullptr) {
++        return;
++    }
++    const Section &section = sections[section_index];
 +    // Reveal as much of the section as fits, and keep its button on screen.
 +    section.body->scroll_into_view();
 +    section.toggle->scroll_into_view();
@@ -384,10 +390,10 @@ diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/
 +        section.root->set_display(visible ? Display::Block : Display::None);
 +        if (section.toggle != nullptr) {
 +            section.toggle->set_enabled(visible);
-+        }
-+    }
-+}
-+
+         }
+     }
+ }
+ 
 +ConfigOptionElement *ConfigPageOptionsMenu::render_config_option(Element *parent, size_t option_index) {
 +    ContextId context = recompui::get_current_context();
 +    const auto &config_option = config->get_option(option_index);
@@ -412,13 +418,15 @@ diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/
 +        default:
 +            assert(false && "Unknown config option type");
 +            return nullptr;
-     }
++    }
 +    refresh_option_state(element);
 +    config_option_elements.push_back(element);
 +    return element;
- }
- 
++}
++
  void ConfigPageOptionsMenu::on_option_hover(const std::string &option_id) {
+     if (description_container) {
+         description_option_id = option_id;
 diff --git a/recompui/src/config/ui_config_page_options_menu.h b/recompui/src/config/ui_config_page_options_menu.h
 --- a/recompui/src/config/ui_config_page_options_menu.h
 +++ b/recompui/src/config/ui_config_page_options_menu.h
