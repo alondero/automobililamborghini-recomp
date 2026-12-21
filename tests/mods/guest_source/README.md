@@ -12,8 +12,9 @@ builder entry/return hooks and both read-only probe outputs. This exercises
 active updater helpers and host query/observer calls after runtime
 regeneration. The race also needs two completed entry/return pairs on the 2D
 dispatcher `func_80050860` and on the race frame `func_800030F8` that owns the
-other race calls. Separate packages attempt ordinary replacements of
-each of the eight guest-source functions and must be rejected as base-recomp
+other race calls. The vehicle physics body `func_8001EC1C` must complete twelve
+pairs without nesting, each entered with a valid vehicle index. Separate packages attempt ordinary replacements of
+each of the nine guest-source functions and must be rejected as base-recomp
 conflicts.
 
 Build with the same Zig and pinned RecompModTool used by the port, then run
@@ -71,6 +72,11 @@ the native rumble request `func_8006A8B4`, which had no base-table entry, so the
 runtime could not regenerate the body. With that entry registered all nine cases
 passed. The hook case reached 600 VIs, 251 swaps and race state 8, and exited
 normally.
+
+On 2026-12-21 the set grew to ten cases with `func_8001EC1C` at USA
+`0x8001E01C`. All ten passed against a Linux GCC build from `build.sh` with the
+same ROM, Zig 0.13.0 and the pinned RecompModTool. The replacement package was
+rejected as a base-recomp conflict naming that entry.
 
 
 ## Normal menu traversal

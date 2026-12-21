@@ -47,6 +47,7 @@ void register_overlays() {
             {func_8000A6C0, 0x80009ac0u, 0x49a8},
             {func_80050860, 0x8004fc60u, 0x3dec},
             {func_800030F8, 0x800024f8u, 0x2f20},
+            {func_8001EC1C, 0x8001e01cu, 0x6aa4},
         };
         // Native services that guest source calls. Regenerating a hooked guest
         // body resolves its calls through this table, so each needs an entry.

@@ -95,3 +95,12 @@ status = "behavioral"
 source = "guest/game_flow.c"
 documentation = "docs/game-flow-source.md"
 verification = "17,194 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8001EC1C"
+label = "USA vehicle physics"
+unit = "vehicle-physics"
+status = "behavioral"
+source = "guest/vehicle_physics.c"
+documentation = "docs/vehicle-physics-source.md"
+verification = "8,856 deterministic ROM-oracle updates"

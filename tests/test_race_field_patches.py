@@ -26,18 +26,20 @@ class RaceFieldPatchTests(unittest.TestCase):
         def digest(rows):
             return hashlib.sha256('\n'.join(f'{pc:08x}:{word:08x}' for _,pc,word,_ in rows).encode()).hexdigest()
         fingerprint = digest(refs)
-        # Compiled pit, vehicle, race/AI, scene-builder, 2D dispatcher and race
-        # frame source now own their relocated fields. All remaining
+        # Compiled pit, vehicle, race/AI, scene-builder, 2D dispatcher, race
+        # frame and vehicle physics source now own their relocated fields. All remaining
         # hook/instruction records match the pre-migration map.
         names = {name for name, _, _ in functions}
         self.assertNotIn('func_8006B470', names)
         self.assertNotIn('func_80019D20', names)
         self.assertNotIn('func_8002D37C', names)
         self.assertNotIn('func_8000A6C0', names)
-        self.assertEqual(fingerprint, '6c93656e3b2f4dc14d4b5fc4dcc1ce0fd5326eb96c0c1e0c1fe0ba66d0f60c53')
-        # The scene builder's 88, the 2D dispatcher's 103 and the race frame
-        # state machine's 52 references are the only ones that left.
-        owned = {'func_8000A6C0': 88, 'func_80050860': 103, 'func_800030F8': 52}
+        self.assertEqual(fingerprint, '3d3885029c8a85d1e780e30a8bddb107f45218dfb1d6047c0ac4587f0bbdc30e')
+        # The scene builder's 88, the 2D dispatcher's 103, the race frame
+        # state machine's 52 and vehicle physics' 174 references are the only
+        # ones that left.
+        owned = {'func_8000A6C0': 88, 'func_80050860': 103, 'func_800030F8': 52,
+                 'func_8001EC1C': 174}
         for name, count in owned.items():
             restored = [(f['name'], f['vram'], f['size']) for section in symbols['section']
                         for f in section['functions']
@@ -63,4 +65,5 @@ class RaceFieldPatchTests(unittest.TestCase):
         # The pause-menu restart marker is a guest call now.
         self.assertNotIn(0x800032B0, hooks)
         self.assertNotIn('func_800030F8', names)
+        self.assertNotIn('func_8001EC1C', names)
         self.assertEqual(hooks[0x800553AC], '{ ctx->r24 &= 7; }')

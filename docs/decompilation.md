@@ -247,7 +247,8 @@ be added later, but must not be invented just to make the map look complete.
 The current complete replacements are the pit-stop handler, both vehicle
 selection handlers, the pre-race menu input handler, the linked-object vehicle
 updater, the USA race/AI control body, the USA scene builder, the USA
-per-frame 2D dispatcher, and the USA race frame state machine. Their
+per-frame 2D dispatcher, the USA race frame state machine, and the USA vehicle
+physics body. Their
 evidence pages are linked from the report and from the registry. They are behavioral source, not byte-matched
 preservation.
 

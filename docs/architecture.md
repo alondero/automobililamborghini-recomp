@@ -35,8 +35,9 @@ Guest source replacements include the [pit handler](automatic-pit-stops.md),
 [vehicle selectors](guest-vehicle-select.md), [menu input](menu-input.md),
 [vehicle update](vehicle-source.md), [race/AI control](race-ai-source.md),
 the [scene builder](scene-builder-source.md), the
-[2D dispatcher](hud-dispatch-source.md) and the
-[race frame state machine](game-flow-source.md).
+[2D dispatcher](hud-dispatch-source.md), the
+[race frame state machine](game-flow-source.md) and
+[vehicle physics](vehicle-physics-source.md).
 The [decompilation approach](decompilation.md)
 defines their long-term measurement and preservation direction.
 `guest/` C is compiled to MIPS by Clang/LLD and passed through N64Recomp.
