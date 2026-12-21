@@ -51,6 +51,7 @@ enum VkResult {
     VK_ERROR_OUT_OF_DEVICE_MEMORY = -2,
     VK_ERROR_OUT_OF_HOST_MEMORY = -1,
     VK_ERROR_DEVICE_LOST = -4,
+    VK_ERROR_INITIALIZATION_FAILED = -3,
     VK_ERROR_SURFACE_LOST_KHR = -1000000000,
     VK_ERROR_NATIVE_WINDOW_IN_USE_KHR = -1000000001,
     VK_SUBOPTIMAL_KHR = 1000001003,
@@ -62,8 +63,8 @@ enum VkStructureType {
     VK_STRUCTURE_TYPE_PRESENT_ID_KHR = 1000294000,
     VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR = 1000008000,
 };
-enum VkFormat { VK_FORMAT_UNDEFINED = 0, VK_FORMAT_R8G8B8A8_UNORM = 37, VK_FORMAT_B8G8R8A8_UNORM = 44 };
-enum VkColorSpaceKHR { VK_COLOR_SPACE_SRGB_NONLINEAR_KHR = 0, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT = 1000104002 };
+enum VkFormat { VK_FORMAT_UNDEFINED = 0, VK_FORMAT_R8G8B8A8_UNORM = 37, VK_FORMAT_B8G8R8A8_UNORM = 44, VK_FORMAT_A2B10G10R10_UNORM_PACK32 = 64 };
+enum VkColorSpaceKHR { VK_COLOR_SPACE_SRGB_NONLINEAR_KHR = 0, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT = 1000104002, VK_COLOR_SPACE_HDR10_ST2084_EXT = 1000104008 };
 enum VkPresentModeKHR {
     VK_PRESENT_MODE_IMMEDIATE_KHR = 0,
     VK_PRESENT_MODE_MAILBOX_KHR = 1,
@@ -447,7 +448,8 @@ VkResult vkCreateAndroidSurfaceKHR(VkInstance, const VkAndroidSurfaceCreateInfoK
 
 namespace plume {
     typedef int RenderWindow;
-    enum class RenderFormat { UNKNOWN, R8G8B8A8_UNORM, B8G8R8A8_UNORM };
+    enum class RenderFormat { UNKNOWN, R8G8B8A8_UNORM, B8G8R8A8_UNORM, R10G10B10A2_UNORM };
+    enum class RenderSwapChainColorSpace { SRGB, SCRGB_LINEAR, HDR10_ST2084 };
     enum class RenderTextureDimension { UNKNOWN, TEXTURE_2D };
     namespace RenderTextureFlag {
         enum Bits : uint32_t { NONE = 0, RENDER_TARGET = 1 };
@@ -488,6 +490,8 @@ namespace plume {
         virtual RenderWindow getWindow() const = 0;
         virtual bool isEmpty() const = 0;
         virtual uint32_t getRefreshRate() const = 0;
+        virtual void setHdrRequested(bool) { }
+        virtual RenderSwapChainColorSpace getColorSpace() const { return RenderSwapChainColorSpace::SRGB; }
     };
 
     struct VulkanInterface { VkInstance instance = 1; };
@@ -537,6 +541,7 @@ namespace plume {
         switch (format) {
         case RenderFormat::R8G8B8A8_UNORM: return VK_FORMAT_R8G8B8A8_UNORM;
         case RenderFormat::B8G8R8A8_UNORM: return VK_FORMAT_B8G8R8A8_UNORM;
+        case RenderFormat::R10G10B10A2_UNORM: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
         default: return VK_FORMAT_UNDEFINED;
         }
     }

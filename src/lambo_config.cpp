@@ -104,6 +104,12 @@ std::atomic_bool g_rt_shadows{false};
 std::atomic<int> g_rt_shadow_rays{8};
 std::atomic<double> g_rt_shadow_softness{0.5};
 
+// HDR display output (see lambo_config.h). Off is the default.
+std::atomic_bool g_hdr{false};
+std::atomic<double> g_hdr_paper_white{200.0};
+std::atomic<int> g_hdr_peak_brightness{0};
+std::atomic<double> g_hdr_highlights{0.5};
+
 int snap_shadow_rays(int rays) {
     if (rays <= 6) return 4;
     if (rays <= 12) return 8;
@@ -115,11 +121,21 @@ double clamp_shadow_softness(double degrees) {
     return degrees > 5.0 ? 5.0 : degrees;
 }
 
+// Any positive peak keeps a real limit; only zero or less means automatic.
+int snap_hdr_peak(int nits) {
+    if (nits <= 0) return 0;
+    int nearest = 0;
+    for (const int choice : lambo::config::kHdrPeakChoices) {
+        if (choice != 0 && (nearest == 0 || std::llabs((long long)choice - nits) < std::llabs((long long)nearest - nits))) nearest = choice;
+    }
+    return nearest;
+}
+
 // This plain snapshot is written before game/render threads start and read by
 // hot hooks; any later write would race those readers. Environment overrides are
 // launch options while the JSON-backed atomics below them remain live.
 struct EnvironmentOverrides {
-    std::optional<bool> fog_match, sky_match, no_lod, rt_shadows;
+    std::optional<bool> fog_match, sky_match, no_lod, rt_shadows, hdr;
     std::optional<double> fog_scale, draw_distance, camera_distance,
                           camera_height, camera_fov, menu_stick;
 } g_environment;
@@ -140,6 +156,7 @@ void capture_environment_overrides() {
         .sky_match = environment_bool("LAMBO_SKY_MATCH_1P"),
         .no_lod = environment_bool("LAMBO_NO_LOD"),
         .rt_shadows = environment_bool("LAMBO_RT_SHADOWS"),
+        .hdr = environment_bool("LAMBO_HDR"),
         .fog_scale = environment_number("LAMBO_FOG_SCALE"),
         .draw_distance = environment_number("LAMBO_DRAW_DISTANCE"),
         .camera_distance = environment_number("LAMBO_CAMERA_DISTANCE_SCALE"),
@@ -238,6 +255,10 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"rt_shadows", g_rt_shadows.load()},
         {"rt_shadow_rays", g_rt_shadow_rays.load()},
         {"rt_shadow_softness", g_rt_shadow_softness.load()},
+        {"hdr", g_hdr.load()},
+        {"hdr_paper_white", g_hdr_paper_white.load()},
+        {"hdr_peak_brightness", g_hdr_peak_brightness.load()},
+        {"hdr_highlights", g_hdr_highlights.load()},
         {"show_launcher", g_show_launcher.load()},
     });
     return result;
@@ -286,6 +307,10 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     bool rt_shadows = g_rt_shadows.load();
     int rt_shadow_rays = g_rt_shadow_rays.load();
     double rt_shadow_softness = g_rt_shadow_softness.load();
+    bool hdr = g_hdr.load();
+    double hdr_paper_white = g_hdr_paper_white.load();
+    int hdr_peak_brightness = g_hdr_peak_brightness.load();
+    double hdr_highlights = g_hdr_highlights.load();
     from_or_default(j, "widescreen_fog_match", widescreen_fog_match);
     from_or_default(j, "widescreen_sky_match", widescreen_sky_match);
     from_or_default(j, "no_lod", no_lod);
@@ -307,6 +332,10 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "rt_shadows", rt_shadows);
     from_or_default(j, "rt_shadow_rays", rt_shadow_rays);
     from_or_default(j, "rt_shadow_softness", rt_shadow_softness);
+    from_or_default(j, "hdr", hdr);
+    from_or_default(j, "hdr_paper_white", hdr_paper_white);
+    from_or_default(j, "hdr_peak_brightness", hdr_peak_brightness);
+    from_or_default(j, "hdr_highlights", hdr_highlights);
     g_widescreen_fog_match.store(widescreen_fog_match);
     g_widescreen_sky_match.store(widescreen_sky_match);
     g_no_lod.store(no_lod);
@@ -328,6 +357,10 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_rt_shadows.store(rt_shadows);
     g_rt_shadow_rays.store(snap_shadow_rays(rt_shadow_rays));
     g_rt_shadow_softness.store(clamp_shadow_softness(rt_shadow_softness));
+    g_hdr.store(hdr);
+    g_hdr_paper_white.store(std::clamp(hdr_paper_white, 80.0, 500.0));
+    g_hdr_peak_brightness.store(snap_hdr_peak(hdr_peak_brightness));
+    g_hdr_highlights.store(std::clamp(hdr_highlights, 0.0, 1.0));
     // Sanity-bound the size read from the file: below the N64 framebuffer is
     // useless, above 8K is a typo -- either way the window could not be created
     // and the port would run permanently headless, so reset to defaults instead.
@@ -832,6 +865,47 @@ void set_rt_shadow_softness(double degrees) {
     g_rt_shadow_softness.store(clamp_shadow_softness(degrees));
     lambo::settings::changed();
     save_graphics_updates({{"rt_shadow_softness", g_rt_shadow_softness.load()}});
+}
+
+bool hdr() {
+    if (g_environment.hdr) return *g_environment.hdr;
+    return g_hdr.load();
+}
+
+void set_hdr(bool enabled) {
+    g_hdr.store(enabled);
+    lambo::settings::changed();
+    save_graphics_updates({{"hdr", enabled}});
+}
+
+double hdr_paper_white() {
+    return g_hdr_paper_white.load();
+}
+
+void set_hdr_paper_white(double nits) {
+    g_hdr_paper_white.store(std::clamp(nits, 80.0, 500.0));
+    lambo::settings::changed();
+    save_graphics_updates({{"hdr_paper_white", g_hdr_paper_white.load()}});
+}
+
+int hdr_peak_brightness() {
+    return g_hdr_peak_brightness.load();
+}
+
+void set_hdr_peak_brightness(int nits) {
+    g_hdr_peak_brightness.store(snap_hdr_peak(nits));
+    lambo::settings::changed();
+    save_graphics_updates({{"hdr_peak_brightness", g_hdr_peak_brightness.load()}});
+}
+
+double hdr_highlights() {
+    return g_hdr_highlights.load();
+}
+
+void set_hdr_highlights(double strength) {
+    g_hdr_highlights.store(std::clamp(strength, 0.0, 1.0));
+    lambo::settings::changed();
+    save_graphics_updates({{"hdr_highlights", g_hdr_highlights.load()}});
 }
 
 double global_draw_distance() {

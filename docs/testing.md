@@ -75,7 +75,7 @@ checkouts, fetches the pinned Android SDL source, checks the complete branch
 diff, then runs:
 
 ~~~text
-python tools/run_host_tests.py --require tests.test_patch_composability --require tests.test_rt64_tmem_copy --require tests.test_rt_shadow_capture --require tests.test_vulkan_descriptor_pool --require tests.test_vulkan_mapped_memory --require tests.test_vulkan_texture_readback --require tests.test_vulkan_clear_bounds --require tests.test_vulkan_shader_nonuniform --require tests.test_android_swapchain_format --require tests.test_android_sdl_surface --require tests.test_vulkan_swapchain --require tests.test_android_presentation_lifecycle --require tests.test_android_activity_lifecycle
+python tools/run_host_tests.py --require tests.test_patch_composability --require tests.test_rt64_tmem_copy --require tests.test_rt_shadow_capture --require tests.test_vulkan_descriptor_pool --require tests.test_vulkan_mapped_memory --require tests.test_vulkan_texture_readback --require tests.test_vulkan_clear_bounds --require tests.test_vulkan_shader_nonuniform --require tests.test_android_swapchain_format --require tests.test_android_sdl_surface --require tests.test_vulkan_swapchain --require tests.test_d3d12_swapchain_hdr --require tests.test_hdr_output_curve --require tests.test_android_presentation_lifecycle --require tests.test_android_activity_lifecycle
 ~~~
 
 Skipping a test in a required module, or failing to discover the module,

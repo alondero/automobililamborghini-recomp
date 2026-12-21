@@ -1,0 +1,638 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 163797e..0145d28 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -410,6 +410,7 @@ set (SOURCES
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_buffer_uploader.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_framebuffer_renderer.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_geometry_mode.cpp"
++    "${PROJECT_SOURCE_DIR}/src/render/rt64_hdr_output.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_look_at_processor.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_native_target.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_optimus.cpp"
+@@ -592,6 +593,7 @@ build_compute_shader(rt64 "src/shaders/RSPWorldCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/RSPSmoothNormalCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/RSPVertexTestZCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/RSPVertexTestZCS.hlsl" "src/shaders/RSPVertexTestZCSMS.hlsl" "-D MULTISAMPLING")
++build_pixel_shader(  rt64 "src/shaders/HdrOutputPS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth2XPS.hlsl" "-D SAMPLES_2X")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth4XPS.hlsl" "-D SAMPLES_4X")
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+index 6f63620..233e8c3 100644
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -95,6 +95,16 @@ namespace RT64 {
+         presentThread = new std::thread(&PresentQueue::threadLoop, this);
+     }
+ 
++    void PresentQueue::setHdrSettings(const HdrOutputSettings &settings) {
++        const std::scoped_lock lock(hdrSettingsMutex);
++        hdrSettings = settings;
++    }
++
++    HdrOutputSettings PresentQueue::getHdrSettings() {
++        const std::scoped_lock lock(hdrSettingsMutex);
++        return hdrSettings;
++    }
++
+     void PresentQueue::threadPresent(const Present &present, bool &swapChainValid) {
+         FramebufferManager &fbManager = ext.sharedResources->framebufferManager;
+         RenderTargetManager &targetManager = ext.sharedResources->renderTargetManager;
+@@ -317,7 +327,22 @@ namespace RT64 {
+                 RenderCommandList *commandList = ext.presentGraphicsWorker->commandList.get();
+                 commandList->begin();
+                 commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(swapChainTexture, RenderTextureLayout::COLOR_WRITE));
+-                
++
++                // Pipelines that draw the game and the interface only match an SDR swap chain.
++                const RenderSwapChainColorSpace colorSpace = ext.swapChain->getColorSpace();
++                const bool hdr = (colorSpace != RenderSwapChainColorSpace::SRGB);
++                RenderFramebuffer *gameFramebuffer = swapChainFramebuffer;
++                RenderFramebuffer *overlayFramebuffer = swapChainFramebuffer;
++                if (hdr) {
++                    if (hdrOutput == nullptr) {
++                        hdrOutput = std::make_unique<HdrOutput>();
++                    }
++
++                    hdrOutput->begin(ext.device, commandList, ext.swapChain->getWidth(), ext.swapChain->getHeight());
++                    gameFramebuffer = hdrOutput->gameFramebuffer.get();
++                    overlayFramebuffer = hdrOutput->overlayFramebuffer.get();
++                }
++
+                 VIRenderer::RenderParams renderParams;
+                 if (colorTarget != nullptr) {
+                     renderParams.device = ext.device;
+@@ -330,6 +355,7 @@ namespace RT64 {
+                     renderParams.filtering = filtering;
+                     renderParams.vi = &present.screenVI;
+                     renderParams.removeBlackBorders = removeBlackBorders;
++                    renderParams.hdrLayer = hdr;
+ 
+                     const bool useDownsampling = (colorTarget->downsampleMultiplier > 1);
+                     if (useDownsampling) {
+@@ -347,7 +373,7 @@ namespace RT64 {
+                     }
+                 }
+                 
+-                commandList->setFramebuffer(swapChainFramebuffer);
++                commandList->setFramebuffer(gameFramebuffer);
+                 commandList->clearColor();
+ 
+                 if (renderParams.texture != nullptr) {
+@@ -370,8 +396,12 @@ namespace RT64 {
+                 }
+ 
+                 RenderHookDraw *drawHook = GetRenderHookDraw();
++                if (hdr) {
++                    commandList->setFramebuffer(overlayFramebuffer);
++                }
++
+                 if (drawHook != nullptr) {
+-                    drawHook(commandList, swapChainFramebuffer);
++                    drawHook(commandList, overlayFramebuffer);
+                 }
+ 
+                 {
+@@ -379,7 +409,11 @@ namespace RT64 {
+                     if (inspector != nullptr) {
+                         inspector->draw(commandList);
+                     }
+-                    
++
++                    if (hdr) {
++                        hdrOutput->compose(commandList, ext.shaderLibrary, swapChainFramebuffer, colorSpace, ext.swapChain->getDisplayPeakNits(), getHdrSettings());
++                    }
++
+                     commandList->barriers(RenderBarrierStage::NONE, RenderTextureBarrier(swapChainTexture, RenderTextureLayout::PRESENT));
+                     commandList->end();
+                     const RenderCommandList *commandList = ext.presentGraphicsWorker->commandList.get();
+@@ -484,10 +518,25 @@ namespace RT64 {
+             for (auto &framebuffer : swapChainFramebuffers) framebuffer.release();
+             for (auto &semaphore : drawSemaphores) semaphore.release();
+             acquiredSemaphore.release();
++            hdrOutput.release();
+         }
+         swapChainFramebuffers.clear();
+         drawSemaphores.clear();
+         acquiredSemaphore.reset();
++        hdrOutput.reset();
++    }
++
++    void PresentQueue::reportHdrStatus() {
++        // Report every change, including a request the display did not grant.
++        const RenderSwapChainColorSpace colorSpace = ext.swapChain->getColorSpace();
++        const std::string hdrStatus = (colorSpace == RenderSwapChainColorSpace::HDR10_ST2084) ? "HDR10" :
++            (colorSpace == RenderSwapChainColorSpace::SCRGB_LINEAR) ? "scRGB" :
++            !hdrRequested ? "off" :
++            ext.shaderLibrary->hdrOutputSupported ? "unavailable on this display" : "unavailable on this device";
++        if (hdrStatus != lastHdrStatus) {
++            fprintf(stderr, "HDR output: %s (reported peak %.0f nits).\n", hdrStatus.c_str(), ext.swapChain->getDisplayPeakNits());
++            lastHdrStatus = hdrStatus;
++        }
+     }
+ 
+     void PresentQueue::threadResize(bool &swapChainValid) {
+@@ -504,8 +553,14 @@ namespace RT64 {
+         swapChainFramebuffers.clear();
+         drawSemaphores.clear();
+         acquiredSemaphore.reset();
++        hdrOutput.reset();
++
+         swapChainValid = ext.swapChain->resize();
+ 
++        if (swapChainValid) {
++            reportHdrStatus();
++        }
++
+         // A failed present may leave a signalled, unconsumed semaphore. Allocate fresh
+         // synchronization objects after the drain, including on a failed recreation.
+         acquiredSemaphore = ext.device->createCommandSemaphore();
+@@ -549,6 +604,8 @@ namespace RT64 {
+ 
+             if (processCursor >= 0) {
+                 std::unique_lock<std::mutex> threadLock(threadMutex);
++                hdrRequested = getHdrSettings().enabled;
++                ext.swapChain->setHdrRequested(hdrRequested && ext.shaderLibrary->hdrOutputSupported);
+                 const bool needsResize = ext.swapChain->needsResize() || !swapChainValid;
+                 if (needsResize) {
+                     threadResize(swapChainValid);
+diff --git a/src/hle/rt64_present_queue.h b/src/hle/rt64_present_queue.h
+index cd648d2..ceb6777 100644
+--- a/src/hle/rt64_present_queue.h
++++ b/src/hle/rt64_present_queue.h
+@@ -6,6 +6,7 @@
+ 
+ #include "common/rt64_profiling_timer.h"
+ #include "gui/rt64_inspector.h"
++#include "render/rt64_hdr_output.h"
+ #include "render/rt64_vi_renderer.h"
+ 
+ #include "rt64_application_window.h"
+@@ -54,6 +55,11 @@ namespace RT64 {
+         std::unique_ptr<RenderCommandSemaphore> acquiredSemaphore;
+         std::vector<std::unique_ptr<RenderCommandSemaphore>> drawSemaphores;
+         std::unique_ptr<VIRenderer> viRenderer;
++        std::unique_ptr<HdrOutput> hdrOutput; // Only while presenting HDR.
++        HdrOutputSettings hdrSettings; // Guarded by hdrSettingsMutex.
++        std::mutex hdrSettingsMutex;
++        std::string lastHdrStatus = "off";
++        bool hdrRequested = false; // Only used by the present thread.
+         std::unique_ptr<Inspector> inspector;
+         ProfilingTimer presentProfiler = ProfilingTimer(120);
+         Timestamp presentTimestamp;
+@@ -68,12 +74,16 @@ namespace RT64 {
+         void waitForIdle();
+         void waitForPresentId(uint64_t waitId);
+         void setup(const External &ext);
++        // Can be called from any thread. Applies from the next present.
++        void setHdrSettings(const HdrOutputSettings &settings);
++        HdrOutputSettings getHdrSettings();
+         void threadPresent(const Present &present, bool &swapChainValid);
+         void skipInterpolation();
+         void notifyPresentId(const Present &present);
+         void threadAdvanceBarrier();
+         bool threadAcquire(uint32_t &swapChainIndex, bool &swapChainValid);
+         void releaseSwapChainResources();
++        void reportHdrStatus();
+         void threadResize(bool &swapChainValid);
+         void threadLoop();
+     };
+diff --git a/src/render/rt64_descriptor_sets.h b/src/render/rt64_descriptor_sets.h
+index 88979fc..740b26b 100644
+--- a/src/render/rt64_descriptor_sets.h
++++ b/src/render/rt64_descriptor_sets.h
+@@ -683,6 +683,22 @@ namespace RT64 {
+         }
+     };
+ 
++    struct HdrOutputDescriptorSet : RenderDescriptorSetBase {
++        uint32_t gGame;
++        uint32_t gOverlay;
++
++        HdrOutputDescriptorSet(RenderDevice *device = nullptr) {
++            builder.begin();
++            gGame = builder.addTexture(1);
++            gOverlay = builder.addTexture(2);
++            builder.end();
++
++            if (device != nullptr) {
++                create(device);
++            }
++        }
++    };
++
+     struct VideoInterfaceDescriptorSet : RenderDescriptorSetBase {
+         uint32_t gInput;
+         uint32_t gSampler;
+diff --git a/src/render/rt64_hdr_output.cpp b/src/render/rt64_hdr_output.cpp
+new file mode 100644
+index 0000000..c7f2961
+--- /dev/null
++++ b/src/render/rt64_hdr_output.cpp
+@@ -0,0 +1,79 @@
++//
++// RT64
++//
++
++#include "rt64_hdr_output.h"
++
++#include <algorithm>
++
++#include "shared/rt64_hdr_output.h"
++
++namespace RT64 {
++    // HdrOutput
++
++    void HdrOutput::begin(RenderDevice *device, RenderCommandList *commandList, uint32_t width, uint32_t height) {
++        if ((gameTexture == nullptr) || (this->width != width) || (this->height != height)) {
++            releaseLayers();
++            gameTexture = device->createTexture(RenderTextureDesc::ColorTarget(width, height, ShaderLibrary::HdrGameLayerFormat));
++            overlayTexture = device->createTexture(RenderTextureDesc::ColorTarget(width, height, RenderFormat::B8G8R8A8_UNORM));
++
++            const RenderTexture *gameAttachment = gameTexture.get();
++            const RenderTexture *overlayAttachment = overlayTexture.get();
++            gameFramebuffer = device->createFramebuffer(RenderFramebufferDesc(&gameAttachment, 1));
++            overlayFramebuffer = device->createFramebuffer(RenderFramebufferDesc(&overlayAttachment, 1));
++
++            descriptorSet = std::make_unique<HdrOutputDescriptorSet>(device);
++            descriptorSet->setTexture(descriptorSet->gGame, gameTexture.get(), RenderTextureLayout::SHADER_READ);
++            descriptorSet->setTexture(descriptorSet->gOverlay, overlayTexture.get(), RenderTextureLayout::SHADER_READ);
++            this->width = width;
++            this->height = height;
++        }
++
++        commandList->barriers(RenderBarrierStage::GRAPHICS, {
++            RenderTextureBarrier(gameTexture.get(), RenderTextureLayout::COLOR_WRITE),
++            RenderTextureBarrier(overlayTexture.get(), RenderTextureLayout::COLOR_WRITE)
++        });
++
++        commandList->setFramebuffer(overlayFramebuffer.get());
++        commandList->clearColor(0, RenderColor(0.0f, 0.0f, 0.0f, 0.0f));
++    }
++
++    void HdrOutput::compose(RenderCommandList *commandList, const ShaderLibrary *shaderLibrary, const RenderFramebuffer *target,
++        RenderSwapChainColorSpace colorSpace, float displayPeakNits, const HdrOutputSettings &settings)
++    {
++        const bool hdr10 = (colorSpace == RenderSwapChainColorSpace::HDR10_ST2084);
++        const float peakNits = (settings.peakNits > 0.0f) ? settings.peakNits : ((displayPeakNits > 0.0f) ? displayPeakNits : FallbackPeakNits);
++
++        interop::HdrOutputCB constants;
++        constants.paperWhiteNits = settings.paperWhiteNits;
++        constants.peakNits = std::max(peakNits, settings.paperWhiteNits);
++        constants.highlights = settings.highlights;
++        constants.encoding = hdr10 ? HDR_OUTPUT_ENCODING_HDR10 : HDR_OUTPUT_ENCODING_SCRGB;
++
++        commandList->barriers(RenderBarrierStage::GRAPHICS, {
++            RenderTextureBarrier(gameTexture.get(), RenderTextureLayout::SHADER_READ),
++            RenderTextureBarrier(overlayTexture.get(), RenderTextureLayout::SHADER_READ)
++        });
++
++        const ShaderRecord &shader = hdr10 ? shaderLibrary->hdrOutputHDR10 : shaderLibrary->hdrOutputScRGB;
++        commandList->setFramebuffer(target);
++        commandList->setViewports(RenderViewport(0.0f, 0.0f, float(width), float(height)));
++        commandList->setScissors(RenderRect(0, 0, int32_t(width), int32_t(height)));
++        commandList->setPipeline(shader.pipeline.get());
++        commandList->setGraphicsPipelineLayout(shader.pipelineLayout.get());
++        commandList->setGraphicsDescriptorSet(descriptorSet->get(), 0);
++        commandList->setGraphicsPushConstants(0, &constants);
++        commandList->setVertexBuffers(0, nullptr, 0, nullptr);
++        commandList->drawInstanced(3, 1, 0, 0);
++    }
++
++    void HdrOutput::releaseLayers() {
++        descriptorSet.reset();
++        gameFramebuffer.reset();
++        overlayFramebuffer.reset();
++        gameTexture.reset();
++        overlayTexture.reset();
++        width = 0;
++        height = 0;
++    }
++};
+diff --git a/src/render/rt64_hdr_output.h b/src/render/rt64_hdr_output.h
+new file mode 100644
+index 0000000..2714a3c
+--- /dev/null
++++ b/src/render/rt64_hdr_output.h
+@@ -0,0 +1,43 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include "rt64_descriptor_sets.h"
++#include "rt64_shader_library.h"
++
++namespace RT64 {
++    struct HdrOutputSettings {
++        bool enabled = false;
++        float paperWhiteNits = 200.0f;
++        // Zero uses the peak the display reports.
++        float peakNits = 0.0f;
++        // From 0 to 1. See hdrLuminanceToNits.
++        float highlights = 0.5f;
++    };
++
++    // Presents to an HDR swap chain. The game and everything drawn over it (interface, inspector) render to layers with
++    // the formats their pipelines already use, then one pass combines and encodes them for the display.
++    struct HdrOutput {
++        // Assumed when the display reports no peak. DisplayHDR 600 screens show it without clipping.
++        static constexpr float FallbackPeakNits = 600.0f;
++
++        std::unique_ptr<RenderTexture> gameTexture;
++        std::unique_ptr<RenderTexture> overlayTexture;
++        std::unique_ptr<RenderFramebuffer> gameFramebuffer;
++        std::unique_ptr<RenderFramebuffer> overlayFramebuffer;
++        std::unique_ptr<HdrOutputDescriptorSet> descriptorSet;
++        uint32_t width = 0;
++        uint32_t height = 0;
++
++        // Prepares both layers for drawing. The GPU must be done with earlier frames.
++        void begin(RenderDevice *device, RenderCommandList *commandList, uint32_t width, uint32_t height);
++
++        // Combines the layers into the target framebuffer, which must match the color space.
++        void compose(RenderCommandList *commandList, const ShaderLibrary *shaderLibrary, const RenderFramebuffer *target,
++            RenderSwapChainColorSpace colorSpace, float displayPeakNits, const HdrOutputSettings &settings);
++
++        void releaseLayers();
++    };
++};
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+index 9fcf37d..4b80b6a 100644
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -5,6 +5,7 @@
+ #include "rt64_shader_library.h"
+ 
+ #include "common/rt64_common.h"
++#include "shared/rt64_hdr_output.h"
+ #include "shared/rt64_render_target_copy.h"
+ #include "shared/rt64_rsp_vertex_test_z.h"
+ 
+@@ -20,6 +21,7 @@
+ #include "shaders/GaussianFilterRGB3x3CS.hlsl.spirv.h"
+ #include "shaders/BoxFilterCS.hlsl.spirv.h"
+ #include "shaders/BicubicScalingCS.hlsl.spirv.h"
++#include "shaders/HdrOutputPS.hlsl.spirv.h"
+ #include "shaders/HistogramAverageCS.hlsl.spirv.h"
+ #include "shaders/HistogramClearCS.hlsl.spirv.h"
+ #include "shaders/HistogramSetCS.hlsl.spirv.h"
+@@ -66,6 +68,7 @@
+ #   include "shaders/GaussianFilterRGB3x3CS.hlsl.dxil.h"
+ #   include "shaders/BoxFilterCS.hlsl.dxil.h"
+ #   include "shaders/BicubicScalingCS.hlsl.dxil.h"
++#   include "shaders/HdrOutputPS.hlsl.dxil.h"
+ #   include "shaders/HistogramAverageCS.hlsl.dxil.h"
+ #   include "shaders/HistogramClearCS.hlsl.dxil.h"
+ #   include "shaders/HistogramSetCS.hlsl.dxil.h"
+@@ -645,6 +648,44 @@ namespace RT64 {
+             pipelineDesc.pipelineLayout = videoInterfacePixel.pipelineLayout.get();
+             videoInterfacePixel.pipeline = device->createGraphicsPipeline(pipelineDesc);
+             notePipeline(rejectedCommonPipelines, "videoInterfacePixel", videoInterfacePixel);
++
++#       if !defined(__ANDROID__) && !defined(__APPLE__)
++            rejectedHdrPipelines.clear();
++
++            // HDR output. Only plume's D3D12 and Vulkan swap chains can present it, and not on Android.
++            pipelineDesc.renderTargetFormat[0] = HdrGameLayerFormat;
++            videoInterfacePixelHDR = device->createGraphicsPipeline(pipelineDesc);
++            pipelineDesc.pixelShader = regularShader.get();
++            pipelineDesc.pipelineLayout = videoInterfaceLinear.pipelineLayout.get();
++            videoInterfaceLinearHDR = device->createGraphicsPipeline(pipelineDesc);
++            pipelineDesc.pipelineLayout = videoInterfaceNearest.pipelineLayout.get();
++            videoInterfaceNearestHDR = device->createGraphicsPipeline(pipelineDesc);
++
++            std::unique_ptr<RenderShader> hdrOutputShader = device->createShader(CREATE_SHADER_INPUTS(HdrOutputPSBlobDXIL, HdrOutputPSBlobSPIRV, HdrOutputPSBlobMSL, "PSMain", shaderFormat));
++            HdrOutputDescriptorSet hdrOutputDescriptorSet;
++            layoutBuilder.begin();
++            layoutBuilder.addPushConstant(0, 0, sizeof(interop::HdrOutputCB), RenderShaderStageFlag::PIXEL);
++            layoutBuilder.addDescriptorSet(hdrOutputDescriptorSet);
++            layoutBuilder.end();
++            hdrOutputHDR10.pipelineLayout = layoutBuilder.create(device);
++            hdrOutputScRGB.pipelineLayout = layoutBuilder.create(device);
++
++            pipelineDesc.pixelShader = hdrOutputShader.get();
++            pipelineDesc.pipelineLayout = hdrOutputHDR10.pipelineLayout.get();
++            pipelineDesc.renderTargetFormat[0] = RenderFormat::R10G10B10A2_UNORM;
++            hdrOutputHDR10.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedHdrPipelines, "hdrOutputHDR10", hdrOutputHDR10);
++            pipelineDesc.pipelineLayout = hdrOutputScRGB.pipelineLayout.get();
++            pipelineDesc.renderTargetFormat[0] = RenderFormat::R16G16B16A16_FLOAT;
++            hdrOutputScRGB.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            notePipeline(rejectedHdrPipelines, "hdrOutputScRGB", hdrOutputScRGB);
++
++            hdrOutputSupported = (videoInterfacePixelHDR != nullptr) && (videoInterfaceLinearHDR != nullptr) && (videoInterfaceNearestHDR != nullptr) &&
++                rejectedHdrPipelines.empty();
++            for (const char *name : rejectedHdrPipelines) {
++                fprintf(stderr, "The graphics driver rejected the %s pipeline. HDR output is unavailable.\n", name);
++            }
++#       endif
+         }
+     }
+ 
+diff --git a/src/render/rt64_shader_library.h b/src/render/rt64_shader_library.h
+index f99630b..bec2aa3 100644
+--- a/src/render/rt64_shader_library.h
++++ b/src/render/rt64_shader_library.h
+@@ -58,6 +58,16 @@ namespace RT64 {
+         ShaderRecord videoInterfaceNearest;
+         ShaderRecord videoInterfacePixel;
+ 
++        // Presentation to an HDR swap chain. The video interface variants draw to HdrOutput's game layer and share the
++        // layouts above. Unlike the others these may be missing: hdrOutputSupported tells if all of them exist.
++        static constexpr RenderFormat HdrGameLayerFormat = RenderFormat::R16G16B16A16_FLOAT;
++        std::unique_ptr<RenderPipeline> videoInterfaceLinearHDR;
++        std::unique_ptr<RenderPipeline> videoInterfaceNearestHDR;
++        std::unique_ptr<RenderPipeline> videoInterfacePixelHDR;
++        ShaderRecord hdrOutputHDR10;
++        ShaderRecord hdrOutputScRGB;
++        bool hdrOutputSupported = false;
++
+         ShaderLibrary(bool usesHDR, bool usesHardwareResolve);
+         ~ShaderLibrary();
+         void setupCommonShaders(RenderInterface *rhi, RenderDevice *device);
+@@ -66,6 +76,8 @@ namespace RT64 {
+         // Pipelines the driver refused to create. Frames bind them without checking.
+         std::vector<const char *> rejectedCommonPipelines;
+         std::vector<const char *> rejectedMultisamplingPipelines;
++        // Only turns HDR output off, so rejectedPipelineNames() leaves these out.
++        std::vector<const char *> rejectedHdrPipelines;
+         void notePipeline(std::vector<const char *> &rejected, const char *name, const ShaderRecord &record);
+         std::vector<const char *> rejectedPipelineNames() const;
+     };
+diff --git a/src/render/rt64_vi_renderer.cpp b/src/render/rt64_vi_renderer.cpp
+index b4ff4e9..783bcea 100644
+--- a/src/render/rt64_vi_renderer.cpp
++++ b/src/render/rt64_vi_renderer.cpp
+@@ -43,19 +43,23 @@ namespace RT64 {
+ 
+     void VIRenderer::render(const RenderParams &p) {
+         const ShaderRecord *shader = nullptr;
++        const RenderPipeline *hdrPipeline = nullptr;
+         const RenderSampler *sampler = nullptr;
+         switch (p.filtering) {
+         case UserConfiguration::Filtering::Nearest:
+             shader = &p.shaderLibrary->videoInterfaceNearest;
++            hdrPipeline = p.shaderLibrary->videoInterfaceNearestHDR.get();
+             sampler = p.shaderLibrary->samplerLibrary.nearest.borderBorder.get();
+             break;
+         case UserConfiguration::Filtering::AntiAliasedPixelScaling:
+             shader = &p.shaderLibrary->videoInterfacePixel;
++            hdrPipeline = p.shaderLibrary->videoInterfacePixelHDR.get();
+             sampler = p.shaderLibrary->samplerLibrary.linear.borderBorder.get();
+             break;
+         case UserConfiguration::Filtering::Linear:
+         default:
+             shader = &p.shaderLibrary->videoInterfaceLinear;
++            hdrPipeline = p.shaderLibrary->videoInterfaceLinearHDR.get();
+             sampler = p.shaderLibrary->samplerLibrary.linear.borderBorder.get();
+             break;
+         }
+@@ -78,7 +82,7 @@ namespace RT64 {
+         pushConstants.textureResolution = { float(p.textureWidth), float(p.textureHeight) };
+         pushConstants.gamma = p.vi->gamma();
+ 
+-        p.commandList->setPipeline(shader->pipeline.get());
++        p.commandList->setPipeline(p.hdrLayer ? hdrPipeline : shader->pipeline.get());
+         p.commandList->setGraphicsPipelineLayout(shader->pipelineLayout.get());
+         p.commandList->setGraphicsDescriptorSet(descriptorSet->get(), 0);
+         p.commandList->setGraphicsPushConstants(0, &pushConstants);
+diff --git a/src/render/rt64_vi_renderer.h b/src/render/rt64_vi_renderer.h
+index 8a3782a..ddfec36 100644
+--- a/src/render/rt64_vi_renderer.h
++++ b/src/render/rt64_vi_renderer.h
+@@ -29,6 +29,8 @@ namespace RT64 {
+             UserConfiguration::Filtering filtering = UserConfiguration::Filtering::Linear;
+             const VI *vi = nullptr;
+             bool removeBlackBorders = false;
++            // Draw to HdrOutput's game layer instead of an SDR swap chain.
++            bool hdrLayer = false;
+         };
+ 
+         VIRenderer();
+diff --git a/src/shaders/HdrOutputPS.hlsl b/src/shaders/HdrOutputPS.hlsl
+new file mode 100644
+index 0000000..ddc86e7
+--- /dev/null
++++ b/src/shaders/HdrOutputPS.hlsl
+@@ -0,0 +1,50 @@
++//
++// RT64
++//
++
++#include "shared/rt64_hdr_output.h"
++
++[[vk::push_constant]] ConstantBuffer<HdrOutputCB> gConstants : register(b0);
++Texture2D<float4> gGame : register(t1);
++Texture2D<float4> gOverlay : register(t2);
++
++float3 DecodeGamma(float3 color) {
++    return float3(hdrDecodeGamma(color.r), hdrDecodeGamma(color.g), hdrDecodeGamma(color.b));
++}
++
++float3 EncodeGamma(float3 color) {
++    return float3(hdrEncodeGamma(color.r), hdrEncodeGamma(color.g), hdrEncodeGamma(color.b));
++}
++
++float3 GameNits(float3 color) {
++    // Scaling by luminance keeps the hue, and leaves saturated paint alone more than white light.
++    const float3 linearColor = DecodeGamma(color);
++    const float luminance = dot(linearColor, float3(0.2126f, 0.7152f, 0.0722f));
++    const float nits = hdrLuminanceToNits(luminance, gConstants.paperWhiteNits, gConstants.peakNits, gConstants.highlights);
++    return min(linearColor * (nits / max(luminance, 1e-6f)), gConstants.peakNits);
++}
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const int3 pixel = int3(pos.xy, 0);
++    float3 nits = GameNits(gGame.Load(pixel).rgb);
++
++    // The overlay holds premultiplied color. Blend it with gamma encoded values, as SDR output does, or
++    // translucent menus would change their look. Values above paper white are above 1 here.
++    const float4 overlay = gOverlay.Load(pixel);
++    if (any(overlay > 0.0f)) {
++        const float3 blended = overlay.rgb + EncodeGamma(nits / gConstants.paperWhiteNits) * (1.0f - overlay.a);
++        nits = DecodeGamma(blended) * gConstants.paperWhiteNits;
++    }
++
++    if (gConstants.encoding == HDR_OUTPUT_ENCODING_HDR10) {
++        // Rec. 709 to Rec. 2020 primaries, from ITU-R BT.2087.
++        const float3 wide = float3(
++            dot(nits, float3(0.6274f, 0.3293f, 0.0433f)),
++            dot(nits, float3(0.0691f, 0.9195f, 0.0114f)),
++            dot(nits, float3(0.0164f, 0.0880f, 0.8956f)));
++
++        return float4(hdrEncodePQ(wide.r), hdrEncodePQ(wide.g), hdrEncodePQ(wide.b), 1.0f);
++    }
++
++    return float4(nits / 80.0f, 1.0f);
++}
+diff --git a/src/shared/rt64_hdr_output.h b/src/shared/rt64_hdr_output.h
+new file mode 100644
+index 0000000..fa61562
+--- /dev/null
++++ b/src/shared/rt64_hdr_output.h
+@@ -0,0 +1,62 @@
++//
++// RT64
++//
++
++#pragma once
++
++// Brightness mapping for HDR output. Only scalar code, so the shader and the host test share it.
++
++#ifdef HLSL_CPU
++#include <cmath>
++#include <cstdint>
++namespace interop {
++    typedef uint32_t uint;
++    inline float hdrPow(float x, float y) { return std::pow(x, y); }
++#else
++    float hdrPow(float x, float y) { return pow(abs(x), y); }
++#endif
++
++#define HDR_OUTPUT_ENCODING_SCRGB 0
++#define HDR_OUTPUT_ENCODING_HDR10 1
++
++    struct HdrOutputCB {
++        // Brightness of the game's and the interface's white, in nits.
++        float paperWhiteNits;
++        // Brightest value sent to the display, in nits. Never below paper white.
++        float peakNits;
++        // 0 keeps the game's own range, 1 lets its white reach the peak.
++        float highlights;
++        uint encoding;
++    };
++
++    // The game was made for displays with a gamma close to 2.2. The piecewise sRGB curve would lift its shadows.
++    inline float hdrDecodeGamma(float value) {
++        return hdrPow((value > 0.0f) ? value : 0.0f, 2.2f);
++    }
++
++    inline float hdrEncodeGamma(float value) {
++        return hdrPow((value > 0.0f) ? value : 0.0f, 1.0f / 2.2f);
++    }
++
++    // Nits for a linear luminance from 0 to 1. Everything up to the knee is shown exactly as in SDR. The slope is
++    // continuous at the knee, so gradients that cross it (sky, headlight cones) show no edge.
++    inline float hdrLuminanceToNits(float luminance, float paperWhiteNits, float peakNits, float highlights) {
++        const float knee = 0.8f;
++        const float nits = luminance * paperWhiteNits;
++        if ((luminance <= knee) || (peakNits <= paperWhiteNits)) {
++            return nits;
++        }
++
++        const float t = (luminance - knee) / (1.0f - knee);
++        const float expanded = nits + highlights * t * t * (peakNits - paperWhiteNits);
++        return (expanded < peakNits) ? expanded : peakNits;
++    }
++
++    // SMPTE ST 2084 (PQ).
++    inline float hdrEncodePQ(float nits) {
++        const float y = hdrPow(((nits > 0.0f) ? nits : 0.0f) / 10000.0f, 0.1593017578125f);
++        return hdrPow((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f);
++    }
++#ifdef HLSL_CPU
++};
++#endif

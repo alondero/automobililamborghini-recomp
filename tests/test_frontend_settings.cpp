@@ -557,9 +557,25 @@ int main(int argc, char** argv) {
         require(lambo::config::current_graphics().ds_option == 3, "unapplied edit escaped");
         graphics.revert_temp_config();
         require(std::get<uint32_t>(graphics.get_temp_option_value("ds_option")) == 3, "discard failed");
+        // HDR is off by default, and its tuning appears with the staged switch.
+        const auto graphics_hidden = [&](const char* key) {
+            return graphics.is_config_option_hidden(graphics.get_config_schema().options_by_id.at(key));
+        };
+        require(!std::get<bool>(graphics.get_option_value("hdr")) && !graphics_hidden("hdr"), "HDR switch missing or on by default");
+        for (const char* key : {"hdr_highlights", "hdr_paper_white", "hdr_peak_brightness"})
+            require(graphics_hidden(key), "HDR tuning is shown while HDR is off");
+        graphics.set_option_value("hdr", true);
+        for (const char* key : {"hdr_highlights", "hdr_paper_white", "hdr_peak_brightness"})
+            require(!graphics_hidden(key), "HDR tuning is hidden while HDR is on");
+        require(!lambo::config::hdr(), "unapplied HDR switch escaped");
+        graphics.set_option_value("hdr_highlights", 75.0);
+        graphics.set_option_value("hdr_paper_white", 250.0);
+        graphics.set_option_value("hdr_peak_brightness", uint32_t(1000));
         graphics.set_option_value("ds_option", uint32_t(4));
         graphics.save_config();
         require(lambo::config::current_graphics().ds_option == 4, "apply failed");
+        require(lambo::config::hdr() && lambo::config::hdr_highlights() == 0.75 &&
+                lambo::config::hdr_paper_white() == 250 && lambo::config::hdr_peak_brightness() == 1000, "HDR apply failed");
         // Picking a preset stages the choice and resolves it at Apply.
         graphics.set_option_value("window_size", window_size_choice(graphics, "2560x1440"));
         graphics.set_option_value("texture_dump", std::string("applied-dump"));
@@ -831,6 +847,8 @@ int main(int argc, char** argv) {
         require(saved.at("rt_shadows") == true && saved.at("rt_shadow_rays") == 16 &&
                 saved.at("rt_shadow_softness") == 1.25, "ray-traced shadow persistence");
         require(saved.at("ds_option") == 4, "graphics persistence");
+        require(saved.at("hdr") == true && saved.at("hdr_highlights") == 0.75 && saved.at("hdr_paper_white") == 250.0 &&
+                saved.at("hdr_peak_brightness") == 1000, "HDR persistence");
         require(saved.at("developer_mode") == true, "developer mode persistence");
         // The picker borrows the schema; the port keeps writing the existing
         // window_width/window_height format and must not leak the option id.

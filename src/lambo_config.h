@@ -252,6 +252,23 @@ void set_rt_shadow_rays(int rays);
 double rt_shadow_softness();
 void set_rt_shadow_softness(double degrees);
 
+// Optional HDR display output (docs/hdr.md). Off by default; RT64 keeps the
+// normal output whenever the display does not offer HDR. Changes apply live.
+// graphics.json keys "hdr" (bool, default false; LAMBO_HDR=1/0 overrides),
+// "hdr_paper_white" (nits for normal white and the HUD, clamped to 80..500,
+// default 200), "hdr_peak_brightness" (nits, 0 = use what the display reports,
+// otherwise snapped to the nearest menu choice) and "hdr_highlights" (how much
+// of the range above paper white bright areas use, clamped to 0..1, default 0.5).
+inline constexpr int kHdrPeakChoices[] = {0, 400, 600, 800, 1000, 1500, 2000, 4000};
+bool hdr();
+void set_hdr(bool enabled);
+double hdr_paper_white();
+void set_hdr_paper_white(double nits);
+int hdr_peak_brightness();
+void set_hdr_peak_brightness(int nits);
+double hdr_highlights();
+void set_hdr_highlights(double strength);
+
 } // namespace config
 } // namespace lambo
 

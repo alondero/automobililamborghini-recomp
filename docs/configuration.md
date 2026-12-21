@@ -125,6 +125,10 @@ The port adds these keys:
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |
 | rt_shadow_rays | 8 | Shadow quality on the Debug tab: 4, 8 or 16 rays per pixel. |
 | rt_shadow_softness | 0.5 | Shadow softness on the Debug tab, in degrees. 0 gives hard shadow edges; the maximum is 5. |
+| hdr | false | HDR output, experimental. Has an effect only on a display with HDR turned on. See [HDR output](hdr.md). |
+| hdr_highlights | 0.5 | How much of the extra brightness the brightest areas use. Shown as a percentage. |
+| hdr_paper_white | 200 | Brightness of the menus and of normal white, in nits. |
+| hdr_peak_brightness | 0 | Brightest value sent to the display, in nits. 0 uses what the display reports. |
 
 Settings shows some of these keys in a simpler form:
 
@@ -160,7 +164,9 @@ by 240..4320; fog scale is clamped to 0..8; positive draw distance is clamped
 to 0.1..100, while zero or a negative value means unlimited; camera distance
 and height scales are clamped to 0.2..3; and the added camera FOV is clamped
 to -20..60 degrees; menu stick sensitivity is clamped to 1..2.5; shadow rays
-snap to 4, 8 or 16 and shadow softness is clamped to 0..5 degrees. The per-circuit
+snap to 4, 8 or 16 and shadow softness is clamped to 0..5 degrees; HDR
+highlights are clamped to 0..1, HDR paper white to 80..500, and HDR peak
+brightness snaps to 0, 400, 600, 800, 1000, 1500, 2000 or 4000. The per-circuit
 arrays have six entries. Other enum names
 and shared-runtime fields should be changed through the frontend unless a
 developer is testing a specific JSON value.
@@ -215,6 +221,7 @@ LAMBO_CAMERA_HEIGHT_SCALE
 LAMBO_CAMERA_FOV_ADD
 LAMBO_MENU_STICK_SENSITIVITY
 LAMBO_RT_SHADOWS
+LAMBO_HDR
 LAMBO_CONTROLLER_PAK_FILE
 LAMBO_PLAYER_CONFIG
 ~~~
@@ -224,6 +231,9 @@ LAMBO_PLAYER_CONFIG
 can still write the saved value, but the override decides whether ray-traced
 shadows are requested. It also wins over the Low hardware preset's saved
 `rt_shadows=false` change. See [Ray-traced sunlight shadows](rt-shadows.md).
+
+`LAMBO_HDR=1` or `0` overrides the saved `hdr` value in the same way. The other
+HDR settings still apply live.
 
 Developer-only variables are separate from the player settings contract. The
 most useful ones are:

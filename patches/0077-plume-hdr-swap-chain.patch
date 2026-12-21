@@ -1,0 +1,462 @@
+diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
+index d6e26e5..8f1eb73 100644
+--- a/plume_d3d12.cpp
++++ b/plume_d3d12.cpp
+@@ -9,7 +9,7 @@
+ 
+ #include <unordered_set>
+ 
+-#include <dxgi1_5.h>
++#include <dxgi1_6.h>
+ 
+ #ifdef __clang__
+ #pragma clang diagnostic push
+@@ -124,6 +124,8 @@ namespace plume {
+             return DXGI_FORMAT_R8G8B8A8_SINT;
+         case RenderFormat::B8G8R8A8_UNORM:
+             return DXGI_FORMAT_B8G8R8A8_UNORM;
++        case RenderFormat::R10G10B10A2_UNORM:
++            return DXGI_FORMAT_R10G10B10A2_UNORM;
+         case RenderFormat::R16G16_TYPELESS:
+             return DXGI_FORMAT_R16G16_TYPELESS;
+         case RenderFormat::R16G16_FLOAT:
+@@ -1324,6 +1326,7 @@ namespace plume {
+         
+         // Store the native format representation.
+         nativeFormat = toDXGI(desc.format);
++        sdrFormat = desc.format;
+ 
+         getWindowSize(width, height);
+ 
+@@ -1386,6 +1389,10 @@ namespace plume {
+         if (d3d != nullptr) {
+             d3d->Release();
+         }
++
++        if (hdrFactory != nullptr) {
++            hdrFactory->Release();
++        }
+     }
+ 
+     bool D3D12SwapChain::present(uint32_t textureIndex, RenderCommandSemaphore **waitSemaphores, uint32_t waitSemaphoreCount) {
+@@ -1413,25 +1420,128 @@ namespace plume {
+             return false;
+         }
+ 
++        // A failed resize leaves no buffers to release.
+         for (uint32_t i = 0; i < desc.textureCount; i++) {
+-            textures[i].d3d->Release();
+-            textures[i].d3d = nullptr;
++            if (textures[i].d3d != nullptr) {
++                textures[i].d3d->Release();
++                textures[i].d3d = nullptr;
++            }
++        }
++
++        hdrApplied = hdrRequested;
++
++        // Windows would show scRGB on an SDR display too, but clip everything above its white.
++        const bool useHdr = hdrRequested && queryDisplayHdr();
++        if (useHdr && resizeBuffers(RenderSwapChainColorSpace::SCRGB_LINEAR)) {
++            return true;
++        }
++
++        if (resizeBuffers(RenderSwapChainColorSpace::SRGB)) {
++            return true;
+         }
+ 
+-        HRESULT res = d3d->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, swapChainFlags);
++        // Nothing can be presented. An empty chain keeps asking to be resized.
++        width = height = 0;
++        return false;
++    }
++
++    bool D3D12SwapChain::resizeBuffers(RenderSwapChainColorSpace newColorSpace) {
++        const bool hdr = (newColorSpace == RenderSwapChainColorSpace::SCRGB_LINEAR);
++        const RenderFormat newFormat = hdr ? RenderFormat::R16G16B16A16_FLOAT : sdrFormat;
++        HRESULT res = d3d->ResizeBuffers(0, 0, 0, toDXGI(newFormat), swapChainFlags);
+         if (FAILED(res)) {
+             fprintf(stderr, "ResizeBuffers failed with error code 0x%lX.\n", res);
+             return false;
+         }
+ 
++        // The format and the color space can change separately. Record each once DXGI has accepted it,
++        // so a failure in between never describes buffers the chain doesn't have.
++        desc.format = newFormat;
++        nativeFormat = toDXGI(newFormat);
++        for (D3D12Texture &texture : textures) {
++            texture.desc.format = newFormat;
++        }
++
++        // Chains that never used HDR keep the color space DXGI gave them.
++        if (hdr || (colorSpace != RenderSwapChainColorSpace::SRGB)) {
++            const DXGI_COLOR_SPACE_TYPE dxgiColorSpace = hdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
++            UINT support = 0;
++            res = d3d->CheckColorSpaceSupport(dxgiColorSpace, &support);
++            if (SUCCEEDED(res) && ((support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) == 0)) {
++                res = DXGI_ERROR_UNSUPPORTED;
++            }
++
++            if (SUCCEEDED(res)) {
++                res = d3d->SetColorSpace1(dxgiColorSpace);
++            }
++
++            if (FAILED(res)) {
++                fprintf(stderr, "Setting swap chain color space %d failed with error code 0x%lX.\n", int(dxgiColorSpace), res);
++                return false;
++            }
++
++            colorSpace = newColorSpace;
++        }
++
+         setTextures();
+         return true;
+     }
+ 
++    bool D3D12SwapChain::queryDisplayHdr() {
++        hdrMonitor = MonitorFromWindow(desc.renderWindow, MONITOR_DEFAULTTONEAREST);
++        displayPeakNits = 0.0f;
++
++        // A factory only reports the display state from when it was created.
++        if (hdrFactory != nullptr) {
++            hdrFactory->Release();
++            hdrFactory = nullptr;
++        }
++
++        HRESULT res = CreateDXGIFactory1(IID_PPV_ARGS(&hdrFactory));
++        if (FAILED(res)) {
++            fprintf(stderr, "CreateDXGIFactory1 failed with error code 0x%lX.\n", res);
++            hdrFactory = nullptr;
++            return false;
++        }
++
++        // The display may be attached to another adapter than the one that renders.
++        bool found = false;
++        bool hdr = false;
++        IDXGIAdapter1 *adapter = nullptr;
++        for (UINT a = 0; !found && SUCCEEDED(hdrFactory->EnumAdapters1(a, &adapter)); a++) {
++            IDXGIOutput *output = nullptr;
++            for (UINT o = 0; !found && SUCCEEDED(adapter->EnumOutputs(o, &output)); o++) {
++                IDXGIOutput6 *output6 = nullptr;
++                if (SUCCEEDED(output->QueryInterface(IID_PPV_ARGS(&output6)))) {
++                    DXGI_OUTPUT_DESC1 outputDesc = {};
++                    if (SUCCEEDED(output6->GetDesc1(&outputDesc)) && (outputDesc.Monitor == hdrMonitor)) {
++                        found = true;
++                        hdr = (outputDesc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020);
++                        displayPeakNits = hdr ? outputDesc.MaxLuminance : 0.0f;
++                    }
++
++                    output6->Release();
++                }
++
++                output->Release();
++            }
++
++            adapter->Release();
++        }
++
++        return hdr;
++    }
++
+     bool D3D12SwapChain::needsResize() const {
+         uint32_t windowWidth, windowHeight;
+         getWindowSize(windowWidth, windowHeight);
+-        return (d3d == nullptr) || (windowWidth != width) || (windowHeight != height);
++        if ((d3d == nullptr) || (windowWidth != width) || (windowHeight != height) || (hdrRequested != hdrApplied)) {
++            return true;
++        }
++
++        // Read the display's HDR state again after the window changed display or Windows changed any display.
++        return hdrRequested && ((MonitorFromWindow(desc.renderWindow, MONITOR_DEFAULTTONEAREST) != hdrMonitor) ||
++            ((hdrFactory != nullptr) && !hdrFactory->IsCurrent()));
+     }
+ 
+     void D3D12SwapChain::setVsyncEnabled(bool vsyncEnabled) {
+@@ -1457,6 +1567,18 @@ namespace plume {
+         dstHeight = rect.bottom - rect.top;
+     }
+ 
++    void D3D12SwapChain::setHdrRequested(bool requested) {
++        hdrRequested = requested;
++    }
++
++    RenderSwapChainColorSpace D3D12SwapChain::getColorSpace() const {
++        return colorSpace;
++    }
++
++    float D3D12SwapChain::getDisplayPeakNits() const {
++        return (colorSpace == RenderSwapChainColorSpace::SRGB) ? 0.0f : displayPeakNits;
++    }
++
+     void D3D12SwapChain::setTextures() {
+         assert(desc.textureCount == textures.size());
+ 
+diff --git a/plume_d3d12.h b/plume_d3d12.h
+index 4827452..7908753 100644
+--- a/plume_d3d12.h
++++ b/plume_d3d12.h
+@@ -111,6 +111,17 @@ namespace plume {
+         uint32_t refreshRate = 0;
+         bool vsyncEnabled = true;
+         UINT swapChainFlags = 0;
++        bool hdrRequested = false;
++        // The request the current buffers were built for, whether or not the display granted it.
++        bool hdrApplied = false;
++        // Where and when the display's HDR state was last read. A factory stops being current
++        // once Windows changes any display, which includes its HDR switch.
++        HMONITOR hdrMonitor = nullptr;
++        IDXGIFactory1 *hdrFactory = nullptr;
++        float displayPeakNits = 0.0f;
++        // The caller's format, restored when HDR output ends.
++        RenderFormat sdrFormat = RenderFormat::UNKNOWN;
++        RenderSwapChainColorSpace colorSpace = RenderSwapChainColorSpace::SRGB;
+ 
+         D3D12SwapChain(D3D12CommandQueue *commandQueue, const RenderSwapChainDesc &desc);
+         ~D3D12SwapChain() override;
+@@ -128,8 +139,13 @@ namespace plume {
+         RenderWindow getWindow() const override;
+         bool isEmpty() const override;
+         uint32_t getRefreshRate() const override;
++        void setHdrRequested(bool requested) override;
++        RenderSwapChainColorSpace getColorSpace() const override;
++        float getDisplayPeakNits() const override;
+         void getWindowSize(uint32_t &dstWidth, uint32_t &dstHeight) const;
+         void setTextures();
++        bool queryDisplayHdr();
++        bool resizeBuffers(RenderSwapChainColorSpace newColorSpace);
+     };
+ 
+     struct D3D12Framebuffer : RenderFramebuffer {
+diff --git a/plume_metal.cpp b/plume_metal.cpp
+index 373c87e..e3273cc 100644
+--- a/plume_metal.cpp
++++ b/plume_metal.cpp
+@@ -343,6 +343,8 @@ namespace plume {
+                 return MTL::PixelFormatRGBA8Sint;
+             case RenderFormat::B8G8R8A8_UNORM:
+                 return MTL::PixelFormatBGRA8Unorm;
++            case RenderFormat::R10G10B10A2_UNORM:
++                return MTL::PixelFormatRGB10A2Unorm;
+             case RenderFormat::R16G16_TYPELESS:
+                 return MTL::PixelFormatRG16Float;
+             case RenderFormat::R16G16_FLOAT:
+diff --git a/plume_render_interface.h b/plume_render_interface.h
+index 59819b7..e4ec081 100644
+--- a/plume_render_interface.h
++++ b/plume_render_interface.h
+@@ -111,6 +111,17 @@ namespace plume {
+ 
+         // Only valid if displayTiming is enabled in capabilities.
+         virtual uint32_t getRefreshRate() const = 0;
++
++        // Asks for an HDR color space. needsResize() then reports true until resize() has
++        // applied the request. The display decides the outcome: read getColorSpace() after
++        // every resize(), as the images' format changes with it. Backends without HDR output
++        // ignore the request.
++        virtual void setHdrRequested(bool) { }
++        virtual RenderSwapChainColorSpace getColorSpace() const { return RenderSwapChainColorSpace::SRGB; }
++
++        // Peak brightness the display reports in nits. Only known for some backends while HDR
++        // is active, zero otherwise.
++        virtual float getDisplayPeakNits() const { return 0.0f; }
+     };
+ 
+     struct RenderFramebuffer {
+diff --git a/plume_render_interface_types.h b/plume_render_interface_types.h
+index 9dcfedf..cdc986a 100644
+--- a/plume_render_interface_types.h
++++ b/plume_render_interface_types.h
+@@ -110,6 +110,7 @@ namespace plume {
+         R8G8B8A8_SNORM,
+         R8G8B8A8_SINT,
+         B8G8R8A8_UNORM,
++        R10G10B10A2_UNORM,
+         R16G16_TYPELESS,
+         R16G16_FLOAT,
+         R16G16_UNORM,
+@@ -540,6 +541,7 @@ namespace plume {
+         case RenderFormat::R8G8B8A8_SNORM:
+         case RenderFormat::R8G8B8A8_SINT:
+         case RenderFormat::B8G8R8A8_UNORM:
++        case RenderFormat::R10G10B10A2_UNORM:
+         case RenderFormat::R16G16_TYPELESS:
+         case RenderFormat::R16G16_FLOAT:
+         case RenderFormat::R16G16_UNORM:
+@@ -623,6 +625,7 @@ namespace plume {
+         case RenderFormat::R8G8B8A8_SNORM:
+         case RenderFormat::R8G8B8A8_SINT:
+         case RenderFormat::B8G8R8A8_UNORM:
++        case RenderFormat::R10G10B10A2_UNORM:
+         case RenderFormat::R16G16_TYPELESS:
+         case RenderFormat::R16G16_FLOAT:
+         case RenderFormat::R16G16_UNORM:
+@@ -1139,6 +1142,16 @@ namespace plume {
+         bool allowOnlyBuffers = false;
+     };
+ 
++    // How the display interprets the values written to a swap chain.
++    enum class RenderSwapChainColorSpace {
++        // The format given in RenderSwapChainDesc, with sRGB encoded values.
++        SRGB,
++        // R16G16B16A16_FLOAT with linear Rec. 709 values, where 1.0 is 80 nits.
++        SCRGB_LINEAR,
++        // R10G10B10A2_UNORM with ST 2084 (PQ) encoded Rec. 2020 values.
++        HDR10_ST2084
++    };
++
+     struct RenderSwapChainDesc {
+         RenderWindow renderWindow = {};
+         RenderFormat format = RenderFormat::UNKNOWN;
+diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
+index 6191421..42c03e2 100644
+--- a/plume_vulkan.cpp
++++ b/plume_vulkan.cpp
+@@ -71,6 +71,10 @@ namespace plume {
+ #   if defined(__APPLE__)
+         // Tells the system Vulkan loader to enumerate portability drivers, if supported.
+         VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
++#   endif
++#   if !defined(__ANDROID__)
++        // Without it, surfaces only list the sRGB color space.
++        VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME,
+ #   endif
+     };
+     
+@@ -155,6 +159,8 @@ namespace plume {
+             return VK_FORMAT_R8G8B8A8_SINT;
+         case RenderFormat::B8G8R8A8_UNORM:
+             return VK_FORMAT_B8G8R8A8_UNORM;
++        case RenderFormat::R10G10B10A2_UNORM:
++            return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+         case RenderFormat::R16G16_TYPELESS:
+             return VK_FORMAT_R16G16_SFLOAT;
+         case RenderFormat::R16G16_FLOAT:
+@@ -2280,6 +2286,7 @@ namespace plume {
+ 
+         this->commandQueue = commandQueue;
+         this->desc = desc;
++        sdrFormat = desc.format;
+ 
+ #if defined(__ANDROID__) && defined(PLUME_SDL_VULKAN_ENABLED)
+         // Surface creation and properties belong to the present thread, not the
+@@ -2438,6 +2445,22 @@ namespace plume {
+         mailboxPresentModeSupported = std::find(presentModes.begin(), presentModes.end(), VK_PRESENT_MODE_MAILBOX_KHR) != presentModes.end();
+         setVsyncEnabled(requestedVsyncEnabled);
+ 
++        // HDR10 has absolute brightness levels. The extended linear color space is not used
++        // because compositors disagree about how bright its reference white is.
++        desc.format = sdrFormat;
++        colorSpace = RenderSwapChainColorSpace::SRGB;
++        if (hdrRequested && !hdrRefused) {
++            for (const VkSurfaceFormatKHR &hdrFormat : surfaceFormats) {
++                if ((hdrFormat.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32) && (hdrFormat.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT)) {
++                    desc.format = RenderFormat::R10G10B10A2_UNORM;
++                    colorSpace = RenderSwapChainColorSpace::HDR10_ST2084;
++                    desc.textureCount = clampSwapChainImageCount(requestedTextureCount, surfaceCapabilities);
++                    pickedSurfaceFormat = hdrFormat;
++                    return nullptr;
++                }
++            }
++        }
++
+         // Check if the format we requested is part of the supported surface formats.
+         std::vector<VkSurfaceFormatKHR> compatibleSurfaceFormats;
+         VkFormat requestedFormat = toVk(desc.format);
+@@ -2682,6 +2705,12 @@ namespace plume {
+             return refuse("the surface cannot be presented to", 0);
+         }
+ 
++        // The formats a surface lists can change with the display it is on, so a chain with HDR
++        // requested picks its format again. So does the first one after the request changes.
++        if (hdrRequested || (hdrRequested != hdrApplied)) {
++            pickedSurfaceFormat = {};
++        }
++
+         // Retry format and alpha selection after a transient failure in the constructor.
+         if (pickedSurfaceFormat.format == VK_FORMAT_UNDEFINED) {
+             uint32_t detail = 0;
+@@ -2737,6 +2766,7 @@ namespace plume {
+         // Destroy any image view references to the current swap chain.
+         releaseImageViews();
+ 
++        const bool replacesHdrChain = (vk != VK_NULL_HANDLE) && (createInfo.imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
+         createInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+         createInfo.surface = surface;
+         createInfo.minImageCount = imageCount;
+@@ -2760,6 +2790,10 @@ namespace plume {
+         releaseSwapChain();
+         textures.clear();
+         if (res != VK_SUCCESS) {
++            // Fall back to SDR when HDR could not be entered. Losing a chain that already worked gets one more
++            // HDR attempt, and errors about the surface or device say nothing about the format.
++            const bool formatSuspect = (res != VK_ERROR_SURFACE_LOST_KHR) && (res != VK_ERROR_NATIVE_WINDOW_IN_USE_KHR) && (res != VK_ERROR_DEVICE_LOST);
++            hdrRefused = hdrRefused || ((colorSpace != RenderSwapChainColorSpace::SRGB) && formatSuspect && !replacesHdrChain);
+             return refuse("vkCreateSwapchainKHR failed", res);
+         }
+ 
+@@ -2791,6 +2825,7 @@ namespace plume {
+         height = imageHeight;
+         requestedWidth = windowWidth;
+         requestedHeight = windowHeight;
++        hdrApplied = hdrRequested;
+         lastResizeFailure = nullptr;
+         fprintf(stderr, "Vulkan swap chain created: extent %ux%u (window %ux%u), images %u (requested %u), usage 0x%X, "
+             "transform 0x%X, alpha 0x%X, format %d, color space %d, present mode %d.\n",
+@@ -2824,7 +2859,7 @@ namespace plume {
+ #endif
+         uint32_t windowWidth, windowHeight;
+         getWindowSize(windowWidth, windowHeight);
+-        if ((vk == VK_NULL_HANDLE) || (windowWidth != requestedWidth) || (windowHeight != requestedHeight) || (requiredPresentMode != createdPresentMode)) {
++        if ((vk == VK_NULL_HANDLE) || (windowWidth != requestedWidth) || (windowHeight != requestedHeight) || (requiredPresentMode != createdPresentMode) || (hdrRequested != hdrApplied)) {
+             return true;
+         }
+ 
+@@ -2905,6 +2940,20 @@ namespace plume {
+         return std::lround(1000000000.0 / refreshCycle.refreshDuration);
+     }
+ 
++    void VulkanSwapChain::setHdrRequested(bool requested) {
++        // Android surfaces only ever get the fixed RGBA8 format.
++#   if !defined(__ANDROID__)
++        hdrRequested = requested;
++        hdrRefused = hdrRefused && requested;
++#   else
++        (void)(requested);
++#   endif
++    }
++
++    RenderSwapChainColorSpace VulkanSwapChain::getColorSpace() const {
++        return colorSpace;
++    }
++
+     void VulkanSwapChain::getWindowSize(uint32_t &dstWidth, uint32_t &dstHeight) const {
+ #   if defined(_WIN64)
+         RECT rect;
+diff --git a/plume_vulkan.h b/plume_vulkan.h
+index 3701943..14da778 100644
+--- a/plume_vulkan.h
++++ b/plume_vulkan.h
+@@ -271,6 +271,14 @@ namespace plume {
+         bool requestedVsyncEnabled = true;
+         bool immediatePresentModeSupported = false;
+         bool mailboxPresentModeSupported = false;
++        bool hdrRequested = false;
++        // The request the current chain was built for, whether or not the surface granted it.
++        bool hdrApplied = false;
++        // The driver listed HDR but could not create the chain. Kept until HDR is turned off.
++        bool hdrRefused = false;
++        // The caller's format, restored when HDR output ends.
++        RenderFormat sdrFormat = RenderFormat::UNKNOWN;
++        RenderSwapChainColorSpace colorSpace = RenderSwapChainColorSpace::SRGB;
+ 
+         VulkanSwapChain(VulkanCommandQueue *commandQueue, const RenderSwapChainDesc &desc);
+         ~VulkanSwapChain() override;
+@@ -290,6 +298,8 @@ namespace plume {
+         RenderWindow getWindow() const override;
+         bool isEmpty() const override;
+         uint32_t getRefreshRate() const override;
++        void setHdrRequested(bool requested) override;
++        RenderSwapChainColorSpace getColorSpace() const override;
+         void getWindowSize(uint32_t &dstWidth, uint32_t &dstHeight) const;
+         const char *initializeSurfaceProperties(uint32_t &detail);
+         void releaseSwapChain();

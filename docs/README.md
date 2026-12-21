@@ -29,6 +29,8 @@ Developers need evidence, ownership, and exact boundaries.
   format.
 - [World Driver Championship tracks](wdc-tracks.md) covers setup in the desktop
   Mods tab and the Android launcher.
+- [HDR output](hdr.md) covers setup, limits, the presentation design and what has
+  been tested.
 - [Track Lab](TRACK_LAB.md) describes experimental visibility corrections and
   geometry bundles, including elevation edits and generated oval replacements.
 

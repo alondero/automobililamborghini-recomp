@@ -560,6 +560,107 @@ static void run(const std::string &scenario) {
         windowHeight = 720;
         CHECK(h.frame());
     }
+    else if (scenario == "hdr-switch") {
+        // HDR10 is used only on request, survives a resize and gives the original format back.
+        formats.push_back({VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT});
+        Harness h(2);
+        CHECK(h.frame());
+        CHECK(lastCreated().imageFormat == VK_FORMAT_R8G8B8A8_UNORM);
+        h.swapChain->setHdrRequested(true);
+        CHECK(h.swapChain->needsResize());
+        CHECK(h.frame());
+        CHECK(lastCreated().imageFormat == VK_FORMAT_A2B10G10R10_UNORM_PACK32);
+        CHECK(lastCreated().imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::HDR10_ST2084);
+        CHECK(h.swapChain->desc.format == RenderFormat::R10G10B10A2_UNORM);
+        windowWidth = 800;
+        windowHeight = 600;
+        caps.currentExtent = {800, 600};
+        CHECK(h.frame());
+        CHECK(lastCreated().imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
+        h.frames(5);
+        CHECK(created.size() == 3);
+        h.swapChain->setHdrRequested(false);
+        CHECK(h.frame());
+        CHECK(lastCreated().imageFormat == VK_FORMAT_R8G8B8A8_UNORM);
+        CHECK(lastCreated().imageColorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR);
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::SRGB);
+        CHECK(h.swapChain->desc.format == RenderFormat::R8G8B8A8_UNORM);
+    }
+    else if (scenario == "hdr-unavailable") {
+        // An extended linear format alone is not enough, and the request must not rebuild the chain every frame.
+        formats.push_back({VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT});
+        Harness h(2);
+        h.swapChain->setHdrRequested(true);
+        CHECK(h.frame());
+        h.frames(5);
+        CHECK(lastCreated().imageFormat == VK_FORMAT_R8G8B8A8_UNORM);
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::SRGB);
+        CHECK(created.size() == 1);
+    }
+    else if (scenario == "hdr-create-failure") {
+        // A listed format the driver cannot use costs one frame, not the picture.
+        formats.push_back({VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT});
+        Harness h(2);
+        CHECK(h.frame());
+        h.swapChain->setHdrRequested(true);
+        createResult = VK_ERROR_INITIALIZATION_FAILED;
+        CHECK(!h.frame());
+        createResult = VK_SUCCESS;
+        CHECK(h.frame());
+        h.frames(3);
+        CHECK(attempts.size() == 3);
+        CHECK(lastCreated().imageFormat == VK_FORMAT_R8G8B8A8_UNORM);
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::SRGB);
+        // Turning HDR off and on again retries it.
+        h.swapChain->setHdrRequested(false);
+        CHECK(h.frame());
+        h.swapChain->setHdrRequested(true);
+        CHECK(h.frame());
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::HDR10_ST2084);
+    }
+    else if (scenario == "hdr-transient-failure") {
+        // One failed resize must not cost a working HDR chain its HDR, whatever the error.
+        formats.push_back({VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT});
+        Harness h(2);
+        h.swapChain->setHdrRequested(true);
+        CHECK(h.frame());
+        uint32_t size = 800;
+        for (VkResult error : {VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_INITIALIZATION_FAILED}) {
+            windowWidth = caps.currentExtent.width = size++;
+            createResult = error;
+            CHECK(!h.frame());
+            createResult = VK_SUCCESS;
+            CHECK(h.frame());
+            CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::HDR10_ST2084);
+            CHECK(lastCreated().imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
+        }
+        // A lost surface can fail for many frames. It still says nothing about HDR.
+        windowWidth = caps.currentExtent.width = size++;
+        createResult = VK_ERROR_SURFACE_LOST_KHR;
+        for (int i = 0; i < 5; i++) CHECK(!h.frame());
+        createResult = VK_SUCCESS;
+        CHECK(h.frame());
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::HDR10_ST2084);
+        // A format that keeps failing gives way to SDR after one more attempt.
+        windowWidth = caps.currentExtent.width = size++;
+        createResult = VK_ERROR_INITIALIZATION_FAILED;
+        CHECK(!h.frame());
+        CHECK(!h.frame());
+        createResult = VK_SUCCESS;
+        CHECK(h.frame());
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::SRGB);
+    }
+    else if (scenario == "hdr-ignored") {
+        // Android keeps its fixed format.
+        formats.push_back({VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT});
+        Harness h(2);
+        h.swapChain->setHdrRequested(true);
+        CHECK(h.frame());
+        h.frames(3);
+        CHECK(created.size() == 1);
+        CHECK(lastCreated().imageFormat == VK_FORMAT_R8G8B8A8_UNORM);
+    }
     else if (scenario == "gralloc-probe-lock") {
         // RT64 constructs the swap chain on its gfx thread and creates and presents it on its present thread.
         formatProbeKeepsGrallocLock = true;
