@@ -4,9 +4,10 @@
 
 Automobili Lamborghini: Recompiled is a native port of the North American
 Nintendo 64 racing game for Windows and Linux, with experimental 64-bit ARM
-Android builds. Static recompilation translates the original game code into a
-native program. You need your own legally dumped USA cartridge copy (ROM). No
-game data is included.
+Android builds and experimental Miyoo Mini handheld packages. Static
+recompilation translates the original game code into a native program. You
+need your own legally dumped USA cartridge copy (ROM). No game data is
+included.
 
 The port keeps the original cars, circuits and rules, then adds widescreen and
 high-resolution rendering, smoother presentation, larger race fields, modern
@@ -131,9 +132,10 @@ Android 64-bit ARM packages are also published as experimental builds, with a
 file picker for importing the ROM. Android 9 or later is required. Device and
 driver compatibility varies. See the [Android guide](docs/ANDROID.md).
 
-An experimental build of the stock game for Miyoo Mini handhelds is described
-in the [Miyoo Mini guide](docs/MIYOO.md). An early build ran on a Miyoo Mini.
-The guide lists which later fixes are still unconfirmed on a device.
+Experimental Miyoo Mini packages are also published with each release. The
+package holds the handheld build only and still needs your own USA ROM on the
+SD card. See the [Miyoo Mini guide](docs/MIYOO.md) for installation, controls,
+and which fixes remain unconfirmed on a device.
 
 ## Launcher and command-line integration
 
@@ -309,6 +311,8 @@ does not support general custom tracks, collision, navigation, or AI. See
 - Windows x64 and Linux x64 are the documented desktop release targets.
 - Android is experimental with device-specific driver limits. The optional
   JP weather code mod crashes at startup on the tested SM-T720.
+- Miyoo Mini is experimental. Packages are published with each release, but
+  speed, sound and some fixes still need a device check.
 - No current macOS release or end-to-end support claim is documented.
 - Mod support is experimental; port-patched functions have hook restrictions.
 - The port is pre-1.0 and under active development. A problem may depend on

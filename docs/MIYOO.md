@@ -16,15 +16,17 @@ texture packs, mods, or extra menus. It is one player only.
 You need your own Automobili Lamborghini (USA) cartridge dump. The zip holds
 no game data.
 
-1. Put the Miyoo's SD card in your computer.
-2. Unzip `AutomobiliLamborghini-miyoo.zip`.
-3. Copy the folders your system uses to the root of the card and merge them
+1. Download `AutomobiliLamborghini-miyoo.zip` from the
+   [Releases page](https://github.com/alondero/automobililamborghini-recomp/releases/latest).
+2. Put the Miyoo's SD card in your computer.
+3. Unzip `AutomobiliLamborghini-miyoo.zip`.
+4. Copy the folders your system uses to the root of the card and merge them
    with the folders already there. Onion uses `App` and `Roms`. MinUI uses
    `App`, `Emus` and `Roms`. Allium uses `App` and `Apps`. The stock system
    and spruce use `App`.
-4. Copy your ROM to `App/AutomobiliLamborghini/rom.z64`. A `.z64`, `.v64` or
+5. Copy your ROM to `App/AutomobiliLamborghini/rom.z64`. A `.z64`, `.v64` or
    `.n64` dump works once renamed.
-5. Put the card back and start **Automobili Lamborghini** from Apps (Onion
+6. Put the card back and start **Automobili Lamborghini** from Apps (Onion
    also lists it under Ports).
 
 The game checks the ROM and refuses any other version. The first start takes
@@ -99,6 +101,11 @@ shipped files contain no ROM data (`miyoo/tools/leak_scan.py`), no host paths,
 and only the listed files. The leak scan takes several minutes. Set
 `HH_VERSION` when git cannot read the checkout, as with a Windows worktree
 opened from WSL.
+
+The release workflow also runs this build in its `build-miyoo` job. It installs
+the pinned cross toolchain, caches N64Recomp, runs the gates and a short 32-bit
+PC smoke run, then publishes `AutomobiliLamborghini-miyoo.zip`. It removes the
+ROM and generated output before uploading the package.
 
 A 32-bit PC build of the same sources runs without a device and is the
 fastest way to test a change:
