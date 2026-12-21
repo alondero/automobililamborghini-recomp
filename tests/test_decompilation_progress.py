@@ -23,6 +23,7 @@ EXPECTED_REPLACEMENTS = [
     "func_80019D20",
     "func_8002D37C",
     "func_8000A6C0",
+    "func_80050860",
 ]
 EXPECTED_ABSORBED = {
     "func_8003F5F0": "func_8003F56C",
@@ -32,6 +33,20 @@ EXPECTED_ABSORBED = {
 
 
 class RegistryTests(unittest.TestCase):
+    def test_runtime_base_table_lists_every_replacement_entry(self):
+        # The ROM generator omits source replacements. Without its original
+        # entry in the base table, the runtime cannot hook the function for a
+        # mod or report an ordinary replacement as a conflict.
+        import re
+        import tomllib
+        symbols = tomllib.loads((ROOT / "lamborghini.syms.toml").read_text(encoding="utf-8"))
+        functions = {function["name"]: (function["vram"], function["size"])
+                     for section in symbols["section"] for function in section["functions"]}
+        source = (ROOT / "src" / "register_overlays.cpp").read_text(encoding="utf-8")
+        listed = {name: (int(vram, 16), int(size, 16)) for name, vram, size in re.findall(
+            r"\{(func_[0-9A-F]{8}), (0x[0-9a-f]+)u, (0x[0-9a-f]+)\},", source)}
+        self.assertEqual(listed, {name: functions[name] for name in EXPECTED_REPLACEMENTS})
+
     def test_registry_is_valid_and_lists_the_current_complete_replacements(self):
         definition = load_definition(CONFIG)
         self.assertEqual(definition["schema_version"], 1)
@@ -111,17 +126,17 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(totals["declaredFunctions"], 915)
         self.assertEqual(totals["absorbedFunctions"], 3)
         self.assertEqual(totals["functions"], 912)
-        self.assertEqual(totals["sourceFunctions"], 7)
+        self.assertEqual(totals["sourceFunctions"], 8)
         self.assertEqual(totals["matchingFunctions"], 0)
         self.assertEqual(totals["declaredBytes"], 664740)
         self.assertEqual(totals["duplicatedDeclaredBytes"], 115104)
         self.assertEqual(totals["uniqueCodeBytes"], 549636)
         self.assertEqual(totals["sectionBytes"], 550544)
-        self.assertEqual(totals["sourceBytes"], 67500)
+        self.assertEqual(totals["sourceBytes"], 83352)
         self.assertEqual(totals["unclassifiedBytes"], 908)
         self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 7 / 912 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 67500 / 549636 * 100)
+        self.assertAlmostEqual(totals["functionPercent"], 8 / 912 * 100)
+        self.assertAlmostEqual(totals["sourcePercent"], 83352 / 549636 * 100)
 
     def test_absorbed_fragments_do_not_steal_area_or_count_as_remaining(self):
         functions = {function["name"]: function for function in self.report["functions"]}

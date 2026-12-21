@@ -1,21 +1,57 @@
 #include "lambo_config.h"
-#include "recomp.h"
+#include "lambo_guest_calls.h"
+#include "../guest/hud_anchor.h"
 
-#define LAMBO_G_DL_PUSH 0x06000000u
-#define LAMBO_BLUE_HUD_BAR_DL 0x80167170u
+// Host side of the two presentation seams called by guest/hud_dispatch.c, the
+// source replacement for the USA 2D dispatcher func_80050860. Both run
+// synchronously on the game thread. See docs/hud-dispatch-source.md.
+extern "C" {
+void lambo_ws_split_wide_end(uint8_t*);
+void lambo_ws_pin_left(uint8_t*);
+void lambo_ws_pin_right(uint8_t*);
+void lambo_ws_pin_reset(uint8_t*);
+void lambo_ws_minimap_pin(uint8_t*);
+void lambo_ws_minimap_pin_2p(uint8_t*);
+void lambo_ws_minimap_reset(uint8_t*);
+void lambo_ws_quad_text_begin(uint8_t*);
+void lambo_ws_quad_left(uint8_t*);
+void lambo_ws_quad_right(uint8_t*);
+void lambo_ws_quad_quarter_left(uint8_t*);
+void lambo_ws_quad_quarter_right(uint8_t*);
+void lambo_ws_quad_none(uint8_t*);
+void lambo_ws_quad_panel_pin(uint8_t*);
+void lambo_ws_quad_panel_reset(uint8_t*);
+void lambo_ws_quad_text_end(uint8_t*);
+}
 
-// USA ROM HUD dispatcher func_80050860, immediately after each blue-strip
-// G_DL emission (runtime 0x8004FE74 / 0x80051140). On the game thread, t3
-// holds the just-written 8-byte command; MEM_W accesses its aligned 32-bit
-// words directly in native host byte order without swapping bytes. Replace
-// only the call to the decorative strip at 0x80167170 with G_SPNOOP; retain
-// the cursor and all neighbouring HUD commands. A mismatched command is
-// left alone. Each frame emits a fresh call, so disabling restores it.
-extern "C" void lambo_hud_remove_blue_bar(uint8_t* rdram, recomp_context* ctx) {
-    if (!lambo::config::remove_blue_hud_bar()) return;
-    const gpr command = ctx->r11;
-    if (static_cast<uint32_t>(MEM_W(0, command)) != LAMBO_G_DL_PUSH ||
-        static_cast<uint32_t>(MEM_W(4, command)) != LAMBO_BLUE_HUD_BAR_DL) return;
-    MEM_W(0, command) = 0;
-    MEM_W(4, command) = 0;
+// One enum hud_anchor request in a0. The natives append extended display-list
+// commands through the game's cursor at 0x800A39CC; an unknown request is
+// ignored so a newer guest cannot run an arbitrary host path.
+extern "C" void lambo_hud_anchor(uint8_t* rdram, recomp_context* ctx) {
+    switch (static_cast<int32_t>(ctx->r4)) {
+    case HUD_ANCHOR_SPLIT_WIDE_END: lambo_ws_split_wide_end(rdram); break;
+    case HUD_ANCHOR_PIN_LEFT: lambo_ws_pin_left(rdram); break;
+    case HUD_ANCHOR_PIN_RIGHT: lambo_ws_pin_right(rdram); break;
+    case HUD_ANCHOR_PIN_RESET: lambo_ws_pin_reset(rdram); break;
+    case HUD_ANCHOR_MINIMAP_PIN: lambo_ws_minimap_pin(rdram); break;
+    case HUD_ANCHOR_MINIMAP_PIN_2P: lambo_ws_minimap_pin_2p(rdram); break;
+    case HUD_ANCHOR_MINIMAP_RESET: lambo_ws_minimap_reset(rdram); break;
+    case HUD_ANCHOR_QUAD_TEXT_BEGIN: lambo_ws_quad_text_begin(rdram); break;
+    case HUD_ANCHOR_QUAD_LEFT: lambo_ws_quad_left(rdram); break;
+    case HUD_ANCHOR_QUAD_RIGHT: lambo_ws_quad_right(rdram); break;
+    case HUD_ANCHOR_QUAD_QUARTER_LEFT: lambo_ws_quad_quarter_left(rdram); break;
+    case HUD_ANCHOR_QUAD_QUARTER_RIGHT: lambo_ws_quad_quarter_right(rdram); break;
+    case HUD_ANCHOR_QUAD_NONE: lambo_ws_quad_none(rdram); break;
+    case HUD_ANCHOR_QUAD_PANEL_PIN: lambo_ws_quad_panel_pin(rdram); break;
+    case HUD_ANCHOR_QUAD_PANEL_RESET: lambo_ws_quad_panel_reset(rdram); break;
+    case HUD_ANCHOR_QUAD_TEXT_END: lambo_ws_quad_text_end(rdram); break;
+    default: break;
+    }
+}
+
+// Returns 1 in v0 when the decorative blue strip is disabled. The guest then
+// turns its own G_DL call to 0x80167170 into G_SPNOOP, keeping the cursor and
+// neighbouring commands. Each frame asks again, so disabling restores it.
+extern "C" void lambo_hud_blue_bar_removed(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = lambo::config::remove_blue_hud_bar() ? 1 : 0;
 }

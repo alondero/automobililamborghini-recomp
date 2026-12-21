@@ -82,3 +82,7 @@ lambo_scene_row_residual = 0x8F000040;
 lambo_scene_near_row = 0x8F000044;
 lambo_scene_drawn_slot = 0x8F000048;
 lambo_scene_spray = 0x8F00004C;
+
+/* 2D dispatcher host seams; docs/hud-dispatch-source.md. */
+lambo_hud_anchor = 0x8F000050;
+lambo_hud_blue_bar_removed = 0x8F000054;

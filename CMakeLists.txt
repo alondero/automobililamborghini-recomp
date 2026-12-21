@@ -1032,7 +1032,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_pak_io.c
         src/lambo_pak_storage.cpp
         src/lambo_hud_widescreen.c  # extended-GBI alignment around race HUD elements
-        src/lambo_hud.cpp          # optional removal of the decorative blue strip
+        src/lambo_hud.cpp          # host seams of the guest 2D dispatcher
         src/lambo_car_card.cpp     # optional car-select info card
         src/lambo_flare_widescreen.c  # extended-GBI aspect policy for lens flares
         src/lambo_fog_widescreen.cpp  # wider fog policy for three/four-player views

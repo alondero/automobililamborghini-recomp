@@ -130,17 +130,10 @@ def patch_blocks(rom, functions):
         hook(setup, pc, 'extern void lambo_field_grid_slot(uint8_t*, recomp_context*); lambo_field_grid_slot(rdram, ctx);')
     hook(setup, 0x80007D8C, 'extern void lambo_field_grid_end(uint8_t*); lambo_field_grid_end(rdram);')
     for name, pc, rank, count in [('func_800583B8', 0x80057830, 'MEM_H(0x1A, ctx->r29)', 1),
-                                  ('func_80050860', 0x800508C8, 'ctx->r14', 0),
-                                  ('func_80050860', 0x80050A14, 'ctx->r10', 0),
                                   ('func_80038D6C', 0x8003B41C, 'ctx->r8', 0),
                                   ('func_80038D6C', 0x8003AF64, 'MEM_H(0, (gpr)(int32_t)0x800986C8)', 0)]:
         hook(name, pc, f'extern void lambo_field_rank_text(uint8_t*, int, int); lambo_field_rank_text(rdram, {rank}, {count});')
-    for pc in (0x800508E8, 0x80050A2C):
-        hook('func_80050860', pc,
-             'if (MEM_H(0x8A, (gpr)(int32_t)0x80902000) >= 10) ctx->r5 -= 20;')
-    for pc in (0x80050954, 0x80050A98):
-        hook('func_80050860', pc,
-             'if (MEM_H(0x8A, (gpr)(int32_t)0x80902000) >= 10) MEM_H(0, (gpr)(int32_t)0x800986F8) += 20;')
+    # The finish-sequence place text of func_80050860 is owned by guest/hud_dispatch.c.
     result.append('\n[[patches.instruction]]\nfunc = "func_8003CD84"\nvram = 0x8003CFC0\nvalue = 0\n')
     hook('func_8003CD84', 0x8003CFC0,
          'int place = MEM_H(0, (gpr)(int32_t)0x800986D8); ctx->r15 = place >= 1 && place <= 6 ? MEM_H(place * 2, (gpr)(int32_t)0x801EA164) : 0;')

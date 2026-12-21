@@ -33,7 +33,7 @@ def build(output, recompiler, clang="clang", linker="ld.lld", distro=None, zig=N
     # Zig's target features override Clang's -m flags, including odd FPR use.
     cpu = "mips2+noabicalls+nooddspreg" if zig else "mips2"
     objects = []
-    for source in ("pit_stop", "vehicle_select", "menu_input", "vehicle_update", "race_ai", "scene_builder"):
+    for source in ("pit_stop", "vehicle_select", "menu_input", "vehicle_update", "race_ai", "scene_builder", "hud_dispatch"):
         obj = output / f"{source}.o"
         objects.append(path(obj))
         run_tool(clang, ["-target", "mips-freestanding" if zig else "mips", f"-mcpu={cpu}", "-mabi=32", "-O2", "-G0",

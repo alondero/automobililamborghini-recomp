@@ -45,6 +45,7 @@ void register_overlays() {
             {func_80019D20, 0x80019120u, 0x4efc},
             {func_8002D37C, 0x8002c77cu, 0x45dc},
             {func_8000A6C0, 0x80009ac0u, 0x49a8},
+            {func_80050860, 0x8004fc60u, 0x3dec},
         };
         base_functions[i].assign(sec.funcs, sec.funcs + sec.num_funcs);
         for (auto replacement : replacements) {

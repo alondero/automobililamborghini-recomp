@@ -4,18 +4,25 @@ func_80050860's 2P section draws each half two ways. When the per-car halfword
 at 0x800A5FBC (top) or 0x800A6040 (bottom) is nonzero, it calls the alternate
 dial and that call is already bracketed. When the halfword is zero, it draws
 the speed (func_80058614, x=0xEB) and the place (func_80058770, x=0x118) as
-texrects, then the pinned RANK/LAP blocks. Those two calls were outside every
-rect-align bracket, so on an expanded aspect the speed and place stay in the
+texrects, then the pinned RANK/LAP blocks. Those two calls need their own
+right-edge bracket, or on an expanded aspect the speed and place stay in the
 4:3 column while RANK travels to the widescreen edge.
+
+guest/hud_dispatch.c sends the bracket. The ROM oracle keeps the frozen hook
+addresses, so the instruction pins below still guard it.
 """
 from pathlib import Path
+import re
 import struct
+import sys
 import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / "Automobili Lamborghini (USA).z64"
 DISPATCHER = "func_80050860"
+sys.path.insert(0, str(ROOT / "tests"))
+import build_hud_reference  # noqa: E402
 SPEED = 0x80057A14
 PLACE = 0x80057B70
 
@@ -72,15 +79,20 @@ def _control_targets(word, address):
 
 class Hud2pSpeedPinTests(unittest.TestCase):
     def test_text_readouts_are_right_pinned(self):
-        config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
-        hooks = {(hook["func"], hook["before_vram"]): hook["text"]
-                 for hook in config["patches"]["hook"]}
+        frozen = dict(build_hud_reference.ANCHOR_HOOKS)
         for pin_at, reset_at, _words in HALVES:
             with self.subTest(pin=f"0x{pin_at:08X}"):
-                pin = hooks.get((DISPATCHER, pin_at), "")
-                reset = hooks.get((DISPATCHER, reset_at), "")
-                self.assertRegex(pin, r"\blambo_ws_pin_right\s*\(\s*rdram\s*\)\s*;")
-                self.assertRegex(reset, r"\blambo_ws_pin_reset\s*\(\s*rdram\s*\)\s*;")
+                self.assertEqual(frozen.get(pin_at), "PIN_RIGHT")
+                self.assertEqual(frozen.get(reset_at), "PIN_RESET")
+        source = (ROOT / "guest/hud_dispatch.c").read_text(encoding="utf-8")
+        bracket = re.search(
+            r"lambo_hud_anchor\(HUD_ANCHOR_PIN_RIGHT\);\s*"
+            r"func_80058614\(racer, 0xeb, speed_y\);\s*"
+            r"func_80058770\(racer, 0x118, place_y\);\s*"
+            r"lambo_hud_anchor\(HUD_ANCHOR_PIN_RESET\);", source)
+        self.assertIsNotNone(bracket, "speed and place text must share one right-edge bracket")
+        for top, speed_y, place_y in ((0x10, 0x68, 0x5E), (0x80, 0xDC, 0xD2)):
+            self.assertRegex(source, rf"hud_stacked_half\(\d, 0x{top:x}, 0x{speed_y:x}, 0x{place_y:x},")
 
     @unittest.skipUnless(ROM.is_file(), "USA ROM required for HUD instruction pins")
     def test_rom_call_sites(self):

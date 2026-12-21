@@ -181,8 +181,8 @@ gitlink audit additionally skips in a source archive without the top-level
 checkout, a changed RT64 pin still fails the audit. Use `python -m unittest
 discover tests -v` to see each skipped test and its reason.
 
-`python tests/test_hud_blue_bar_rom.py` pins the blue HUD strip hook locations
-and the USA ROM instructions they depend on. The instruction check runs when
+`python tests/test_hud_blue_bar_rom.py` pins the USA ROM instructions that emit
+the blue HUD strip, which the 2D dispatcher's ROM oracle depends on. The instruction check runs when
 `Automobili Lamborghini (USA).z64` is present at the repository root and skips
 otherwise. It needs no generated output. CTest registers the same check as
 `lambo_hud_blue_bar_rom`.
@@ -382,7 +382,7 @@ ctest --test-dir build -R "lambo_prompt_back_action"
 ctest --test-dir build -R "lambo_(native_menu_retired|quit_path)"
 ctest --test-dir build -R "lambo_reset"
 ctest --test-dir build -R "lambo_menu_input_parity"
-ctest --test-dir build -R "lambo_hud_blue_bar"
+ctest --test-dir build -R "lambo_hud_(blue_bar|dispatch_parity|bracket_pairing)"
 ctest --test-dir build -R "lambo_car_card"
 ctest --test-dir build -R "lambo_steering_response"
 ctest --test-dir build -R "lambo_(controller_pak|startup_state_machine)"

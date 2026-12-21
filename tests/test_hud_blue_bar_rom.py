@@ -1,13 +1,20 @@
-"""Pin the USA ROM emission sequences consumed by the blue HUD strip hook."""
+"""Pin the USA ROM emission sequences of the blue HUD strip.
+
+The guest dispatcher owns the strip. The ROM oracle still applies the frozen
+hooks at these two sites, so the instruction pins keep the oracle honest.
+"""
 from pathlib import Path
+import re
 import struct
+import sys
 import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / "Automobili Lamborghini (USA).z64"
 DISPATCHER = "func_80050860"
-HOOK_NAME = "lambo_hud_remove_blue_bar"
+sys.path.insert(0, str(ROOT / "tests"))
+import build_hud_reference  # noqa: E402
 # Decoded I-format instructions: mnemonic, rt, rs, unsigned immediate.
 # These pin allocation/cursor updates, the complete G_DL write, and t3 (r11)
 # remaining the command pointer at each hook; neither hook is a delay slot.
@@ -48,13 +55,17 @@ EMITTERS = {
 
 
 class HudBlueBarRomTests(unittest.TestCase):
-    def test_hook_locations(self):
+    def test_strip_ownership(self):
         config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
-        hooks = [hook for hook in config["patches"]["hook"] if HOOK_NAME in hook["text"]]
-        self.assertCountEqual(
-            [(hook["func"], hook["before_vram"]) for hook in hooks],
-            [(DISPATCHER, address) for address in EMITTERS],
-        )
+        self.assertEqual([hook for hook in config["patches"]["hook"]
+                          if hook["func"] == DISPATCHER], [])
+        self.assertIn(DISPATCHER, config["patches"]["ignored"])
+        self.assertCountEqual(build_hud_reference.BLUE_STRIP_HOOKS, EMITTERS)
+        source = (ROOT / "guest/hud_dispatch.c").read_text(encoding="utf-8")
+        # One definition and the two original emission sites.
+        self.assertEqual(len(re.findall(r"\bhud_blue_strip\(\)", source)), 2)
+        self.assertEqual(source.count("lambo_hud_blue_bar_removed()"), 1)
+        self.assertIn("#define BLUE_STRIP_DL 0x80167170u", source)
 
     @unittest.skipUnless(ROM.is_file(), "USA ROM required for HUD instruction pins")
     def test_rom_emission_sequences(self):
@@ -76,7 +87,7 @@ class HudBlueBarRomTests(unittest.TestCase):
                     word, = struct.unpack_from(">I", rom, section["rom"] + address - section["vram"])
                     actual = (opcodes.get(word >> 26, word >> 26),
                               (word >> 16) & 31, (word >> 21) & 31, word & 0xFFFF)
-                    self.assertEqual(actual, expected, "HUD hook instruction assumption changed")
+                    self.assertEqual(actual, expected, "HUD strip instruction assumption changed")
 
 
 if __name__ == "__main__":

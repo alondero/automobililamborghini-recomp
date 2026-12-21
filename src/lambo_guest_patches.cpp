@@ -40,6 +40,8 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000040, lambo_scene_row_residual},
         {0x8f000044, lambo_scene_near_row},
         {0x8f000048, lambo_scene_drawn_slot},
-        {0x8f00004c, lambo_scene_spray}, {0, nullptr}};
+        {0x8f00004c, lambo_scene_spray},
+        {0x8f000050, lambo_hud_anchor},
+        {0x8f000054, lambo_hud_blue_bar_removed}, {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

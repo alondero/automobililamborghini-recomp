@@ -77,3 +77,12 @@ status = "behavioral"
 source = "guest/scene_builder.c"
 documentation = "docs/scene-builder-source.md"
 verification = "4,804 deterministic ROM-oracle builds"
+
+[[replacement]]
+symbol = "func_80050860"
+label = "USA heads-up display dispatcher"
+unit = "hud-dispatch"
+status = "behavioral"
+source = "guest/hud_dispatch.c"
+documentation = "docs/hud-dispatch-source.md"
+verification = "15,750 deterministic ROM-oracle updates"
