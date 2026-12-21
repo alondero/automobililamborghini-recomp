@@ -19,7 +19,7 @@ index 163797e..0145d28 100644
  build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth2XPS.hlsl" "-D SAMPLES_2X")
  build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth4XPS.hlsl" "-D SAMPLES_4X")
 diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
-index 6f63620..5db0c1e 100644
+index 6f63620..233e8c3 100644
 --- a/src/hle/rt64_present_queue.cpp
 +++ b/src/hle/rt64_present_queue.cpp
 @@ -95,6 +95,16 @@ namespace RT64 {
@@ -124,7 +124,7 @@ index 6f63620..5db0c1e 100644
 +        const RenderSwapChainColorSpace colorSpace = ext.swapChain->getColorSpace();
 +        const std::string hdrStatus = (colorSpace == RenderSwapChainColorSpace::HDR10_ST2084) ? "HDR10" :
 +            (colorSpace == RenderSwapChainColorSpace::SCRGB_LINEAR) ? "scRGB" :
-+            !getHdrSettings().enabled ? "off" :
++            !hdrRequested ? "off" :
 +            ext.shaderLibrary->hdrOutputSupported ? "unavailable on this display" : "unavailable on this device";
 +        if (hdrStatus != lastHdrStatus) {
 +            fprintf(stderr, "HDR output: %s (reported peak %.0f nits).\n", hdrStatus.c_str(), ext.swapChain->getDisplayPeakNits());
@@ -148,16 +148,17 @@ index 6f63620..5db0c1e 100644
          // A failed present may leave a signalled, unconsumed semaphore. Allocate fresh
          // synchronization objects after the drain, including on a failed recreation.
          acquiredSemaphore = ext.device->createCommandSemaphore();
-@@ -549,6 +604,7 @@ namespace RT64 {
+@@ -549,6 +604,8 @@ namespace RT64 {
  
              if (processCursor >= 0) {
                  std::unique_lock<std::mutex> threadLock(threadMutex);
-+                ext.swapChain->setHdrRequested(getHdrSettings().enabled && ext.shaderLibrary->hdrOutputSupported);
++                hdrRequested = getHdrSettings().enabled;
++                ext.swapChain->setHdrRequested(hdrRequested && ext.shaderLibrary->hdrOutputSupported);
                  const bool needsResize = ext.swapChain->needsResize() || !swapChainValid;
                  if (needsResize) {
                      threadResize(swapChainValid);
 diff --git a/src/hle/rt64_present_queue.h b/src/hle/rt64_present_queue.h
-index cd648d2..82c9f64 100644
+index cd648d2..ceb6777 100644
 --- a/src/hle/rt64_present_queue.h
 +++ b/src/hle/rt64_present_queue.h
 @@ -6,6 +6,7 @@
@@ -168,7 +169,7 @@ index cd648d2..82c9f64 100644
  #include "render/rt64_vi_renderer.h"
  
  #include "rt64_application_window.h"
-@@ -54,6 +55,10 @@ namespace RT64 {
+@@ -54,6 +55,11 @@ namespace RT64 {
          std::unique_ptr<RenderCommandSemaphore> acquiredSemaphore;
          std::vector<std::unique_ptr<RenderCommandSemaphore>> drawSemaphores;
          std::unique_ptr<VIRenderer> viRenderer;
@@ -176,10 +177,11 @@ index cd648d2..82c9f64 100644
 +        HdrOutputSettings hdrSettings; // Guarded by hdrSettingsMutex.
 +        std::mutex hdrSettingsMutex;
 +        std::string lastHdrStatus = "off";
++        bool hdrRequested = false; // Only used by the present thread.
          std::unique_ptr<Inspector> inspector;
          ProfilingTimer presentProfiler = ProfilingTimer(120);
          Timestamp presentTimestamp;
-@@ -68,12 +73,16 @@ namespace RT64 {
+@@ -68,12 +74,16 @@ namespace RT64 {
          void waitForIdle();
          void waitForPresentId(uint64_t waitId);
          void setup(const External &ext);

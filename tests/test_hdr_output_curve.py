@@ -1,9 +1,11 @@
-"""RT64's HDR brightness curve, compiled from the header the shader uses.
+"""RT64's HDR brightness curve and output shader, run on the CPU.
 
 No ROM or GPU needed. The checks are the promises made in docs/hdr.md: normal
 brightness is unchanged, highlights rise smoothly and never pass the peak, and
-the HDR10 encoding matches published ST 2084 values.
+the HDR10 encoding matches published ST 2084 values. The second test runs the
+shader source itself: color primaries, encodings and interface blending.
 """
+import re
 import shutil
 import subprocess
 import tempfile
@@ -13,6 +15,7 @@ from pathlib import Path
 from tests.patched_source import ROOT, patched_file
 
 HEADER = "src/shared/rt64_hdr_output.h"
+SHADER = "src/shaders/HdrOutputPS.hlsl"
 FIXTURE = r"""
 #define HLSL_CPU
 #include "%s"
@@ -56,18 +59,34 @@ int main() {
 @unittest.skipUnless((ROOT / "lib/rt64/.git").exists(), "RT64 submodule not initialized")
 @unittest.skipUnless(shutil.which("g++"), "g++ needed for the HDR curve fixture")
 class HdrOutputCurveTests(unittest.TestCase):
+    def compile_run(self, tree, code):
+        source = tree / "fixture.cpp"
+        source.write_text(code, encoding="utf-8")
+        exe = tree / "fixture.exe"
+        build = subprocess.run(["g++", "-std=c++17", "-Wall", "-Werror", str(source), "-o", str(exe)],
+                               capture_output=True, text=True)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0, run.stdout)
+
     def test_curve(self):
         with tempfile.TemporaryDirectory(prefix="lambo-hdr-curve-") as temporary:
             tree = Path(temporary)
             patched_file(ROOT / "lib/rt64", HEADER, tree)
-            source = tree / "fixture.cpp"
-            source.write_text(FIXTURE % HEADER, encoding="utf-8")
-            exe = tree / "fixture.exe"
-            build = subprocess.run(["g++", "-std=c++17", "-Wall", "-Werror", str(source), "-o", str(exe)],
-                                   capture_output=True, text=True)
-            self.assertEqual(build.returncode, 0, build.stderr)
-            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
-            self.assertEqual(run.returncode, 0, run.stdout)
+            self.compile_run(tree, FIXTURE % HEADER)
+
+    def test_shader(self):
+        with tempfile.TemporaryDirectory(prefix="lambo-hdr-shader-") as temporary:
+            tree = Path(temporary)
+            patched_file(ROOT / "lib/rt64", HEADER, tree)
+            shader = patched_file(ROOT / "lib/rt64", SHADER, tree)
+            # Bindings and semantics have no C++ spelling. The code below them is compiled as written.
+            shader = re.sub(r"^(#include .*|.*: register\(.*)$", "", shader, flags=re.M)
+            shader = shader.replace("in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET",
+                                    "float4 pos, float2)")
+            shader = re.sub(r"\.(rgb|xy)\b", r".\1()", shader)
+            fixture = (ROOT / "tests/fixtures/hdr_output_shader.cpp").read_text(encoding="utf-8")
+            self.compile_run(tree, fixture.replace("// PRODUCTION_SHADER", shader))
 
 
 if __name__ == "__main__":

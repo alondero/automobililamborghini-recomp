@@ -84,16 +84,30 @@ has not been made. Such a list is the natural next step for headlights and sun.
 ## Tests
 
 ~~~text
-python -m unittest tests.test_hdr_output_curve tests.test_vulkan_swapchain -v
+python -m unittest tests.test_hdr_output_curve tests.test_d3d12_swapchain_hdr tests.test_vulkan_swapchain -v
 ~~~
 
-The first compiles the shader's curve and checks its range, smoothness and PQ
-values. The second runs the patched Vulkan swap chain against a recording
-driver: switching on and off, resizing, a surface without HDR10, a driver that
-lists HDR10 and then fails, and Android ignoring the request.
+CI fails if any of these is skipped.
+
+- The first compiles the shader's curve and checks its range, smoothness and PQ
+  values. It then runs `HdrOutputPS.hlsl` itself on the CPU: colour primaries,
+  both encodings, and menus blended over the game.
+- The second runs the patched Direct3D 12 resize code against a fake DXGI chain
+  that fails at each step. The recorded format and colour space must always match
+  the chain, and nothing is presented until they agree.
+- The third runs the patched Vulkan swap chain against a recording driver:
+  switching on and off, resizing, a surface without HDR10, failures on entering
+  HDR and during it, and Android ignoring the request.
+
+RecompFrontend and ImGui both blend colour with `SRC_ALPHA / INV_SRC_ALPHA` and
+alpha with `ONE / INV_SRC_ALPHA`. That leaves premultiplied colour in the cleared
+interface layer, which is what the shader expects. The anti-aliased menu path
+draws its resolved image with the same blend.
 
 Checked once by hand with a local program that is not in the repository: RT64
 presenting a grey ramp through a software Vulkan driver, with HDR10 support
-faked. Both encodings matched the expected brightness. The menu layer, a window
-resize and the return to normal output were also checked.
-The Direct3D 12 swap chain code has only been compiled. It has not been run.
+faked. Both encodings matched the expected brightness. A plain interface layer,
+a window resize and the return to normal output were also checked.
+
+Not checked: the Direct3D 12 code on Windows. It has been cross-compiled, and
+its shader builds to DXIL, but neither has run on a GPU.

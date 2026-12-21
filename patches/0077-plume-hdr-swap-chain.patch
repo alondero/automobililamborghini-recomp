@@ -1,5 +1,5 @@
 diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
-index d6e26e5..6010ecb 100644
+index d6e26e5..8f1eb73 100644
 --- a/plume_d3d12.cpp
 +++ b/plume_d3d12.cpp
 @@ -9,7 +9,7 @@
@@ -39,11 +39,20 @@ index d6e26e5..6010ecb 100644
      }
  
      bool D3D12SwapChain::present(uint32_t textureIndex, RenderCommandSemaphore **waitSemaphores, uint32_t waitSemaphoreCount) {
-@@ -1418,20 +1425,113 @@ namespace plume {
-             textures[i].d3d = nullptr;
+@@ -1413,25 +1420,128 @@ namespace plume {
+             return false;
          }
  
--        HRESULT res = d3d->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, swapChainFlags);
++        // A failed resize leaves no buffers to release.
+         for (uint32_t i = 0; i < desc.textureCount; i++) {
+-            textures[i].d3d->Release();
+-            textures[i].d3d = nullptr;
++            if (textures[i].d3d != nullptr) {
++                textures[i].d3d->Release();
++                textures[i].d3d = nullptr;
++            }
++        }
++
 +        hdrApplied = hdrRequested;
 +
 +        // Windows would show scRGB on an SDR display too, but clip everything above its white.
@@ -52,7 +61,14 @@ index d6e26e5..6010ecb 100644
 +            return true;
 +        }
 +
-+        return resizeBuffers(RenderSwapChainColorSpace::SRGB);
++        if (resizeBuffers(RenderSwapChainColorSpace::SRGB)) {
++            return true;
+         }
+ 
+-        HRESULT res = d3d->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, swapChainFlags);
++        // Nothing can be presented. An empty chain keeps asking to be resized.
++        width = height = 0;
++        return false;
 +    }
 +
 +    bool D3D12SwapChain::resizeBuffers(RenderSwapChainColorSpace newColorSpace) {
@@ -64,6 +80,14 @@ index d6e26e5..6010ecb 100644
              return false;
          }
  
++        // The format and the color space can change separately. Record each once DXGI has accepted it,
++        // so a failure in between never describes buffers the chain doesn't have.
++        desc.format = newFormat;
++        nativeFormat = toDXGI(newFormat);
++        for (D3D12Texture &texture : textures) {
++            texture.desc.format = newFormat;
++        }
++
 +        // Chains that never used HDR keep the color space DXGI gave them.
 +        if (hdr || (colorSpace != RenderSwapChainColorSpace::SRGB)) {
 +            const DXGI_COLOR_SPACE_TYPE dxgiColorSpace = hdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
@@ -79,17 +103,10 @@ index d6e26e5..6010ecb 100644
 +
 +            if (FAILED(res)) {
 +                fprintf(stderr, "Setting swap chain color space %d failed with error code 0x%lX.\n", int(dxgiColorSpace), res);
-+                if (hdr) {
-+                    return false;
-+                }
++                return false;
 +            }
-+        }
 +
-+        desc.format = newFormat;
-+        nativeFormat = toDXGI(newFormat);
-+        colorSpace = newColorSpace;
-+        for (D3D12Texture &texture : textures) {
-+            texture.desc.format = newFormat;
++            colorSpace = newColorSpace;
 +        }
 +
          setTextures();
@@ -155,7 +172,7 @@ index d6e26e5..6010ecb 100644
      }
  
      void D3D12SwapChain::setVsyncEnabled(bool vsyncEnabled) {
-@@ -1457,6 +1557,18 @@ namespace plume {
+@@ -1457,6 +1567,18 @@ namespace plume {
          dstHeight = rect.bottom - rect.top;
      }
  
@@ -291,7 +308,7 @@ index 9dcfedf..cdc986a 100644
          RenderWindow renderWindow = {};
          RenderFormat format = RenderFormat::UNKNOWN;
 diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
-index 6191421..fb484e2 100644
+index 6191421..42c03e2 100644
 --- a/plume_vulkan.cpp
 +++ b/plume_vulkan.cpp
 @@ -71,6 +71,10 @@ namespace plume {
@@ -358,16 +375,26 @@ index 6191421..fb484e2 100644
          // Retry format and alpha selection after a transient failure in the constructor.
          if (pickedSurfaceFormat.format == VK_FORMAT_UNDEFINED) {
              uint32_t detail = 0;
-@@ -2760,6 +2789,8 @@ namespace plume {
+@@ -2737,6 +2766,7 @@ namespace plume {
+         // Destroy any image view references to the current swap chain.
+         releaseImageViews();
+ 
++        const bool replacesHdrChain = (vk != VK_NULL_HANDLE) && (createInfo.imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
+         createInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+         createInfo.surface = surface;
+         createInfo.minImageCount = imageCount;
+@@ -2760,6 +2790,10 @@ namespace plume {
          releaseSwapChain();
          textures.clear();
          if (res != VK_SUCCESS) {
-+            // The next attempt falls back to SDR.
-+            hdrRefused = hdrRefused || (colorSpace != RenderSwapChainColorSpace::SRGB);
++            // Fall back to SDR when HDR could not be entered. Losing a chain that already worked gets one more
++            // HDR attempt, and errors about the surface or device say nothing about the format.
++            const bool formatSuspect = (res != VK_ERROR_SURFACE_LOST_KHR) && (res != VK_ERROR_NATIVE_WINDOW_IN_USE_KHR) && (res != VK_ERROR_DEVICE_LOST);
++            hdrRefused = hdrRefused || ((colorSpace != RenderSwapChainColorSpace::SRGB) && formatSuspect && !replacesHdrChain);
              return refuse("vkCreateSwapchainKHR failed", res);
          }
  
-@@ -2791,6 +2822,7 @@ namespace plume {
+@@ -2791,6 +2825,7 @@ namespace plume {
          height = imageHeight;
          requestedWidth = windowWidth;
          requestedHeight = windowHeight;
@@ -375,7 +402,7 @@ index 6191421..fb484e2 100644
          lastResizeFailure = nullptr;
          fprintf(stderr, "Vulkan swap chain created: extent %ux%u (window %ux%u), images %u (requested %u), usage 0x%X, "
              "transform 0x%X, alpha 0x%X, format %d, color space %d, present mode %d.\n",
-@@ -2824,7 +2856,7 @@ namespace plume {
+@@ -2824,7 +2859,7 @@ namespace plume {
  #endif
          uint32_t windowWidth, windowHeight;
          getWindowSize(windowWidth, windowHeight);
@@ -384,7 +411,7 @@ index 6191421..fb484e2 100644
              return true;
          }
  
-@@ -2905,6 +2937,20 @@ namespace plume {
+@@ -2905,6 +2940,20 @@ namespace plume {
          return std::lround(1000000000.0 / refreshCycle.refreshDuration);
      }
  

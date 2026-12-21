@@ -604,7 +604,7 @@ static void run(const std::string &scenario) {
         Harness h(2);
         CHECK(h.frame());
         h.swapChain->setHdrRequested(true);
-        createResult = VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
+        createResult = VK_ERROR_INITIALIZATION_FAILED;
         CHECK(!h.frame());
         createResult = VK_SUCCESS;
         CHECK(h.frame());
@@ -618,6 +618,38 @@ static void run(const std::string &scenario) {
         h.swapChain->setHdrRequested(true);
         CHECK(h.frame());
         CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::HDR10_ST2084);
+    }
+    else if (scenario == "hdr-transient-failure") {
+        // One failed resize must not cost a working HDR chain its HDR, whatever the error.
+        formats.push_back({VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT});
+        Harness h(2);
+        h.swapChain->setHdrRequested(true);
+        CHECK(h.frame());
+        uint32_t size = 800;
+        for (VkResult error : {VK_ERROR_NATIVE_WINDOW_IN_USE_KHR, VK_ERROR_INITIALIZATION_FAILED}) {
+            windowWidth = caps.currentExtent.width = size++;
+            createResult = error;
+            CHECK(!h.frame());
+            createResult = VK_SUCCESS;
+            CHECK(h.frame());
+            CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::HDR10_ST2084);
+            CHECK(lastCreated().imageColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT);
+        }
+        // A lost surface can fail for many frames. It still says nothing about HDR.
+        windowWidth = caps.currentExtent.width = size++;
+        createResult = VK_ERROR_SURFACE_LOST_KHR;
+        for (int i = 0; i < 5; i++) CHECK(!h.frame());
+        createResult = VK_SUCCESS;
+        CHECK(h.frame());
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::HDR10_ST2084);
+        // A format that keeps failing gives way to SDR after one more attempt.
+        windowWidth = caps.currentExtent.width = size++;
+        createResult = VK_ERROR_INITIALIZATION_FAILED;
+        CHECK(!h.frame());
+        CHECK(!h.frame());
+        createResult = VK_SUCCESS;
+        CHECK(h.frame());
+        CHECK(h.swapChain->getColorSpace() == RenderSwapChainColorSpace::SRGB);
     }
     else if (scenario == "hdr-ignored") {
         // Android keeps its fixed format.

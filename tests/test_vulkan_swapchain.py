@@ -26,7 +26,8 @@ SCENARIOS = (
 )
 # Android 15 on an Adreno 730: the format query leaves gralloc's lock with its thread.
 ANDROID_SCENARIOS = SCENARIOS + ("gralloc-probe-lock", "hdr-ignored")
-DESKTOP_SCENARIOS = SCENARIOS + ("hdr-switch", "hdr-unavailable", "hdr-create-failure")
+DESKTOP_SCENARIOS = SCENARIOS + ("hdr-switch", "hdr-unavailable", "hdr-create-failure",
+                                 "hdr-transient-failure")
 LIFECYCLE_SCENARIOS = (
     "native-replacement", "native-unavailable", "native-create-failure",
     "native-repeated", "native-timeout", "native-present-loss",
