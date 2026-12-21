@@ -26,6 +26,20 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000008, lambo_get_menu_stick_sensitivity},
         {0x8f00000c, lambo_vehicle_input},
         {0x8f000010, lambo_vehicle_observe},
-        {0x8f000014, lambo_ai_maneuver_cap_query}, {0, nullptr}};
+        {0x8f000014, lambo_ai_maneuver_cap_query},
+        {0x8f000018, lambo_scene_begin},
+        {0x8f00001c, lambo_scene_end},
+        {0x8f000020, lambo_scene_object_begin},
+        {0x8f000024, lambo_scene_object_end},
+        {0x8f000028, lambo_scene_object_distance},
+        {0x8f00002c, lambo_scene_visibility_begin},
+        {0x8f000030, lambo_scene_road},
+        {0x8f000034, lambo_scene_scenery},
+        {0x8f000038, lambo_scene_row_entry},
+        {0x8f00003c, lambo_scene_row_more},
+        {0x8f000040, lambo_scene_row_residual},
+        {0x8f000044, lambo_scene_near_row},
+        {0x8f000048, lambo_scene_drawn_slot},
+        {0x8f00004c, lambo_scene_spray}, {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

@@ -35,6 +35,12 @@ class PlanTests(unittest.TestCase):
             self.assertNotIn(name, self.ignored)
             self.assertNotIn(name, self.stubs)
 
+    def test_every_guest_source_replacement_keeps_its_retail_body(self):
+        registry = tomllib.loads((ROOT / "decompilation.toml").read_text(encoding="utf-8"))
+        replaced = {entry["symbol"] for entry in registry["replacement"]}
+        self.assertEqual(set(miyoo.RETAIL_BODIES), replaced)
+        self.assertFalse(replaced & set(self.trapped))
+
     def test_no_function_is_both_stubbed_and_ignored(self):
         self.assertFalse(set(self.stubs) & set(self.ignored))
 

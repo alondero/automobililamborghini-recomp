@@ -1217,26 +1217,9 @@ func = "func_80032450"
 before_vram = 0x80035C40
 text = "{ extern void lambo_rt_probe_sun_art(uint8_t*); lambo_rt_probe_sun_art(rdram); }"
 
-# Rain producers use the same fenced task slots. The two road seams follow
-# the store of SegmentRecord+4's road display-list pointer, before the wall
-# list; t2/t8 still hold the segment record. Camera seams precede native HUD.
+# Rain producers use the same fenced task slots. The road and spray seams are
+# guest calls in guest/scene_builder.c; camera seams precede native HUD.
 # Source witnesses and failure behavior: docs/rain.md.
-# Emit with the translucent car overlay (flag 4). BF44-BF58 resolve its parent body.
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000E310
-text = "{ extern void lambo_rain_spray(uint8_t*, unsigned); if (MEM_H(0, (int32_t)0x80098830) & 4) lambo_rain_spray(rdram, (uint16_t)MEM_H(0, (int32_t)0x800986E8)); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000CF2C
-text = "{ extern void lambo_rain_road(uint8_t*, uint32_t); lambo_rain_road(rdram, (uint32_t)ctx->r10); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D7C0
-text = "{ extern void lambo_rain_road(uint8_t*, uint32_t); lambo_rain_road(rdram, (uint32_t)ctx->r24); }"
-
 [[patches.hook]]
 func = "func_800030F8"
 before_vram = 0x80005114
@@ -1255,16 +1238,6 @@ text = "{ extern void lambo_rain_camera(uint8_t*); lambo_rain_camera(rdram); }"
 func = "func_80006018"
 before_vram = 0x80005728
 text = "{ extern void lambo_graphics_task_prepare(uint8_t*, unsigned int); lambo_graphics_task_prepare(rdram, (unsigned int)ctx->r13 + 0x10u); extern void lambo_rt_probe_task_publish(uint8_t*); lambo_rt_probe_task_publish(rdram); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x80009AC0
-text = "{ extern void lambo_rt_probe_emitter_begin(uint8_t*, unsigned int); lambo_rt_probe_emitter_begin(rdram, 0x80009AC0u); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000E440
-text = "{ extern void lambo_rt_probe_emitter_end(uint8_t*, unsigned int); lambo_rt_probe_emitter_end(rdram, 0x80009AC0u); }"
 
 [[patches.hook]]
 func = "func_800102D8"
@@ -1425,36 +1398,12 @@ func = "func_80044E2C"
 before_vram = 0x8004422c
 text = "{ extern void lambo_wdc_draw_name(uint8_t*, recomp_context*); lambo_wdc_draw_name(rdram, ctx); }"
 
-# Keep the road around the camera visible as it crosses a WDC row boundary.
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D6B0
-text = "{ extern int lambo_wdc_near_row(uint8_t*); if (!ctx->r10) ctx->r10 = lambo_wdc_near_row(rdram); }"
-
+# The scene builder's WDC near-row and row-residual seams are guest calls;
+# docs/scene-builder-source.md. The hooks below cover the remaining readers.
 # Extend signed segment translations for full-size WDC courses. The two retail
 # render-matrix loads still use the signed low part. The WDC scene list supplies
 # their residual; CPU visibility and contact queries need the complete origin.
 # Apply the per-course minimap scale after each original double-constant load.
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D25C
-text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r15 = ADD32(ctx->r15, lambo_wdc_row_residual(rdram, ctx->r11, 0)); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D29C
-text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r12 = ADD32(ctx->r12, lambo_wdc_row_residual(rdram, ctx->r13, 1)); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D430
-text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r10 = ADD32(ctx->r10, lambo_wdc_row_residual(rdram, ctx->r12, 0)); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D48C
-text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r10 = ADD32(ctx->r10, lambo_wdc_row_residual(rdram, ctx->r12, 1)); }"
-
 [[patches.hook]]
 func = "func_80010ED4"
 before_vram = 0x80010778
@@ -1525,109 +1474,11 @@ func = "func_8005A7B0"
 before_vram = 0x8005A04C
 text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); ctx->r24 = ADD32(ctx->r24, lambo_wdc_row_residual(rdram, ctx->r14, 1)); }"
 
-# Issues #87/#91 -- no_lod: emit the per-segment scenery layer in 2P-4P like 1P. The scene
-# builder func_8000A6C0 draws each track segment as up to three sub-DLs from the 64-byte
-# segment record (+0x4 road, +0x8 walls, +0xC far scenery) but gates the scenery emit on
-# `slti $at, players, 0x2` + `beq $at, $zero`: 0x8000CFA0/0x8000CFA4 in the segment loop
-# (which also checks record+0xC != 0 first) and 0x8000D834/0x8000D838 for the camera's own
-# segment. Routing $at through the native makes every mode take the branch the way 1P does;
-# the scenery DLs are streamed in all modes (verified from a 3P save state), only the emit
-# was skipped. Native in src/lambo_no_lod.cpp; graphics.json key "no_lod".
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000CFA4
-text = "{ extern uint32_t lambo_no_lod_scenery_guard(uint8_t*, uint32_t); ctx->r1 = lambo_no_lod_scenery_guard(rdram, (uint32_t)ctx->r1); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D838
-text = "{ extern uint32_t lambo_no_lod_scenery_guard(uint8_t*, uint32_t); ctx->r1 = lambo_no_lod_scenery_guard(rdram, (uint32_t)ctx->r1); }"
-
-# no_lod follow-up -- distance pop-in inside a mode (worst on the city circuits). The same
-# scene builder walks the camera segment's 10-slot visibility list (table ptr 0x800CE678,
-# fixed 20-byte rows with negative holes) and culls each entry against a per-circuit, per-player-count
-# radius from a float[6][5] table at 0x80088FD0 (coarse test 0x8000D370 with a 0.886
-# forward-cone; fine 16-sub-point half-plane test 0x8000D568; circuit index 0x800CE794,
-# players 0x800CE6A4). The radii are N64 fill-rate budgets -- circuits 5/6 are authored at
-# 35000 vs 55000 for circuit 1 -- so whole city blocks pop in at the radius edge. The hook
-# sits on the world-draw path (0x8000CD3C, after the 0x200 state gate, before the first
-# table read) and rewrites the radii when no_lod() to authored * draw_distance config
-# (0 = unlimited 1e9): per frame, not once at load, because a savestate restore brings
-# the ROM values back. The same hook also rewrites the forward-cone cosine doubles at
-# 0x8008D8C0/C8 (authored 0.886, the constants' only readers are this builder's cull
-# tests) so the view cone tracks camera_fov_add -- without that, a widened projection
-# renders past the authored cone and peripheral segments pop in as they cross it.
-# Half-plane tests stay untouched, so nothing is synthesised --
-# the game just stops hiding segments it already streamed. Native in src/lambo_no_lod.cpp.
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000CD3C
-text = "{ extern void lambo_no_lod_draw_distance(uint8_t*); lambo_no_lod_draw_distance(rdram); }"
-
-# no_lod full-track walk -- the remaining pop-in axis after the radius lift. The builder
-# only draws segments listed in the camera segment's authored PVS row (10 fixed slots
-# with -1 holes, NOT -1 terminated: the loop always runs its cap and skips negatives),
-# and the city circuits' rows are trimmed for N64 fill rate -- on circuit 5 the row can
-# omit a parallel street 1k units away, which pops in on the next segment boundary. All
-# segment sub-DLs stay resident for the whole race, so the fix is to widen the walk:
-# override the fetched row entry (after the lh at 0x8000D058) with a native synthesized
-# all-segments row (authored entries first, camera segment excluded) and stretch the
-# 10-iteration cap (slti at 0x8000D904) to its length. The per-frame drawn-segment list
-# at 0x800B6758 holds 21 slots (0x800B6782 is the next global), so both list-index
-# computations are clamped to slot 20 -- excess appends collapse there and the -1
-# terminator lands on top, keeping the stock-shaped prefix for the list's consumers.
-# The per-entry forward-cone tests still run untouched. Native in src/lambo_no_lod.cpp.
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D05C
-text = "{ extern uint32_t lambo_no_lod_pvs_entry(uint8_t*, uint32_t, uint32_t); ctx->r11 = (gpr)(int32_t)lambo_no_lod_pvs_entry(rdram, (uint32_t)ctx->r11, (uint32_t)ctx->r12); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D908
-text = "{ extern uint32_t lambo_no_lod_pvs_more(uint8_t*, uint32_t, uint32_t); ctx->r1 = lambo_no_lod_pvs_more(rdram, (uint32_t)ctx->r1, (uint32_t)ctx->r12); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D8D0
-text = "{ extern uint32_t lambo_no_lod_seg_list_clamp(uint8_t*, uint32_t); ctx->r25 = lambo_no_lod_seg_list_clamp(rdram, (uint32_t)ctx->r25); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000D920
-text = "{ extern uint32_t lambo_no_lod_seg_list_clamp(uint8_t*, uint32_t); ctx->r25 = lambo_no_lod_seg_list_clamp(rdram, (uint32_t)ctx->r25); }"
-
-# Stable scene-record identity survives culling/reordering in race and Viewer.
-# The linked-list iteration enters at 0x80009AF8 and all exits converge at
-# 0x8000E400 before reading record+6 into the next slot. sp+0x1B2 is that slot.
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x80009AF8
-text = "{ extern void lambo_interpolation_object_begin(uint8_t*, uint32_t); lambo_interpolation_object_begin(rdram, (uint16_t)MEM_H(0x1B2, ctx->r29)); }"
-
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000E400
-text = "{ extern void lambo_interpolation_object_end(uint8_t*); lambo_interpolation_object_end(rdram); }"
-
-# Issue #165 -- no_lod car-model detail (the last distance axis). The scene
-# builder also draws the cars and keeps a per-car scaled camera distance as a
-# halfword at 0x80098720 (sqrt at 0x8000C0A4, trunc + store at 0x8000C0AC/
-# 0x8000C0BC, 3P/4P x1.5 re-store at 0x8000C104). Every car-model choice reads
-# that one halfword: an 8-entry threshold ladder over the car-type struct
-# picks models[level] (0x8000C17C-0x8000C25C; structs are runtime asset data
-# like 0x8018F0C0 whose tail entries are the simplified far meshes), a second
-# overlay pass repeats the ladder at 0x8000E210-0x8000E2C4, and a >=150 check
-# gates the far path (0x8000C2C4) -- this is the mechanism behind car models
-# visibly swapping with distance. Hooked after both stores (0x8000C108, before
-# any reader): zeroing the halfword under no_lod() makes every consumer take
-# its closest/most-detailed branch. Per frame by construction; with no_lod()
-# off the native leaves RDRAM untouched. Native in src/lambo_no_lod.cpp.
-[[patches.hook]]
-func = "func_8000A6C0"
-before_vram = 0x8000C108
-text = "{ extern void lambo_no_lod_car_detail(uint8_t*); lambo_no_lod_car_detail(rdram); }"
-
+# The scene builder func_8000A6C0 is guest source (guest/scene_builder.c). Its no_lod
+# scenery, visibility-row, drawn-list and car-detail seams, the interpolation object
+# bracket and the diagnostic span are named guest calls instead of hooks here. Seam
+# contracts: docs/scene-builder-source.md; natives stay in src/lambo_no_lod.cpp and
+# src/lambo_interpolation.cpp.
 # Issue #78 — 3P/4P per-quadrant HUD text pinning. The quad section (L_800517A8) draws
 # each player's RANK (x=0x20/0x110), speed readout (x=0x14-0x46 / 0xEB-0x11D), lap-notify
 # glyph (x=0x19/0x118) and the inline per-player tag texrects in the outer columns, plus

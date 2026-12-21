@@ -25,6 +25,7 @@ add_custom_command(
         guest/menu_input.c guest/menu_input.h
         guest/vehicle_update.c guest/vehicle_update.h
         guest/race_ai.c guest/race_ai.h
+        guest/scene_builder.c guest/scene_builder.h
         guest/patches.ld guest/symbols.ld lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
     VERBATIM)
 add_library(GuestPatches STATIC "${LAMBO_GUEST_DIR}/guest_patches.c")
@@ -48,6 +49,23 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     add_executable(lambo_guest_settings_tests tests/test_guest_settings.cpp src/lambo_guest_settings.cpp)
     target_include_directories(lambo_guest_settings_tests PRIVATE src "${N64MR}/N64Recomp/include")
     add_test(NAME lambo_guest_settings_abi COMMAND lambo_guest_settings_tests)
+    add_executable(lambo_scene_seams_tests tests/test_scene_seams.cpp src/lambo_scene_seams.cpp)
+    target_include_directories(lambo_scene_seams_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    add_test(NAME lambo_scene_seams_abi COMMAND lambo_scene_seams_tests)
+    set(SCENE_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/scene-reference")
+    add_custom_command(OUTPUT "${SCENE_REFERENCE_DIR}/scene_reference.c"
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_scene_reference.py"
+            "${LAMBO_GUEST_RECOMPILER}" "${SCENE_REFERENCE_DIR}"
+        DEPENDS tests/build_scene_reference.py scripts/race_field_patches.py
+            "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
+        VERBATIM)
+    add_executable(lambo_scene_builder_parity_tests tests/test_scene_builder_parity.cpp
+        "${SCENE_REFERENCE_DIR}/scene_reference.c")
+    target_include_directories(lambo_scene_builder_parity_tests PRIVATE src "${LAMBO_GUEST_DIR}"
+        "${SCENE_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
+    lambo_test_guest_functions(lambo_scene_builder_parity_tests func_8000A6C0)
+    add_test(NAME lambo_scene_builder_parity COMMAND lambo_scene_builder_parity_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(VEHICLE_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/vehicle-reference")
     add_custom_command(OUTPUT "${VEHICLE_REFERENCE_DIR}/vehicle_reference.c"
         COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_vehicle_reference.py"
@@ -61,7 +79,8 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         tests/vehicle_reference/lambo_steering.cpp)
     target_include_directories(lambo_vehicle_parity_tests PRIVATE src "${LAMBO_GUEST_DIR}"
         "${VEHICLE_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
-    lambo_test_guest_functions(lambo_vehicle_parity_tests func_80019D20)
+    # The harness stands in for the race/AI body, which is guest source too.
+    lambo_test_guest_functions(lambo_vehicle_parity_tests func_80019D20 --service func_8002D37C)
     add_test(NAME lambo_vehicle_update_parity COMMAND lambo_vehicle_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(RACE_AI_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/race-ai-reference")

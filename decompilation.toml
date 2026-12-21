@@ -68,3 +68,12 @@ status = "behavioral"
 source = "guest/race_ai.c"
 documentation = "docs/race-ai-source.md"
 verification = "4,989 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8000A6C0"
+label = "USA scene builder"
+unit = "scene-builder"
+status = "behavioral"
+source = "guest/scene_builder.c"
+documentation = "docs/scene-builder-source.md"
+verification = "4,804 deterministic ROM-oracle builds"

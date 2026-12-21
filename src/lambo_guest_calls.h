@@ -34,6 +34,24 @@ void func_800673A0(uint8_t*, recomp_context*);
 void func_80067428(uint8_t*, recomp_context*);
 void func_8006B320(uint8_t*, recomp_context*);
 void func_80075730(uint8_t*, recomp_context*);
+void lambo_scene_begin(uint8_t*, recomp_context*);
+void lambo_scene_end(uint8_t*, recomp_context*);
+void lambo_scene_object_begin(uint8_t*, recomp_context*);
+void lambo_scene_object_end(uint8_t*, recomp_context*);
+void lambo_scene_object_distance(uint8_t*, recomp_context*);
+void lambo_scene_visibility_begin(uint8_t*, recomp_context*);
+void lambo_scene_road(uint8_t*, recomp_context*);
+void lambo_scene_scenery(uint8_t*, recomp_context*);
+void lambo_scene_row_entry(uint8_t*, recomp_context*);
+void lambo_scene_row_more(uint8_t*, recomp_context*);
+void lambo_scene_row_residual(uint8_t*, recomp_context*);
+void lambo_scene_near_row(uint8_t*, recomp_context*);
+void lambo_scene_drawn_slot(uint8_t*, recomp_context*);
+void lambo_scene_spray(uint8_t*, recomp_context*);
+void func_8000A6C0(uint8_t*, recomp_context*);
+void func_80045BDC(uint8_t*, recomp_context*);
+void func_80075278(uint8_t*, recomp_context*);
+void func_80076024(uint8_t*, recomp_context*);
 #ifdef __cplusplus
 }
 #endif

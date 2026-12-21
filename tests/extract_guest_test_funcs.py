@@ -4,13 +4,15 @@ The full generated translation unit intentionally contains all patches. Focused
 tests must not supply fake services for unrelated patches. This selects complete
 generated definitions without rewriting instructions or editing generated files
 in place; direct calls to ROM/host services remain supplied by each harness.
+A harness that stands in for another guest replacement names it with
+`--service NAME`, which keeps that compiled body and its helpers out.
 """
 from pathlib import Path
 import re
 import sys
 
 
-def extract(source, output, roots):
+def extract(source, output, roots, services=()):
     text = Path(source).read_text(encoding="utf-8")
     matches = list(re.finditer(r"^RECOMP_FUNC void (\w+)\(.*?(?=^RECOMP_FUNC void |\Z)",
                               text, re.MULTILINE | re.DOTALL))
@@ -20,11 +22,14 @@ def extract(source, output, roots):
     missing = set(roots) - functions.keys()
     if missing:
         raise ValueError(f"Missing guest roots: {sorted(missing)}")
+    services = set(services)
+    if services & set(roots):
+        raise ValueError(f"Guest function is both a root and a service: {sorted(services & set(roots))}")
     selected = set(roots)
     pending = list(roots)
     while pending:
         function = pending.pop()
-        calls = set(re.findall(r"\b(\w+)\s*\(", functions[function])) & functions.keys()
+        calls = (set(re.findall(r"\b(\w+)\s*\(", functions[function])) & functions.keys()) - services
         for callee in calls - selected:
             selected.add(callee)
             pending.append(callee)
@@ -33,5 +38,16 @@ def extract(source, output, roots):
                             encoding="utf-8")
 
 
+def parse(arguments):
+    roots, services = [], []
+    names = iter(arguments)
+    for name in names:
+        if name == "--service":
+            services.append(next(names))
+        else:
+            roots.append(name)
+    return roots, services
+
+
 if __name__ == "__main__":
-    extract(sys.argv[1], sys.argv[2], sys.argv[3:])
+    extract(sys.argv[1], sys.argv[2], *parse(sys.argv[3:]))
