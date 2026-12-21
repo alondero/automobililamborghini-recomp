@@ -4,11 +4,13 @@ Status: implemented subsystem notes with historical runtime measurements. The
 page does not claim a checked-in replay or native regression test for every
 measurement below.
 
-Cars are rendered by `func_8000A6C0`'s scene-record walk. The linked-list
-iteration begins at runtime `0x80009AF8`, reads the record slot from
-`sp+0x1B2`, and converges at `0x8000E400` before following record offset 6.
-Records start at `0x800B69A8`, stride `0x10C`. These hooks bracket each
-iteration, including the culled paths, without changing the original meshes.
+Cars are rendered by `func_8000A6C0`'s scene-record walk, which is
+[guest source](scene-builder-source.md). Each linked-list iteration calls
+`lambo_scene_object_begin(object)` first and `lambo_scene_object_end()` just
+before following record offset 6 (the original `0x80009AF8` and `0x8000E400`
+positions). Records are stride `0x10C` in the relocated pool at `0x80910000`.
+The calls bracket each iteration, including the culled paths, without changing
+the original meshes.
 
 The record flag `0x8` identifies the car draws in the measured race path:
 slots 1, 4, 7, 10, 13 and 16 submit a body followed by four wheels. Their
@@ -80,5 +82,5 @@ With the viewport fix, that same Arcade replay retains all five mappings and
 translation interpolation through workloads 240 through 243; no player-part
 mapping is lost after the initial scene appears during the 600-update run.
 
-The runtime hook entries are mirrored in `scripts/gen_syms_toml.py`.
+The two guest calls are registered in `src/lambo_guest_patches.cpp`.
 Changes to patch 0006 use the existing desktop, Android and CI patch paths.

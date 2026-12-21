@@ -7,11 +7,11 @@ hooks to execute once each. Synthetic guest fields are saved and restored around
 the calls. Menu sensitivity 1.5 checks the guest helper and host double query.
 
 The runner then warps into a race with partial analog throttle and brake,
-requiring another updater entry/return, completed race/AI control entry/return
-hooks and both read-only probe outputs. This exercises active updater helpers
-and host query/observer calls after runtime regeneration. Separate packages
-attempt ordinary replacements of each of the five guest-source functions and
-must be rejected as base-recomp conflicts.
+requiring another updater entry/return, completed race/AI control and scene
+builder entry/return hooks and both read-only probe outputs. This exercises
+active updater helpers and host query/observer calls after runtime
+regeneration. Separate packages attempt ordinary replacements of each of the
+six guest-source functions and must be rejected as base-recomp conflicts.
 
 Build with the same Zig and pinned RecompModTool used by the port, then run
 against the newly built executable:
@@ -43,11 +43,16 @@ the expected USA entry: `0x8003E80C`, `0x8003E96C`, `0x80041BD4` and
 `0x80019120`. Logs are generated locally under `build/guest-source-mod-check`.
 The isolated temporary profiles were removed and no game process remained.
 
-The fixture now also requires a completed race/AI control entry/return pair at
-USA `0x8002C77C` during the active-race check and builds an ordinary-replacement
-conflict package for `func_8002D37C`. That new case has not been rerun in the
-isolated game process since the race/AI body became guest source; the source
-parity and build checks cover the body itself.
+On 2026-12-21, all seven cases passed against a rebuilt Windows/MinGW GCC 15.2
+port with the same ROM, Zig 0.13.0 and the pinned RecompModTool. The hook case
+now also requires completed race/AI control (`0x8002C77C`) and scene builder
+(`0x80009AC0`) entry/return pairs before it reports the active-race check; the
+race draws its first scene after its first update, so the report is made by
+whichever return hook completes the set. The two added replacement packages
+were rejected as base-recomp conflicts naming those entries. Before this run
+neither entry was in the base function table, so the loader reported that the
+function did not exist; `tests/test_guest_replacement_registration.py` now ties
+that table to the replacement registry.
 
 
 ## Normal menu traversal

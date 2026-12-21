@@ -24,13 +24,24 @@ class RaceFieldPatchTests(unittest.TestCase):
         rom = (ROOT / 'Automobili Lamborghini (USA).z64').read_bytes()
         refs = fields.references(rom, functions)
         fingerprint = hashlib.sha256('\n'.join(f'{pc:08x}:{word:08x}' for _,pc,word,_ in refs).encode()).hexdigest()
-        # Compiled pit, vehicle and race/AI source now own their relocated fields.
-        # All remaining hook/instruction records match the pre-migration map.
+        # Compiled pit, vehicle, race/AI and scene-builder source now own their
+        # relocated fields. All remaining hook/instruction records match the
+        # pre-migration map.
         names = {name for name, _, _ in functions}
         self.assertNotIn('func_8006B470', names)
         self.assertNotIn('func_80019D20', names)
         self.assertNotIn('func_8002D37C', names)
-        self.assertEqual(fingerprint, 'd09b934bd8f9e42dce042f991b89b976559337e183be45798ce924c07f07ffcb')
+        self.assertNotIn('func_8000A6C0', names)
+        self.assertEqual(fingerprint, 'eed1cdd22937de570bfbf37ae62029169cb817c79bfd81006a9b0366fd7d8a14')
+        # The scene builder's 88 references are the only ones that left.
+        restored = [(f['name'], f['vram'], f['size']) for section in symbols['section']
+                    for f in section['functions']
+                    if f['name'] not in excluded or f['name'] == 'func_8000A6C0']
+        before = fields.references(rom, restored)
+        self.assertEqual(len(before) - len(refs), 88)
+        self.assertEqual(
+            hashlib.sha256('\n'.join(f'{pc:08x}:{word:08x}' for _,pc,word,_ in before).encode()).hexdigest(),
+            'd09b934bd8f9e42dce042f991b89b976559337e183be45798ce924c07f07ffcb')
         # Minimap aliases start at entrant one while its loop is zero-based.
         # Both the AI route point and the player-label body lookup must move.
         pcs = {pc for _, pc, _, _ in refs}

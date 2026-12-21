@@ -40,7 +40,9 @@ NATIVE = [
 
 # Replaced on desktop by readable sources in guest/, which the handheld does
 # not build: the retail bodies are recompiled instead.
-RETAIL_BODIES = {"func_8006B470", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20"}
+RETAIL_BODIES = frozenset(
+    entry["symbol"] for entry in
+    tomllib.loads((REPO / "decompilation.toml").read_text(encoding="utf-8"))["replacement"])
 
 # Hooks the retail code needs on any host. Both mirror hooks in
 # gen_syms_toml.py's PATCH_BLOCKS.

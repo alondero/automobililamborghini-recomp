@@ -66,3 +66,19 @@ menu_button_scratch = 0x80098830;
 lambo_vehicle_input = 0x8F00000C;
 lambo_vehicle_observe = 0x8F000010;
 lambo_ai_maneuver_cap_query = 0x8F000014;
+
+/* Scene builder host seams; docs/scene-builder-source.md. */
+lambo_scene_begin = 0x8F000018;
+lambo_scene_end = 0x8F00001C;
+lambo_scene_object_begin = 0x8F000020;
+lambo_scene_object_end = 0x8F000024;
+lambo_scene_object_distance = 0x8F000028;
+lambo_scene_visibility_begin = 0x8F00002C;
+lambo_scene_road = 0x8F000030;
+lambo_scene_scenery = 0x8F000034;
+lambo_scene_row_entry = 0x8F000038;
+lambo_scene_row_more = 0x8F00003C;
+lambo_scene_row_residual = 0x8F000040;
+lambo_scene_near_row = 0x8F000044;
+lambo_scene_drawn_slot = 0x8F000048;
+lambo_scene_spray = 0x8F00004C;

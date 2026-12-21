@@ -8,7 +8,7 @@ __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
 extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[5], returns[5];
+static unsigned entries[6], returns[6];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -23,12 +23,23 @@ __attribute__((retain, section(".recomp_hook.func_8002D37C")))
 void enter_race_ai(void) { ++entries[4]; }
 __attribute__((retain, section(".recomp_hook_return.func_8002D37C")))
 void return_race_ai(void) { ++returns[4]; }
-__attribute__((retain, section(".recomp_hook_return.func_80019D20")))
-void return_vehicle_update(void) {
-    ++returns[3];
-    if (returns[3] == 2 && entries[3] == 2 && entries[4] > 0 && entries[4] == returns[4])
+/* The race draws its first scene after its first update, so report once the
+ * updater, race/AI and scene builder pairs have all completed in a race. */
+static void report_race(void) {
+    static int reported;
+    if (!reported && returns[3] >= 2 && entries[3] == returns[3] &&
+        entries[4] > 0 && entries[4] == returns[4] &&
+        entries[5] > 0 && entries[5] == returns[5]) {
+        reported = 1;
         lambo_log_v1("[guest-source-smoke] active race updater entry/return passed");
+    }
 }
+__attribute__((retain, section(".recomp_hook.func_8000A6C0")))
+void enter_scene_builder(void) { ++entries[5]; }
+__attribute__((retain, section(".recomp_hook_return.func_8000A6C0")))
+void return_scene_builder(void) { ++returns[5]; report_race(); }
+__attribute__((retain, section(".recomp_hook_return.func_80019D20")))
+void return_vehicle_update(void) { ++returns[3]; report_race(); }
 
 static void copy(u8* dest, const u8* source, unsigned size) {
     while (size--) *dest++ = *source++;

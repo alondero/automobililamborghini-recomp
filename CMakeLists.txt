@@ -1139,7 +1139,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     if(TARGET RecompiledFuncs)
         target_link_libraries(lamborghini_modern PRIVATE RecompiledFuncs GuestPatches)
         target_sources(lamborghini_modern PRIVATE src/lambo_guest_patches.cpp src/lambo_guest_settings.cpp
-            src/lambo_vehicle_input.cpp)
+            src/lambo_scene_seams.cpp src/lambo_vehicle_input.cpp)
         # The registration TU must include guest metadata, not the base table.
         set_source_files_properties(src/lambo_guest_patches.cpp PROPERTIES
             INCLUDE_DIRECTORIES "${LAMBO_GUEST_DIR}")

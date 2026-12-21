@@ -8,6 +8,11 @@ alignment, lens flare, split-screen HUD, sky matching, fog matching, scene
 visibility, and per-car model detail. They are retained to preserve the
 research trail, not as current issue requirements.
 
+The scene builder `func_8000A6C0` is now
+[guest source](scene-builder-source.md). Hook addresses inside it that this
+page names are the original instruction positions; the same natives are
+reached through named guest calls listed on that page.
+
 Audit of every level-of-detail (LOD) reducing mechanism in race scenes (state
 6/7/8) across one to four players, to scope the graphics.json no_lod policy.
 Evidence is cited inline; anything not empirically verified is marked as a
@@ -387,11 +392,12 @@ showed the level-varying model family (`0x801A9E68`) swapping to its
 near-detail entry (`0x801A9998`) under the fix.
 
 **The fix (issue #165, shipped in this branch).** Native
-`lambo_no_lod_car_detail(rdram)` in `src/lambo_no_lod.cpp` zeroes the
-halfword at `0x80098720` after both stores and before all readers (hooked
-at `before_vram = 0x8000C108`, `func_8000A6C0`). With `no_lod()` on, every
-consumer takes its closest/most-detailed branch. With `no_lod()` off, the
-native returns immediately and ROM behavior is bit-for-bit preserved. Native
+`lambo_no_lod_car_distance(distance)` in `src/lambo_no_lod.cpp` answers zero
+for the halfword at `0x80098720`; the guest scene builder stores the answer
+after the 3P/4P scaling and before all readers (the original `0x8000C108`
+position). With `no_lod()` on, every consumer takes its closest/most-detailed
+branch. With `no_lod()` off, the native returns the authored distance and ROM
+behavior is bit-for-bit preserved. Native
 is gated on the existing `no_lod()` graphics.json key — no new toggle. Hook
 block lives in both `lamborghini.us.toml` and `scripts/gen_syms_toml.py`'s
 `PATCH_BLOCKS` per the repo's documented gotcha (gen must carry live blocks

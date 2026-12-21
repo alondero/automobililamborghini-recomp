@@ -81,7 +81,9 @@ add_dependencies(rt64 sdl_headers_copy)
             (build / "SDL/include-config-release/SDL2").mkdir(parents=True)
             (build / "SDL/include/SDL2/SDL_lambo_generated_copy.h").write_text("#pragma once\n#include \"SDL_lambo_config_fixture.h\"\n", encoding="utf-8")
             (build / "SDL/include-config-release/SDL2/SDL_lambo_config_fixture.h").write_text("#pragma once\n", encoding="utf-8")
-            compile_result = subprocess.run(["cmake", "--build", cmake_path(build), "--target", "rt64"],
+            # Multi-configuration generators build Debug unless told otherwise.
+            compile_result = subprocess.run(["cmake", "--build", cmake_path(build), "--target", "rt64",
+                                             "--config", "Release"],
                                             capture_output=True, text=True)
             self.assertEqual(compile_result.returncode, 0, compile_result.stdout + compile_result.stderr)
 

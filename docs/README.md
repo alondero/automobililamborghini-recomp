@@ -82,6 +82,7 @@ status line before relying on a historical measurement.
 | [Engine audio](engine-audio.md) | Procedural engine replacement, guest voice controls, tuning and tests. |
 | [Vehicle update source](vehicle-source.md) | Complete race updater, guest input ownership and verification limits. |
 | [Race/AI control source](race-ai-source.md) | Complete USA race/AI body replacement, layouts, cap seam and parity fixtures. |
+| [Scene builder source](scene-builder-source.md) | Complete USA scene builder replacement, boundary evidence, layouts, host seams and parity fixtures. |
 | [Cheats](cheats.md) | Live cheat toggles, reference review, native seams and tests. |
 | [Analog throttle](analog-throttle.md) | Throttle bridge measurements and tests. |
 | [Analog brake](analog-brake.md) | Brake bridge measurements and tests. |

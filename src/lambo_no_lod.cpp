@@ -235,17 +235,14 @@ extern "C" uint32_t lambo_no_lod_seg_list_clamp(uint8_t* rdram, uint32_t count) 
 // thresholds [25,10,50,32,200,...], models [full, mid, mid, low...]) -- the low
 // entries are the simplified meshes that swap in with distance.
 //
-// Fix: zero the halfword after both stores (hooked at 0x8000C108, before any
-// reader -- 0x8000C0BC stores, 0x8000C104 re-stores in 3P/4P, first read at
-// 0x8000C160; verified in ares with a read-watchpoint on the struct threshold
-// table) when no_lod() is on, so every consumer takes its closest/most-detailed
-// branch: level 0 on both ladders (for typical positive-threshold structs;
-// structs with a zero or negative threshold[0] would still pick level 0 since
-// "dist<threshold" with dist=0 fails for any negative threshold) and the near
-// path on the 150 gate. Per frame, not once at load -- the builder recomputes
-// the value every car, every frame. With no_lod() off the native returns
-// without touching RDRAM and the ROM's authored LOD selection runs bit-for-bit.
-extern "C" void lambo_no_lod_car_detail(uint8_t* rdram) {
-    if (!lambo::config::no_lod()) return;
-    MEM_H(0, (gpr)(int32_t)0x80098720u) = 0;
+// Fix: the guest builder (guest/scene_builder.c) passes the distance through
+// this query once per object, after the 3P/4P scaling and before any reader,
+// and stores the answer. Zero under no_lod() makes every consumer take its
+// closest/most-detailed branch: level 0 on both ladders (for typical
+// positive-threshold structs; "dist<threshold" with dist=0 fails for a zero
+// or negative threshold[0]) and the near path on the 150 gate. Per frame by
+// construction. With no_lod() off the authored distance is returned and the
+// ROM's authored LOD selection runs bit-for-bit.
+extern "C" int32_t lambo_no_lod_car_distance(int32_t distance) {
+    return lambo::config::no_lod() ? 0 : distance;
 }

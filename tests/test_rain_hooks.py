@@ -6,8 +6,13 @@ import struct
 import tomllib
 import unittest
 
+from tests import build_scene_reference as scene_reference
+
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / "Automobili Lamborghini (USA).z64"
+SCENE_SOURCE = (ROOT / "guest/scene_builder.c").read_text(encoding="utf-8")
+SCENE_HEADER = (ROOT / "guest/scene_builder.h").read_text(encoding="utf-8")
+SCENE_SEAMS = (ROOT / "src/lambo_scene_seams.cpp").read_text(encoding="utf-8")
 
 
 @unittest.skipUnless(ROM.exists(), "verified USA cartridge required")
@@ -19,18 +24,23 @@ class RainHookTests(unittest.TestCase):
             raise AssertionError("USA cartridge identity mismatch")
 
     def test_spray_uses_resolved_body_at_overlay_completion(self):
-        hooks = tomllib.loads((ROOT / "lamborghini.us.toml").read_text())["patches"]["hook"]
-        hook = next(h for h in hooks if "lambo_rain_spray" in h["text"])
-        self.assertEqual(hook["before_vram"], 0x8000E310)
-        self.assertRegex(hook["text"], r"0x80098830\s*\)\s*&\s*4\b")
-        self.assertRegex(hook["text"], r"\b0x800986E8\b")
+        # The scene builder is guest source: the oracle pins the original
+        # site, and the source makes the same guarded call.
+        site = next(text for pc, text in scene_reference.SEAMS if pc == 0x8000E310)
+        self.assertRegex(site, r"0x80098830\s*\)\s*&\s*4\b")
+        self.assertRegex(site, r"\b0x800986E8\b")
+        self.assertRegex(SCENE_SOURCE, r"if \(object_flags & 4\) \{\s*lambo_scene_spray\(\(u16\)D_800986E8\);")
+        self.assertEqual(SCENE_SOURCE.count("lambo_scene_spray("), 1)
+        self.assertRegex(SCENE_HEADER, r"#define object_flags\s+\(\*\(s16 \*\)0x80098830u\)")
+        self.assertRegex(SCENE_HEADER, r"#define D_800986E8\s+\(\*\(s16 \*\)0x800986e8u\)")
+        self.assertRegex(SCENE_SEAMS, r"lambo_rain_spray\(rdram, static_cast<uint16_t>\(ctx->r4\)\);")
         def word(pc):
             return struct.unpack_from(">I", self.rom, pc - 0x7FFFF400)[0]
         self.assertEqual(word(0x8000BF4C), 0xA42986E8)  # sh t1, parent index
         self.assertEqual(word(0x8000E30C), 0xADAF0004)  # sw t7, DL target
 
     def test_road_insertions_follow_pointer_stores_and_keep_record_register(self):
-        hooks = tomllib.loads((ROOT / "lamborghini.us.toml").read_text())["patches"]["hook"]
+        sites = dict(scene_reference.SEAMS)
         for load, store, target, record, command in [
             (0x8000CF24, 0x8000CF28, 11, 10, 14),
             (0x8000D7B8, 0x8000D7BC, 10, 24, 12),
@@ -40,10 +50,18 @@ class RainHookTests(unittest.TestCase):
                     return struct.unpack_from(">I", self.rom, pc - 0x7FFFF400)[0]
                 self.assertEqual(word(load), (35 << 26) | (record << 21) | (target << 16) | 4)
                 self.assertEqual(word(store), (43 << 26) | (command << 21) | (target << 16) | 4)
-                hook = next(h for h in hooks if h.get("before_vram") == store + 4)
-                self.assertEqual(hook["func"], "func_8000A6C0")
-                self.assertRegex(hook["text"], rf"\bctx\s*->\s*r{record}\b")
-                self.assertRegex(hook["text"], r"\blambo_rain_road\b")
+                self.assertRegex(sites[store + 4], rf"scene_reference_road\(rdram, \(uint32_t\)ctx->r{record}\)")
+        # Both guest calls sit between the road and wall commands and pass
+        # the segment record.
+        for segment in ("camera_segment", "candidate_segment"):
+            with self.subTest(segment=segment):
+                record = rf"track_segments\[{segment}\]"
+                self.assertRegex(SCENE_SOURCE, (
+                    rf"GFX\(G_DISPLAY_LIST, {record}\.road\);\s*"
+                    rf"lambo_scene_road\(\(u32\)&{record}\);\s*"
+                    rf"GFX\(G_DISPLAY_LIST, {record}\.walls\);"))
+        self.assertEqual(SCENE_SOURCE.count("lambo_scene_road("), 2)
+        self.assertRegex(SCENE_SEAMS, r"lambo_rain_road\(rdram, arg\(ctx->r4\)\);")
 
 
 class RainCacheHookTests(unittest.TestCase):
