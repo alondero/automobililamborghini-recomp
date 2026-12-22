@@ -60,8 +60,8 @@ remain intact. Guest logic has no measured hotspot justifying decompilation.
    `emit` → `face_commands`/`face_alpha`. Road hooks at USA `0x8000CF2C`
    and `0x8000D7C0` belong to `func_8000A6C0`, whose actual entry is
    `0x80009AC0` (the generated symbol suffix is not its entry address).
-   Publication is in `func_80006018`, entry `0x80005418`, at hook
-   `0x80005728`, before `osSendMesg` at `0x80005734`.
+   Publication is in `func_80006018`, entry `0x80005418`, now
+   `guest/task_submit.c`, before it sends the task.
    The two task slots, segment-record pointers, animation clock, native cursor
    and failure paths remain owned by the guest graphics thread; see
    [rain contracts](rain.md). The replacement eliminates 20 of every 21 vertex
@@ -575,7 +575,8 @@ Two changes keep the game's timing:
   millisecond of finishing. Only the VI thread signals completion, so it stays
   after its retrace message; external messages from different threads are not
   delivered in order.
-- A hook at the loop's back-edge (`0x80001CA4`) waits up to 1 ms for the next
+- A call at the end of each loop turn (`lambo_main_loop_wait()` in
+  [boot_loader.c](../guest/boot_loader.c)) waits up to 1 ms for the next
   external message when both queues are empty. Only an interrupt-style message
   can fill either queue while the boot thread holds the guest CPU.
 

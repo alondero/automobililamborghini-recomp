@@ -35,26 +35,33 @@ players and mods care about: the camera, the starting grid, walls, the engine
 and race progress.
 
 The second group was the next five by the same count. It held 361 hooks. The
-input now holds 455, because 24 of the 361 belong to `func_80012E7C`, which the
+input then held 455, because 24 of the 361 belong to `func_80012E7C`, which the
 [object spawner](object-spawn-source.md) no longer covers.
 
-The next bodies by the same count, for a later session:
+A third change took the [race helpers](race-helpers-source.md), chosen by hooks
+per instruction, three short menu bodies, the car contact step and the menu
+setup. It left 82 hooks. A fourth took nine drawing functions and left 22 hooks and
+two instruction patches. A fifth took the last ten hooked bodies: the main loop and
+the [state dispatcher](game-states-source.md), the five
+[sound-effect requests](engine-audio.md) and the
+[circuit selector](race-helpers-source.md). The USA input now has no hook and no
+instruction patch, and [a test](../tests/test_no_generated_hooks.py) keeps it so.
 
-| Symbol | Hooks |
-|---|---:|
-| `func_80025834` | 35 |
-| `func_8003CD84` (menu and results setup) | 34 |
-| `func_800657CC` | 33 |
-| `func_80013328` | 29 |
-| `func_80012E7C` (brake part) | 24 |
+The last instruction patch had no replacement. It removed a comparison in
+`func_80060464`, which an early audit had taken for a level-of-detail test. That
+function pairs cars for contacts, and measures their distance on the flat. The
+comparison is its height check: without it, a car on a bridge touched the cars
+below. [A regression test](../tests/test_car_height_contact.cpp) runs the recompiled
+function.
 
 ## Boundary findings
 
 [tests/test_race_core_evidence.py](../tests/test_race_core_evidence.py) checks
 the ROM and body hashes, ranges, frames, static callers, direct calls, wiring
-and documented constants. Each body has one frame, one return, no jump table
-and no static branch that leaves it. No stored or materialized pointer to an
-entry was found. A static scan does not establish indirect callers. The
+and documented constants. Each body has one frame, one return
+and no static branch that leaves it. Only the menu setup has a jump table. The only built pointer
+to an entry starts the main thread, and the only stored ones are four
+[menu buttons](race-helpers-source.md). A static scan does not establish indirect callers. The
 replacements keep the original entries for those and for runtime mod hooks.
 
 The declared symbol sizes had errors, now corrected:
@@ -105,7 +112,7 @@ called function could see it.
 
 ## Host seams
 
-Only race setup and the race cameras call the host. The calls replace hooks that
+Of the functions on this page, only race setup and the race cameras call the host. The calls replace hooks that
 used to sit at fixed instruction addresses. All run synchronously on the game
 thread. None passes a guest pointer. The adapters are in
 [src/lambo_race_seams.cpp](../src/lambo_race_seams.cpp).
@@ -116,6 +123,7 @@ thread. None passes a guest pointer. The adapters are in
 | `lambo_race_camera_distance(authored)` | `0x8F000074` | The distance to use, in world units. The authored value unless a [camera setting](configuration.md) applies. |
 | `lambo_race_camera_height(authored)` | `0x8F000078` | The height to use, in world units. Same rule. |
 | `lambo_race_grid_slot(entrant, authored)` | `0x8F00007C` | The start record to use. The authored index for a stock field. |
+| `lambo_race_roster()` | `0x8F000080` | Nonzero when the host chose the computer cars. |
 
 Requests are listed in [guest/race_seam.h](../guest/race_seam.h). The values are
 append-only. The host ignores an unknown request.
@@ -127,6 +135,7 @@ append-only. The host ignores an unknown request.
 | `TRACK_LOADED` | right after the track header pointer is stored | [Track Lab](TRACK_LAB.md) corrections, then the imported-course reset, then the [rain](rain.md) cache reset. |
 | `GRID_BEGIN`, `GRID_END` | around the grid loop | Points the track header at a temporary copy for larger fields, then restores it. |
 | `CAMERA_DONE` | once after every camera update | Renderer probe for the sun. |
+| `SCENE_RESET` | entry of the [pool reset](race-helpers-source.md) | Mod events that end the previous race. |
 
 ## Verification
 

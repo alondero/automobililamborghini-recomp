@@ -5,11 +5,15 @@ tests must not supply fake services for unrelated patches. This selects complete
 generated definitions without rewriting instructions or editing generated files
 in place; direct calls to ROM/host services remain supplied by each harness.
 A harness that stands in for another guest replacement names it with
-`--service NAME`, which keeps that compiled body and its helpers out.
+`--service NAME`, which keeps that compiled body and its helpers out. Every other
+replacement in decompilation.toml is a service unless it is a root.
 """
 from pathlib import Path
 import re
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from guest_replacements import replaced_symbols  # noqa: E402
 
 
 def extract(source, output, roots, services=()):
@@ -50,4 +54,5 @@ def parse(arguments):
 
 
 if __name__ == "__main__":
-    extract(sys.argv[1], sys.argv[2], *parse(sys.argv[3:]))
+    roots, services = parse(sys.argv[3:])
+    extract(sys.argv[1], sys.argv[2], roots, services + [n for n in replaced_symbols() if n not in roots])

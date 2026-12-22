@@ -42,7 +42,6 @@ DISPATCHER = "func_800028D0"
 DISPATCH_TABLE = 0x8008D610
 SEAM_NAMES = ("TASK_BEGIN", "SPLIT_WIDE_BEGIN", "SKY_BEGIN", "SKY_END", "CAMERA_OVERLAY",
               "PANEL_BEGIN", "PANEL_END", "RACE_RESTART")
-FOLLOW_ON = "func_8003CD84"
 
 
 def text(path):
@@ -65,8 +64,8 @@ class ReplacementWiringTests(unittest.TestCase):
         config = tomllib.loads(text("lamborghini.us.toml"))
         self.assertIn(SYMBOL, config["patches"]["ignored"])
         self.assertNotIn(SYMBOL, config["patches"]["stubs"])
-        self.assertFalse([h for h in config["patches"]["hook"] if h.get("func") == SYMBOL])
-        self.assertFalse([i for i in config["patches"]["instruction"]
+        self.assertFalse([h for h in config["patches"].get("hook", []) if h.get("func") == SYMBOL])
+        self.assertFalse([i for i in config["patches"].get("instruction", [])
                           if i.get("func") == SYMBOL])
 
     def test_generation_inputs_carry_no_race_frame_hook(self):
@@ -75,20 +74,12 @@ class ReplacementWiringTests(unittest.TestCase):
 
     def test_host_interception_stays_ahead_of_the_dispatch_table(self):
         # Warp, reset, save state and replay run in the top-level dispatcher
-        # before it reads the state word, never inside the replaced body.
-        config = tomllib.loads(text("lamborghini.us.toml"))
-        owners = {}
-        for hook in config["patches"]["hook"]:
-            for name in ("lambo_reset_tick", "lambo_warp_tick", "lambo_savestate_tick", "lambo_replay_dispatch_begin",
-                         "lambo_replay_dispatch_end"):
-                if f"{name}(rdram" in hook["text"]:
-                    owners[name] = (hook["func"], hook["before_vram"])
-        self.assertEqual(owners, {
-            "lambo_reset_tick": (DISPATCHER, 0x80001CD0),
-            "lambo_warp_tick": (DISPATCHER, 0x80001CD0),
-            "lambo_savestate_tick": (DISPATCHER, 0x80001CD4),
-            "lambo_replay_dispatch_begin": (DISPATCHER, 0x80001CD8),
-            "lambo_replay_dispatch_end": (DISPATCHER, 0x800024E8)})
+        # before it reads the state word, never inside the replaced body. Their
+        # own order is tested by tests/test_frame_seams.cpp.
+        source = text("guest/game_states.c")
+        body = source[source.index(f"void {DISPATCHER}(void)"):]
+        order = [body.index(call) for call in ("lambo_frame_begin()", "step_state()", "lambo_frame_end()")]
+        self.assertEqual(order, sorted(order))
 
     def test_guest_build_and_manual_calls_are_registered(self):
         symbols, patches = text("guest/symbols.ld"), text("src/lambo_guest_patches.cpp")
@@ -232,30 +223,6 @@ class GameFlowBoundaryTests(unittest.TestCase):
         refs = fields.references(self.rom, [(SYMBOL, ENTRY, SIZE)])
         self.assertEqual(len(refs), build_flow_reference.RELOCATIONS)
         self.assertEqual(len(refs), 52)
-
-    def test_follow_on_menu_setup_boundary_assessment(self):
-        # Assessment only; docs/game-flow-source.md records why it is deferred.
-        evidence = self.analysis.evidence_for(FOLLOW_ON)
-        entry, size = self.analysis.functions[FOLLOW_ON][:2]
-        self.assertEqual((entry, size), (0x8003C184, 0x18FC))
-        self.assertEqual(evidence["prologue"]["frame_size"], 0x60)
-        self.assertEqual(evidence["return_shapes"], [{"address": 0x8003DA78, "frame_size": 0x60}])
-        for key in ("outside_static_targets", "incoming_static_branches", "nested_prologues",
-                    "tail_call_like_edges", "stored_address_refs", "materialized_pointer_refs",
-                    "containing_symbols"):
-            self.assertEqual(evidence[key], [], key)
-        self.assertEqual(len(evidence["static_branch_edges"]), 98)
-        self.assertEqual(evidence["direct_jal_callers"], [
-            0x80038018, 0x800380A4, 0x800380F0, 0x8003813C, 0x80038764, 0x800424A0, 0x8004D1C4])
-        self.assertEqual(dict(Counter(e["target_name"] for e in evidence["direct_jal_edges"])),
-                         {"func_80011710": 1, "func_80013328": 2, "func_80054BCC": 1})
-        table = self.words(0x8008E268, 31)
-        self.assertTrue(all(entry <= target < entry + size for target in table))
-        # The overlapping carve is an interior address that nothing calls.
-        self.assertEqual(evidence["overlapping_symbols"], ["func_8003DD40"])
-        interior = self.analysis.functions["func_8003DD40"]
-        self.assertEqual(interior[0] + interior[1], entry + size)
-        self.assertEqual(self.analysis.evidence_for("func_8003DD40")["direct_jal_callers"], [])
 
 
 if __name__ == "__main__":

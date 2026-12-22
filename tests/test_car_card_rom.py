@@ -1,4 +1,4 @@
-"""Recompute the car-select card's derived stats and pin its hook from the USA ROM."""
+"""Recompute the car-select card's derived stats and pin its place in the frame from the USA ROM."""
 import json
 import math
 from pathlib import Path
@@ -11,9 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / "Automobili Lamborghini (USA).z64"
 SOURCE = ROOT / "src" / "lambo_car_card.cpp"
 EVIDENCE = ROOT / "docs" / "evidence" / "car-select-card-usa.json"
-HOOK_NAME = "lambo_car_card_draw"
-DISPATCHER = "func_800028D0"
-HOOK_VRAM = 0x80002480
 ENGINE_TABLE = 0xAFAE0
 ENGINE_ROW = 52
 CURVE_RUNTIME_BASE = 0x8013D6F0
@@ -74,11 +71,13 @@ def derived(rom, category):
 
 
 class CarCardRomTests(unittest.TestCase):
-    def test_hook_location(self):
-        config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
-        hooks = [hook for hook in config["patches"]["hook"] if HOOK_NAME in hook["text"]]
-        self.assertEqual([(hook["func"], hook["before_vram"]) for hook in hooks],
-                         [(DISPATCHER, HOOK_VRAM)])
+    def test_card_is_drawn_before_the_frame_closes_its_display_list(self):
+        # guest/game_states.c asks for the card where the original's two paths
+        # join, just ahead of its two closing commands.
+        source = (ROOT / "guest" / "game_states.c").read_text(encoding="utf-8")
+        closing = source[source.index("lambo_car_card();"):]
+        self.assertLess(closing.index("0xe9000000u"), closing.index("0xb8000000u"))
+        self.assertEqual(source.count("lambo_car_card();"), 1)
 
     @unittest.skipUnless(ROM.is_file(), "USA ROM required for menu dispatcher")
     def test_menu_phases_share_car_screen_renderer(self):
@@ -152,13 +151,12 @@ class CarCardRomTests(unittest.TestCase):
                             width = sum(10 if c == " " else advance[ord(c)] for c in text) * scale
                             self.assertLessEqual(width, STRIP_WIDTH)
 
-    @unittest.skipUnless(ROM.is_file(), "USA ROM required for hook instruction pins")
+    @unittest.skipUnless(ROM.is_file(), "USA ROM required for instruction pins")
     def test_rom_instructions(self):
         symbols = tomllib.loads((ROOT / "lamborghini.syms.toml").read_text(encoding="utf-8"))
         functions = {f["name"]: (section, f) for section in symbols["section"]
                      for f in section["functions"]}
-        section, dispatcher = functions[DISPATCHER]
-        self.assertTrue(dispatcher["vram"] < HOOK_VRAM < dispatcher["vram"] + dispatcher["size"])
+        section, _ = functions["func_800028D0"]
         rom = ROM.read_bytes()
         for vram, opcode, rt, rs, immediate in PINNED:
             with self.subTest(vram=f"0x{vram:08X}"):

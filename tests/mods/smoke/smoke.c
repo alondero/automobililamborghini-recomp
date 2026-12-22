@@ -28,7 +28,7 @@ void smoke_pak_load(void) {
 }
 
 #ifdef LAMBO_SMOKE_PROTECTED_HOOK
-__attribute__((retain, section(".recomp_hook.BootLoadInitialAssets")))
+__attribute__((retain, section(".recomp_hook.func_8006A8B4")))
 #else
 __attribute__((retain, section(".recomp_callback.*:recomp_on_init")))
 #endif

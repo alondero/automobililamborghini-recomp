@@ -163,7 +163,7 @@ static void circle_car(const Vehicle *vehicle) {
 static void run_intro_camera(const Vehicle *vehicle, const Racer *racer) {
     const s16 c = now_channel;
 
-    D_800A2F28[c] = sectors[racer->sector].field_0c;
+    D_800A2F28[c] = sectors[racer->sector].track_row;
     camera_heading[c] = 0;
     approach_car(vehicle);
     delta_x = camera_x[c] - target_x[c];
@@ -379,7 +379,7 @@ static void place_chase_camera(const Vehicle *vehicle, Racer *racer) {
     delta_x = vehicle->position_x - camera_x[c];
     delta_z = vehicle->position_z - camera_z[c];
     if (func_80075720(length_squared(delta_x, delta_z)) < (f32)(camera_distance[c] + 250)) {
-        racer->last_sector = func_80014100(viewport_vehicle, racer->last_sector, camera_x[c], camera_z[c]);
+        racer->last_sector = (s16)func_80014100(viewport_vehicle, racer->last_sector, camera_x[c], camera_z[c]);
     } else {
         racer->last_sector = racer->sector;
     }
@@ -422,7 +422,7 @@ static void raise_camera(const Vehicle *vehicle) {
     local_z = camera_z[c];
     camera_y[c] = vehicle->position_y + lambo_race_camera_height((f32)eye_height);
     func_80014390();
-    D_800A2F28[c] = ((Sector *)ground_sector)->field_0c;
+    D_800A2F28[c] = ((Sector *)ground_sector)->track_row;
     delta_y = camera_y[c] - (vehicle->position_y + (f32)eye_height);
     reach = (f32)((f64)delta_y * CLIMB_GAIN);
     if (40.0f < reach) reach = 40.0f;
@@ -460,7 +460,7 @@ static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
     const s16 c = now_channel;
 
     racer->last_sector = racer->sector;
-    D_800A2F28[c] = sectors[racer->sector].field_0c;
+    D_800A2F28[c] = sectors[racer->sector].track_row;
     camera_ceiling[c] = (s16)(s32)(vehicle->position_y + (f32)eye_height);
     local_x = 0.0f;
     local_y = 80.0f;

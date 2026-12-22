@@ -38,8 +38,8 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertIn(NAME, patches["ignored"])
         self.assertNotIn(NAME, patches["stubs"])
         # The 174 table relocations were the body's only generated hooks.
-        self.assertFalse([h for h in patches["hook"] if h.get("func") == NAME])
-        self.assertFalse([i for i in patches["instruction"] if i.get("func") == NAME])
+        self.assertFalse([h for h in patches.get("hook", []) if h.get("func") == NAME])
+        self.assertFalse([i for i in patches.get("instruction", []) if i.get("func") == NAME])
 
     def test_guest_build_compiles_the_source_without_a_new_host_call(self):
         source = read("guest/vehicle_physics.c")

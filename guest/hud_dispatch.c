@@ -1,4 +1,5 @@
 #include "hud_dispatch.h"
+#include "hud_decimal.h"
 
 /* Recovered USA per-frame 2D dispatcher, runtime 0x8004FC60..0x80053A4C
  * (ROM 0x50860..0x5464C). It runs on the game thread after the 3D scene has
@@ -39,20 +40,8 @@ static void hud_blue_strip(void) {
     }
 }
 
-/* Expanded race fields: the retail single character becomes a decimal
- * string. Places 0..9 produce the retail bytes. docs/race-fields.md. */
 static void hud_place_text(s32 place) {
-    s8 digits[6];
-    u32 magnitude = place < 0 ? (u32)-place : (u32)place;
-    s32 count = 0;
-    s32 at = 0;
-    do {
-        digits[count++] = (s8)('0' + magnitude % 10u);
-        magnitude /= 10u;
-    } while (magnitude != 0);
-    if (place < 0) hud_text(at++) = '-';
-    while (count != 0) hud_text(at++) = digits[--count];
-    hud_text(at) = 0;
+    hud_decimal((s8 *)&hud_text(0), place);
 }
 
 /* Two-digit places need room: the port moves the number left and its

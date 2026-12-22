@@ -1,5 +1,5 @@
-// Host side of the guest calls made by guest/race_setup.c and
-// guest/race_camera.c, the source replacements for the USA race setup body
+// Host side of the guest calls made by guest/race_setup.c, guest/object_lists.c,
+// guest/field_roster.c, guest/sky.c, guest/sun_flare.c and guest/race_camera.c, the source replacements for the USA race setup body
 // boot_pad_apply_calibration and the race cameras func_80032450. All of them
 // run synchronously on the game thread and receive no guest pointer.
 // Request order and failure behavior: docs/race-core-source.md.
@@ -11,12 +11,20 @@ extern "C" {
 unsigned int lambo_camera_height_bits(unsigned int authored_bits, uint8_t* rdram);
 unsigned int lambo_camera_scale_bits(unsigned int authored_bits, uint8_t* rdram);
 void lambo_field_count(uint8_t* rdram);
+void lambo_flare_ws_aspect_reset(uint8_t* rdram);
+void lambo_flare_ws_aspect_stretch(uint8_t* rdram);
 void lambo_field_grid_begin(uint8_t* rdram);
 void lambo_field_grid_end(uint8_t* rdram);
 void lambo_field_prepare(uint8_t* rdram);
+int lambo_field_roster(uint8_t* rdram);
+uint32_t lambo_field_digit_texture(uint8_t* rdram, int digit, uint32_t original);
 int lambo_field_start_record(uint8_t* rdram, int entrant, int authored);
+void lambo_mod_scene_reset(uint8_t* rdram, recomp_context* ctx);
 void lambo_rt_probe_sun_art(uint8_t* rdram);
+void lambo_sky_extend_panorama(uint8_t* rdram);
+void lambo_sky_panorama_start(uint8_t* rdram);
 void lambo_track_patch_on_track_loaded(uint8_t* rdram);
+uint32_t lambo_wdc_map_percent(uint8_t* rdram);
 void lambo_wdc_on_track_loaded(uint8_t* rdram);
 }
 
@@ -34,6 +42,11 @@ extern "C" void lambo_race_seam(uint8_t* rdram, recomp_context* ctx) {
     case RACE_SEAM_GRID_BEGIN: lambo_field_grid_begin(rdram); break;
     case RACE_SEAM_GRID_END: lambo_field_grid_end(rdram); break;
     case RACE_SEAM_CAMERA_DONE: lambo_rt_probe_sun_art(rdram); break;
+    case RACE_SEAM_SCENE_RESET: lambo_mod_scene_reset(rdram, ctx); break;
+    case RACE_SEAM_FLARE_BEGIN: lambo_flare_ws_aspect_stretch(rdram); break;
+    case RACE_SEAM_FLARE_END: lambo_flare_ws_aspect_reset(rdram); break;
+    case RACE_SEAM_SKY_BEGIN: lambo_sky_panorama_start(rdram); break;
+    case RACE_SEAM_SKY_END: lambo_sky_extend_panorama(rdram); break;
     default: break;
     }
 }
@@ -46,6 +59,29 @@ extern "C" void lambo_race_camera_distance(uint8_t* rdram, recomp_context* ctx) 
 // Authored camera height above the car in f12, the value to use in f0.
 extern "C" void lambo_race_camera_height(uint8_t* rdram, recomp_context* ctx) {
     ctx->f0.u32l = lambo_camera_height_bits(ctx->f12.u32l, rdram);
+}
+
+// Nonzero in v0 when the sky hides the sun.
+extern "C" void lambo_is_sun_hidden(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = lambo_rain_active(rdram) != 0;
+}
+
+// The map scale of the loaded course in v0, in percent.
+extern "C" void lambo_get_map_percent(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo_wdc_map_percent(rdram)));
+}
+
+// A digit in a0 and the game's address for its large picture in a1; the address
+// to draw in v0. The game has pictures of 1 to 6 only.
+extern "C" void lambo_get_digit_texture(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo_field_digit_texture(
+        rdram, static_cast<int32_t>(ctx->r4), static_cast<uint32_t>(ctx->r5))));
+}
+
+// Fills the computer cars' models for a field the player resized. Nonzero in v0
+// when it did, and the authored draw must not run.
+extern "C" void lambo_race_roster(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(lambo_field_roster(rdram));
 }
 
 // Zero-based entrant in a0 and its authored start record in a1; the start

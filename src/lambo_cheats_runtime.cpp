@@ -1,22 +1,16 @@
 #include "lambo_cheats.h"
 #include "recomp.h"
 
-// USA-ROM game-thread seams only; no saved guest data or executable bytes are
-// patched. See docs/cheats.md for addresses, widths and source evidence.
-extern "C" void lambo_cheat_countdown(uint8_t*, recomp_context* ctx) {
-    if (lambo::cheats::enabled(lambo::cheats::Cheat::InfiniteTime)) {
-        // Before 0x80001558: replace the decremented seconds with the original
-        // signed halfword in t8, before its sign extension and zero/warning tests.
-        ctx->r11 = ctx->r24;
-    }
+// Game-thread queries of the guest source; no saved guest data or executable bytes
+// are patched. See docs/cheats.md for addresses, widths and source evidence.
+// guest/boot_loader.c owns both clocks and asks before each step. A frozen clock
+// still runs its rollover, warning and zero checks.
+extern "C" void lambo_is_countdown_frozen(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = lambo::cheats::enabled(lambo::cheats::Cheat::InfiniteTime);
 }
 
-extern "C" void lambo_cheat_lap_timer(uint8_t*, recomp_context* ctx) {
-    if (lambo::cheats::enabled(lambo::cheats::Cheat::FreezeLapTimers)) {
-        // Before 0x800015DC: cancel this clock's +2 subsecond ticks. The ROM
-        // still owns rollover, lap resets and the four-player loop.
-        ctx->r11 = ctx->r24;
-    }
+extern "C" void lambo_is_race_clock_frozen(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = lambo::cheats::enabled(lambo::cheats::Cheat::FreezeLapTimers);
 }
 
 extern "C" void lambo_get_extra_vehicles(uint8_t*, recomp_context* ctx) {
@@ -24,16 +18,8 @@ extern "C" void lambo_get_extra_vehicles(uint8_t*, recomp_context* ctx) {
     ctx->r2 = lambo::cheats::enabled(lambo::cheats::Cheat::ExtraVehicles);
 }
 
-extern "C" int lambo_cheat_reverse_tracks() {
-    // Override only the four setup-menu checks of progress bit 0x2 at
-    // 0x800A4170. Never feed the override into a progress writer or car unlock.
-    return lambo::cheats::enabled(lambo::cheats::Cheat::ReverseTracks);
-}
-
-extern "C" void lambo_cheat_current_lap_timer(uint8_t*, recomp_context* ctx) {
-    if (lambo::cheats::enabled(lambo::cheats::Cheat::FreezeLapTimers)) {
-        // The second clock bank at 0x80098850 tracks the current lap.
-        // Before 0x80001754, t7 is the old subsecond halfword and t5 is old+2.
-        ctx->r13 = ctx->r15;
-    }
+extern "C" void lambo_get_reverse_tracks(uint8_t*, recomp_context* ctx) {
+    // Only guest/menu_setup.c asks, for the reverse items of four setup screens.
+    // Never feed the answer into a progress writer or car unlock.
+    ctx->r2 = lambo::cheats::enabled(lambo::cheats::Cheat::ReverseTracks);
 }

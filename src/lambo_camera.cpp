@@ -1,7 +1,6 @@
 // Sense-of-speed chase-camera + FOV knobs (see lambo_config.h for the user-facing
-// story). This file holds the float-bit shims that guest source adapters and
-// recompiled hook text call. Hook text cannot include the C++ config header, so
-// each knob is exposed as an extern "C" function returning IEEE-754 bits.
+// story). This file holds the float-bit shims that the guest source
+// adapters call. Each knob is exposed as an extern "C" function returning IEEE-754 bits.
 //
 // The race cameras are guest source: guest/race_camera.c replaces func_80032450 and
 // calls these shims through lambo_race_camera_distance and _height

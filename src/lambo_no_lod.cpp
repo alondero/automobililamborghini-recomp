@@ -5,8 +5,8 @@
 // (`slti $at, players, 2` / `beq $at, $zero` at 0x8000CFA0/0x8000CFA4 in the
 // segment loop and 0x8000D834/0x8000D838 for the camera's own segment), so
 // 2P-4P races lose the distant canyon walls entirely -- seen as "short draw
-// distance" and pop-in. [[patches.hook]]s before each beq route $at through
-// here: returning 1 makes every mode take the branch the way 1P takes it.
+// distance" and pop-in. guest/scene_builder.c asks here before each of the two
+// decisions: returning 1 makes every mode take the branch the way 1P takes it.
 // The emit still self-gates on the record's scenery pointer being non-null,
 // and the scenery DLs are streamed in all modes (verified from a 3P save
 // state: record+0xC pointers populated), so no geometry is synthesised here.
@@ -103,7 +103,7 @@ extern "C" void lambo_no_lod_draw_distance(uint8_t* rdram) {
 // with -1 holes -- and the city circuits' rows are trimmed hard for N64 fill rate (the
 // row can omit a parallel street 1k units away, which then pops in on the next segment
 // boundary). All segment sub-DLs are resident for the whole race, so the walk itself is
-// the only limit. Two hooks bend the existing loop: the row-entry fetch (0x8000D058)
+// the only limit. Two guest calls bend the existing loop: the row-entry fetch (0x8000D058)
 // is overridden with entries from a synthesized all-segments row, and the 10-iteration
 // cap (0x8000D904) is widened to its length. Authored entries come first so the
 // per-frame drawn-segment list keeps its stock prefix; the per-frame cone tests still

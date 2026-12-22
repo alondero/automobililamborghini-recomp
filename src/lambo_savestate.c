@@ -13,7 +13,7 @@
 // Why this is a frame-boundary operation, not a true resumable save-state: each guest
 // OSThread is a real native std::thread with its CPU register file (recomp_context) on a
 // native C stack that cannot be serialised. So we snapshot/restore ONLY RDRAM, and do it at
-// the entry of the per-frame dispatcher (func_800028D0, the same hook the warp uses) -- the
+// the entry of the per-frame dispatcher (func_800028D0, just after the warp) -- the
 // point where the game is about to read the state word and rebuild the frame from RAM.
 // Restoring RDRAM there and letting the dispatcher run rebuilds the frame from the restored
 // world. This works because N64 games keep persistent state in RAM and derive transient
@@ -32,7 +32,7 @@
 // RELIABILITY / THE ONE RULE: SETTLE BEFORE YOU SAVE.
 //   Only guest RAM is captured; each of the game's 7 threads also has native execution state
 //   (registers, native call stack) that CANNOT be snapshotted. The main game thread is safe
-//   because this hook pins it at a fixed frame boundary, but the background asset/PI-loader
+//   because this call pins it at a fixed frame boundary, but the background asset/PI-loader
 //   thread (func_80074884) is not -- if a snapshot is taken WHILE it is streaming track/car
 //   data off the cart, restoring RAM under it leaves it mid-job with mismatched native state,
 //   which crashes or freezes on load (non-deterministically). The fix is procedural, not code:
@@ -49,7 +49,7 @@
 //
 // Threading mirrors src/lambo_warp.c: the SDL main thread only flips an atomic request bit
 // (F7/F8 edge-detected in main.cpp's input_sample); the actual RAM copy happens on the game
-// thread inside lambo_savestate_tick, at the frame-boundary hook. The copy still has to happen
+// thread inside lambo_savestate_tick, at the frame boundary. The copy still has to happen
 // there (guest RAM is only stable at that boundary), but the filesystem work (temporary file,
 // flush, atomic rename) is handed to src/lambo_savestate_io.cpp so a slow disk cannot stall a
 // frame. The worker owns the completed image buffer, so it can never outlive rdram.
@@ -269,9 +269,8 @@ void lambo_savestate_request_load(void) {
     atomic_fetch_or_explicit(&g_req, REQ_LOAD, memory_order_relaxed);
 }
 
-// Per-frame tick, injected at func_800028D0 entry (+1 instruction, so it coexists with the
-// warp hook at the same function -- N64Recomp rejects two hooks on the exact same vram).
-// Runs on the game thread with rdram+ctx live.
+// Per-frame tick, called by lambo_frame_begin (src/lambo_frame_seams.cpp) on the game
+// thread. A restore replaces the guest stack of the caller; see guest/game_states.c.
 void lambo_savestate_tick(uint8_t* rdram, recomp_context* ctx) {
     (void)ctx;
 

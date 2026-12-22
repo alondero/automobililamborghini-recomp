@@ -52,8 +52,8 @@ class ReplacementWiringTests(unittest.TestCase):
         config = tomllib.loads(text("lamborghini.us.toml"))
         self.assertIn(SYMBOL, config["patches"]["ignored"])
         self.assertNotIn(SYMBOL, config["patches"]["stubs"])
-        self.assertFalse([h for h in config["patches"]["hook"] if h.get("func") == SYMBOL])
-        self.assertFalse([i for i in config["patches"]["instruction"]
+        self.assertFalse([h for h in config["patches"].get("hook", []) if h.get("func") == SYMBOL])
+        self.assertFalse([i for i in config["patches"].get("instruction", [])
                           if i.get("func") == SYMBOL])
 
     def test_generation_inputs_carry_no_dispatcher_hook(self):
@@ -63,12 +63,13 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertNotRegex(fields, rf"hook\(\s*'{SYMBOL}'")
         self.assertNotRegex(fields, rf"\('{SYMBOL}',")
 
-    def test_only_the_outline_hook_keeps_a_widescreen_native(self):
-        # The frame builder's brackets are guest calls in guest/game_flow.c.
+    def test_no_hook_moves_hud_geometry(self):
+        # The frame builder's brackets are guest calls in guest/game_flow.c. A
+        # hook in func_8004384C once claimed to move the minimap outline; that
+        # body draws the menu background, so it moved the flag after a race.
         config = tomllib.loads(text("lamborghini.us.toml"))
-        remaining = sorted((hook["func"], hook["before_vram"])
-                           for hook in config["patches"]["hook"] if "lambo_ws_" in hook["text"])
-        self.assertEqual(remaining, [("func_8004384C", 0x80043C88)])
+        self.assertEqual([(hook["func"], hook["before_vram"]) for hook in config["patches"].get("hook", [])
+                          if "lambo_ws_" in hook["text"]], [])
 
     def test_guest_build_and_manual_calls_are_registered(self):
         symbols = text("guest/symbols.ld")

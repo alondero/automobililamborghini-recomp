@@ -22,7 +22,7 @@ inline constexpr std::array<Description, static_cast<std::size_t>(Cheat::Count)>
      "Unlock the reverse option when entering a race setup menu. Re-enter the menu after toggling. Saved unlocks and a race already in progress are unchanged. Resets when the application closes."},
 }};
 
-// UI threads publish flags; game-thread hooks consume them. Session-only,
+// UI threads publish flags; guest calls on the game thread read them. Session-only,
 // initially off: neither a settings file nor a guest save owns these flags.
 bool enabled(Cheat cheat);
 void set_enabled(Cheat cheat, bool enabled);

@@ -142,24 +142,26 @@ The generator prints these counts:
 | ... named by alignment (inferred) | 54 |
 | ... named by link-order slot (inferred) | 27 |
 | Japanese functions | 1102 |
-| USA stubs carried | 101 of 133 |
-| USA ignored functions carried | 28 of 73 |
-| USA source replacements retained as Japanese originals | 20 |
-| USA hooked or patched functions with no Japanese name | 8 of 59 |
+| USA stubs carried | 95 of 123 |
+| USA ignored functions carried | 37 of 122 |
+| USA source replacements retained as Japanese originals | 51 |
+| USA hooked or patched functions with no Japanese name | 3 of 22 |
 
 It also names the functions behind each gap:
 
 - One carried stub, `func_8007DAB4`, relies on an inferred name. A wrong
   inference would stub the wrong Japanese function.
 - Every function in `decompilation.toml` keeps its original Japanese body despite
-  being ignored in USA generation. The menu dispatcher `func_80038D6C` has no
-  matched Japanese name, so nothing can be carried to it. Matching a name does not authorize
+  being ignored in USA generation. The menu dispatcher `func_80038D6C`, the
+  menu setups `func_800389A4` and `func_8003CD84`, the best times
+  `func_800401F0` and the skid marks `func_800152BC` and `func_800165FC` have no matched Japanese name, so nothing can be carried to
+  them. Matching a name does not authorize
   installing the USA source replacement at a JP address.
-- All 32 USA stubs that were not carried are alternate entries inside larger
+- All 28 USA stubs that were not carried are alternate entries inside larger
   USA functions. Their Japanese code is recompiled as ordinary code, so whatever
   the USA stub avoids is live there.
-- Of the ignored USA names, 25 have no Japanese name. Of those, 23 are alternate
-  entries. The other two are `func_80038D6C`, above, and `func_8007E4E0`, which has two equally good Japanese candidates, `0x800694E0` and
+- Of the ignored USA names, 34 have no Japanese name. Of those, 29 are alternate
+  entries. The other five are the four above and `func_8007E4E0`, which has two equally good Japanese candidates, `0x800694E0` and
   `0x80074FD0`.
 - Hooks and instruction patches are not carried to the Japanese configuration.
 

@@ -39,9 +39,10 @@ separate engine volume slider in the port's settings.
 ## Replacement boundary
 
 The final AI buffer contains music and effects together. Filtering that buffer
-cannot selectively remove an engine. Instead, generation hooks observe the
-cartridge sound-player API after it accepts an operation, and zero only the
-engine's original volume before the library posts its volume event. Original
+cannot selectively remove an engine. Instead, the game's five sound-effect
+requests are [guest source](../guest/sound_effects.c). They tell the host about each
+request the cartridge accepts, and play an engine at zero volume when the host
+makes that sound itself. Original
 voice allocation, pitch, pan, playback-status queries and stopping still run.
 This avoids changing game logic that tests whether a loop is playing.
 
@@ -56,11 +57,10 @@ The checked-in implementation is:
   independent engine voices, control snapshots and mixing.
 - [Guest bridge](../src/lambo_engine_audio_runtime.cpp): accepted sound events,
   vehicle sampling, selective muting and effects-volume scaling.
-- [Generation inputs](../scripts/gen_syms_toml.py): reproducible hook placement.
+- [Guest requests](../guest/sound_effects.c): the acceptance checks and the volume.
 - [Audio sink](../src/lambo_audio.cpp): mixing before resampling.
 
-Do not edit `RecompiledFuncs/`. Run the supported build to regenerate it after
-changing hook placement. The cartridge file is never patched on disk.
+The cartridge file is never patched on disk.
 
 ## USA layout and evidence
 
@@ -68,14 +68,23 @@ Addresses below are runtime addresses; the historical `func_` names are
 0xC00 higher. They were checked against generated instruction listings from
 USA ROM SHA-1 `78b36b48040426478011caef5e11884af2e80375`.
 
-| Operation | Function | Hook before | Meaning |
-| --- | --- | --- | --- |
-| Immediate play | `func_80077550` | `0x80076950` | Called by the accepted `func_80066F84` start, with its stack frame intact. |
-| Volume event | `func_800774F0` | `0x800768F0` | Mute only the engine volume register before the event is posted. |
-| Delayed start | `func_800670BC` | `0x80066538` | Same acceptance guards; delay is signed microseconds at `sp+0x2C`. |
-| Update | `func_800671F8` | `0x80066668` | ID exists and voice status is playing. |
-| Stop | `func_800673A0` | `0x80066804` | Voice is playing and will receive stop. |
-| Unload effects | `func_80066EB4` | `0x800662B4` | Clear host targets before sound-bank teardown. |
+| Operation | Function | Entry | Size | The host is told |
+| --- | --- | --- | ---: | --- |
+| Start | `func_80066F84` | `0x80066384` | `0x138` | The sound exists, the effects volume is not zero, and the voice is stopped. |
+| Start later | `func_800670BC` | `0x800664BC` | `0x13C` | Same checks. The delay is signed microseconds. |
+| Change | `func_800671F8` | `0x800665F8` | `0x130` | The sound exists and its voice is playing. |
+| Stop | `func_800673A0` | `0x800667A0` | `0x88` | Same checks as a change. |
+| Stop everything | `func_80066EB4` | `0x800662B4` | `0xD0` | At once, before the sound bank is closed. |
+
+`lambo_engine_sound(request, sound, pitch, volume, pan, fields, delay)` has the
+identity `0x8F0000E4`. It returns nonzero when the port plays the sound, and the
+guest then uses a volume of zero. The volume it receives is the one the caller
+asked for, before the effects volume. `lambo_engine_sound_reset()` is `0x8F0000E8`.
+
+The [ROM oracle](../tests/test_sound_effects_parity.cpp) compares 4,000 calls of each
+function, with and without the host playing the sound: 141,554 ordered service calls
+and 36 branch outcomes. Two outcomes cannot happen. The library calls below these
+functions are unchanged ROM code.
 
 Engine IDs are `0x3E..0x41`. The vehicle update at `0x8002683C..0x80026964`
 selects a player engine ID from the vehicle's channel and sends pitch
@@ -86,19 +95,15 @@ the double at `0x8008DC58`. Its volume is the constant 18000, so the game's
 sound parameters carry no accelerator information. The race stop routine
 `func_80009008` iterates those four IDs separately from the next four loops.
 
-At the observation sites, `sp` identifies the game wrapper's 0x18-byte frame;
-the low-level hooks run before allocating their own frame. The sound ID
-is signed 32-bit at `sp+0x18`. Start reads float pitch at `sp+0x1C`, signed
-16-bit volume at `sp+0x22`, and byte pan at `sp+0x27`. Update reads byte flags
-at `sp+0x1F`, float pitch at `sp+0x20`, signed volume at `sp+0x26`, and pan at
-`sp+0x2B`. Flag bits 1, 2 and 4 select pitch, volume and pan independently;
-unselected sentinel values must not change host targets. Pan is 0..127.
+A request passes the sound ID as a signed 32-bit value, the pitch as a float, the
+volume as signed 16 bits and the pan as a byte from 0 to 127. Field bits 1, 2 and 4
+of a change select pitch, volume and pan independently; unselected sentinel values
+must not change host targets.
 
 ### Vehicle sampling
 
-The wrappers save `$ra` at `sp+0x14`, but recompiled `jal` calls do not
-maintain the guest `$ra`; a race trace read `0x00000000` and `0xFFFFFFFF`
-there. The bridge recognises each call site by its arguments instead:
+A request does not say who made it. The bridge recognises each call site by its
+arguments:
 
 | Signature | Call site | Vehicle read |
 | --- | --- | --- |
@@ -126,14 +131,9 @@ delay. The host counts that delay in audio samples; an accepted playing-state
 update clears any remainder. This preserves the initial half-second silence
 without leaving the cartridge engine audible.
 
-The low-level immediate-play function has one cartridge caller:
-`func_80066F84`. The volume setter has three: that same wrapper, delayed start
-and update. Their shared caller-frame layout is used before the low-level
-prologue runs. Volume muting changes `a1`, retaining the already scaled volume
-on the stack for the immediate-play observer. Keeping `func_80066F84` itself
-unprotected preserves the bundled weather mod's entry hook. Changes to these
-callers, or to the argument signatures in the vehicle-sampling table, require
-rechecking this stack contract.
+Mods can hook all five functions; the bundled weather mod hooks `func_80066F84`.
+Changes to the callers, or to the argument signatures in the vehicle-sampling table,
+require rechecking the table.
 
 Effects volume is signed 16-bit at `0x800A2BE2`. The cartridge multiplies
 the supplied volume by that percentage and the double constant 0.01 at

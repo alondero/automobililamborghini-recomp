@@ -1,4 +1,4 @@
-#include "race_world.h"
+#include "object_lists.h"
 
 /* Recovered USA object spawner, runtime 0x80011370..0x8001227C (ROM
  * 0x11F70..0x12E7C). Race setup and three small helpers call it on the game
@@ -6,32 +6,6 @@
  * two draw lists and to its parent, fills it, and allocates one part for each
  * entry of the model's part table.
  * Evidence and contracts: docs/object-spawn-source.md. */
-
-#define OBJECT_MOVING 0x02      /* selects the second object list */
-#define OBJECT_MATRICES 0x40    /* owns a block of 32 matrix rows */
-#define NONE (-1)
-
-/* List heads and counts. Both free lists are linked through "previous". */
-#define static_tail S16_AT(0x800a5ee0u)
-#define moving_tail S16_AT(0x800a5ee2u)
-#define free_object S16_AT(0x800a6728u)
-#define free_objects S16_AT(0x800a672au)
-#define part_tail S16_AT(0x800a672cu)
-#define free_part S16_AT(0x800a672eu)
-#define free_parts S16_AT(0x800a6730u)
-
-/* Matrix blocks: 32 rows of four words, the second 16 rows a copy of the
- * first. The free list and the blocks are in the expanded race storage. */
-#define MATRIX_ROWS 16
-typedef struct {
-    s32 word[4];
-} MatrixRow;
-#define free_block S16_AT(0x800b9810u)
-#define free_blocks S16_AT(0x800b9812u)
-#define default_rows ((MatrixRow *)U32_AT(0x800b9814u))
-#define next_block(block) S16_AT(0x8091c004u + (u32)((s32)(block) * 8))
-#define matrix_row(block, index) \
-    ((MatrixRow *)(0x80920000u + (u32)((s32)(block) * 0x200 + (s32)(index) * 0x10)))
 
 /* One entry of a model's part table. */
 typedef struct {
@@ -50,8 +24,6 @@ _Static_assert(__builtin_offsetof(ModelPart, field_1a) == 0x1a, "field_1a");
 #define spawned D_8009869C
 #define entry D_800986F8
 #define last_part hits
-
-void func_80011ADC(s16 index);  /* free an object and its parts */
 
 static void link_object(s16 *tail) {
     if (*tail == NONE) {
@@ -94,23 +66,6 @@ static void take_matrix_block(void) {
     --free_blocks;
 }
 
-static void link_part(void) {
-    part_index = free_part;
-    free_part = parts[part_index].list_previous;
-    if (part_tail == NONE) {
-        parts[part_index].list_next = NONE;
-        parts[part_index].list_previous = NONE;
-        part_tail = part_index;
-    } else {
-        /* The original indexes the part table with the object's number here
-         * and leaves the tail alone, so the list holds one useful entry. */
-        parts[spawned].list_previous = part_tail;
-        parts[part_tail].list_next = part_index;
-        parts[spawned].list_next = NONE;
-    }
-    --free_parts;
-}
-
 static void fill_part(const ModelPart *model) {
     Part *part = &parts[part_index];
     part->object = spawned;
@@ -137,7 +92,7 @@ static s32 add_parts(const ModelPart *model) {
             func_80011ADC(spawned);
             return NONE;
         }
-        link_part();
+        link_part(spawned);
         if (entry == 0) vehicles[spawned].first_part = (u16)part_index;
         else parts[last_part].next_part = part_index;
         fill_part(&model[entry]);

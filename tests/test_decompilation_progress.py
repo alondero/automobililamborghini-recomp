@@ -37,8 +37,54 @@ EXPECTED_REPLACEMENTS = [
     "func_80009158",
     "func_80028250",
     "func_80038D6C",
+    "func_80011710",
+    "func_80011ADC",
+    "func_80012E7C",
+    "func_800131A8",
+    "func_80013328",
+    "func_80029DCC",
+    "func_8002A070",
+    "func_8002807C",
+    "func_80014D50",
+    "func_80037780",
+    "func_80037BC0",
+    "func_8000637C",
+    "func_80010ED4",
+    "func_80014100",
+    "func_80014390",
+    "func_8005A7B0",
+    "func_800583B8",
+    "func_80058614",
+    "func_80058770",
+    "func_8006D6C0",
+    "func_8006D8A4",
+    "func_8006E26C",
+    "func_8006E450",
+    "func_80070E48",
+    "func_800389A4",
+    "func_80006018", "func_800256C0", "func_800400EC", "func_800401F0", "func_80041538",
+    "func_80025834", "func_8002A228", "func_800657CC", "func_8003CD84",
+    "func_800152BC", "func_800165FC", "func_8000F068", "func_800102D8", "func_80036854",
+    "func_8004384C", "func_8004C070", "func_80054FFC", "func_80059C2C",
+    "func_800028D0", "BootLoadInitialAssets", "func_80066F84", "func_800670BC", "func_800671F8",
+    "func_800673A0", "func_80066EB4", "func_8003E998", "func_8003EA34", "func_80044E2C",
 ]
 EXPECTED_ABSORBED = {
+    "func_800670F0": "func_800670BC",
+    "func_80044FDC": "func_80044E2C",
+    "func_8002A294": "func_8002A228",
+    "func_8003DD40": "func_8003CD84",
+    "func_8005A084": "func_80059C2C",
+    "func_80055718": "func_80054FFC",
+    "func_8004C0B4": "func_8004C070",
+    "func_8004C868": "func_8004C070",
+    "func_8004CB34": "func_8004C070",
+    "func_8004422C": "func_8004384C",
+    "func_800448DC": "func_8004384C",
+    "func_80036B80": "func_80036854",
+    "func_80036FC0": "func_80036854",
+    "func_8003735C": "func_80036854",
+    "func_80037510": "func_80036854",
     "func_8003F5F0": "func_8003F56C",
     "func_80042C4C": "func_800427D4",
     "func_8001E01C": "func_80019D20",
@@ -61,6 +107,19 @@ EXPECTED_ABSORBED = {
     "func_80029470": "func_80028250",
     "func_80029628": "func_80028250",
     "func_8003C184": "func_80038D6C",
+    "func_80013388": "func_80013328",
+    "func_80013500": "func_80013328",
+    "func_80013790": "func_80013328",
+    "func_800377A8": "func_80037780",
+    "func_80037898": "func_80037780",
+    "func_80037DA4": "func_80037BC0",
+    "func_80010EDC": "func_80010ED4",
+    "func_80011370": "func_80010ED4",
+    "func_80014150": "func_80014100",
+    "func_80014444": "func_80014390",
+    "func_80058964": "func_80058770",
+    "func_8006D850": "func_8006D6C0",
+    "func_8006DA30": "func_8006D8A4",
 }
 
 
@@ -142,19 +201,19 @@ class ReportTests(unittest.TestCase):
     def test_current_progress_totals_are_recomputed_from_inputs(self):
         totals = self.report["totals"]
         self.assertEqual(totals["declaredFunctions"], 915)
-        self.assertEqual(totals["absorbedFunctions"], 22)
-        self.assertEqual(totals["functions"], 893)
-        self.assertEqual(totals["sourceFunctions"], 21)
+        self.assertEqual(totals["absorbedFunctions"], 50)
+        self.assertEqual(totals["functions"], 865)
+        self.assertEqual(totals["sourceFunctions"], 74)
         self.assertEqual(totals["matchingFunctions"], 0)
-        self.assertEqual(totals["declaredBytes"], 662904)
-        self.assertEqual(totals["duplicatedDeclaredBytes"], 113268)
+        self.assertEqual(totals["declaredBytes"], 661776)
+        self.assertEqual(totals["duplicatedDeclaredBytes"], 112140)
         self.assertEqual(totals["uniqueCodeBytes"], 549636)
         self.assertEqual(totals["sectionBytes"], 550544)
-        self.assertEqual(totals["sourceBytes"], 227452)
+        self.assertEqual(totals["sourceBytes"], 314472)
         self.assertEqual(totals["unclassifiedBytes"], 908)
         self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 21 / 893 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 227452 / 549636 * 100)
+        self.assertAlmostEqual(totals["functionPercent"], 74 / 865 * 100)
+        self.assertAlmostEqual(totals["sourcePercent"], 314472 / 549636 * 100)
 
     def test_absorbed_fragments_do_not_steal_area_or_count_as_remaining(self):
         functions = {function["name"]: function for function in self.report["functions"]}

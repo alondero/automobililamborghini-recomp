@@ -14,6 +14,9 @@ extern "C" void func_8002A228(uint8_t*, recomp_context*);
 extern "C" void func_800401F0(uint8_t*, recomp_context*);
 // The lap routine's only external call plays the new-record sound.
 extern "C" void func_80066F84(uint8_t*, recomp_context*) {}
+// The guest leaderboard entry reaches the port through src/lambo_menu_seams.cpp.
+extern "C" void lambo_graphics_task_prepare(uint8_t*, uint32_t) { std::abort(); }
+extern "C" void lambo_rt_probe_task_publish(uint8_t*) { std::abort(); }
 namespace lambo::config {
 std::filesystem::path app_config_dir() { std::abort(); }
 }
@@ -106,6 +109,7 @@ int main() {
                 MEM_H(2, addr(0x80098E60)) = 0;
                 MEM_H(4, addr(0x80098E60)) = 30;
                 ctx = {};
+                ctx.r29 = addr(0x807FF000);
                 func_800401F0(rdram, &ctx);
                 expect(ctx.r2 == 0, "ROM awards first place");
                 check_name(rdram, profile + names, "ADAM", "no-edit leaderboard saved=" + saved);
@@ -118,6 +122,7 @@ int main() {
                 MEM_H(0, addr(0x800CE6A6)) = 1;
                 MEM_H(4, addr(0x80098E68)) = 20;
                 ctx = {};
+                ctx.r29 = addr(0x807FF000);
                 ctx.r4 = 1;
                 func_800401F0(rdram, &ctx);
                 check_name(rdram, profile + names, "GUEST", "guest owns their earned record");

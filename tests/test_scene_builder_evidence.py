@@ -44,13 +44,13 @@ class ReplacementWiringTests(unittest.TestCase):
         config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
         self.assertIn(NAME, config["patches"]["ignored"])
         self.assertNotIn(NAME, config["patches"]["stubs"])
-        self.assertFalse([h for h in config["patches"]["hook"] if h.get("func") == NAME])
-        self.assertFalse([i for i in config["patches"]["instruction"] if i.get("func") == NAME])
+        self.assertFalse([h for h in config["patches"].get("hook", []) if h.get("func") == NAME])
+        self.assertFalse([i for i in config["patches"].get("instruction", []) if i.get("func") == NAME])
 
     def test_no_generated_hook_still_targets_the_replaced_range(self):
         # A hook inside the old body under another name would silently vanish.
         config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
-        inside = [h for h in config["patches"]["hook"]
+        inside = [h for h in config["patches"].get("hook", [])
                   if ENTRY <= h.get("before_vram", 0) < ENTRY + SIZE]
         self.assertEqual(inside, [])
         generator = (ROOT / "scripts/gen_syms_toml.py").read_text(encoding="utf-8")

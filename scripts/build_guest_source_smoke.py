@@ -1,6 +1,8 @@
 """Build entry/return and replacement-conflict fixtures for guest source patches."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -17,7 +19,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "build/guest-source-smoke")
     args = parser.parse_args()
     variants = ["menu-walk"] if args.menu_walk_only else ["hooks", *mod_fixture_symbols()]
-    for variant in variants:
+    def build(variant):
         output = args.output.resolve() / variant
         output.mkdir(parents=True, exist_ok=True)
         source = "menu_walk.c" if variant == "menu-walk" else ("fixture.c" if variant == "hooks" else "conflict.c")
@@ -50,6 +52,9 @@ def main():
         config = output / "mod.toml"
         config.write_text(text, encoding="utf-8")
         subprocess.run([str(args.mod_tool.resolve()), str(config), str(output)], check=True)
+
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        list(pool.map(build, variants))  # raises the first failure
 
 
 if __name__ == "__main__":

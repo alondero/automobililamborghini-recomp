@@ -30,8 +30,8 @@ selector at `0x800CE6A6` is instead one-based).
 
 | Writer | Runtime entry / generated symbol | Restoration boundary |
 | --- | --- | --- |
-| Lap completion | `0x80029628` / `func_8002A228` | `0x80029C48`, after eligibility and player ownership have been resolved; player index is `s16[sp+0x2E]` |
-| Five-entry leaderboard | `0x8003F5F0` / `func_800401F0` | Entry, with the signed zero-based player index in `a0` |
+| Lap completion | `0x80029628` / `func_8002A228` | `time_lap()` in `guest/lap_times.c`, after eligibility and player ownership have been resolved |
+| Five-entry leaderboard | `0x8003F5F0` / `func_800401F0` | Entry of `guest/best_races.c`, with the signed zero-based player index |
 
 Lap completion has four name destinations relative to the records base: `0x72`
 (race), `0x17A` (mirrored race), `0x516` (Time Trial), and `0x61E` (mirrored Time
@@ -39,19 +39,17 @@ Trial), plus the ROM's class/track offsets. The leaderboard has normal (`0x402`)
 and mirrored (`0x470`) tables. Each table row is 14 bytes; the ROM copies the
 13-byte name and preserves its own ranking and row-shifting behavior.
 
-`lambo_player_records_tests` extracts and compiles both complete generated ROM
-functions, retaining the production hooks. It exercises no-edit persisted names,
+`lambo_player_records_tests` runs both guest functions with the production host
+seams. It exercises no-edit persisted names,
 both modes/directions, guest ownership, record shifting, confirmed edits and name
-validation. The extraction output is generated locally from the user's ROM and
-is never committed. Regenerate `RecompiledFuncs` before running this test after
-hook changes:
+validation:
 
 ```sh
 cmake --build build --target lambo_player_records_tests
 ctest --test-dir build -R '^lambo_player_records$' --output-on-failure
 ```
 
-The leaderboard hook restores only player one's source buffer before the ROM's
+`lambo_name_restore()` restores only player one's source buffer before the
 ranking and insertion logic runs; guest source ranges are left untouched.
 
 This deterministic test verifies the record-writing code, not driving, rendering,

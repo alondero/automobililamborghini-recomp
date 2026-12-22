@@ -48,8 +48,8 @@ Generated files are:
 - src/aspMain.cpp.
 
 The source inputs are the symbol/config files, dump.toml,
-scripts/n64recomp_race.toml, force_stub.txt, decompilation.toml, and
-hand-written source hooks.
+scripts/n64recomp_race.toml, force_stub.txt, decompilation.toml, and the
+hand-written guest source in guest/.
 [patches/series.txt](patches/series.txt) lists the dependency patches in
 application order; tools/apply_patches.py applies it for CMake and every build
 script. The patch inventory is [patches/README.md](patches/README.md).

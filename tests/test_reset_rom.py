@@ -1,28 +1,10 @@
 """Pin the retail USA title/audio transitions used by the reset bridge."""
 from pathlib import Path
-import re
 import struct
-import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / "Automobili Lamborghini (USA).z64"
-
-
-class ResetHookTests(unittest.TestCase):
-    def test_reset_runs_before_the_dispatcher_prologue(self):
-        config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
-        hook = next(hook for hook in config["patches"]["hook"]
-                    if hook["func"] == "func_800028D0"
-                    and hook["before_vram"] == 0x80001CD0)
-        text = hook["text"]
-        self.assertRegex(
-            text, r"if\s*\(\s*lambo_reset_tick\s*\(\s*rdram\s*,\s*ctx\s*\)\s*\)\s*return\s*;")
-        reset = re.search(r"\blambo_reset_tick\b", text)
-        warp = re.search(r"\blambo_warp_tick\b", text)
-        self.assertIsNotNone(reset)
-        self.assertIsNotNone(warp)
-        self.assertLess(reset.start(), warp.start())
 
 
 @unittest.skipUnless(ROM.is_file(), "requires the supported USA ROM")

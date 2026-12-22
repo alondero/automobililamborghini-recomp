@@ -16,9 +16,9 @@ class ThrottleBridgeTests(unittest.TestCase):
     def test_guest_source_owns_cap_seam_without_generated_hooks(self):
         config = tomllib.loads((ROOT / 'lamborghini.us.toml').read_text())
         self.assertFalse(
-            [hook for hook in config['patches']['hook'] if hook.get('func') == 'func_8002D37C'])
+            [hook for hook in config['patches'].get('hook', []) if hook.get('func') == 'func_8002D37C'])
         self.assertFalse(
-            [item for item in config['patches']['instruction'] if item.get('func') == 'func_8002D37C'])
+            [item for item in config['patches'].get('instruction', []) if item.get('func') == 'func_8002D37C'])
         source = (ROOT / 'guest/race_ai.c').read_text(encoding='utf-8')
         self.assertEqual(source.count('lambo_ai_maneuver_cap_query()'), 2)
         self.assertIn('u32 cap = lambo_ai_maneuver_cap_query();', source)

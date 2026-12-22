@@ -19,8 +19,7 @@
 // with no coordinate arithmetic here. At 4:3 output invRatioScale is already 1.0, so the
 // bracket degenerates to a no-op (same reasoning as the HUD rect pins).
 //
-// Bracketed around the ghost loop of func_80036854 via [[patches.hook]] (before_vram
-// 0x800361BC / 0x80036A60): the setup commands before the loop and teardown after it stay
+// guest/sun_flare.c requests the bracket around its ghost loop: the setup commands before the loop and teardown after it stay
 // on the default aspect. The flare draws before the HUD each frame and RDP::clearExtended
 // resets the aspect per frame, so this bracket enables the extended GBI itself.
 

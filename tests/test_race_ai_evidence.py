@@ -32,9 +32,9 @@ class ReplacementWiringTests(unittest.TestCase):
         config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
         self.assertIn("func_8002D37C", config["patches"]["ignored"])
         self.assertNotIn("func_8002D37C", config["patches"]["stubs"])
-        self.assertFalse([h for h in config["patches"]["hook"]
+        self.assertFalse([h for h in config["patches"].get("hook", [])
                           if h.get("func") == "func_8002D37C"])
-        self.assertFalse([i for i in config["patches"]["instruction"]
+        self.assertFalse([i for i in config["patches"].get("instruction", [])
                           if i.get("func") == "func_8002D37C"])
 
     def test_guest_source_patch_registers_cap_query_and_service_declaration(self):

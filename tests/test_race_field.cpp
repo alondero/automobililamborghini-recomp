@@ -1,5 +1,6 @@
 #include "recomp.h"
 #include "lambo_race_field.h"
+#include "guest_patch_data.inc"
 #undef NDEBUG
 #include <cassert>
 #include <cstdlib>
@@ -18,9 +19,13 @@ void lambo_field_grid_end(uint8_t*);
 void lambo_field_rank_text(uint8_t*, int, int);
 int lambo_field_car(uint8_t*, int);
 }
-extern "C" void lambo_player_name_seed(uint8_t*) {}
-extern "C" int lambo_cheat_reverse_tracks() { return 0; }
-extern "C" double lambo_wdc_map_factor(uint8_t*) { return 1.0; }
+extern "C" void lambo_name_seed(uint8_t*, recomp_context*) {}
+extern "C" void lambo_get_reverse_tracks(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+extern "C" uint32_t lambo_field_digit_texture(uint8_t*, int, uint32_t);
+extern "C" void lambo_get_map_percent(uint8_t*, recomp_context* ctx) { ctx->r2 = 100; }
+extern "C" void lambo_get_digit_texture(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = (gpr)(int32_t)lambo_field_digit_texture(rdram, (int)ctx->r4, (uint32_t)ctx->r5);
+}
 extern "C" void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 extern "C" void do_break(uint32_t) { std::abort(); }
 extern "C" void func_8003CD84(uint8_t*, recomp_context*);
@@ -43,6 +48,9 @@ int main() {
     auto* rdram = memory.data();
     auto h = [&](uint32_t a) -> int16_t& { return MEM_H(0, (gpr)(int32_t)a); };
     auto w = [&](uint32_t a) -> int32_t& { return MEM_W(0, (gpr)(int32_t)a); };
+    // The guest source keeps its own constants in this block.
+    for (uint32_t i = 0; i < sizeof(guest_patch_data); ++i)
+        MEM_B(0, (gpr)(int32_t)(0x80801000 + i)) = guest_patch_data[i];
     recomp_context ctx{};
     ctx.r29 = (gpr)(int32_t)0x807FF000;
     // The real large-font emitter must draw every decimal digit, not just the
@@ -154,8 +162,7 @@ int main() {
             assert((uint32_t)w(0x80098238) == 0x80200000);
         }
     }
-    // Execute the actual generated standings initializer, retaining production
-    // relocation/scoring hooks. Reverse finish order exercises high racer IDs.
+    // Execute the guest standings screen of guest/menu_setup.c. Reverse finish order exercises high racer IDs.
     for (int n = 2; n <= 16; ++n) {
         h(0x800CE7AC) = n; h(0x80098562) = 26;
         for (int place = 1; place <= 6; ++place) h(0x801EA164 + place * 2) = 7 - place;

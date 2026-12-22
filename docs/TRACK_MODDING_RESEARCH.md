@@ -467,8 +467,8 @@ subsystem. They must not be discarded by a future extractor.
 Several code paths remain candidates rather than decoded contracts:
 
 * `func_80060464` is car-pair collision/proximity processing. It is not car
-  render LOD; the historical NOP at `0x8005FA3C` was neutral to the visible
-  model-swap problem.
+  render LOD. A historical patch removed its height check at `0x8005FA3C`, so cars
+  touched across a bridge. The patch is gone.
 * `func_800170C4` and `func_8005AC84` are guest source now:
   [vehicle movement](vehicle-motion-source.md) and
   [wall collision](wall-collision-source.md).

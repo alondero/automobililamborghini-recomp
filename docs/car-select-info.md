@@ -85,12 +85,12 @@ python tools/emu_instrumentation/probe_car_models.py --out scratch/card-expert -
 
 ## Guest boundary
 
-All reads and writes happen on the game thread in one hook,
-`lambo_car_card_draw`, at runtime `0x80002480` in `func_800028D0`. Both
+All reads and writes happen on the game thread in one call, `lambo_car_card()`, from
+the [state dispatcher](game-states-source.md) `func_800028D0`. Both
 dispatcher paths join there just before the frame's `G_RDPFULLSYNC` and
 `G_ENDDL`, so the card draws over the finished screen.
 
-The hook does nothing unless the option is on, game state `0x800CE6AC` is one
+The call does nothing unless the option is on, game state `0x800CE6AC` is one
 of the menu phases 6, 10, 12, 14 or 16, and menu screen `0x80098562` is 13
 (CAR). The dispatcher sends all five phases to `func_80038D6C` (runtime
 `0x8003816C`, now [guest/menu_screens.c](../guest/menu_screens.c)). Returning to the menu after a race keeps phase 10; the original

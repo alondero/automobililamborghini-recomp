@@ -57,7 +57,7 @@ EMITTERS = {
 class HudBlueBarRomTests(unittest.TestCase):
     def test_strip_ownership(self):
         config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
-        self.assertEqual([hook for hook in config["patches"]["hook"]
+        self.assertEqual([hook for hook in config["patches"].get("hook", [])
                           if hook["func"] == DISPATCHER], [])
         self.assertIn(DISPATCHER, config["patches"]["ignored"])
         self.assertCountEqual(build_hud_reference.BLUE_STRIP_HOOKS, EMITTERS)

@@ -24,6 +24,9 @@
 
 extern "C" const unsigned int reference_branches[];
 extern "C" const int reference_branch_count;
+extern "C" const char* const reference_body_names[];
+extern "C" const unsigned int reference_body_ranges[][2];
+extern "C" const int reference_body_count;
 
 namespace parity {
 
@@ -163,21 +166,44 @@ inline void pattern_tables(uint8_t* rdram) {
     for (uint32_t i = 0; i < 17 * kRacerStride; i += 4) word(rdram, kRacers + i, 0x3e800000u + i * 89u);
 }
 
-// RAM that fixtures use. The rest holds no fixture data, so it is not reloaded
-// for every case; same_ram() checks at the end that nothing touched it.
-// Only compiler-owned stack scratch is excluded from both.
+// All RAM is checked except compiler-owned stack scratch, in 4 KB pages. Few
+// pages change, so only those a test has ever changed are reset and compared
+// for each update. compare() finds them: after each group of cases every other
+// page must still equal the base image in both buffers.
 struct Range { size_t low, high; };
-constexpr Range kUsed[] = {{0x300, 0x304}, {0x80000, 0x310000}, {0x7ff020, 0x924000}};
-constexpr Range kUnused[] = {{0, 0x300}, {0x304, 0x80000}, {0x310000, 0x7fe000}};
+constexpr Range kChecked[] = {{0, 0x7fe000}, {0x7ff020, 0x924000}};
+constexpr size_t kPage = 0x1000;
+constexpr unsigned kGroup = 64;
 
-inline void copy_used(std::vector<uint8_t>& to, const std::vector<uint8_t>& from) {
-    for (const Range& r : kUsed) std::memcpy(to.data() + r.low, from.data() + r.low, r.high - r.low);
+struct Pages {
+    std::vector<Range> changing, constant;
+    Pages() {
+        for (const Range& r : kChecked)
+            for (size_t low = r.low; low < r.high; low = (low / kPage + 1) * kPage)
+                constant.push_back({low, std::min(r.high, (low / kPage + 1) * kPage)});
+    }
+    // Moves every constant page that differs from the base; true when any did.
+    bool learn(const std::vector<uint8_t>& base, const std::vector<uint8_t>& left, const std::vector<uint8_t>& right) {
+        const auto same = [&](const Range& r) {
+            const size_t size = r.high - r.low;
+            return !std::memcmp(&base[r.low], &left[r.low], size) && !std::memcmp(&base[r.low], &right[r.low], size);
+        };
+        const auto split = std::stable_partition(constant.begin(), constant.end(), same);
+        const bool found = split != constant.end();
+        changing.insert(changing.end(), split, constant.end());
+        constant.erase(split, constant.end());
+        std::sort(changing.begin(), changing.end(), [](const Range& a, const Range& b) { return a.low < b.low; });
+        return found;
+    }
+};
+
+inline void copy_pages(std::vector<uint8_t>& to, const std::vector<uint8_t>& from, const std::vector<Range>& pages) {
+    for (const Range& r : pages) std::memcpy(&to[r.low], &from[r.low], r.high - r.low);
 }
-template <size_t N>
-inline bool same_ram(const Range (&ranges)[N], const std::vector<uint8_t>& expected,
+inline bool same_ram(const std::vector<Range>& pages, const std::vector<uint8_t>& expected,
                      const std::vector<uint8_t>& actual) {
     int shown = 0;
-    for (const Range& r : ranges) {
+    for (const Range& r : pages) {
         if (!std::memcmp(expected.data() + r.low, actual.data() + r.low, r.high - r.low)) continue;
         for (size_t i = r.low; i < r.high && shown < 12; i += 4) {
             uint32_t left, right;
@@ -211,6 +237,9 @@ inline bool same_calls(const std::vector<Call>& expected, const std::vector<Call
     return false;
 }
 
+// The f12 and f14 arguments of a body that takes floats first; set by `configure`.
+inline std::array<float, 2> float_arguments{};
+
 // Passes integer arguments: four in registers, the rest on the guest stack.
 // Returns the body's integer result.
 inline uint32_t run(Body body, std::vector<uint8_t>& memory, const std::vector<uint32_t>& arguments) {
@@ -223,6 +252,8 @@ inline uint32_t run(Body body, std::vector<uint8_t>& memory, const std::vector<u
         if (i < 4) *registers[i] = address(arguments[i]);
         else word(memory.data(), kGuestStack + static_cast<uint32_t>(i) * 4, arguments[i]);
     }
+    ctx.f12.fl = float_arguments[0];
+    ctx.f14.fl = float_arguments[1];
     calls.clear();
     body(memory.data(), &ctx);
     return low(ctx.r2);
@@ -234,40 +265,75 @@ using Configure = std::function<std::vector<uint32_t>(uint8_t* rdram, Random& ra
 // Runs every case, comparing the integer result when the body returns one, then requires both outcomes of every original branch except
 // the listed ones, which cannot happen and are explained in the unit's docs.
 // Each entry is a branch address, plus 1 for the taken outcome.
+// When the name is a symbol in the oracle, only that body's branches count, so
+// one test can compare every body of a source file; see COMPARE_BODY.
 inline int compare(const char* name, Body guest, Body reference, const std::vector<uint8_t>& base,
                    unsigned cases, const Configure& configure, const std::set<uint32_t>& unreachable,
                    unsigned steps = 1, bool returns_value = false) {
     outcomes.assign(static_cast<size_t>(reference_branch_count), {});
     std::vector<uint8_t> expected = base, actual = base;
+    Pages pages;
     size_t total_calls = 0;
     unsigned updates = 0;
-    for (unsigned index = 0; index < cases; ++index) {
+    // Stops at the first mismatch. It is reported only once every changed page
+    // is known, because until then a case may start from another one's leftovers.
+    const auto run_case = [&](unsigned index, bool report) {
         Random random{0x6d2b79f5u ^ (index * 2654435761u + 1u)};
-        copy_used(expected, base);
+        copy_pages(expected, base, pages.changing);
+        copy_pages(actual, base, pages.changing);
         for (unsigned step = 0; step < steps; ++step, ++updates) {
+            Random repeated = random;
             const std::vector<uint32_t> arguments = configure(expected.data(), random, index * steps + step);
-            copy_used(actual, expected);
+            configure(actual.data(), repeated, index * steps + step);
             const uint32_t expected_result = run(reference, expected, arguments);
             const std::vector<Call> expected_calls = calls;
             const uint32_t result = run(guest, actual, arguments);
             total_calls += expected_calls.size();
-            const bool calls_match = same_calls(expected_calls, calls);
-            const bool ram_matches = same_ram(kUsed, expected, actual);
             const bool result_matches = !returns_value || expected_result == result;
+            const bool pages_match = std::all_of(pages.changing.begin(), pages.changing.end(), [&](const Range& r) {
+                return !std::memcmp(&expected[r.low], &actual[r.low], r.high - r.low);
+            });
+            if (result_matches && pages_match && expected_calls == calls) continue;
+            if (!report) return false;
+            same_calls(expected_calls, calls);
+            same_ram(pages.changing, expected, actual);
             if (!result_matches)
                 std::cerr << std::hex << "result: reference=" << expected_result << " guest=" << result << std::dec << '\n';
-            if (!calls_match || !ram_matches || !result_matches) {
-                std::cerr << name << " mismatch in case " << index << " step " << step << '\n';
+            std::cerr << name << " mismatch in case " << index << " step " << step << '\n';
+            return false;
+        }
+        return true;
+    };
+    for (unsigned start = 0; start < cases; start += kGroup) {
+        const auto known_outcomes = outcomes;
+        const size_t known_calls = total_calls;
+        const unsigned known_updates = updates, end = std::min(cases, start + kGroup);
+        for (;;) {
+            unsigned index = start;
+            while (index < end && run_case(index, false)) ++index;
+            if (!pages.learn(base, expected, actual)) {
+                if (index == end) break;
+                run_case(index, true);
                 return 1;
             }
+            // A page is new to the test: put it back and repeat the whole group.
+            copy_pages(expected, base, pages.changing);
+            copy_pages(actual, base, pages.changing);
+            outcomes = known_outcomes;
+            total_calls = known_calls;
+            updates = known_updates;
         }
     }
-    if (!same_ram(kUnused, base, expected) || !same_ram(kUnused, base, actual)) {
-        std::cerr << name << ": a write outside the fixture's memory\n";
-        return 1;
+    uint32_t body_start = 0, body_end = 0xffffffffu;
+    for (int i = 0; i < reference_body_count; ++i) {
+        if (std::strcmp(reference_body_names[i], name)) continue;
+        body_start = reference_body_ranges[i][0];
+        body_end = reference_body_ranges[i][1];
     }
-    int missing = 0;
+    int missing = 0, checked = 0;
     for (int i = 0; i < reference_branch_count; ++i) {
+        if (reference_branches[i] < body_start || reference_branches[i] >= body_end) continue;
+        ++checked;
         for (uint32_t taken = 0; taken < 2; ++taken) {
             const bool listed = unreachable.count(reference_branches[i] + taken) != 0;
             const bool seen = outcomes[static_cast<size_t>(i)][taken];
@@ -280,10 +346,17 @@ inline int compare(const char* name, Body guest, Body reference, const std::vect
     }
     if (missing != 0) return 1;
     std::cout << name << " parity passed: " << updates << " updates, " << total_calls
-              << " ordered service calls, " << reference_branch_count * 2 - static_cast<int>(unreachable.size())
+              << " ordered service calls, " << checked * 2 - static_cast<int>(unreachable.size())
               << " branch outcomes\n";
     return 0;
 }
+
+// Compares one body of a source file; the arguments after `configure` are optional.
+#define COMPARE_BODY(symbol, base, cases, ...) \
+    parity::compare(#symbol, symbol, symbol##_reference, base, cases, __VA_ARGS__)
+#define PARITY_BODY(symbol) \
+    extern "C" void symbol(uint8_t*, recomp_context*); \
+    extern "C" void symbol##_reference(uint8_t*, recomp_context*)
 
 }  // namespace parity
 

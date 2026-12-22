@@ -26,15 +26,16 @@ class PatchGuardTests(unittest.TestCase):
             protected_addresses({"patches": {"stubs": ["missing"]}},
                                 {"section": []})
 
-    def test_standalone_carousel_can_hook_optional_entries(self):
+    def test_mods_can_hook_every_function_the_port_changed(self):
+        # Guest source can be regenerated, so a replaced body stays hookable.
         root = Path(__file__).resolve().parents[1]
         config = tomllib.loads((root / "lamborghini.us.toml").read_text(encoding="utf-8"))
         symbols = tomllib.loads((root / "lamborghini.syms.toml").read_text(encoding="utf-8"))
-        protected = protected_addresses(config, symbols)
-        for address in (0x8003DD98, 0x8003DE34, 0x8004422C):
-            self.assertNotIn(address, protected)
-        config["patches"]["hook"].append({"func": "func_8003E998", "text": "another port hook"})
-        self.assertIn(0x8003DD98, protected_addresses(config, symbols))
+        registry = tomllib.loads((root / "decompilation.toml").read_text(encoding="utf-8"))
+        layout = {f["name"]: f["vram"] for section in symbols["section"] for f in section["functions"]}
+        protected = set(protected_addresses(config, symbols))
+        self.assertEqual(protected, {layout[name] for name in config["patches"]["stubs"]})
+        self.assertFalse(protected & {layout[entry["symbol"]] for entry in registry["replacement"]})
 
 
 if __name__ == "__main__":

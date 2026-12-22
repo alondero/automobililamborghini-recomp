@@ -1,5 +1,5 @@
 // Host side of the guest race setup and race camera calls: the request switch
-// and the o32 registers of the three value queries. The order in which the
+// and the o32 registers of the four value queries. The order in which the
 // guest sends them is covered by the race setup and race camera parity tests.
 #include <cstdint>
 #include <cstdlib>
@@ -14,6 +14,10 @@ extern "C" void lambo_race_seam(uint8_t*, recomp_context*);
 extern "C" void lambo_race_camera_distance(uint8_t*, recomp_context*);
 extern "C" void lambo_race_camera_height(uint8_t*, recomp_context*);
 extern "C" void lambo_race_grid_slot(uint8_t*, recomp_context*);
+extern "C" void lambo_race_roster(uint8_t*, recomp_context*);
+extern "C" void lambo_is_sun_hidden(uint8_t*, recomp_context*);
+extern "C" void lambo_get_map_percent(uint8_t*, recomp_context*);
+extern "C" void lambo_get_digit_texture(uint8_t*, recomp_context*);
 
 namespace {
 std::vector<std::string> ran;
@@ -36,7 +40,33 @@ NATIVE(lambo_field_grid_end)
 NATIVE(lambo_track_patch_on_track_loaded)
 NATIVE(lambo_wdc_on_track_loaded)
 NATIVE(lambo_rt_probe_sun_art)
+NATIVE(lambo_flare_ws_aspect_stretch)
+NATIVE(lambo_flare_ws_aspect_reset)
+NATIVE(lambo_sky_panorama_start)
+NATIVE(lambo_sky_extend_panorama)
 #undef NATIVE
+void lambo_mod_scene_reset(uint8_t* rdram, recomp_context* ctx) {
+    seen = ctx ? rdram : nullptr;
+    ran.push_back("lambo_mod_scene_reset");
+}
+int filled = 0;
+int lambo_field_roster(uint8_t* rdram) {
+    seen = rdram;
+    return filled;
+}
+unsigned rain = 0;
+unsigned lambo_rain_active(uint8_t* rdram) {
+    seen = rdram;
+    return rain;
+}
+uint32_t lambo_wdc_map_percent(uint8_t* rdram) {
+    seen = rdram;
+    return 85;
+}
+uint32_t lambo_field_digit_texture(uint8_t* rdram, int digit, uint32_t original) {
+    seen = rdram;
+    return digit == 7 ? original + 0x100 : 0;
+}
 void lambo_rain_invalidate(void) { ran.push_back("lambo_rain_invalidate"); }
 unsigned int lambo_camera_scale_bits(unsigned int authored, uint8_t* rdram) {
     seen = rdram;
@@ -65,6 +95,11 @@ int main() {
         {RACE_SEAM_GRID_BEGIN, {"lambo_field_grid_begin"}},
         {RACE_SEAM_GRID_END, {"lambo_field_grid_end"}},
         {RACE_SEAM_CAMERA_DONE, {"lambo_rt_probe_sun_art"}},
+        {RACE_SEAM_SCENE_RESET, {"lambo_mod_scene_reset"}},
+        {RACE_SEAM_FLARE_BEGIN, {"lambo_flare_ws_aspect_stretch"}},
+        {RACE_SEAM_FLARE_END, {"lambo_flare_ws_aspect_reset"}},
+        {RACE_SEAM_SKY_BEGIN, {"lambo_sky_panorama_start"}},
+        {RACE_SEAM_SKY_END, {"lambo_sky_extend_panorama"}},
     };
     require(expected.size() == RACE_SEAM_COUNT, "a request has no expected native");
     for (const auto& [request, natives] : expected) {
@@ -98,6 +133,30 @@ int main() {
     grid.r5 = 13;
     lambo_race_grid_slot(memory, &grid);
     require(grid.r2 == 8 && grid.r4 == 5 && grid.r5 == 13, "the grid query uses the wrong registers");
+    for (int value : {0, 1}) {
+        recomp_context roster{};
+        roster.r2 = 7;
+        filled = value;
+        seen = nullptr;
+        lambo_race_roster(memory, &roster);
+        require(roster.r2 == static_cast<gpr>(value) && seen == memory, "the roster query uses the wrong registers");
+    }
+    for (unsigned mode : {0u, 2u}) {
+        recomp_context sun{};
+        rain = mode;
+        seen = nullptr;
+        lambo_is_sun_hidden(memory, &sun);
+        require(sun.r2 == (mode ? 1 : 0) && seen == memory, "the sun query uses the wrong registers");
+    }
+    recomp_context map{};
+    seen = nullptr;
+    lambo_get_map_percent(memory, &map);
+    require(map.r2 == 85 && seen == memory, "the map scale query uses the wrong registers");
+    recomp_context digit{};
+    digit.r4 = 7;
+    digit.r5 = static_cast<gpr>(static_cast<int32_t>(0x8015a420u));
+    lambo_get_digit_texture(memory, &digit);
+    require(digit.r2 == static_cast<gpr>(static_cast<int32_t>(0x8015a520u)), "the digit query uses the wrong registers");
     std::cout << "race seams passed\n";
     return 0;
 }

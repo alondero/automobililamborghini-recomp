@@ -34,7 +34,7 @@ what the branch actually gates:
 
 | Candidate (syms.toml name) | Compare VRAM | What the branch gates | LOD? |
 |---|---|---|---|
-| func_80060464 | 0x8005FA34 | per-car geometry detail vs 100.0u — **the A4 patch**; branch already NOP'd at recompile (`[[patches.instruction]]` vram 0x8005FA3C) | YES — already always-on baseline |
+| func_80060464 | 0x8005FA34 | per-car geometry detail vs 100.0u — **the A4 patch**; misread, see §12; the patch was removed | no — car contact height check |
 | func_80056318 | 0x8005659C | texrect overlay sprite draw: `(f − 100.0) ≤ g` else per-object flag at 0x800A85F8+2i → skip. Emits G_RDPHALF_1/2 (0xB4/0xB3) + packed 12-bit rect coords via DL cursor 0x800A39CC. Called 3× from func_80050860 (2D overlay dispatcher) | **probe needed** — only surviving pop-up candidate |
 | func_80032450 (now `guest/race_camera.c`) | 0x80031A04 | dist ≤ 100.0 → per-player camera-follow targets (0x800Bxxxx +0x69BC/0x69C0 copied to 0x800A2E48[i] with ±100 offsets) | no — camera math |
 | func_800030F8 | 0x80002728 | attract/state timing after a `players < 2` check (players halfword = 0x800CE6A4) | no |
@@ -158,7 +158,7 @@ has nothing to scale. This axis is empty.
 | Sky emitter | called | called per viewport (verified) | skipped → fixed PR #89 | skipped → fixed, verified live | #84 session: 1P/2P DL dumps unchanged; 3P+4P RT64 captures before/after |
 | Scene lights | 3 | 3 (variant 0) | 2 | 2 | #84 disassembly of variant rows; **live verify in ticket 1** |
 | Draw distance | full | full | full (fog was hiding it) | full | #83 measurement 2: RT64 + swrender, no clip edge, no geometry pop when fog widened |
-| Geometry LOD (A4) | patched | patched | patched | patched | recompile-time instruction patch, mode-independent |
+| Geometry LOD (A4) | none | none | none | none | misread: a height check for car contacts, see §12. The patch is gone. |
 
 Explicit-live-capture gaps (2P fog values, 4P fog values, per-mode light count) are
 cheap to close with `LAMBO_WARP=1:3:0:<players>` + `LAMBO_RACE_DL_DUMP` — folded into
@@ -411,7 +411,10 @@ and an impact handler (`func_8005EC74`) or a simple far-path collision
 update. It's car-*pair collision/proximity processing*, not render LOD. The
 patch (bc1f at `0x8005FA3C` NOP'd to always fall through) was therefore
 silently neutral — harmless, but it never addressed the user's visible
-symptom. The audit table entry should be read as "neutralised car-pair
+symptom. (**Correction, 2026-12-22:** it was not neutral. The pair distance is
+measured on the flat, and the 100.0 test compares heights. Without it, cars on a
+bridge touched the cars below. The patch was removed;
+`tests/test_car_height_contact.cpp` checks it.) The audit table entry should be read as "neutralised car-pair
 collision branch", not "geometry-LOD gate". Future readers: do not trust
 the original classification without re-reading the disassembly. The
 isometric pair-loop shape, the per-pair `-0x17D0` record-base computation

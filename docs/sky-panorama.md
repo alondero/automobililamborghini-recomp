@@ -46,9 +46,9 @@ larger live aspects extend the envelope up to signed-16-bit vertex limits.
 
 ## Guest bridge and lifetime
 
-One hook records the list cursor at `0x8000F9AC`, after matrices and material
-setup. Another runs at `0x8001025C`, after the six original quads and before
-texture perspective is restored. After validating and building the replacement,
+The sky is guest source, [guest/sky.c](../guest/sky.c). Its `SKY_BEGIN` request
+records the list cursor after matrices and material setup. Its `SKY_END` request
+comes after the six original quads and before texture perspective is restored. After validating and building the replacement,
 it rewinds to the recorded cursor and replaces those six draws with its sublist.
 Original vertices/textures remain unchanged. Invalid layout, phase, texture
 ranges or allocation failure keep all stock draws; their widescreen coverage
@@ -98,8 +98,7 @@ in `ultramodern/src/events.cpp` calls `send_dl` before arming DP completion.
 The scheduler waits for completion before reusing graphics tasks, and
 `RT64Context::send_dl` interprets guest lists before returning. The native
 sublist therefore has the same consumption lifetime as original task vertices.
-A future source-level sky emitter should own these lists instead of relying
-on fixed addresses and cursor-replacement hooks.
+The requests replace hooks at `0x8000F9AC` and `0x8001025C`.
 
 ### Race-start asset lifetime
 
@@ -114,10 +113,10 @@ display-list crash misleadingly appeared to originate in the sky sublist.
 Delaying SP completion until after parsing did not fix this: the main game loop
 can dispatch while one previous graphics task remains outstanding, including a
 task still queued in the guest scheduler. That experiment was reverted.
-The dispatcher-entry hook at `0x80001CD0` now returns before its stack prologue
-when state (`s16` at `0x800CE6AC`) is 7 and the `s16` outstanding-task counter at `0x80098270` is
+The host call at the start of the [state dispatcher](game-states-source.md) now skips the
+update when state (`s16` at `0x800CE6AC`) is 7 and the `s16` outstanding-task counter at `0x80098270` is
 positive. The main loop continues receiving completion messages and retries
-loading on a later dispatch. The check runs after the existing warp hook.
+loading on a later dispatch. The check runs after a developer warp.
 
 Counter evidence: submission increments at `0x8000574C`; the main loop consumes
 task-done messages and decrements at `0x800014B4`. The current unsubmitted frame

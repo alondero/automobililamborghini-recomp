@@ -97,9 +97,11 @@ class JapaneseInputStructureTests(unittest.TestCase):
 
     def test_usa_source_replacements_keep_the_japanese_originals(self):
         names = {f["name"] for _, f in FUNCS}
-        # The Japanese menu dispatcher differs too much to carry a USA name, so no
-        # USA patch list can reach it.
-        self.assertEqual(gen.USA_ONLY_SOURCE_REPLACEMENTS - names, {"func_80038D6C"})
+        # These Japanese functions differ too much to carry a USA name, so no USA
+        # patch list can reach them.
+        self.assertEqual(gen.USA_ONLY_SOURCE_REPLACEMENTS - names,
+                         {"func_80038D6C", "func_800389A4", "func_8003CD84",
+                          "func_800401F0", "func_800152BC", "func_800165FC"})
         omitted = set(CONFIG["patches"]["stubs"]) | set(CONFIG["patches"]["ignored"])
         self.assertFalse(gen.USA_ONLY_SOURCE_REPLACEMENTS & omitted,
                          "JP has no linked USA guest patches; its original bodies must be emitted")
@@ -110,7 +112,7 @@ class JapaneseInputStructureTests(unittest.TestCase):
         entries = set()
         for path in (ROOT / "guest").glob("*.c"):
             entries.update(re.findall(
-                r'__attribute__\s*\(\(section\("\.recomp_patch"\)\)\)\s*(?:void|s32)\s+(\w+)\s*\(',
+                r'__attribute__\s*\(\((?:noinline, )?section\("\.recomp_patch"\)\)\)\s*(?:void|s32|f32)\s+(\w+)\s*\(',
                 path.read_text(encoding="utf-8")))
         self.assertEqual(entries, gen.USA_ONLY_SOURCE_REPLACEMENTS)
 

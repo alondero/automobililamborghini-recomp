@@ -41,7 +41,8 @@ the [scene builder](scene-builder-source.md), the
 [vehicle physics](vehicle-physics-source.md) and the
 [race core](race-core-source.md): cameras, race setup, wall collision, engine,
 track triggers, object spawner, vehicle movement, pace control and waypoint
-progress. The [menu screens](menu-screens-source.md) are guest source too.
+progress. The smaller [race helpers](race-helpers-source.md) and the [menu screens](menu-screens-source.md) are guest source too, and so are the
+[main loop and state dispatcher](game-states-source.md). Generated ROM code carries no injected host call.
 The [decompilation approach](decompilation.md)
 defines their long-term measurement and preservation direction.
 `guest/` C is compiled to MIPS by Clang/LLD and passed through N64Recomp.
@@ -54,7 +55,7 @@ bytes and relocations for mod hook regeneration.
 
 | Area | Current owner | Boundary that must remain clear |
 | --- | --- | --- |
-| ROM-derived game functions | N64Recomp output | Never edit generated output by hand. Change symbols, config, or source hooks, then regenerate. |
+| ROM-derived game functions | N64Recomp output | Never edit generated output by hand. Change symbols, config, or guest source, then regenerate. |
 | RSP audio output | RSPRecomp output plus the audio bridge | Keep guest task data and host audio state separate. |
 | Game-specific behavior | src/ port code and source patches | A shortcut must name its invariant, failure mode, and replacement path. |
 | Runtime and threads | lib/N64ModernRuntime after local patches | Do not silently change the pinned dependency. Record a patch and the comparison with upstream. |

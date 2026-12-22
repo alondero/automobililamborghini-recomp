@@ -131,7 +131,7 @@ int main(void) {
     lambo_ws_minimap_pin_2p(rdram);
     emit_gmtx(MTX_A);
     lambo_ws_minimap_reset(rdram);
-    int32_t arrow_shift = (int32_t)(LAMBO_WS_MINIMAP_ARROW_DX *
+    int32_t arrow_shift = (int32_t)(LAMBO_WS_MINIMAP_OUTLINE_DX *
                                     lambo_ws_hud_shift_scale_for_aspect(16.0f / 9.0f) * 65536.0f);
     assert(get_mtx_x(MTX_A) == (int16_t)(((400 << 16) + arrow_shift) >> 16));
 

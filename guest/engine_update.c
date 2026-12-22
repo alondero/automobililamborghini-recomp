@@ -231,7 +231,7 @@ void func_8002622C(void) {
     burn_fuel(vehicle, racer);
     sound_engine(vehicle, racer);
 
-    racer->sector = func_80014100(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
+    racer->sector = (s16)func_80014100(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
     func_8001EC1C(now_vehicle);
     func_800170C4(now_vehicle);
     vehicle->field_bc = func_80010ED4(now_channel);

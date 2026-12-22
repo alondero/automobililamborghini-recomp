@@ -45,32 +45,31 @@ They are research leads, not validated port addresses or an import format.
 ROM SHA-256: `cab2467684a58bc19c787423d704a961aa497629763367d9fe691172de58591c`.
 Addresses below are runtime USA addresses, not the symbol names' historical
 0xC00-shifted addresses. Regenerate using scripts/gen_syms_toml.py and N64Recomp;
-never edit generated C. Hooks live in src/lambo_cheats_runtime.cpp, with the
-generation inputs in scripts/gen_syms_toml.py and lamborghini.us.toml.
+never edit generated C. The guest source asks for each setting through a query in
+src/lambo_cheats_runtime.cpp.
 Vehicle selection now uses [complete guest-source replacements](guest-vehicle-select.md)
 and a setting-only host query; its former four register hooks exist only in the
 independent parity oracle.
 
-The UI publishes independent atomic flags. Hooks run on the game thread at the
-original arithmetic/branch sites. No host thread accesses guest RAM. There are
+The UI publishes independent atomic flags. The guest asks on the game thread at the
+original arithmetic and branch sites. No host thread accesses guest RAM. There are
 no captured RAM snapshots to restore across races or developer save-state loads.
-Disabled hooks leave the original registers and game behavior intact.
+A disabled cheat leaves the original game behavior intact.
 
 | Seam | Confirmed source behavior and override |
 | --- | --- |
-| BootLoadInitialAssets, before 0x80001558 | 0x8000154C loads signed seconds from 0x800CE76E into t8; 0x80001554 decrements into t3. Restore t3 from t8 before sign extension, the halfword store and warning/zero checks. The ROM still owns countdown mode and pause gates. |
-| BootLoadInitialAssets, before 0x800015DC | The four-player loop increments the subsecond halfword at 0x80098768 + player*8 + 6 by two. Restore t3 from t8 before the store and rollover checks. |
-| BootLoadInitialAssets, before 0x80001754 | The same loop updates the current-lap bank at 0x80098850 + player*8 + 6. Restore t5 from t7 before store/rollover. The existing per-player race gate remains intact. |
+| Guest `BootLoadInitialAssets`, countdown | Asks `lambo_is_countdown_frozen()` before it takes a second from 0x800CE76E. A frozen countdown keeps its value; the warning and zero checks still run. The guest still owns countdown mode and pause gates. |
+| Guest `BootLoadInitialAssets`, clocks | Asks `lambo_is_race_clock_frozen()` before it adds two sixtieths to each race clock at 0x80098768 + player*8 and each current-lap clock at 0x80098850 + player*8. The rollover checks and the per-player race gate still run. |
 | Guest `func_8003F40C` | Left selection reads the category's signed availability halfword from 0x800985C0 + category*2 and samples `lambo_get_extra_vehicles()`. Guest code owns wrapping, skipping and the cursor store. |
 | Guest `func_8003F56C` | Equivalent right selection, retaining the original callable entry and independently verified against the ROM handler. |
-| func_8003CD84, before 0x8003C53C, 0x8003C5E0, 0x8003C684 and 0x8003C774 | Setup screens 3, 9, 12 and 10 test progress bit 0x2 from the unsigned halfword at 0x800A4170. Set only the masked branch operands (t7, t0, t3, t9) to 2 when enabled. The ROM enables its direction item without changing saved progress or live pit-stop setting. |
+| Guest `func_8003CD84` | Setup screens 3, 9, 12 and 10 test progress bit 0x2 from the unsigned halfword at 0x800A4170. When it is clear they ask `lambo_get_reverse_tracks()`. The direction item is enabled without changing saved progress or the live pit-stop setting. |
 
 Guest halfwords use N64 byte order through MEM_H, not native host struct casts.
 Clock subsecond fields count in sixtieths; the update adds two and rolls over at
-60. Timer and setup-menu seams still override register values. Selectors use
+60. Timer seams still override register values. Selectors and menu setup use
 big-endian guest layouts and write their own cursors. See
 [vehicle evidence](CAR_DIFFERENCES.md) for category availability.
-Timer-update and reverse-setup source replacements remain future work.
+A source replacement of the timer update remains future work.
 
 ### Reverse-track access
 
@@ -79,7 +78,7 @@ loads progress, masks it with `0x2`, and writes zero (available) or minus one
 (unavailable) to the direction item's signed halfword. The four item fields
 are `0x801EA702`, `0x801EA642`, `0x801EA842`, and `0x801EB062`, respectively.
 These writes occur on the game thread when entering the setup screen. The
-cheat changes the branch operand after the mask; it does not write the item
+cheat only answers whether the tracks are open; it does not write the item
 or progress itself. Re-entering the screen refreshes availability after either
 toggle. Turning it off does not cancel an existing reverse race.
 

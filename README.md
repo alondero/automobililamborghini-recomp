@@ -320,7 +320,7 @@ does not support general custom tracks, collision, navigation, or AI. See
   speed, sound and some fixes still need a device check.
 - No current macOS release or end-to-end support claim is documented.
 - HDR output is experimental and has not been checked on a real HDR screen.
-- Mod support is experimental; port-patched functions have hook restrictions.
+- Mod support is experimental; mods cannot hook stubbed or native functions.
 - The port is pre-1.0 and under active development. A problem may depend on
   the graphics driver, controller, save format, or platform.
 
