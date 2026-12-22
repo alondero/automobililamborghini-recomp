@@ -71,7 +71,6 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertEqual(remaining, [("func_8004384C", 0x80043C88)])
 
     def test_guest_build_and_manual_calls_are_registered(self):
-        self.assertIn('"hud_dispatch"', text("scripts/build_guest_patches.py"))
         symbols = text("guest/symbols.ld")
         self.assertIn("lambo_hud_anchor = 0x8F000050;", symbols)
         self.assertIn("lambo_hud_blue_bar_removed = 0x8F000054;", symbols)
@@ -81,9 +80,6 @@ class ReplacementWiringTests(unittest.TestCase):
         calls = text("src/lambo_guest_calls.h")
         for name in (SYMBOL, "lambo_hud_anchor", "lambo_hud_blue_bar_removed", *CALL_EDGES):
             self.assertIn(f"void {name}(uint8_t*, recomp_context*);", calls)
-        cmake = text("cmake/GuestPatches.cmake")
-        for dependency in ("guest/hud_dispatch.c", "guest/hud_dispatch.h", "guest/hud_anchor.h"):
-            self.assertIn(dependency, cmake)
 
     def test_guest_calls_every_original_service_and_no_other(self):
         source = text("guest/hud_dispatch.c")

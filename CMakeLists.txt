@@ -1124,7 +1124,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             ${CMAKE_CURRENT_SOURCE_DIR}/lamborghini.syms.toml ${LAMBO_MOD_GUARDS}
         DEPENDS scripts/gen_mod_patch_guards.py lamborghini.us.toml lamborghini.syms.toml
         VERBATIM)
-    target_sources(lamborghini_modern PRIVATE ${LAMBO_MOD_GUARDS})
+    set(LAMBO_GUEST_REPLACEMENTS ${CMAKE_CURRENT_BINARY_DIR}/generated/lambo_guest_replacements.inc)
+    add_custom_command(OUTPUT ${LAMBO_GUEST_REPLACEMENTS}
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/guest_replacements.py
+            ${LAMBO_GUEST_REPLACEMENTS}
+        DEPENDS scripts/guest_replacements.py decompilation.toml lamborghini.syms.toml
+        VERBATIM)
+    target_sources(lamborghini_modern PRIVATE ${LAMBO_MOD_GUARDS} ${LAMBO_GUEST_REPLACEMENTS})
     target_include_directories(lamborghini_modern PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
     target_compile_definitions(lamborghini_modern PRIVATE

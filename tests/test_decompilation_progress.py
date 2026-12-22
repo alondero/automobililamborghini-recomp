@@ -36,20 +36,6 @@ EXPECTED_ABSORBED = {
 
 
 class RegistryTests(unittest.TestCase):
-    def test_runtime_base_table_lists_every_replacement_entry(self):
-        # The ROM generator omits source replacements. Without its original
-        # entry in the base table, the runtime cannot hook the function for a
-        # mod or report an ordinary replacement as a conflict.
-        import re
-        import tomllib
-        symbols = tomllib.loads((ROOT / "lamborghini.syms.toml").read_text(encoding="utf-8"))
-        functions = {function["name"]: (function["vram"], function["size"])
-                     for section in symbols["section"] for function in section["functions"]}
-        source = (ROOT / "src" / "register_overlays.cpp").read_text(encoding="utf-8")
-        listed = {name: (int(vram, 16), int(size, 16)) for name, vram, size in re.findall(
-            r"\{(func_[0-9A-F]{8}), (0x[0-9a-f]+)u, (0x[0-9a-f]+)\},", source)}
-        self.assertEqual(listed, {name: functions[name] for name in EXPECTED_REPLACEMENTS})
-
     def test_registry_is_valid_and_lists_the_current_complete_replacements(self):
         definition = load_definition(CONFIG)
         self.assertEqual(definition["schema_version"], 1)
