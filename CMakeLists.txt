@@ -480,6 +480,17 @@ if(BUILD_TESTING)
     target_link_libraries(lambo_controller_pak_storage_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_controller_pak_batched_storage COMMAND lambo_controller_pak_storage_tests)
 
+    add_executable(lambo_pak_storage_property_tests
+        tests/test_pak_storage_properties.cpp
+        src/lambo_pak_storage.cpp
+        src/lambo_pak_io.c
+        src/lambo_log.cpp
+    )
+    target_include_directories(lambo_pak_storage_property_tests PRIVATE src)
+    target_compile_definitions(lambo_pak_storage_property_tests PRIVATE LAMBO_PAK_STORAGE_TESTING=1)
+    target_link_libraries(lambo_pak_storage_property_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_pak_storage_properties COMMAND lambo_pak_storage_property_tests)
+
     add_executable(lambo_crash_symbols_tests
         tests/test_crash_symbols.cpp
         src/lambo_crash.cpp

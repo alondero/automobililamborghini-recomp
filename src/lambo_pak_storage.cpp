@@ -36,6 +36,11 @@ struct StorageState {
     uint64_t copy_count = 0;
     uint64_t last_copy_us = 0;
     bool dirty = false;
+    // The last write failed, so snapshot holds a save that is not on disk. The
+    // next flush sets retry to publish it again. The live image cannot be used:
+    // its owner may free it once a flush or shutdown completes.
+    bool unsaved = false;
+    bool retry = false;
     bool writing = false;
     bool flush_requested = false;
     bool stopping = false;
@@ -95,6 +100,7 @@ void publish_snapshot(StorageState& storage, std::unique_lock<std::mutex>& lock,
     if (!result.ok) LAMBO_LOG_ERROR("pak", "save failed: %s\n", result.error);
     lock.lock();
     storage.last_result = result;
+    storage.unsaved = !result.ok;
     storage.writing = false;
     storage.changed.notify_all();
 }
@@ -102,8 +108,21 @@ void publish_snapshot(StorageState& storage, std::unique_lock<std::mutex>& lock,
 void storage_worker(StorageState& storage) {
     std::unique_lock lock(storage.mutex);
     for (;;) {
-        storage.changed.wait(lock, [&storage] { return storage.dirty || storage.stopping; });
-        if (!storage.dirty && storage.stopping) return;
+        storage.changed.wait(lock, [&storage] {
+            return storage.dirty || storage.retry || storage.stopping;
+        });
+        if (!storage.dirty && !storage.retry && storage.stopping) return;
+
+        // A newer save, if any, replaces the failed one.
+        const bool retry_failed = storage.retry && !storage.dirty;
+        storage.retry = false;
+        if (retry_failed) {
+            const std::string path = storage.path;
+            publish_snapshot(storage, lock, storage.snapshot, path);
+            if (!storage.dirty) storage.flush_requested = false;
+            storage.changed.notify_all();
+            continue;
+        }
 
         if (!storage.stopping && !storage.flush_requested) {
             const uint64_t generation = storage.generation;
@@ -163,11 +182,12 @@ bool start_worker(StorageState& storage) {
 
 LamboPakIoResult flush_one(StorageState& storage) {
     std::unique_lock lock(storage.mutex);
-    if (storage.dirty || storage.writing) {
+    if (storage.unsaved && !storage.dirty && !storage.writing) storage.retry = true;
+    if (storage.dirty || storage.writing || storage.retry) {
         storage.flush_requested = true;
         storage.changed.notify_all();
         storage.changed.wait(lock, [&storage] {
-            return !storage.dirty && !storage.writing;
+            return !storage.dirty && !storage.writing && !storage.retry;
         });
     }
     return storage.last_result.ok ? storage.last_result :
@@ -196,6 +216,8 @@ void shutdown_one(StorageState& storage) {
     storage.stopping = false;
     storage.shutdown_in_progress = false;
     storage.flush_requested = false;
+    // The worker is gone and the path may change, so the failed save ends here.
+    storage.unsaved = false;
     storage.changed.notify_all();
 }
 
