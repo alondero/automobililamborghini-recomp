@@ -15,6 +15,9 @@ PASS = "[guest-source-smoke] original calls, entry/return hooks and setting help
 RACE_PASS = "[guest-source-smoke] active race updater entry/return passed"
 HUD_PASS = "[guest-source-smoke] 2D dispatcher entry/return passed"
 FLOW_PASS = "[guest-source-smoke] race frame entry/return passed"
+CORE_PASS = "[guest-source-smoke] race core entry/return passed"
+MOTION_PASS = "[guest-source-smoke] race motion entry/return passed"
+MENU_PASS = "[guest-source-smoke] menu screens entry/return passed"
 PHYSICS_PASS = "[guest-source-smoke] vehicle physics entry/return passed"
 CONFLICT = "Attempted to replace a function that's been patched by the base recomp"
 
@@ -31,13 +34,15 @@ def main():
         parser.error("Use an executable without portable.txt to keep the test profile isolated")
     args.output.mkdir(parents=True, exist_ok=True)
     failed = False
-    for variant in ["hooks", *mod_fixture_symbols()]:
+    for variant in ["hooks", "menus", *mod_fixture_symbols()]:
         with tempfile.TemporaryDirectory(prefix="lambo-guest-source-") as directory:
             root = Path(directory)
             profile = root / "LamborghiniRecomp"
             mods = profile / "mods"
             mods.mkdir(parents=True)
-            shutil.copyfile(args.packages / variant / "guest_source_smoke.nrm", mods / "fixture.nrm")
+            # The menu run boots the hook package without the race warp.
+            package = "hooks" if variant == "menus" else variant
+            shutil.copyfile(args.packages / package / "guest_source_smoke.nrm", mods / "fixture.nrm")
             (profile / "mods.json").write_text(json.dumps({
                 "enabled_mods": ["guest_source_smoke"], "mod_order": ["guest_source_smoke"],
             }), encoding="utf-8")
@@ -48,6 +53,8 @@ def main():
                         "LAMBO_ANALOG_THROTTLE": "0.5", "LAMBO_ANALOG_BRAKE": "0.25",
                         "LAMBO_ANALOG_THROTTLE_PROBE": "1", "LAMBO_ANALOG_BRAKE_PROBE": "1",
                         "LAMBO_MENU_STICK_SENSITIVITY": "1.5"})
+            if variant == "menus":
+                del env["LAMBO_WARP"]
             try:
                 result = subprocess.run([str(executable), str(rom), "--console", "--lambo-debug"],
                                         cwd=root, env=env, capture_output=True, timeout=60)
@@ -58,7 +65,14 @@ def main():
                               output.count(HUD_PASS) == 1 and
                               output.count(FLOW_PASS) == 1 and
                               output.count(PHYSICS_PASS) == 1 and
+                              output.count(CORE_PASS) == 1 and
+                              output.count(MOTION_PASS) == 1 and
                               "analog throttle field:" in output and "analog brake field:" in output and
+                              "[guest-source-smoke] FAILED" not in output and
+                              "Error loading mods:" not in output)
+                elif variant == "menus":
+                    passed = (result.returncode == 0 and output.count(PASS) == 1 and
+                              output.count(MENU_PASS) == 1 and
                               "[guest-source-smoke] FAILED" not in output and
                               "Error loading mods:" not in output)
                 else:

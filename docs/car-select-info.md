@@ -93,7 +93,7 @@ dispatcher paths join there just before the frame's `G_RDPFULLSYNC` and
 The hook does nothing unless the option is on, game state `0x800CE6AC` is one
 of the menu phases 6, 10, 12, 14 or 16, and menu screen `0x80098562` is 13
 (CAR). The dispatcher sends all five phases to `func_80038D6C` (runtime
-`0x8003816C`). Returning to the menu after a race keeps phase 10; the original
+`0x8003816C`, now [guest/menu_screens.c](../guest/menu_screens.c)). Returning to the menu after a race keeps phase 10; the original
 phase-6-only check incorrectly hid the card there. Race and loading phases
 remain excluded even when they retain the CAR screen value.
 

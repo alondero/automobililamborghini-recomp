@@ -469,8 +469,9 @@ Several code paths remain candidates rather than decoded contracts:
 * `func_80060464` is car-pair collision/proximity processing. It is not car
   render LOD; the historical NOP at `0x8005FA3C` was neutral to the visible
   model-swap problem.
-* `func_800170C4` and `func_8005AC84` are large physics/collision candidates
-  that still need a complete field-level trace.
+* `func_800170C4` and `func_8005AC84` are guest source now:
+  [vehicle movement](vehicle-motion-source.md) and
+  [wall collision](wall-collision-source.md).
 * The code formerly carved as `func_800626C8`, now inside the enlarged
   `func_80060DE4` boundary, is a better lead for track-position interpolation
   than for proven collision response; it uses an `0xE0`-stride context and
@@ -553,7 +554,8 @@ the diff/compiler path validates only the patch-relevant target and visibility
 fields, so read-only metadata can be stripped. It compiles a portable
 little-endian `ALTRKPV1` package. The native port loads that package before
 startup and applies it immediately after the stock
-track loader publishes `D_80098238`. The verified port-runtime hook is `0x80006094`
+track loader publishes `D_80098238`. The [race setup source](race-setup-source.md) now sends
+this as the `TRACK_LOADED` request. The original port-runtime hook was `0x80006094`
 (companion overlay label `0x80006C94`, shifted by `-0xC00`); the preceding
 runtime instruction at `0x80006090` stores the active context pointer.
 
@@ -719,7 +721,7 @@ Primary local sources used for this audit:
 * `lamborghini.us.toml`, including the live hook addresses and comments.
 * `tools/track_lab.py`, `src/lambo_track_patch.cpp`, and the circuit-1 runtime
   capture used to verify the active context, its 25-row PVS, and the
-  post-loader hook at runtime `0x80006094`.
+  post-loader hook, then at runtime `0x80006094`.
 * A companion decompilation checkout was used by the earlier audit for
   comparison. It is not part of this repository and is not available in this
   worktree. Its function names, notes, and extractor are therefore historical

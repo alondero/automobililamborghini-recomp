@@ -1,0 +1,518 @@
+#include "race_world.h"
+
+/* Recovered USA race cameras, runtime 0x80031850..0x80035C54 (ROM
+ * 0x32450..0x36854). The frame builder calls it on the game thread once for
+ * each view, with the channel, viewport and viewed vehicle in globals. It
+ * writes the view matrix for the current graphics task and the angles that
+ * place the sky. There are four cameras: the race intro, the pit view, the
+ * chase camera and the cockpit camera.
+ * Evidence and contracts: docs/race-camera-source.md. */
+
+/* Lag between the car's course and the camera, as a sine and cosine pair. */
+#define lag_sine F32S(0x800a2f40u)
+#define lag_cosine F32S(0x800a2f68u)
+#define D_800A2F28 S16S(0x800a2f28u)
+#define sky_pitch F32_AT(0x800a2f90u)
+#define sky_roll F32_AT(0x800a2f98u)            /* degrees */
+
+/* Chase camera shape: eye height and the point it looks at, in car space. */
+#define eye_height S16_AT(0x800a2dccu)
+#define look_x F32_AT(0x800a2dc0u)
+#define look_y F32_AT(0x800a2dc4u)
+#define look_z F32_AT(0x800a2dc8u)
+#define default_distance(view, column) \
+    S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
+#define view_height S16S(0x8013e640u)
+#define wanted_distance D_800986F8
+#define shown_distance row
+
+/* Attract mode cuts between these shots. */
+typedef struct {
+    s16 ticks;
+    s16 heading;
+    u16 distance;
+    s16 height;
+    f32 look_offset_x, look_offset_y, look_offset_z;
+} DemoShot;
+_Static_assert(sizeof(DemoShot) == 0x14, "DemoShot stride");
+#define demo_shots ((DemoShot *)0x80089740u)
+#define DEMO_SHOTS 20
+#define demo_shot S16_AT(0x800ce778u)
+#define demo_shot_ticks S16_AT(0x800ce782u)
+
+#define pit_box S16_AT(0x8009869cu)
+#define tangent_y F32_AT(0x80098ef8u)
+#define ground_sector U32_AT(0x800ce684u)       /* set by func_80014390 */
+#define held_buttons(port) U16_AT(0x800a39dau + (u32)((s32)(port) * 6))
+#define BUTTONS_LOOK_BACK 0x000a
+
+/* View matrix of the graphics task being built. */
+#define task_matrices U32_AT(0x800a2bfcu)
+#define task_view S16_AT(0x800a2dbeu)
+#define view_matrix (task_matrices + (u32)(task_view * 64 + 0xc0))
+
+#define INTRO_DISTANCE 900.0f
+#define PIT_SIDE_CLEARANCE 200.0f
+#define CHASE_SIDE_CLEARANCE 190.0f
+#define COCKPIT_DISTANCE 101    /* shorter chase distances use the cockpit */
+
+/* Constants stay at their ROM addresses, one for each use. */
+#define INTRO_BEHIND F64_AT(0x8008de60u)        /* 0.01 */
+#define INTRO_LAG_COSINE F32_AT(0x8008de68u)    /* cos 3 degrees */
+#define INTRO_LAG_SINE F32_AT(0x8008de6cu)      /* -sin 3 degrees */
+#define INTRO_SCALE(i) F64_AT(0x8008de70u + (i) * 8u)   /* 0.01 */
+#define HALF_TURN F64_AT(0x8008dea0u)           /* pi */
+#define PIT_RADIANS F64_AT(0x8008dea8u)         /* pi / 180 */
+#define PIT_SCALES 0x8008deb0u                  /* six times 0.01 */
+#define PIT_ROLL_RADIANS 0x8008dee0u            /* pi / 180 */
+#define COURSE_GAIN F64_AT(0x8008dee8u)         /* 0.15 */
+#define COURSE_DEAD_NEGATIVE F64_AT(0x8008def0u) /* -0.0001 */
+#define COURSE_DEAD_POSITIVE F64_AT(0x8008def8u) /* 0.0001 */
+#define LAG_LIMIT F64_AT(0x8008df00u)           /* 0.9975 */
+#define LAG_LIMIT_COSINE F32_AT(0x8008df08u)    /* 0.9975 */
+#define LAG_LIMIT_SINE F32_AT(0x8008df0cu)      /* 0.0697 */
+#define LAG_LIMIT_NEGATIVE F32_AT(0x8008df10u)  /* -0.0697 */
+#define CHASE_RADIANS F64_AT(0x8008df18u)       /* pi / 180 */
+#define CLIMB_GAIN F64_AT(0x8008df20u)          /* -0.2 */
+#define CHASE_SCALES 0x8008df28u                /* six times 0.01 */
+#define CHASE_ROLL_RADIANS 0x8008df58u          /* pi / 180 */
+#define COCKPIT_SCALES 0x8008df60u              /* six times 0.01 */
+#define SCALE(base, i) F64_AT((base) + (i) * 8u)
+
+/* Look-at view matrix: eye, target and up vector. */
+void func_80076338(u32 matrix, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
+                   f32 up_x, f32 up_y, f32 up_z);
+
+static f32 length_squared(f32 x, f32 z) {
+    return x * x + z * z;
+}
+
+static f32 length_squared3(f32 x, f32 y, f32 z) {
+    return x * x + y * y + z * z;
+}
+
+static f32 scaled(f32 value, f64 scale) {
+    return (f32)((f64)value * scale);
+}
+
+/* The intro camera flies to the car, then behind it, and starts the
+ * countdown when it arrives. */
+static void approach_car(const Vehicle *vehicle) {
+    const s16 c = now_channel;
+
+    delta_x = target_x[c] - vehicle->position_x;
+    delta_y = target_y[c] - (vehicle->position_y + 100.0f);
+    delta_z = target_z[c] - vehicle->position_z;
+    work = func_80075720(length_squared3(delta_x, delta_y, delta_z));
+    if (work <= 100.0f) {
+        target_x[c] = vehicle->position_x;
+        target_y[c] = vehicle->position_y + 100.0f;
+        target_z[c] = vehicle->position_z;
+        if (vehicle->position_y + 200.0f < camera_y[c]) camera_y[c] = camera_y[c] - 5.0f;
+    } else {
+        work = 80.0f / work;
+        target_x[c] = target_x[c] - delta_x * work;
+        target_y[c] = target_y[c] - delta_y * work;
+        target_z[c] = target_z[c] - delta_z * work;
+    }
+    delta_x = camera_x[c] - target_x[c];
+    delta_y = camera_y[c] - target_y[c];
+    delta_z = camera_z[c] - target_z[c];
+    work = func_80075720(length_squared3(delta_x, delta_y, delta_z));
+    if (100.0f < work) {
+        work = 80.0f / work;
+        camera_x[c] = camera_x[c] - delta_x * work;
+        camera_y[c] = camera_y[c] - delta_y * work;
+        camera_z[c] = camera_z[c] - delta_z * work;
+    }
+}
+
+static s32 is_target_on(const Vehicle *vehicle) {
+    return vehicle->position_x == target_x[now_channel] &&
+           vehicle->position_y + 100.0f == target_y[now_channel] &&
+           vehicle->position_z == target_z[now_channel];
+}
+
+/* Circle the car three degrees at a time until the camera is behind it. */
+static void circle_car(const Vehicle *vehicle) {
+    const s16 c = now_channel;
+
+    work = -1.0f / work;
+    delta_z = delta_z * work;
+    if (INTRO_BEHIND < (f64)camera_course_z[c]) {
+        delta_x = delta_x * work;
+        cosine = INTRO_LAG_COSINE;
+        lag_cosine[c] = cosine;
+        sine = INTRO_LAG_SINE;
+        lag_sine[c] = sine;
+        camera_forward_x[c] = camera_course_x[c] = delta_x * cosine - delta_z * sine;
+        camera_forward_z[c] = camera_course_z[c] = delta_z * cosine + delta_x * sine;
+        camera_x[c] = target_x[c] - camera_forward_x[c] * lambo_race_camera_distance(INTRO_DISTANCE);
+        camera_z[c] = target_z[c] - camera_forward_z[c] * lambo_race_camera_distance(INTRO_DISTANCE);
+    } else {
+        camera_distance[c] = 900;
+        camera_ceiling[c] = (s16)(s32)((f32)view_height[camera_view[c]] + vehicle->position_y);
+        camera_x[c] = target_x[c] - lambo_race_camera_distance(INTRO_DISTANCE);
+        camera_z[c] = target_z[c];
+        race_phase = 2;
+        func_80066F84(22, 0.5f, FULL_PITCH, CENTER_PAN, 0);
+    }
+    if (camera_y[c] < vehicle->position_y + 200.0f) camera_y[c] = vehicle->position_y + 200.0f;
+}
+
+static void run_intro_camera(const Vehicle *vehicle, const Racer *racer) {
+    const s16 c = now_channel;
+
+    D_800A2F28[c] = sectors[racer->sector].field_0c;
+    camera_heading[c] = 0;
+    approach_car(vehicle);
+    delta_x = camera_x[c] - target_x[c];
+    delta_z = camera_z[c] - target_z[c];
+    work = func_80075720(length_squared(delta_x, delta_z));
+    if (work < lambo_race_camera_distance(INTRO_DISTANCE)) {
+        if (is_target_on(vehicle)) circle_car(vehicle);
+    } else {
+        work = -1.0f / work;
+        camera_forward_x[c] = camera_course_x[c] = delta_x * work;
+        camera_forward_z[c] = camera_course_z[c] = delta_z * work;
+    }
+    func_80076338(view_matrix, scaled(camera_x[c], INTRO_SCALE(0)), scaled(camera_y[c], INTRO_SCALE(1)),
+                  scaled(camera_z[c], INTRO_SCALE(2)), scaled(target_x[c], INTRO_SCALE(3)),
+                  scaled(target_y[c], INTRO_SCALE(4)), scaled(target_z[c], INTRO_SCALE(5)),
+                  0.0f, 1.0f, 0.0f);
+    phase_timer = 0;
+}
+
+/* Keep one side of the camera inside the track walls. */
+static s32 push_from_wall(const Racer *racer, f32 clearance) {
+    const s16 c = now_channel;
+
+    local_x = camera_x[c] + cosine * clearance;
+    local_z = camera_z[c] - sine * clearance;
+    if (func_8005A7B0(racer->last_sector) == 0) return 0;
+    delta_x = camera_x[c] + cosine * clearance - wall_x;
+    delta_z = camera_z[c] - sine * clearance - wall_z;
+    work = delta_x * along_z - delta_z * along_x;
+    delta_x = work * along_z;
+    delta_z = -along_x * work;
+    camera_x[c] = camera_x[c] - delta_x;
+    camera_z[c] = camera_z[c] - delta_z;
+    return 1;
+}
+
+static void scale_eye(u32 scales) {
+    near_x = scaled(camera_x[now_channel], SCALE(scales, 3));
+    near_y = scaled(camera_y[now_channel], SCALE(scales, 4));
+    near_z = scaled(camera_z[now_channel], SCALE(scales, 5));
+}
+
+/* Unit horizontal view direction, with the eye in near_* and the target in
+ * local_*. delta_y keeps the drop from the eye to the target. */
+static void find_forward(void) {
+    delta_x = local_x - near_x;
+    delta_y = near_y - local_y;
+    delta_z = local_z - near_z;
+    work = 1.0f / func_80075720(length_squared(delta_x, delta_z));
+    camera_forward_x[now_channel] = delta_x * work;
+    camera_forward_z[now_channel] = delta_z * work;
+}
+
+static void find_sky_pitch(void) {
+    work = func_80075720(length_squared3(delta_x, delta_y, delta_z));
+    cosine = delta_y / work;
+    sky_pitch = 256.0f * cosine;
+}
+
+/* Roll of the ground under the car across the view, from the ground normal in
+ * tangent_x, cosine and tangent_z. */
+static void find_roll(void) {
+    sine = camera_forward_x[now_channel] * tangent_z + tangent_x * camera_forward_z[now_channel];
+    work = 1.0f / func_80075720(length_squared(sine, cosine));
+    sine = sine * work;
+    cosine = cosine * work;
+    sky_roll = func_80037F5C(cosine, sine);
+}
+
+/* Aim the pit and chase cameras. The view leans half as far as the car. */
+static void find_lean(const Vehicle *vehicle, u32 radians) {
+    find_forward();
+    find_sky_pitch();
+    tangent_x = vehicle->field_20;
+    tangent_z = vehicle->field_28;
+    cosine = vehicle->field_24;
+    find_roll();
+    if (180.0f <= sky_roll) sky_roll = (f32)((f64)sky_roll + (f64)(360.0f - sky_roll) * 0.5);
+    else sky_roll = (f32)((f64)sky_roll * 0.5);
+    angle = (f32)((f64)sky_roll * F64_AT(radians));
+}
+
+static void look_with_lean(void) {
+    delta_x = func_80075730(angle);
+    delta_z = camera_forward_x[now_channel] * delta_x;
+    delta_x = -camera_forward_z[now_channel] * delta_x;
+    func_80076338(view_matrix, near_x, near_y, near_z, local_x, local_y, local_z, delta_x, delta_y, delta_z);
+}
+
+static void run_pit_camera(const Vehicle *vehicle, Racer *racer) {
+    const s16 c = now_channel;
+    const PitPlace *place;
+
+    if (race_reversed == 0) pit_box = viewport;
+    else pit_box = (s16)(2 - viewport);
+    place = pit_place(race_circuit, pit_box);
+    /* The third circuit's boxes face the other way. */
+    if (race_circuit == 2) angle = (f32)((f64)place->heading + HALF_TURN);
+    else angle = place->heading;
+    wall_x = func_80075730(angle);
+    wall_z = func_800758F0(angle);
+    angle = (f32)((f64)camera_heading[c] * PIT_RADIANS);
+    delta_z = func_800758F0(angle);
+    delta_x = func_80075730(angle);
+    sine = wall_x * delta_z - wall_z * delta_x;
+    cosine = wall_z * delta_z + wall_x * delta_x;
+    /* The port's distance setting has only ever scaled X here. */
+    camera_x[c] = lambo_race_camera_distance((f32)camera_distance[c]) * sine + place->x;
+    camera_y[c] = place->y + 300.0f;
+    camera_z[c] = (f32)camera_distance[c] * cosine + place->z;
+    racer->last_sector = racer->sector;
+    push_from_wall(racer, PIT_SIDE_CLEARANCE);
+    push_from_wall(racer, -PIT_SIDE_CLEARANCE);
+
+    local_x = target_x[c] = scaled(place->x, SCALE(PIT_SCALES, 0));
+    local_y = target_y[c] = scaled(place->y + 100.0f, SCALE(PIT_SCALES, 1));
+    local_z = target_z[c] = scaled(place->z, SCALE(PIT_SCALES, 2));
+    scale_eye(PIT_SCALES);
+    /* The up vector's Y stays the drop to the target, not the lean's cosine. */
+    find_lean(vehicle, PIT_ROLL_RADIANS);
+    look_with_lean();
+}
+
+/* Move the chase distance toward the view's setting, 80 units an update. */
+static void settle_distance(const Racer *racer) {
+    if (player_count == 2 && split_layout == 1) wanted_distance = 5;
+    else wanted_distance = player_count;
+    wanted_distance = default_distance(camera_view[now_channel], wanted_distance);
+    shown_distance = (s16)camera_distance[now_channel];
+    eye_height = view_height[camera_view[now_channel]];
+    if (shown_distance != wanted_distance && pause_menu == 0 && race_phase != 0 &&
+        racer->status != RACER_FINISHED) {
+        if (wanted_distance < shown_distance) {
+            shown_distance -= 80;
+            if (shown_distance < wanted_distance) shown_distance = wanted_distance;
+        } else {
+            shown_distance += 80;
+            if (wanted_distance < shown_distance) shown_distance = wanted_distance;
+        }
+        camera_distance[now_channel] = (u16)shown_distance;
+    }
+    look_z = 0.0f;
+    look_x = 0.0f;
+    look_y = 100.0f;
+}
+
+static void run_demo_shot(void) {
+    const DemoShot *shot;
+
+    demo_shot_ticks -= 1;
+    if (demo_shot_ticks < 0 && demo_timer >= 16) {
+        demo_shot += 1;
+        if (demo_shot >= DEMO_SHOTS) demo_shot = 0;
+        demo_shot_ticks = demo_shots[demo_shot].ticks;
+    }
+    shot = &demo_shots[demo_shot];
+    camera_heading[now_channel] = shot->heading;
+    camera_distance[now_channel] = shot->distance;
+    eye_height = shot->height;
+    look_x = shot->look_offset_x;
+    look_y = shot->look_offset_y;
+    look_z = shot->look_offset_z;
+}
+
+static s32 is_looking_back(void) {
+    return racers[viewport].status == RACER_RUNNING && (held_buttons(viewport) & BUTTONS_LOOK_BACK) != 0 &&
+           race_mode != MODE_DEMO;
+}
+
+/* Turn the camera toward the car's course, at most four degrees behind. */
+static void follow_course(const Vehicle *vehicle) {
+    const s16 c = now_channel;
+
+    wall_x = camera_course_x[c];
+    wall_z = camera_course_z[c];
+    delta_x = vehicle->facing_x + vehicle->velocity_x;
+    delta_z = vehicle->facing_z + vehicle->velocity_z;
+    work = 1.0f / func_80075720(length_squared(delta_x, delta_z));
+    delta_x = delta_x * work;
+    delta_z = delta_z * work;
+    sine = (f32)((f64)(wall_x * delta_z - wall_z * delta_x) * COURSE_GAIN);
+    if (COURSE_DEAD_NEGATIVE < (f64)sine && (f64)sine < COURSE_DEAD_POSITIVE) {
+        cosine = 1.0f;
+        sine = 0.0f;
+    } else {
+        cosine = func_80075720(1.0f - sine * sine);
+    }
+    near_x = lag_sine[c];
+    near_z = lag_cosine[c];
+    delta_z = near_z * cosine + near_x * sine;
+    delta_x = near_x * cosine - near_z * sine;
+    if ((f64)delta_z < LAG_LIMIT) {
+        delta_z = LAG_LIMIT_COSINE;
+        delta_x = 0.0f < delta_x ? LAG_LIMIT_SINE : LAG_LIMIT_NEGATIVE;
+    }
+    lag_sine[c] = delta_x;
+    lag_cosine[c] = delta_z;
+    delta_z = wall_z * cosine + wall_x * sine;
+    delta_x = wall_x * cosine - wall_z * sine;
+    sine = camera_course_x[c] = delta_x;
+    cosine = camera_course_z[c] = delta_z;
+
+    angle = (f32)((f64)camera_heading[c] * CHASE_RADIANS);
+    tangent_x = func_800758F0(angle);
+    tangent_z = func_80075730(angle);
+    sine = delta_x * tangent_x - delta_z * tangent_z;
+    cosine = delta_z * tangent_x + delta_x * tangent_z;
+}
+
+static void place_chase_camera(const Vehicle *vehicle, Racer *racer) {
+    const s16 c = now_channel;
+
+    delta_x = vehicle->position_x - camera_x[c];
+    delta_z = vehicle->position_z - camera_z[c];
+    if (func_80075720(length_squared(delta_x, delta_z)) < (f32)(camera_distance[c] + 250)) {
+        racer->last_sector = func_80014100(viewport_vehicle, racer->last_sector, camera_x[c], camera_z[c]);
+    } else {
+        racer->last_sector = racer->sector;
+    }
+    if (is_looking_back()) {
+        camera_x[c] = (f32)camera_distance[c] * sine + vehicle->position_x;
+        camera_z[c] = (f32)camera_distance[c] * cosine + vehicle->position_z;
+    } else {
+        camera_x[c] = vehicle->position_x - lambo_race_camera_distance((f32)camera_distance[c]) * sine;
+        camera_z[c] = vehicle->position_z - lambo_race_camera_distance((f32)camera_distance[c]) * cosine;
+    }
+}
+
+/* While pause menu 2 moves the camera, a wall changes the chosen distance and
+ * heading too, so the next update starts from the pushed position. */
+static void adopt_position(const Vehicle *vehicle) {
+    const s16 c = now_channel;
+
+    delta_x = vehicle->position_x - camera_x[c];
+    delta_z = vehicle->position_z - camera_z[c];
+    work = func_80075720(length_squared(delta_x, delta_z));
+    camera_distance[c] = (u16)to_unsigned(work);
+    work = 1.0f / work;
+    delta_x = delta_x * work;
+    delta_z = delta_z * work;
+    tangent_x = vehicle->facing_x + vehicle->velocity_x;
+    tangent_z = vehicle->facing_z + vehicle->velocity_z;
+    work = 1.0f / func_80075720(length_squared(tangent_x, tangent_z));
+    tangent_x = tangent_x * work;
+    tangent_z = tangent_z * work;
+    cosine = delta_x * tangent_x + delta_z * tangent_z;
+    sine = delta_z * tangent_x - delta_x * tangent_z;
+    camera_heading[c] = (s16)(s32)func_80037F5C(cosine, sine);
+}
+
+/* Ease the camera to its height above the car and keep it off the ground. */
+static void raise_camera(const Vehicle *vehicle) {
+    const s16 c = now_channel;
+
+    local_x = camera_x[c];
+    local_z = camera_z[c];
+    camera_y[c] = vehicle->position_y + lambo_race_camera_height((f32)eye_height);
+    func_80014390();
+    D_800A2F28[c] = ((Sector *)ground_sector)->field_0c;
+    delta_y = camera_y[c] - (vehicle->position_y + (f32)eye_height);
+    reach = (f32)((f64)delta_y * CLIMB_GAIN);
+    if (40.0f < reach) reach = 40.0f;
+    if (reach < -40.0f) reach = -40.0f;
+    if (reach < 2.0f && -2.0f < reach) reach = 0.0f;
+    camera_y[c] = camera_y[c] + reach;
+    if (camera_y[c] < local_y + 50.0f) camera_y[c] = local_y + 50.0f;
+    camera_ceiling[c] = (s16)(s32)camera_y[c];
+}
+
+static void run_chase_camera(const Vehicle *vehicle, Racer *racer) {
+    const s16 c = now_channel;
+
+    follow_course(vehicle);
+    place_chase_camera(vehicle, racer);
+    if (push_from_wall(racer, CHASE_SIDE_CLEARANCE) && pause_menu == 2) adopt_position(vehicle);
+    if (push_from_wall(racer, -CHASE_SIDE_CLEARANCE) && pause_menu == 2) adopt_position(vehicle);
+    raise_camera(vehicle);
+
+    local_x = look_x;
+    local_y = 0.0f;
+    local_z = look_z;
+    func_80037780(viewport_vehicle);
+    local_x = target_x[c] = scaled(vehicle->position_x + local_x, SCALE(CHASE_SCALES, 0));
+    local_y = target_y[c] = scaled(vehicle->position_y + look_y, SCALE(CHASE_SCALES, 1));
+    local_z = target_z[c] = scaled(vehicle->position_z + local_z, SCALE(CHASE_SCALES, 2));
+    scale_eye(CHASE_SCALES);
+    find_lean(vehicle, CHASE_ROLL_RADIANS);
+    delta_y = func_800758F0(angle);
+    look_with_lean();
+}
+
+/* Fixed to the car, leaning fully with it. */
+static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
+    const s16 c = now_channel;
+
+    racer->last_sector = racer->sector;
+    D_800A2F28[c] = sectors[racer->sector].field_0c;
+    camera_ceiling[c] = (s16)(s32)(vehicle->position_y + (f32)eye_height);
+    local_x = 0.0f;
+    local_y = 80.0f;
+    local_z = 50.0f;
+    func_80037780(viewport_vehicle);
+    camera_x[c] = vehicle->position_x + local_x;
+    camera_y[c] = vehicle->position_y + local_y;
+    camera_z[c] = vehicle->position_z + local_z;
+    local_y = 0.0f;
+    local_x = 0.0f;
+    local_z = is_looking_back() ? -1000.0f : 1000.0f;
+    func_80037780(viewport_vehicle);
+    local_x = target_x[c] = local_x + vehicle->position_x;
+    local_z = target_z[c] = local_z + vehicle->position_z;
+    func_80014390();
+    local_y = local_y + 50.0f;
+    local_x = target_x[c] = scaled(target_x[c], SCALE(COCKPIT_SCALES, 0));
+    local_y = target_y[c] = scaled(local_y, SCALE(COCKPIT_SCALES, 1));
+    local_z = target_z[c] = scaled(target_z[c], SCALE(COCKPIT_SCALES, 2));
+    scale_eye(COCKPIT_SCALES);
+    tangent_x = vehicle->field_20;
+    tangent_y = vehicle->field_24;
+    tangent_z = vehicle->field_28;
+    func_80076338(view_matrix, near_x, near_y, near_z, local_x, local_y, local_z,
+                  -tangent_x, tangent_y, tangent_z);
+    find_forward();
+    camera_course_x[c] = vehicle->facing_x;
+    camera_course_z[c] = vehicle->facing_z;
+    cosine = tangent_y;
+    find_roll();
+    delta_x = near_x - target_x[c];
+    delta_y = near_y - target_y[c];
+    delta_z = near_z - target_z[c];
+    find_sky_pitch();
+}
+
+__attribute__((section(".recomp_patch")))
+void func_80032450(void) {
+    const Vehicle *vehicle = &vehicles[viewport_vehicle];
+    Racer *racer = &racers[now_channel];
+
+    if (race_phase == 0) {
+        run_intro_camera(vehicle, racer);
+    } else if (racer->pit_view != 0) {
+        run_pit_camera(vehicle, racer);
+    } else {
+        if (race_mode != MODE_DEMO) settle_distance(racer);
+        else run_demo_shot();
+        if (camera_distance[now_channel] >= COCKPIT_DISTANCE) run_chase_camera(vehicle, racer);
+        else run_cockpit_camera(vehicle, racer);
+    }
+    camera_bearing[now_channel] = (s16)(s32)func_80037F5C(camera_forward_z[now_channel],
+                                                          camera_forward_x[now_channel]);
+    lambo_race_seam(RACE_SEAM_CAMERA_DONE);
+}

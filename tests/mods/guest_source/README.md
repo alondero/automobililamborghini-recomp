@@ -14,8 +14,11 @@ regeneration. The race also needs two completed entry/return pairs on the 2D
 dispatcher `func_80050860` and on the race frame `func_800030F8` that owns the
 other race calls. The vehicle physics body `func_8001EC1C` must complete twelve
 pairs without nesting, each entered with a valid vehicle index. Separate packages attempt ordinary replacements of
-each of the nine guest-source functions and must be rejected as base-recomp
-conflicts.
+each of the twenty guest-source functions and must be rejected as base-recomp
+conflicts. The hook case also requires completed entry and return pairs on
+all nine [race core](../../../docs/race-core-source.md) functions, after one race
+setup. The race warp skips the menus, so a second run of the same package boots
+normally and requires two completed pairs on the menu screens `func_80038D6C`.
 
 Build with the same Zig and pinned RecompModTool used by the port, then run
 against the newly built executable:
@@ -57,6 +60,12 @@ were rejected as base-recomp conflicts naming those entries. Before this run
 neither entry was in the base function table, so the loader reported that the
 function did not exist; `tests/test_guest_replacement_registration.py` now ties
 that table to the replacement registry.
+
+On 2026-12-22, all 16 cases passed against a Linux (GCC) build with the same ROM
+and tool versions. The hook case also required the race core pairs, and the five
+added replacement packages were rejected as base-recomp conflicts. Later that day
+the set grew to 22 cases with the object spawner, vehicle movement, pace control,
+waypoint progress and menu screens, and the added menu run. All 22 passed.
 
 The fixture also requires two completed 2D dispatcher entry/return pairs at
 USA `0x8004FC60` during the race and builds an ordinary-replacement conflict

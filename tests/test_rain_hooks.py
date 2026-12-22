@@ -3,7 +3,6 @@ from pathlib import Path
 import hashlib
 import re
 import struct
-import tomllib
 import unittest
 
 from tests import build_scene_reference as scene_reference
@@ -66,9 +65,12 @@ class RainHookTests(unittest.TestCase):
 
 class RainCacheHookTests(unittest.TestCase):
     def test_track_load_invalidates_cached_geometry(self):
-        hooks = tomllib.loads((ROOT / "lamborghini.us.toml").read_text())["patches"]["hook"]
-        hook = next(h for h in hooks if h.get("before_vram") == 0x80006094)
-        text = hook["text"]
+        # Race setup sends one request right after it publishes the new track.
+        setup = (ROOT / "guest/race_setup.c").read_text(encoding="utf-8")
+        self.assertRegex(setup, (r"track_header = TRACK_DATA;\s*"
+                                 r"lambo_race_seam\(RACE_SEAM_TRACK_LOADED\);"))
+        seams = (ROOT / "src/lambo_race_seams.cpp").read_text(encoding="utf-8")
+        text = seams.split("case RACE_SEAM_TRACK_LOADED:")[1].split("break;")[0]
         self.assertRegex(text, r"\blambo_rain_invalidate\s*\(\s*\)\s*;")
         loaded = re.search(r"\blambo_track_patch_on_track_loaded\b", text)
         invalidate = re.search(r"\blambo_rain_invalidate\b", text)

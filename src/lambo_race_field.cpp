@@ -14,7 +14,6 @@ constexpr uint32_t championship_round_addr = 0x800CE6BA;
 constexpr uint32_t active_player_count_addr = 0x800CE6A4;
 constexpr uint32_t model_cursor_addr = 0x800CE7E8;
 constexpr uint32_t grid_direction_addr = 0x800CE7A8;
-constexpr uint32_t finish_rank_addr = 0x800986C8;
 constexpr uint32_t meta = LAMBO_FIELD_BASE + 0x1400;
 constexpr uint32_t grid = LAMBO_FIELD_BASE + 0x3000;
 int16_t& half(uint8_t* rdram, uint32_t a) { return MEM_H(0, (gpr)(int32_t)a); }
@@ -63,7 +62,7 @@ extern "C" int lambo_field_roster(uint8_t* rdram) {
         half(rdram, LAMBO_FIELD_ROSTER + i * 2) = ((player / 3 + i) % 8) * 3 + (player % 3 + i / 8) % 3;
     return 1;
 }
-extern "C" void lambo_field_grid_begin(uint8_t* rdram, recomp_context*) {
+extern "C" void lambo_field_grid_begin(uint8_t* rdram) {
     if (!customized(rdram)) return;
     const uint32_t original = word(rdram, 0x80098238);
     word(rdram, meta + 4) = original;
@@ -71,9 +70,9 @@ extern "C" void lambo_field_grid_begin(uint8_t* rdram, recomp_context*) {
     std::memcpy(rdram + (grid & 0xFFFFFF), rdram + (original & 0xFFFFFF), 0x400);
     word(rdram, 0x80098238) = grid;
 }
-extern "C" void lambo_field_grid_slot(uint8_t* rdram, recomp_context* ctx) {
-    if (!customized(rdram)) return;
-    const int i = MEM_H(0x5E, ctx->r29);
+// Zero-based entrant and its authored start record; returns the record to use.
+extern "C" int lambo_field_start_record(uint8_t* rdram, int i, int authored) {
+    if (!customized(rdram)) return authored;
     const int direction = half(rdram, grid_direction_addr) ? 8 : 0;
     const uint32_t original = word(rdram, meta + 4);
     // Keep larger fields inside the authored four-row starting area. Interpolate
@@ -97,7 +96,7 @@ extern "C" void lambo_field_grid_slot(uint8_t* rdram, recomp_context* ctx) {
             word(rdram, target + offset) += delta * remainder / denominator;
         }
     }
-    MEM_H(0x5C, ctx->r29) = direction;
+    return direction;
 }
 extern "C" void lambo_field_grid_end(uint8_t* rdram) {
     if (!customized(rdram)) return;
@@ -139,37 +138,6 @@ extern "C" void lambo_field_prepare(uint8_t* rdram) {
     if (half(rdram, active_player_count_addr) != 1 || mode < 1 || mode > 3)
         half(rdram, meta) = 6;
 }
-extern "C" void lambo_field_standings(uint8_t* rdram, recomp_context* ctx, int column) {
-    const int count = half(rdram, count_addr);
-    if (count <= 6) return;
-    if (column == 4) {
-        if (count <= 8) return;
-        text(rdram, "POS NAME    P POS NAME    P");
-        ctx->r4 = (gpr)(int32_t)0x801797E0;
-        ctx->r5 = 48;
-        return;
-    }
-    const int rank = half(rdram, finish_rank_addr);
-    ctx->r6 = 94 + ((rank - 1) % 8) * 11;
-    if (count <= 8) return;
-    const int x = rank > 8 ? 112 : 0;
-    ctx->r5 = x + (column == 0 ? 60 : column == 1 ? 148 : 76);
-    if (column == 3) {
-        char name[16];
-        std::snprintf(name, sizeof(name), "CPU %d", half(rdram, 0x800CE6AA) - 1);
-        text(rdram, name);
-        ctx->r4 = (gpr)(int32_t)0x801797E0;
-    } else if (column == 2) {
-        char name[8]{};
-        for (int i = 0; i < 7; ++i) {
-            name[i] = MEM_BU(i, ctx->r4);
-            if (!name[i]) break;
-        }
-        text(rdram, name);
-        ctx->r4 = (gpr)(int32_t)0x801797E0;
-    }
-}
-
 // Native pause-restart decrements the championship round before rebuilding it.
 // Remember that transition so restarting round one does not become a new session.
 extern "C" void lambo_field_restart(uint8_t* rdram) {

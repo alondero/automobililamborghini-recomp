@@ -102,7 +102,7 @@ there. The bridge recognises each call site by its arguments instead:
 
 | Signature | Call site | Vehicle read |
 | --- | --- | --- |
-| Update, flags exactly pitch+volume, volume 18000, pan `0xFF` | Player engine update, `jal 0x80026960` in `func_8002622C` | Index `0x80098398`; its channel must equal voice + 1. |
+| Update, flags exactly pitch+volume, volume 18000, pan `0xFF` | Player engine update, originally `jal 0x80026960`, now in the [engine source](engine-update-source.md) | Index `0x80098398`; its channel must equal voice + 1. |
 | ID `0x3F`: immediate start, or update with all three flags | Nearby-car start/update, `jal 0x80002A10`/`0x80002B00` in `func_800030F8` | Index `0x8009869C`; its channel must be an AI channel (5..16). |
 | Delayed start | Race start, `jal 0x8000764C` (the only delayed-play caller) | No vehicle yet; the player's model cursor `0x800CE7E8 + voice * 2` selects descriptor `0x8013D490 + model * 24`, whose first halfword is the category. |
 

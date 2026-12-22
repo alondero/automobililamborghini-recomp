@@ -88,6 +88,17 @@ status line before relying on a historical measurement.
 | [Scene builder source](scene-builder-source.md) | Complete USA scene builder replacement, boundary evidence, layouts, host seams and parity fixtures. |
 | [2D dispatcher source](hud-dispatch-source.md) | Complete USA per-frame 2D dispatcher replacement, presentation seams and parity fixtures. |
 | [Race frame source](game-flow-source.md) | Complete USA race frame state machine replacement, task order, host seams, parity fixtures and the menu-setup follow-on assessment. |
+| [Race core source](race-core-source.md) | Shared contract, host seams, oracle method and limits of the race-core and menu-screen replacements. |
+| [Race camera source](race-camera-source.md) | Complete USA race camera replacement: intro, pit, chase and cockpit views. |
+| [Race setup source](race-setup-source.md) | Complete USA race setup replacement: rules, circuit loading, grid and triggers. |
+| [Wall collision source](wall-collision-source.md) | Complete USA wall collision replacement and kept original behavior. |
+| [Engine update source](engine-update-source.md) | Complete USA engine, gearbox and fuel replacement. |
+| [Track trigger source](track-triggers-source.md) | Complete USA finish line, checkpoint, pit and sign trigger replacement. |
+| [Object spawner source](object-spawn-source.md) | Complete USA object spawner replacement, and the brake part function it used to hide. |
+| [Vehicle movement source](vehicle-motion-source.md) | Complete USA vehicle movement, suspension and ground contact replacement. |
+| [Pace control source](pace-control-source.md) | Complete USA catch-up pace replacement for players and computer cars. |
+| [Waypoint progress source](route-progress-source.md) | Complete USA waypoint, wrong-way, tunnel and lap percentage replacement. |
+| [Menu screens source](menu-screens-source.md) | Complete USA menu, records, results and standings screen replacement. |
 | [Cheats](cheats.md) | Live cheat toggles, reference review, native seams and tests. |
 | [Analog throttle](analog-throttle.md) | Throttle bridge measurements and tests. |
 | [Analog brake](analog-brake.md) | Brake bridge measurements and tests. |

@@ -113,3 +113,101 @@ status = "behavioral"
 source = "guest/menu_items.c"
 documentation = "docs/native-options-menu.md"
 verification = "3,840 deterministic ROM-oracle frames"
+
+[[replacement]]
+symbol = "func_80032450"
+label = "USA race cameras"
+unit = "race-camera"
+status = "behavioral"
+source = "guest/race_camera.c"
+documentation = "docs/race-camera-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+absorbs = ["func_80035C54"]
+
+[[replacement]]
+symbol = "boot_pad_apply_calibration"
+label = "USA race setup"
+unit = "race-setup"
+status = "behavioral"
+source = "guest/race_setup.c"
+documentation = "docs/race-setup-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_80008208", "func_80008290", "func_800082CC", "func_80008408", "func_80008558"]
+
+[[replacement]]
+symbol = "func_8005AC84"
+label = "USA wall collision"
+unit = "wall-collision"
+status = "behavioral"
+source = "guest/wall_collision.c"
+documentation = "docs/wall-collision-source.md"
+verification = "12,800 deterministic ROM-oracle updates"
+absorbs = ["func_8005DA60", "func_8005DC6C", "func_8005DFF4", "func_8005E104", "func_8005E2A0", "func_8005E52C"]
+
+[[replacement]]
+symbol = "func_8002622C"
+label = "USA engine, gearbox and fuel"
+unit = "engine-update"
+status = "behavioral"
+source = "guest/engine_update.c"
+documentation = "docs/engine-update-source.md"
+verification = "6,400 deterministic ROM-oracle updates"
+absorbs = ["func_80027650"]
+
+[[replacement]]
+symbol = "func_8002AE94"
+label = "USA track triggers"
+unit = "track-triggers"
+status = "behavioral"
+source = "guest/track_triggers.c"
+documentation = "docs/track-triggers-source.md"
+verification = "14,800 deterministic ROM-oracle updates"
+absorbs = ["func_8002C77C"]
+
+[[replacement]]
+symbol = "func_80011F70"
+label = "USA object spawner"
+unit = "object-spawn"
+status = "behavioral"
+source = "guest/object_spawn.c"
+documentation = "docs/object-spawn-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+absorbs = ["func_80012728"]
+
+[[replacement]]
+symbol = "func_800170C4"
+label = "USA vehicle movement and ground contact"
+unit = "vehicle-motion"
+status = "behavioral"
+source = "guest/vehicle_motion.c"
+documentation = "docs/vehicle-motion-source.md"
+verification = "16,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80009158"
+label = "USA catch-up pace control"
+unit = "pace-control"
+status = "behavioral"
+source = "guest/pace_control.c"
+documentation = "docs/pace-control-source.md"
+verification = "24,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80028250"
+label = "USA waypoint progress"
+unit = "route-progress"
+status = "behavioral"
+source = "guest/route_progress.c"
+documentation = "docs/route-progress-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+absorbs = ["func_800291CC", "func_80029470", "func_80029628"]
+
+[[replacement]]
+symbol = "func_80038D6C"
+label = "USA menu screens"
+unit = "menu-screens"
+status = "behavioral"
+source = "guest/menu_screens.c"
+documentation = "docs/menu-screens-source.md"
+verification = "14,700 deterministic ROM-oracle updates"
+absorbs = ["func_8003C184"]

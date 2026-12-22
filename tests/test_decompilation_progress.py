@@ -27,11 +27,40 @@ EXPECTED_REPLACEMENTS = [
     "func_800030F8",
     "func_8001EC1C",
     "func_80042270",
+    "func_80032450",
+    "boot_pad_apply_calibration",
+    "func_8005AC84",
+    "func_8002622C",
+    "func_8002AE94",
+    "func_80011F70",
+    "func_800170C4",
+    "func_80009158",
+    "func_80028250",
+    "func_80038D6C",
 ]
 EXPECTED_ABSORBED = {
     "func_8003F5F0": "func_8003F56C",
     "func_80042C4C": "func_800427D4",
     "func_8001E01C": "func_80019D20",
+    "func_80035C54": "func_80032450",
+    "func_80008208": "boot_pad_apply_calibration",
+    "func_80008290": "boot_pad_apply_calibration",
+    "func_800082CC": "boot_pad_apply_calibration",
+    "func_80008408": "boot_pad_apply_calibration",
+    "func_80008558": "boot_pad_apply_calibration",
+    "func_8005DA60": "func_8005AC84",
+    "func_8005DC6C": "func_8005AC84",
+    "func_8005DFF4": "func_8005AC84",
+    "func_8005E104": "func_8005AC84",
+    "func_8005E2A0": "func_8005AC84",
+    "func_8005E52C": "func_8005AC84",
+    "func_80027650": "func_8002622C",
+    "func_8002C77C": "func_8002AE94",
+    "func_80012728": "func_80011F70",
+    "func_800291CC": "func_80028250",
+    "func_80029470": "func_80028250",
+    "func_80029628": "func_80028250",
+    "func_8003C184": "func_80038D6C",
 }
 
 
@@ -113,19 +142,19 @@ class ReportTests(unittest.TestCase):
     def test_current_progress_totals_are_recomputed_from_inputs(self):
         totals = self.report["totals"]
         self.assertEqual(totals["declaredFunctions"], 915)
-        self.assertEqual(totals["absorbedFunctions"], 3)
-        self.assertEqual(totals["functions"], 912)
-        self.assertEqual(totals["sourceFunctions"], 11)
+        self.assertEqual(totals["absorbedFunctions"], 22)
+        self.assertEqual(totals["functions"], 893)
+        self.assertEqual(totals["sourceFunctions"], 21)
         self.assertEqual(totals["matchingFunctions"], 0)
-        self.assertEqual(totals["declaredBytes"], 664740)
-        self.assertEqual(totals["duplicatedDeclaredBytes"], 115104)
+        self.assertEqual(totals["declaredBytes"], 662904)
+        self.assertEqual(totals["duplicatedDeclaredBytes"], 113268)
         self.assertEqual(totals["uniqueCodeBytes"], 549636)
         self.assertEqual(totals["sectionBytes"], 550544)
-        self.assertEqual(totals["sourceBytes"], 124096)
+        self.assertEqual(totals["sourceBytes"], 227452)
         self.assertEqual(totals["unclassifiedBytes"], 908)
         self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 11 / 912 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 124096 / 549636 * 100)
+        self.assertAlmostEqual(totals["functionPercent"], 21 / 893 * 100)
+        self.assertAlmostEqual(totals["sourcePercent"], 227452 / 549636 * 100)
 
     def test_absorbed_fragments_do_not_steal_area_or_count_as_remaining(self):
         functions = {function["name"]: function for function in self.report["functions"]}

@@ -78,14 +78,7 @@ def patch_blocks(rom, functions):
                       f'\n[[patches.hook]]\nfunc = "{name}"\nbefore_vram = {pc:#x}\ntext = "{text}"\n')
     def hook(name, pc, text):
         result.append(f'\n[[patches.hook]]\nfunc = "{name}"\nbefore_vram = {pc:#x}\ntext = "{{ {text} }}"\n')
-    # USA AI pace tables: 0x80088F58 has nine float gap entries (rank 0-8);
-    # 0x80088F7C has two nine-float difficulty rows indexed by grid seed.
-    # Extra ranks/seeds reuse entry 8. Clamp only the lookup temporaries on
-    # the game thread, preserving real ranks/seeds for the rest of the AI.
-    # Seed 9 otherwise reads the next row's zero and permanently stops a car.
-    # Units, active-race phase and evidence: docs/race-fields.md.
-    for pc, reg in ((0x80008E9C, 10), (0x80009118, 8), (0x80009160, 11)):
-        hook('func_80009158', pc, f'if (ctx->r{reg} > 8) ctx->r{reg} = 8;')
+    # The nine-entry limit of the AI pace tables is owned by guest/pace_control.c.
     # The minimap uses zero-based entrants via a second-record AI alias and
     # eight-entry RGB palettes. Repeat the palette without reading its neighbours.
     hook('func_80054FFC', 0x800553AC, 'ctx->r24 &= 7;')
@@ -111,32 +104,15 @@ def patch_blocks(rom, functions):
                           ('func_800657CC', 0x80064C28, 'MEM_H(0x46, ctx->r29)'),
                           ('func_800657CC', 0x80065A14, 'MEM_H(0x46, ctx->r29)')]:
         hook(name, pc, f'extern int lambo_field_car(uint8_t*, int); if (lambo_field_car(rdram, {obj})) ctx->r1 = 1;')
-    for pc, column in ((0x8003B430, 0), (0x8003B4E8, 1), (0x8003B578, 2), (0x8003B5CC, 3),
-                       (0x8003B3B8, 4), (0x8003AEDC, 4), (0x8003AF78, 0), (0x8003AFDC, 1),
-                       (0x8003B1B8, 2), (0x8003B210, 3)):
-        hook('func_80038D6C', pc, f'extern void lambo_field_standings(uint8_t*, recomp_context*, int); lambo_field_standings(rdram, ctx, {column});')
+    # The result tables of func_80038D6C are owned by guest/menu_screens.c.
     # The pause-menu restart marker is sent by guest/game_flow.c.
-    setup = "boot_pad_apply_calibration"
-    hook(setup, 0x80005A24, 'extern void lambo_field_prepare(uint8_t*); lambo_field_prepare(rdram);')
-    for pc in (0x80005AE0, 0x80005C94, 0x80005D78):
-        hook(setup, pc, 'extern void lambo_field_count(uint8_t*); lambo_field_count(rdram);')
+    # The setup and grid seams of boot_pad_apply_calibration, and its three
+    # 17-entry loop bounds, are owned by guest/race_setup.c.
     hook('func_8000637C', 0x8000577C, 'extern int lambo_field_roster(uint8_t*); if (lambo_field_roster(rdram)) return;')
-    for pc, immediate in ((0x80005DCC, 17), (0x800067BC, 17), (0x80006FAC, 17)):
-        word = struct.unpack_from('>I', rom, pc - 0x80000000 + 0xC00)[0]
-        result.append(f'\n[[patches.instruction]]\nfunc = "{setup}"\nvram = {pc:#x}\nvalue = {(word & 0xffff0000) | immediate:#x}\n')
-    hook(setup, 0x8000700C, 'extern void lambo_field_grid_begin(uint8_t*, recomp_context*); lambo_field_grid_begin(rdram, ctx);')
-    for pc in (0x80007048, 0x8000709C):
-        hook(setup, pc, 'extern void lambo_field_grid_slot(uint8_t*, recomp_context*); lambo_field_grid_slot(rdram, ctx);')
-    hook(setup, 0x80007D8C, 'extern void lambo_field_grid_end(uint8_t*); lambo_field_grid_end(rdram);')
-    for name, pc, rank, count in [('func_800583B8', 0x80057830, 'MEM_H(0x1A, ctx->r29)', 1),
-                                  ('func_80038D6C', 0x8003B41C, 'ctx->r8', 0),
-                                  ('func_80038D6C', 0x8003AF64, 'MEM_H(0, (gpr)(int32_t)0x800986C8)', 0)]:
+    for name, pc, rank, count in [('func_800583B8', 0x80057830, 'MEM_H(0x1A, ctx->r29)', 1)]:
         hook(name, pc, f'extern void lambo_field_rank_text(uint8_t*, int, int); lambo_field_rank_text(rdram, {rank}, {count});')
     # The finish-sequence place text of func_80050860 is owned by guest/hud_dispatch.c.
     result.append('\n[[patches.instruction]]\nfunc = "func_8003CD84"\nvram = 0x8003CFC0\nvalue = 0\n')
     hook('func_8003CD84', 0x8003CFC0,
          'int place = MEM_H(0, (gpr)(int32_t)0x800986D8); ctx->r15 = place >= 1 && place <= 6 ? MEM_H(place * 2, (gpr)(int32_t)0x801EA164) : 0;')
-    result.append('\n[[patches.instruction]]\nfunc = "func_80038D6C"\nvram = 0x8003AFAC\nvalue = 0\n')
-    hook('func_80038D6C', 0x8003AFAC,
-         'int place = MEM_H(0, (gpr)(int32_t)0x800986C8); ctx->r12 = place >= 1 && place <= 6 ? MEM_H(place * 2, (gpr)(int32_t)0x801EA164) : 0;')
     return '\n'.join(result)

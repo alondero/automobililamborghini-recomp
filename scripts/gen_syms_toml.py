@@ -299,13 +299,11 @@ SPLIT_MERGES = {
     # the link (TRACKER #58: un-split + emit it real next). The state=7 store is UNCONDITIONAL after the
     # jal's, so the stubbed callee does not block the 6->7 advance.
     "func_800030F8": (0x2F20, ["func_80003258", "func_80005398", "func_80005418", "func_8000577C", "func_80005A24"]),
-    # boot_pad_apply_calibration (runtime 0x80005A24) is jal'd by the now-real func_800028D0 state
-    # dispatch. splat capped its dump size at 0x1BE4 (ending at func_80008208); it really runs to
-    # 0x80008E04 (docs/symbol_addrs.txt) -- size 0x27E0 -- absorbing the jump-table tail. With the
-    # short size it branched to 0x80007D8C/765C/762C ("branching outside"). func_80008208 IS an
-    # independent jal target (race loop) and stays a kept STUB, so we grow the head WITHOUT dropping
-    # it (the proven "grow head, keep tail stubbed" overlap pattern). Emitted via FORCE_EMIT below.
-    "boot_pad_apply_calibration": (0x27E0, []),
+    # boot_pad_apply_calibration (runtime 0x80005A24) is race setup, jal'd by func_800028D0's state
+    # dispatch. splat capped its dump size at 0x1BE4; it runs to its return at 0x80008200, whose
+    # delay slot is the last word -> size 0x27E4. The five split pieces inside it have no caller and
+    # are absorbed by the guest/race_setup.c replacement in decompilation.toml.
+    "boot_pad_apply_calibration": (0x27E4, []),
     # func_80075C60 (runtime 0x80075060) is osViSetMode -- verified from bytes (writes
     # __osViNext(D_8008D1A4)->modep(+0x8), state(+0x0)=1, control(+0xC)=modep->comRegs.ctrl(+0x4))
     # and from live gdb (W115, 2026-07-02): jal'd from osCreateScheduler (func_80074B90 @ splat
@@ -335,17 +333,11 @@ SPLIT_MERGES = {
     # (a self-contained 0x98 leaf), is un-stubbed alongside (removed from the race stubs list); the
     # other callee func_80081BBC is already HLE'd. TRACKER #58.
     "func_8008286C": (0x548, ["func_80082AEC", "func_80082C84"]),
-    # func_80011F70 (runtime 0x80011370) is the demo-race actor-system HEADER writer (sets D_800B69A8/
-    # AC/AE, the control fields the actor-table populator func_80038D6C reads). splat capped it at 0x30C
-    # (ending 0x8001167C); the body branches to runtime 0x80012268 (splat 0x80012E68) -> n64recomp
-    # "Unhandled branch ... at 0x8001139C to 0x80012268". Real body runs to the shared epilogue
-    # `jr $ra` at runtime 0x80012590, i.e. through 0x80012598 (func_80013198 is the NEXT function) ->
-    # size 0x80012598 - 0x80011370 = 0x1228. Absorbed tails func_8001227C, func_800125A8, func_80012DDC
-    # all have ZERO independent jal callers (verified). The lone interior jal target func_80012E7C
-    # (runtime 0x8001227C, jal'd 1x from func_80029DCC) overlaps the tail end -> kept as a force-stub
-    # (the proven "grow head, keep tail stubbed" overlap pattern, like boot_pad_apply_calibration's
-    # func_80008208). Pure-RDRAM, no COP0/MMIO. TRACKER #64 (state 7->8 demo-race actor table).
-    "func_80011F70": (0x1228, ["func_8001227C", "func_800125A8", "func_80012DDC"]),
+    # func_80011F70 (runtime 0x80011370) is the object spawner. splat capped it at 0x30C; the body ends
+    # with its return at 0x80012274, whose delay slot is the last word -> size 0xF0C. func_80012E7C
+    # starts at the next word and is a separate leaf with its own caller. The three dropped tails have
+    # no caller. guest/object_spawn.c replaces the body.
+    "func_80011F70": (0xF0C, ["func_8001227C", "func_800125A8", "func_80012DDC"]),
     # func_80083F70 (runtime 0x80083370) is the VALIDATOR -- the lone stubbed callee of the audio/object
     # registration gate func_8007A8A0 (runtime 0x80079CA0). The W89/W90 handoff claimed "7 of 9 gate
     # callees are stubs"; that was the +0xC00 SPLAT-SHIFT TRAP applied to its OWN list -- it listed the
@@ -438,20 +430,9 @@ SPLIT_MERGES = {
     # size (no-op) and does the part apply_merges can't: drop the absorbed tail. Pure-RDRAM,
     # no COP0/MMIO. TRACKER #64/#53.
     "func_80062854": (0x2B0, ["func_80062AF4"]),
-    # func_80009158 (runtime 0x80008558) is the per-frame ATTRACT/DEMO SUB-MODE SEQUENCER -- a pure-
-    # RDRAM zero-jal leaf (no COP0/MMIO) called UNCONDITIONALLY each states-7/8 frame by the game-logic
-    # SM func_800030F8 (runtime jal 0x80008558 @ 0x80002B80 -- its ONLY caller by ROM jal scan). Its asm
-    # is dominated by the attract sub-mode cell D_800CE6AA (48 refs) plus reads of D_800CE6B4 (demo
-    # mode=4), D_800CE6A4, D_800CE7AC, D_800CE808, D_800CE818 and writes to D_800986D8/D_800A5EE8.
-    # splat split the ONE function into THREE pieces (0x7C8 + 0x1A0 + 0xA60 = 0x13C8, contiguous,
-    # syms lines 31-33); with the short 0x7C8 size it branched outside -> force-stubbed at the
-    # func_800030F8 merge (9a255ba, "tracked: un-split + emit real next" -- this is that un-split).
-    # Both absorbed tails (func_80009920, func_80009AC0) have ZERO independent jal callers (ROM scan).
-    # W114 context: the state-7 demo-LOAD path measured FAITHFUL on the port (identical idx/mode/tables
-    # vs ares; per-idx replay+track+sky DMA matches the ROM's own file table at 0x899C0), so the
-    # remaining attract divergence suspects are the stubbed PER-FRAME arm callees -- this is the
-    # largest (0x13C8) and shallowest (depth 1). Removed from force_stub.txt + FORCE_EMIT'd (it is
-    # race-`ignored`). TRACKER #53/#54.
+    # func_80009158 (runtime 0x80008558) is the catch-up pace control, called once a frame by
+    # func_800030F8. splat split it into three contiguous pieces; neither tail has a caller.
+    # guest/pace_control.c replaces the body.
     "func_80009158": (0x13C8, ["func_80009920", "func_80009AC0"]),
     # func_800152BC (runtime 0x800146BC) is the SECOND unconditional per-frame callee of the states-7/8
     # game-logic SM func_800030F8 (runtime jal 0x800146BC @ 0x80002B98 -- its ONLY caller by ROM jal
@@ -763,10 +744,7 @@ def parse_force_stub_file(path):
 # reference" diagnostics, then verified to NOT branch-outside (those go to force_stub.txt
 # instead). Empty today: the one referenced-ignored function found so far (func_80073F90)
 # branches outside its own claimed range here, so it is force-stubbed, not emitted.
-FORCE_EMIT = [
-    "boot_pad_apply_calibration",  # jal'd by real func_800028D0; merged to 0x27E0 (see SPLIT_MERGES)
-    "func_80009158",  # per-frame attract sub-mode sequencer; race-`ignored`; merged to 0x13C8 (see SPLIT_MERGES)
-]
+FORCE_EMIT = []
 
 # Present-in-dump functions whose REAL body is replaced by a NATIVE implementation in
 # recomp/src/libultra_stubs.c (bare-name symbol, same pattern as the race-ignored SI bridge
@@ -825,13 +803,8 @@ text = "{ extern void lambo_car_card_draw(uint8_t*); lambo_car_card_draw(rdram);
 # func_80050860 are owned by guest/hud_dispatch.c. The dispatcher has no generated
 # hook here. docs/hud-dispatch-source.md describes its host seams.
 
-# Port option screens. The dispatcher's switch has no case for their ids, so
-# guest/native_options.c draws them here and rejoins at the switch's common end.
-# docs/native-options-menu.md.
-[[patches.hook]]
-func = "func_80038D6C"
-before_vram = 0x80038334
-text = "{ extern void native_options_frame(uint8_t*, recomp_context*); native_options_frame(rdram, ctx); if (ctx->r2) goto L_8003C16C; }"
+# Port option screens are drawn by a call in guest/menu_screens.c, before the
+# original screen switch. docs/native-options-menu.md.
 
 # Native, session-only cheats. Evidence and contracts: docs/cheats.md.
 # Setup-menu direction gates, after masking saved progress with 0x2. The
@@ -986,14 +959,9 @@ func = "func_80036854"
 before_vram = 0x80035C54
 text = "{ extern void lambo_rt_probe_sun_art(uint8_t*); lambo_rt_probe_sun_art(rdram); extern unsigned lambo_rain_active(uint8_t*); if (lambo_rain_active(rdram)) return; }"
 
-# Capture after each camera calculation even when the flare is not submitted
-# (two-player/city views). Emitter spans are diagnostic PC/cursor provenance,
+# guest/race_camera.c captures after each camera calculation, even when the flare is not
+# submitted (two-player/city views). Emitter spans are diagnostic PC/cursor provenance,
 # never runtime caster/receiver admission. Layout/lifetime: docs/rt-shadows.md.
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80035C40
-text = "{ extern void lambo_rt_probe_sun_art(uint8_t*); lambo_rt_probe_sun_art(rdram); }"
-
 # Rain producers use the same fenced task slots. The road and spray seams are
 # guest calls in guest/scene_builder.c; the camera seams are guest calls in
 # guest/game_flow.c. Source witnesses and failure behavior: docs/rain.md.
@@ -1076,17 +1044,9 @@ func = "func_800102D8"
 before_vram = 0x8001025C
 text = "{ extern void lambo_sky_extend_panorama(uint8_t*); lambo_sky_extend_panorama(rdram); }"
 
-# Track Lab v0 -- apply a guarded, same-size PVS correction after the stock track
-# loader has populated the active context. Companion disassembly labels this point
-# 0x80006C94; the whole-ROM recomp uses runtime addresses (splat - 0xC00), hence
-# 0x80006094 here. The preceding runtime instruction at 0x80006090 stores the newly
-# loaded 0x80251800 context in D_80098238. Applying here keeps the stock downstream
-# initialization authoritative and never replaces geometry, navigation, or collision.
-# Then discard rain geometry cached from the previous track; docs/rain.md.
-[[patches.hook]]
-func = "boot_pad_apply_calibration"
-before_vram = 0x80006094
-text = "{ extern void lambo_track_patch_on_track_loaded(uint8_t*); lambo_track_patch_on_track_loaded(rdram); extern void lambo_wdc_on_track_loaded(uint8_t*); lambo_wdc_on_track_loaded(rdram); extern void lambo_rain_invalidate(void); lambo_rain_invalidate(); }"
+# Track Lab, WDC collision and the rain cache react to a loaded track through a
+# guest call in guest/race_setup.c, right after it stores the 0x80251800 context
+# in D_80098238. Contract: docs/race-setup-source.md.
 
 # The optional WDC carousel wraps the original arrow callbacks and map draw.
 # Standalone authoring packages may still replace these three entry hooks.
@@ -1189,97 +1149,10 @@ text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); c
 # Issue #78 — 3P/4P per-quadrant HUD text anchors are sent by guest/hud_dispatch.c.
 
 # Sense of speed -- opt-in chase-camera + FOV knobs (graphics.json keys
-# "camera_distance_scale" / "camera_height" / "camera_fov_add"; defaults are exactly
-# the ROM's values, so stock presentation is unchanged unless configured). Natives in
-# src/lambo_camera.cpp return IEEE float bits; hooks overwrite the register holding an
-# authored value just before its consuming instruction.
-#
-# The LIVE race camera is func_80032450's L_800324C8 path (verified live: the classic
-# chase math at L_800320xx and the view-matrix builder at 0x800323CC never run in a
-# warped race -- a LAMBO_CAM_TRACE probe there never fires):
-#   eye.x/z = car + viewdir * (per-player s16 distance, e.g. 900)
-#             -- distance consumer mul.s at 0x80032708 -> scale site R
-#   eye.y   = track-anchor table entry + 300.0
-#             -- height adder add.s at 0x80032780 -> height site 1
-# DISTANCE is therefore a SCALE knob: every site that multiplies an authored camera
-# distance into an eye offset rescales it in place (ctx->fX already holds the authored
-# value when the hook runs). Sites:
-#   R   0x80032708 mul.s f8 = dist * dirX     (the live race path)
-#   1-3 0x800320E4/0x80032124/0x800321F8      (func_80032450 chase paths; dormant in
-#                                              races but kept consistent for any mode
-#                                              that wakes them)
-#   4   0x80031E80 c.lt.s follow-dist compare (mode-transition key; scaled to match)
-#   5/6 boot_pad_apply_calibration 0x80007CF4/0x80007D4C (demo/attract camera,
-#                                              absolute eye = car - dir*900)
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80032708
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f6.u32l = lambo_camera_scale_bits((uint32_t)ctx->f6.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x800320E4
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f6.u32l = lambo_camera_scale_bits((uint32_t)ctx->f6.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80032124
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f16.u32l = lambo_camera_scale_bits((uint32_t)ctx->f16.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x800321F8
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f18.u32l = lambo_camera_scale_bits((uint32_t)ctx->f18.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80031E80
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f6.u32l = lambo_camera_scale_bits((uint32_t)ctx->f6.u32l, rdram); }"
-
-[[patches.hook]]
-func = "boot_pad_apply_calibration"
-before_vram = 0x80007CF4
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f18.u32l = lambo_camera_scale_bits((uint32_t)ctx->f18.u32l, rdram); }"
-
-[[patches.hook]]
-func = "boot_pad_apply_calibration"
-before_vram = 0x80007D4C
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f4.u32l = lambo_camera_scale_bits((uint32_t)ctx->f4.u32l, rdram); }"
-
-# Race-camera HEIGHT: replaces the authored +300 constant (mtc1 $at,$f6 at
-# 0x80032774) right before its add.s consumer.
-# Sense of speed -- opt-in chase-camera + FOV knobs (graphics.json keys
 # "camera_distance_scale" / "camera_height_scale" / "camera_fov_add"; defaults are
-# exactly the ROM's behaviour, so stock presentation is unchanged unless configured).
-# Natives in src/lambo_camera.cpp rescale an authored value in place just before its
-# consuming instruction.
-#
-# The LIVE race camera is func_80032450's gate==0 body (verified empirically with
-# first-arrival route tracing; the flag!=0 table path and the legacy chase math never
-# run during gameplay):
-#   eye.x   = carX - dirX * dist   -- dist consumer mul.s at 0x80033E5C
-#   eye.z   = carZ - dirZ * dist   -- dist consumer mul.s at 0x80033ED8
-#             (dist = per-player s16 at 0x800A2D28[i], e.g. 900)
-#   eye.y   = carY + heightParam   -- consumer add.s at 0x80034A08
-#             (heightParam = per-camera-mode table s16, float-converted in $f4)
-# The demo/attract camera (boot_pad_apply_calibration) uses an absolute eye =
-# car - dir*900; its mul.s consumers take the same distance scale so both camera
-# families respond consistently, as do func_80032450's dormant chase paths and its
-# follow-distance compare keyed on the same 900.
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80033E5C
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f16.u32l = lambo_camera_scale_bits((uint32_t)ctx->f16.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80033ED8
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f16.u32l = lambo_camera_scale_bits((uint32_t)ctx->f16.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80034A08
-text = "{ extern unsigned int lambo_camera_height_bits(unsigned int, uint8_t*); ctx->f4.u32l = lambo_camera_height_bits((uint32_t)ctx->f4.u32l, rdram); }"
+# exactly the ROM's behaviour). The authored distance and height pass through named
+# guest calls in guest/race_camera.c and guest/race_setup.c. Natives stay in
+# src/lambo_camera.cpp; contracts: docs/race-camera-source.md.
 
 # Remember player one's name across launches. The name editor owns four one-based,
 # 13-byte buffers at 0x800A4819 + driver*13 (12 chars + NUL); player one is therefore
@@ -1372,16 +1245,6 @@ UNSTUB = [
     # only because splat truncated it (see its SPLIT_MERGES entry). Merged to 0x1098; emit the
     # real body. TRACKER #32.
     "func_8004AFD8",
-    # func_80011F70 (runtime 0x80011370) is the demo-race actor-system HEADER writer: it sets the
-    # control fields just below the actor pointer table (D_800B69A8/AC/AE) that the actor-table
-    # populator func_80038D6C READS (8 refs in its asm) to drive its populate loop. While stubbed
-    # (empty body) the header stayed 0, so func_80038D6C's populate never ran and the actor table
-    # 0x800B69B0 stayed NULL -> func_80014390 SIGSEGV'd dereferencing a null table entry at state 7
-    # (the demo-race attract scene). Its asm (asm/race_full_functions/func_80011F70.s, size 0x30C) is
-    # pure RDRAM stores + a clean `jr $ra`, no COP0/MMIO/jal -> safe to recompile. Called from the
-    # state-7 handler boot_pad_apply_calibration (runtime 0x80006A30) BEFORE the func_80014390 read.
-    # TRACKER #64 (state 7->8 demo-race crash).
-    "func_80011F70",
     # func_800152BC (runtime 0x800146BC): second unconditional per-frame callee of the states-7/8
     # game-logic SM func_800030F8; race-`stubs` only because splat over-split it (see its
     # SPLIT_MERGES entry, W114). Merged to 0xBD4; emit the real body. TRACKER #53/#54.
@@ -2081,13 +1944,15 @@ def main():
     # Replacement-absorbed carvings are inventory records for bytes owned by an ignored source
     # replacement. They must not decode as standalone machine-code bodies, so they are ignored
     # rather than stubbed or emitted even when the older race recipe lists them as stubs.
-    race_stubs = [n for n in race_stubs if n not in replacement_absorbed]
+    # The replaced heads are ignored for the same reason: a stub would hide the guest source.
+    replaced = load_guest_source_replacements()
+    race_stubs = [n for n in race_stubs if n not in replacement_absorbed and n not in replaced]
     race_ignored = [n for n in parse_race_name_list(RACE_TOML, "ignored") if n in present]
     race_stubs += [n for n in extra_stub if n in present and n not in race_stubs]
     race_ignored += [n for n in extra_ignore if n in present and n not in race_ignored]
     race_ignored += [n for n in NATIVE_OVERRIDES if n in present and n not in race_ignored]
     # Replaced by readable MIPS source in guest/, built by CMake.
-    race_ignored += load_guest_source_replacements()
+    race_ignored += [n for n in replaced if n not in race_ignored]
     race_ignored += [n for n in replacement_absorbed if n not in race_ignored]
     force = list(FORCE_STUB)
     if FORCE_STUB_FILE.exists():

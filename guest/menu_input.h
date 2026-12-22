@@ -42,9 +42,10 @@ typedef struct {
     MenuS16 history[16];
     MenuItem *items;
     MenuS16 item, next_item, transition, highlight;
-    MenuS16 unknown_34, screen_delta, highlight_delta, unknown_3a;
-    MenuS16 left, top, right, bottom;
-    MenuU8 unknown_44[10];
+    MenuS16 logo, screen_delta, highlight_delta, logo_delta;
+    MenuS16 left, top, right, bottom;             /* the panel moves to these */
+    MenuS16 shown_left, shown_top, shown_right, shown_bottom;
+    MenuS16 title_timer;
     MenuS16 port, typing, cursor_x, cursor_y, character, target_x, target_y, name_length;
 } MenuState;
 
@@ -54,6 +55,7 @@ _Static_assert(__builtin_offsetof(MenuItem, neighbor) == 0x10, "menu item links"
 _Static_assert(__builtin_offsetof(MenuItem, x) == 0x0c, "menu item position");
 _Static_assert(__builtin_offsetof(MenuItem, label) == 0x18, "menu item words");
 _Static_assert(__builtin_offsetof(MenuState, items) == 0x28, "menu item pointer");
+_Static_assert(__builtin_offsetof(MenuState, shown_left) == 0x44, "drawn panel");
 _Static_assert(__builtin_offsetof(MenuState, port) == 0x4e, "menu input port");
 _Static_assert(__builtin_offsetof(MenuState, name_length) == 0x5c, "name cursor");
 

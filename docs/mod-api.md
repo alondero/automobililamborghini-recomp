@@ -120,6 +120,8 @@ configuration with a `printf` hook immediately before each call; generated C
 is rebuilt, not edited. The headless [scenario](../scenarios/mod-pool-callers.json)
 uses `recordings/menu-to-race-smoke.jsonl`. It runs with the ordinary executable;
 the diagnostic build is needed only to collect the dynamic reset counts.
+[Race setup](race-setup-source.md) is guest source now, so its first site is traced
+at the entry of `func_80011710` while the state is 7.
 The recorded run consumed 1272/1272 frames, reached state 8 and produced:
 
 | Call site | Generated caller | Dispatcher states with a direct call path | Observed state at reset |
@@ -131,7 +133,8 @@ The recorded run consumed 1272/1272 frames, reached state 8 and produced:
 The state-to-function map comes from dispatcher `func_800028D0` and its USA
 jump table at `0x8008D610`. `func_800389A4` is entered through the initializers
 `func_80038BD8`, `func_80038C88`, `func_80038CD4` and `func_80038D20`.
-`func_8003CD84` also has paths through `func_80038D6C` and the state-13 results
+`func_8003CD84` also has paths through `func_80038D6C` (now
+`guest/menu_screens.c`) and the state-13 results
 initializer `func_8004DCC0`. These are direct-call reachability sets, not a
 measurement of every menu choice. The state-8 updater `func_800030F8` has no
 stock direct-call path to a reset caller. No resets occurred after race entry

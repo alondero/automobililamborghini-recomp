@@ -85,10 +85,10 @@ highlight and panel animation are the game's own.
 
 - OPTIONS (screen 4) gets a longer item list in the START screen's two-column
   grid. Its ROM drawing case is unchanged.
-- The new screens use ids 32 to 36. The dispatcher `func_80038D6C` has no case
-  for them. A generated hook at `0x80038334`, just before its switch, calls
-  `native_options_frame()` and jumps to the switch's common end when that drew a
-  screen. The hook text is in `scripts/gen_syms_toml.py`.
+- The new screens use ids 32 to 36. The original dispatcher `func_80038D6C` has no
+  case for them. Its source, [guest/menu_screens.c](../guest/menu_screens.c),
+  calls `native_options_frame()` before the switch and returns when that drew a
+  screen.
 - Opening a screen and DONE use the ROM's own functions, `func_800383A8` and
   `0x8003EACC`, so history works as it does elsewhere. The ROM's per-screen
   Back table has no entry past its last screen, so

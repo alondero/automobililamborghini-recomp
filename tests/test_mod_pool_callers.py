@@ -31,7 +31,10 @@ def evidence():
         functions = {f["name"]: f for s in tomllib.load(source)["section"] for f in s["functions"]}
     with (ROOT / "lamborghini.us.toml").open("rb") as source:
         patches = tomllib.load(source)["patches"]
-    return rom, functions, set(patches["stubs"]) | set(patches["ignored"])
+    with (ROOT / "decompilation.toml").open("rb") as source:
+        replaced = {entry["symbol"] for entry in tomllib.load(source)["replacement"]}
+    # Guest source keeps the calls of the body it replaces, so its edges count.
+    return rom, functions, (set(patches["stubs"]) | set(patches["ignored"])) - replaced
 
 
 def word(rom, address):

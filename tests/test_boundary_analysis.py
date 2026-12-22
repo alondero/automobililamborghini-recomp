@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct
 import tempfile
+import tomllib
 import unittest
 
 from tools.boundary_analysis import (
@@ -226,10 +227,21 @@ class BoundaryEvidenceTests(unittest.TestCase):
         self.assertTrue(voice_handler["materialized_pointer_refs"])
 
     def test_overlap_entry_has_an_independent_direct_caller(self):
+        evidence = self.evidence("func_80037780")
+        self.assertIn(0x80016FD0, evidence["direct_jal_callers"])
+        self.assertIn("func_80036854", evidence["containing_symbols"])
+        self.assertEqual(evidence["outside_static_targets"], [])
+
+    def test_brake_light_part_builder_is_a_separate_emitted_leaf(self):
+        # An oversized func_80011F70 used to cover this leaf, so it was stubbed
+        # and braking cars never got the part that times their brake latch.
         evidence = self.evidence("func_80012E7C")
         self.assertEqual(evidence["direct_jal_callers"], [0x80029320])
-        self.assertIn("func_80011F70", evidence["containing_symbols"])
+        self.assertEqual(evidence["containing_symbols"], [])
         self.assertEqual(evidence["outside_static_targets"], [])
+        self.assertEqual(evidence["terminal_epilogue"]["kind"], "leaf_return")
+        config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
+        self.assertNotIn("func_80012E7C", config["patches"]["stubs"] + config["patches"]["ignored"])
 
     def test_stored_address_scan_distinguishes_struct_fields_and_jump_tables(self):
         struct_refs = self.evidence("func_8003E698")["stored_address_refs"]

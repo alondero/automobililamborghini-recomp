@@ -13,7 +13,7 @@ original request stream. Wheelspin feedback is not implemented.
 ## Ownership and evidence
 
 The human-driving branch in [vehicle_update.c](../guest/vehicle_update.c) calls
-`func_80028250`, then `func_8002622C`, then the read-only observer (kind 3).
+`func_80028250` (`guest/route_progress.c`), then `func_8002622C`, then the read-only observer (kind 3).
 The observer runs synchronously on the game thread, once per execution of that
 branch, rather than on interpolated render frames. It neither modifies guest
 RAM nor calls the original motor setter. Guest-updater parity compares the

@@ -14,6 +14,11 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 SITES = {0x800062D8: "boot_pad_apply_calibration",
          0x80037E1C: "func_800389A4", 0x8003C1CC: "func_8003CD84"}
+# Race setup is guest source, so no hook can go before its call. It is the only
+# caller with a direct path from dispatcher state 7
+# (tests/test_mod_pool_callers.py), so its site is reported at the reset's entry.
+RESET_ENTRY = ("func_80011710", 0x80010B10)
+RACE_SETUP_STATE = 7
 
 
 def trace_config(source):
@@ -26,9 +31,16 @@ def trace_config(source):
                              lambda _: f"{field} = {json.dumps(path)}", text, count=1)
         if count != 1:
             raise ValueError(f"missing input path: {field}")
+    replaced = {entry["symbol"] for entry in tomllib.loads(
+        (ROOT / "decompilation.toml").read_text(encoding="utf-8"))["replacement"]}
     for pc, function in SITES.items():
-        hook = ('{ extern int printf(const char*, ...); printf("[mod-pool-trace] caller='
-                + hex(pc) + r' state=%d\n", (int)MEM_H(0, (gpr)(int32_t)0x800CE6ACu)); }')
+        guard = ""
+        site = pc
+        if function in replaced:
+            function, pc = RESET_ENTRY
+            guard = f"if (MEM_H(0, (gpr)(int32_t)0x800CE6ACu) == {RACE_SETUP_STATE}) "
+        hook = ('{ extern int printf(const char*, ...); ' + guard + 'printf("[mod-pool-trace] caller='
+                + hex(site) + r' state=%d\n", (int)MEM_H(0, (gpr)(int32_t)0x800CE6ACu)); }')
         text += (f'\n[[patches.hook]]\nfunc = "{function}"\nbefore_vram = {pc:#x}\n'
                  f'text = {json.dumps(hook)}\n')
     return text

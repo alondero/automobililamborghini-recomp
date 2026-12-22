@@ -386,6 +386,7 @@ ctest --test-dir build -R "lambo_(menu_input_parity|menu_items_parity|native_opt
 ctest --test-dir build -R "lambo_hud_(blue_bar|dispatch_parity|bracket_pairing)"
 ctest --test-dir build -R "lambo_game_flow"
 ctest --test-dir build -R "lambo_vehicle_physics_parity"
+ctest --test-dir build -R "lambo_race_seams|lambo_(race_camera|race_setup|wall_collision|engine_update|track_triggers|object_spawn|vehicle_motion|pace_control|route_progress|menu_screens)_parity"
 ctest --test-dir build -R "lambo_car_card"
 ctest --test-dir build -R "lambo_steering_response"
 ctest --test-dir build -R "lambo_(controller_pak|startup_state_machine)"
