@@ -56,6 +56,8 @@ FAKE_GAME = textwrap.dedent(
     if capture and mode != "no_capture":
         Path(capture).parent.mkdir(parents=True, exist_ok=True)
         Path(capture).write_bytes(b"fake capture")
+        if os.environ.get("LAMBO_DL_RENDER_SCREENS"):
+            Path(capture + ".screen32.bmp").write_bytes(b"fake capture")
     Path(result_path).write_text(json.dumps(result), encoding="utf-8")
     raise SystemExit(0)
     '''
@@ -118,6 +120,16 @@ class ScenarioRunnerTests(unittest.TestCase):
         self.assertNotIn("LAMBO_MODERN_INPUT", environment)
         self.assertTrue((artifact / "capture" / "frame.bmp").is_file())
         self.assertEqual(json.loads((artifact / "runner-result.json").read_text())["failures"], [])
+
+    def test_menu_screen_that_was_never_drawn_fails(self) -> None:
+        document = {"schema": 1, "name": "screens", "expect": {"capture": True},
+                    "capture": {"path": "menu.bmp", "menu_screens": [32]}}
+        completed, _ = self.run_scenario(document)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        document["capture"]["menu_screens"] = [32, 33]
+        completed, _ = self.run_scenario_again(document)
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("menu screen 33 was not captured", completed.stdout)
 
     def test_incomplete_replay_fails_unless_explicitly_expected(self) -> None:
         (self.scenario_dir / "lap.jsonl").write_text("trace", encoding="utf-8")

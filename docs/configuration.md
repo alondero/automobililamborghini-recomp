@@ -262,7 +262,7 @@ most useful ones are:
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
 | `LAMBO_STEERING_TRACE` | Write one CSV row per player-one steering update to this path. |
 | `LAMBO_RACE_DL_DUMP`, `LAMBO_MENU_DL_TRACE`, `LAMBO_MENU_DL_DUMP` | Capture display-list diagnostics. |
-| `LAMBO_DL_INSPECT`, `LAMBO_DL_RENDER_STATE`, `LAMBO_DL_RENDER_OUT` | Inspect or capture the headless renderer. |
+| `LAMBO_DL_INSPECT`, `LAMBO_DL_RENDER_STATE`, `LAMBO_DL_RENDER_OUT`, `LAMBO_DL_RENDER_SCREENS` | Inspect or capture the headless renderer. |
 | `LAMBO_PAK_TRACE`, `LAMBO_INPUT_PROBE`, `LAMBO_CAR_TRACE` | Trace guest bridges. |
 | `LAMBO_FAKE_GPU` | Reproduce a graphics-driver advisory without changing the device. |
 | `LAMBO_CRASH_TEST`, `LAMBO_THREAD_TRACE` | Exercise crash and thread diagnostics. |

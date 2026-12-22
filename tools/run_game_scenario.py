@@ -107,6 +107,9 @@ def load_scenario(path: Path) -> dict[str, Any]:
         capture_path = Path(value)
         if capture_path.is_absolute() or ".." in capture_path.parts:
             raise ScenarioError("scenario.capture.path must stay inside the run artifact")
+        screens = capture.get("menu_screens", [])
+        if not isinstance(screens, list) or any(type(screen) is not int for screen in screens):
+            raise ScenarioError("scenario.capture.menu_screens must list menu screen ids")
         scenario["capture"] = capture
 
     scenario["expect"] = _dict(scenario.get("expect", {}), "scenario.expect")
@@ -307,6 +310,8 @@ def build_environment(scenario: dict[str, Any], runtime: dict[str, Any], artifac
             environment["LAMBO_DL_RENDER_STATE"] = str(capture["state"])
         if "every" in capture:
             environment["LAMBO_DL_RENDER_EVERY"] = str(capture["every"])
+        if capture.get("menu_screens"):
+            environment["LAMBO_DL_RENDER_SCREENS"] = "1"
     return environment
 
 
@@ -424,6 +429,9 @@ def evaluate(scenario: dict[str, Any], result: dict[str, Any], returncode: int |
         path = Path(capture.get("run_path", ""))
         if not path.is_file() or path.stat().st_size == 0:
             failures.append(f"capture was not written: {path}")
+        for screen in capture.get("menu_screens", []):
+            if not Path(f"{path}.screen{screen}.bmp").is_file():
+                failures.append(f"menu screen {screen} was not captured")
     for sequence in expected.get("rt_task_captures", []):
         capture = Path(scenario["diagnostics"]["task_capture_path"]) / f"task-{sequence}.json"
         try:

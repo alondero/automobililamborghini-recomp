@@ -123,7 +123,8 @@ and it would run fork code beside the ROM token.
 
 The Linux job fetches only the USA ROM through `ROM_ASSETS_REPO` and
 `ROM_ASSETS_PAT`, builds through `build.sh`, runs CTest, the headless
-runtime acceptance suite and the ROM-backed Python tests, deletes the ROM before packaging, and fails if the
+runtime acceptance suite, the ROM-backed Python tests and the options-menu
+evidence run, deletes the ROM before packaging, and fails if the
 raw ROM name appears in the archive. A successful run updates one PR comment
 with a nightly.link download for the seven-day validation artifact. The
 artifact is a convenience build, not a release and not a ROM distribution;
@@ -601,6 +602,15 @@ cmake --build build --target lambo_no_lod_row_benchmark -j 4
 It keeps the whole track in the CPU cache, so it bounds the possible saving
 rather than predicting in-game cost. See the
 [no_lod audit](no_lod_audit.md#14-addendum-2026-10-29-synthesized-row-caching-measured-not-adopted).
+
+## Feature evidence
+
+`python tools/show_feature.py --list` names the features that have a scenario, with
+the source files and page to read first. With a build and the USA ROM,
+`python tools/show_feature.py options-menu` runs the game headless to that feature,
+checks the result and joins its frames into one `evidence.png`. Attach that image to
+a pull request that changes the feature. To cover another feature, add a scenario
+and an entry in the script.
 
 ## End-to-end scenario
 

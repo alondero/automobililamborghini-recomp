@@ -79,6 +79,9 @@ jobs:
           python -c "from scripts.build_android import fetch_dependency; fetch_dependency('SDL')"
           python tools/run_host_tests.py --allow-skip 'Japan|both verified cartridges|WDC|NDK'
 
+      - name: Capture the options menu
+        run: python tools/show_feature.py options-menu
+
       - name: Remove ROM before packaging
         if: always()
         run: rm -f "$ROM_FILENAME"
@@ -100,6 +103,15 @@ jobs:
             echo "::error::Packaging aborted — raw ROM entered the validation artifact."
             exit 1
           fi
+
+      - name: Upload feature evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: feature-evidence
+          path: artifacts/features/**/evidence.png
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload validation artifact
         uses: actions/upload-artifact@v4

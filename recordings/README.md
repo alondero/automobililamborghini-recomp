@@ -29,5 +29,5 @@ medium, full and reversed deflections with neutral gaps. Run it with
 
 `native-options-walk.jsonl` opens OPTIONS and each of the port's screens from the
 START menu, steps choice and number rows with A, left and right, and leaves by
-Back and DONE. Its scenario checks the logged option values, not the picture. See
+Back and DONE. Its scenario checks the logged option values and saves a frame of each screen. See
 [Native option screens](../docs/native-options-menu.md).
