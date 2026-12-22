@@ -26,3 +26,8 @@ them. It is a transition/progress check, not a driven lap or sky-motion oracle.
 medium, full and reversed deflections with neutral gaps. Run it with
 `LAMBO_STEERING_TRACE` to record the steering chain per update; see
 [Steering response](../docs/steering.md). It is a mechanism trace, not a driven lap.
+
+`native-options-walk.jsonl` opens OPTIONS and each of the port's screens from the
+START menu, steps choice and number rows with A, left and right, and leaves by
+Back and DONE. Its scenario checks the logged option values, not the picture. See
+[Native option screens](../docs/native-options-menu.md).

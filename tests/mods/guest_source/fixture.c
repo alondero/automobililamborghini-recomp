@@ -6,9 +6,9 @@ typedef signed short s16;
 typedef unsigned int u32;
 __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
-extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void);
+extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void), func_80042270(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[9], returns[9];
+static unsigned entries[10], returns[10];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -17,6 +17,7 @@ static unsigned entries[9], returns[9];
 HOOK(func_8003F40C, 0)
 HOOK(func_8003F56C, 1)
 HOOK(func_800427D4, 2)
+HOOK(func_80042270, 9)
 __attribute__((retain, section(".recomp_hook.func_80019D20")))
 void enter_vehicle_update(void) { ++entries[3]; }
 __attribute__((retain, section(".recomp_hook.func_8002D37C")))
@@ -81,9 +82,10 @@ __attribute__((retain, section(".recomp_callback.*:recomp_on_init")))
 void verify_guest_patches(void) {
     const u32 addresses[] = {0x80098560,0x800a39d8,0x800ce6a6,0x800ce7e8,
                             0x800985c0,0x8013d490,0x8009873e,0x80098760,
-                            0x80098398,0x800b9814,0x80098830};
-    const unsigned sizes[] = {96,56,2,8,16,576,2,2,2,4,2};
-    u8 saved[766];
+                            0x80098398,0x800b9814,0x80098830,
+                            0x801eb324,0x800a39cc};
+    const unsigned sizes[] = {96,56,2,8,16,576,2,2,2,4,2,4,4};
+    u8 saved[774];
     const unsigned regions=sizeof(addresses)/sizeof(addresses[0]);
     _Static_assert(sizeof(addresses)/sizeof(addresses[0]) == sizeof(sizes)/sizeof(sizes[0]),
                    "each saved region needs its byte count");
@@ -118,6 +120,18 @@ void verify_guest_patches(void) {
     // human/AI processing is exercised later by the runner's warped race.
     func_80019D20(-1);
     int vehicle=H(0x80098398)==-1 && *(volatile u32*)0x800b9814==0x8013d2d8;
+    /* An empty item list still opens and closes the renderer's walk. Screen 1
+     * reads its list from 0x801eb324; the walk emits two commands. */
+    static const s16 no_items[16]={-1};
+    u32 commands[4]={0};
+    *(volatile u32*)0x801eb324=(u32)no_items;
+    *(volatile u32*)0x800a39cc=(u32)commands;
+    H(0x80098560)=1;
+    H(0x8009858e)=0;
+    H(0x80098590)=0x7f;
+    func_80042270();
+    int items=*(volatile u32*)0x800a39cc==(u32)commands+16 && H(0x8009858c)==0 &&
+        ((volatile u32*)commands)[3]==0x1818187f && entries[9]==1 && returns[9]==1;
     offset=0;
     for (unsigned i=0;i<regions;++i) {
         copy((u8*)addresses[i],saved+offset,sizes[i]);
@@ -125,7 +139,7 @@ void verify_guest_patches(void) {
     }
     int hooks=1;
     for (unsigned i=0;i<4;++i) hooks &= entries[i]==1 && returns[i]==1;
-    lambo_log_v1(right && left && menu && vehicle && hooks ?
+    lambo_log_v1(right && left && menu && vehicle && items && hooks ?
         "[guest-source-smoke] original calls, entry/return hooks and setting helper passed" :
         "[guest-source-smoke] FAILED");
 }

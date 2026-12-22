@@ -104,3 +104,12 @@ status = "behavioral"
 source = "guest/vehicle_physics.c"
 documentation = "docs/vehicle-physics-source.md"
 verification = "8,856 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80042270"
+label = "Menu item renderer"
+unit = "menu-items"
+status = "behavioral"
+source = "guest/menu_items.c"
+documentation = "docs/native-options-menu.md"
+verification = "3,840 deterministic ROM-oracle frames"

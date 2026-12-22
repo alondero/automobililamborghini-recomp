@@ -8,6 +8,7 @@ typedef unsigned char MenuU8;
 typedef signed short MenuS16;
 typedef unsigned short MenuU16;
 typedef signed int MenuS32;
+typedef unsigned int MenuU32;
 
 typedef struct {
     MenuU16 buttons;
@@ -15,13 +16,24 @@ typedef struct {
     MenuU8 unknown_04[2];
 } MenuPad;
 
+/* What an item draws. A negative kind ends a screen's item list. */
+enum menu_item_kind {
+    MENU_ITEM_TEXT = 0,         /* value plate; never selectable */
+    MENU_ITEM_BUTTON = 1,       /* 96-pixel plate */
+    MENU_ITEM_UP = 2, MENU_ITEM_DOWN = 3, MENU_ITEM_LEFT = 4, MENU_ITEM_RIGHT = 5,
+    MENU_ITEM_SMALL_BUTTON = 6  /* 56-pixel plate */
+};
+
 typedef struct {
-    MenuS16 unknown_00;
-    MenuS16 availability;
+    MenuS16 kind;
+    MenuS16 availability; /* negative: greyed and skipped; else its own index */
     void (*activate)(void);
-    MenuU8 unknown_08[8];
+    volatile MenuS16 *value;
+    MenuS16 x, y;          /* from the panel's centre line and top edge */
     MenuS16 neighbor[4]; /* up, down, left, right; -1 means no neighbor */
-    MenuU8 unknown_18[8];
+    /* Indices into menu_words. A text item with a nonzero label shows its value
+     * as a number; with a zero label it shows choice[*value]. */
+    MenuS16 label, choice[3];
 } MenuItem;
 
 typedef struct {
@@ -39,6 +51,8 @@ typedef struct {
 _Static_assert(sizeof(MenuPad) == 6, "menu pad stride");
 _Static_assert(sizeof(MenuItem) == 32, "menu item stride");
 _Static_assert(__builtin_offsetof(MenuItem, neighbor) == 0x10, "menu item links");
+_Static_assert(__builtin_offsetof(MenuItem, x) == 0x0c, "menu item position");
+_Static_assert(__builtin_offsetof(MenuItem, label) == 0x18, "menu item words");
 _Static_assert(__builtin_offsetof(MenuState, items) == 0x28, "menu item pointer");
 _Static_assert(__builtin_offsetof(MenuState, port) == 0x4e, "menu input port");
 _Static_assert(__builtin_offsetof(MenuState, name_length) == 0x5c, "name cursor");
@@ -55,4 +69,16 @@ extern double lambo_get_menu_stick_sensitivity(void);
 extern void func_80066F84(MenuS32, float, MenuS32, MenuS32, MenuS32);
 extern void func_8003CD84(void);
 void func_800427D4(void);
+
+/* Item renderer, guest/menu_items.c. */
+typedef struct { MenuU32 w0, w1; } MenuGfx;
+extern MenuGfx *volatile menu_gfx;
+extern MenuItem *volatile menu_screen_items[];
+extern const char *volatile menu_words[];
+extern void func_8004A25C(MenuS32 label, MenuS32 width, MenuS32 x, MenuS32 y, MenuS32 availability);
+extern void func_8004AC90(MenuS32 choice0, MenuS32 choice1, MenuS32 choice2, MenuS32 x, MenuS32 y, MenuS32 value);
+extern void func_8004AFD8(MenuS32 direction, MenuS32 x, MenuS32 y, MenuS32 availability);
+extern void func_8004DB08(MenuS32 value, MenuS32 digits, MenuS32 trim);
+extern void func_8004A9B8(void);
+void func_80042270(void);
 #endif

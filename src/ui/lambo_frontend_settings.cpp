@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "lambo_config.h"
+#include "lambo_setting_choices.h"
 #include "lambo_settings_revision.h"
 #include "lambo_frontend_settings.h"
 #include "lambo_cheats.h"
@@ -27,35 +28,6 @@ GraphicsConfig seeded_graphics;
 constexpr uint32_t kKeepGraphicsChoices = 0;
 constexpr uint32_t kLowHardwarePreset = 1;
 
-// Common desktop resolutions for the windowed-mode size picker (16:9 plus
-// legacy 16:10/4:3 favourites). The resolved size stays in graphics.json
-// (window_width/window_height) exactly as before; the picker only writes it.
-struct WindowPreset { uint32_t value; int width; int height; };
-constexpr WindowPreset kWindowPresets[] = {
-    {0, 640, 360}, {1, 1280, 720}, {2, 1600, 900}, {3, 1920, 1080},
-    {4, 2560, 1440}, {5, 3840, 2160}, {6, 1280, 800}, {7, 1920, 1200},
-    {8, 1280, 960}, {9, 1600, 1200}, {10, 1920, 1440},
-};
-constexpr uint32_t kWindowPresetCustom = uint32_t(std::size(kWindowPresets));
-
-// The picker stores its disabled state by schema index but the save path and
-// the seed both match on value, so the two must stay aligned.
-constexpr bool window_preset_values_match_positions() {
-    for (size_t i = 0; i < std::size(kWindowPresets); ++i) {
-        if (kWindowPresets[i].value != i) return false;
-    }
-    return true;
-}
-static_assert(window_preset_values_match_positions(),
-    "a window preset value no longer matches its position in kWindowPresets");
-
-uint32_t window_preset_from_size(int width, int height) {
-    for (const auto& preset : kWindowPresets) {
-        if (preset.width == width && preset.height == height) return preset.value;
-    }
-    return kWindowPresetCustom;
-}
-
 // Index of a picker's entry in the registered schema, resolved by value.
 // update_enum_option_disabled takes an index, so reordering kWindowPresets
 // would otherwise silently disable the wrong row. Throws if the schema and the
@@ -70,66 +42,12 @@ size_t window_preset_option_index(const Config& page, uint32_t value) {
     throw std::runtime_error("window size preset is missing from the picker schema");
 }
 
-// Track detail is one choice over two saved keys: no_lod (the master switch) and
-// no_lod_circuit (six entries). A hand-edited circuit list matches neither named
-// level. graphics.json is only read at startup, so such a list is known when the
-// page is built: Custom is offered then, and picking it again restores the list.
-// Nothing changes the list to an unnamed one later. If something did, the page would
-// show no level as selected, and would write nothing until the player picks one.
-enum class TrackDetail : uint32_t { Original, Enhanced, Maximum, Custom };
-constexpr std::array<bool, 6> kEnhancedCircuits{true, true, true, false, false, false};
-constexpr std::array<bool, 6> kMaximumCircuits{true, true, true, true, true, true};
-
-std::array<bool, 6> saved_circuits() {
-    std::array<bool, 6> circuits{};
-    for (int i = 0; i < 6; ++i) circuits[i] = lambo::config::no_lod_circuit(i);
-    return circuits;
-}
-
-bool is_custom(const std::array<bool, 6>& circuits) {
-    return circuits != kEnhancedCircuits && circuits != kMaximumCircuits;
-}
-
-TrackDetail track_detail() {
-    if (!lambo::config::no_lod()) return TrackDetail::Original;
-    const auto circuits = saved_circuits();
-    if (circuits == kEnhancedCircuits) return TrackDetail::Enhanced;
-    if (circuits == kMaximumCircuits) return TrackDetail::Maximum;
-    return TrackDetail::Custom;
-}
-
-void set_track_detail(TrackDetail detail, const std::array<bool, 6>& custom) {
-    // Original leaves the list alone: the master switch already disables it.
-    if (detail != TrackDetail::Original) {
-        const auto& circuits = detail == TrackDetail::Enhanced ? kEnhancedCircuits :
-            detail == TrackDetail::Maximum ? kMaximumCircuits : custom;
-        for (int i = 0; i < 6; ++i) lambo::config::set_no_lod_circuit(i, circuits[i]);
-    }
-    lambo::config::set_no_lod(detail != TrackDetail::Original);
-}
-
-// Named draw distances. The saved draw_distance multiplier may hold any other
-// number; Custom then works as it does for Track detail.
-struct DrawDistancePreset { uint32_t value; const char* key; const char* name; double scale; };
-constexpr DrawDistancePreset kDrawDistances[] = {
-    {0, "Original", "Original", 1.0}, {1, "Far", "Far", 1.5},
-    {2, "VeryFar", "Very far", 3.0}, {3, "Unlimited", "Unlimited", 0.0},
-};
-constexpr uint32_t kDrawDistanceCustom = uint32_t(std::size(kDrawDistances));
-
-uint32_t draw_distance_choice() {
-    const double scale = lambo::config::global_draw_distance();
-    for (const auto& preset : kDrawDistances)
-        if (preset.scale == scale || (preset.scale == 0.0 && scale < 0.0)) return preset.value;
-    return kDrawDistanceCustom;
-}
-
-void set_draw_distance_choice(uint32_t choice, double custom) {
-    double scale = custom;
-    for (const auto& preset : kDrawDistances)
-        if (preset.value == choice) scale = preset.scale;
-    lambo::config::set_global_draw_distance(scale);
-}
+// Named choices are shared with the game's OPTIONS screens. graphics.json is only
+// read at startup, so a hand-edited value is known when the page is built: Custom
+// is offered then, and picking it again restores it. Nothing changes a value to an
+// unnamed one later. If something did, the page would show no level as selected,
+// and would write nothing until the player picks one.
+using namespace lambo::choices;
 
 // Multipliers are stored as 1.0 = original and shown as 100%. Rounding only
 // removes binary noise (0.65 * 100); it does not snap a hand-edited value.

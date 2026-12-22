@@ -14,8 +14,9 @@ owned by the port.
 
 Open settings with F1 or the Toggle Menu binding. Its defaults are Escape on keyboard and
 the controller menu button. The same overlay is rendered in fullscreen. It is the only
-settings surface: the Windows build has no native menu bar, so every option below is
-reached here. Inside it the keyboard defaults are Return to accept, F2 to go back, F to
+complete settings surface: the Windows build has no native menu bar, so every option below
+is reached here. The game's own OPTIONS screens offer [the main ones](native-options-menu.md)
+and share the same saved values. Inside it the keyboard defaults are Return to accept, F2 to go back, F to
 apply, and F3/F4 to switch tabs. On a controller the D-pad or left stick moves focus,
 South (A) accepts, West (X) goes back, and the shoulder buttons switch tabs. Menu actions
 use the same controller profile the overlay opens with, so a pad can open and navigate the

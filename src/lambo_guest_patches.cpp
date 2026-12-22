@@ -45,6 +45,9 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000054, lambo_hud_blue_bar_removed},
         {0x8f000058, lambo_flow_seam},
         {0x8f00005c, lambo_flow_fov},
-        {0x8f000060, lambo_flow_sky_visible}, {0, nullptr}};
+        {0x8f000060, lambo_flow_sky_visible},
+        {0x8f000064, lambo_option_value},
+        {0x8f000068, lambo_option_available},
+        {0x8f00006c, lambo_option_step}, {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }
