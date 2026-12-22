@@ -79,6 +79,50 @@ The runtime in `miyoo/` comes from
 its Dr. Mario 64 port. Its licence is `miyoo/LICENSE.miyoo64`. Changes made
 here are under this repository's licence.
 
+## Performance work
+
+The game runs its logic 30 times a second, so one frame has 33.3 ms. Three
+changes cut the work per frame. None of them changes the picture or the game.
+
+- **Registers.** `scripts/opt_miyoo_recomp.py` runs after N64Recomp. It works
+  out which MIPS registers each function really passes to its callers and
+  callees, and turns the rest into C locals. Registers are 32 bits wide here.
+  The ten libultra functions that need 64-bit registers are written by hand in
+  `miyoo/hh/hh_mips64.c`. The pass stops with an error on any statement it
+  does not know.
+- **Frame queue.** `miyoo/hh/gfx/gfx_frameq.h` records triangle draws, then
+  both cores draw them, each on its own rows. The order on every row is
+  unchanged.
+- **Span loops.** The game uses clamped textures with sizes such as 31x32.
+  They get a copy padded to a power of two, so the fast loops can draw them.
+  Draws without a depth test use the fast loops too. The present thread
+  applies gamma correction.
+
+These are **simulated** times for a 1.2 GHz Cortex-A7, from instruction counts
+under `qemu-arm` and a simple timing and cache model. They are **unverified**
+on a device. The model is not in this repository.
+
+| Scene | Main core before | Main core now | Second core now | Main core speedup |
+| --- | --- | --- | --- | --- |
+| Starting grid | 27.3 ms | 15.9 ms | 13.1 ms | 1.7x |
+| Mid race | 24.9 ms | 13.6 ms | 14.7 ms | 1.8x |
+
+On one core the total work fell less: from 32.8 to 27.0 ms in mid race. Much
+of the gain comes from using the second core. The recompiled game code fell
+from about 3 ms to 1.2 ms. It was never the main cost; the software renderer
+is.
+
+`LAMBO_STATEHASH` prints a hash of N64 memory and of the picture. The original
+and changed builds printed the same hashes at every sample compared: an arcade
+race to interrupt 6500 on the 32-bit PC build, the same race to interrupt 4000
+on the ARM build with two threads, and a Pro series race start to interrupt
+2900 on the ARM build. The doubled, gamma-corrected screen also matched in 23
+dumps.
+
+60 frames per second is not implemented. It needs a second, interpolated
+picture for each game step. By the same model, two pictures would take about
+26 ms of the 33.3 ms if both cores shared the work evenly.
+
 ## Build
 
 The build needs Linux or WSL, Python 3 with numpy, `cmake`, a host compiler,
@@ -93,7 +137,7 @@ miyoo/tools/build_miyoo.sh <build dir> <output zip>
 ~~~
 
 `setup.sh` builds N64Recomp at the commit in `miyoo/N64RECOMP_COMMIT`, checks
-the ROM, and writes the recompiled C into the build directory. That C is made
+the ROM, and writes the recompiled and optimized C into the build directory. That C is made
 from the ROM. Keep the build directory outside the repository.
 
 `build_miyoo.sh` cross-compiles, then refuses to make the zip unless the
@@ -140,6 +184,10 @@ PC build, set them in the environment.
 | `LAMBO_DUMP_FROM=<n>`, `LAMBO_DUMP_EVERY=<n>`, `LAMBO_DUMP_AT=<n>` | Limit which frames `LAMBO_DUMP` writes |
 | `LAMBO_INTRES=<pct>` | Render 3D at a percentage of native resolution |
 | `LAMBO_BILINEAR` | Toggle bilinear texture sampling in the software renderer (`1` on, `0` off) |
+| `LAMBO_FRAMEQ=0` | Draw each batch at once instead of queueing it for both cores (A/B test) |
+| `LAMBO_TEXPAD=0` | Do not pad clamped textures to a power of two (A/B test) |
+| `LAMBO_STATEHASH=<n>` | Print a hash of N64 memory and the picture every n frames |
+| `LAMBO_THREADS=1` | Use one core only |
 | `LAMBO_AUDIO=0` | Disable audio output |
 | `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
 | `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |
@@ -173,6 +221,8 @@ after it and is **unverified** on the device:
 
 `python -m unittest tests.test_miyoo_renderer` checks the gamma curve, the
 palette slots, the texture fold and the odd-row swap.
+`python -m unittest tests.test_opt_miyoo_recomp tests.test_miyoo_mips64`
+checks the register pass and the 64-bit functions.
 `python -m unittest tests.test_miyoo_joybus` checks the controller and
 Controller Pak answers, including malformed requests. The race and menu
 frames were compared by eye with `docs/images/releases/v0.9.0/race-stock.png`.
