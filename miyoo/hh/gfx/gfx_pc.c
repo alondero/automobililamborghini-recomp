@@ -5370,6 +5370,17 @@ extern int gfx_soft_cimg_32; /* the image holds RGBA8888 words, not RGBA5551 hal
 static uint32_t gfx_cpu_draw_sum SAVESTATE_EXCLUDE;
 static uint32_t gfx_cimg_sum(uint32_t addr) {
     const uint32_t *p = (const uint32_t *)hh_xa(addr);
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+    uint32x4_t s0 = vdupq_n_u32(1), s1 = vdupq_n_u32(2); /* each lane rotated by a bit, then the next word in */
+    for (int i = 0; i < 320 * 240 / 2; i += 8) {
+        s0 = veorq_u32(vsriq_n_u32(vshlq_n_u32(s0, 1), s0, 31), vld1q_u32(p + i));
+        s1 = veorq_u32(vsriq_n_u32(vshlq_n_u32(s1, 1), s1, 31), vld1q_u32(p + i + 4));
+    }
+    uint32_t w[8], h = 0;
+    vst1q_u32(w, s0); vst1q_u32(w + 4, s1);
+    for (int i = 0; i < 8; i++) h = (h ^ w[i]) * 2654435761u;
+    return h;
+#endif
     uint32_t a = 0, b = 0;
     for (int i = 0; i < 320 * 240 / 2; i += 2) { a += p[i] ^ (uint32_t)i; b = (b << 1 | b >> 31) ^ p[i + 1]; }
     return a ^ (b * 2654435761u);
@@ -5383,6 +5394,9 @@ void gfx_vi_cpu_draw(uint32_t fb) {
     const uint32_t sum = gfx_cimg_sum(hh_cimg_addr);
     if (sum == gfx_cpu_draw_sum) return;
     gfx_cpu_draw_sum = sum;
+#if defined(MIYOO)
+    { extern void gfx_miyoo_present_fence(void); gfx_miyoo_present_fence(); } /* the present thread reads the target */
+#endif
     gfx_soft_cimg_load(hh_cimg_addr, 320);
     if (cpudump && cpudump[0]) { /* LAMBO_CPUDRAWDUMP=<dir> (tests): each re-presented picture as <dir>/cd<vi>.ppm */
         extern void gfx_soft_dump_ppm(const char *path); extern u32 hh_vicount; char b[512];

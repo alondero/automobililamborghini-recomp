@@ -33,6 +33,7 @@ extern void port_log(const char *fmt, ...);
 #include <PR/gbi.h>
 #include "gfx_pc.h"
 #include "vi_gamma.h"
+#include "tex_pad.h"
 #include "gfx_cc.h"
 #include "gfx_rendering_api.h"
 
@@ -70,6 +71,9 @@ typedef struct {
     uint8_t nlev;       /* mip levels built at upload (GoldenEye): lev[0] = px, each half the last */
     uint16_t mw, mh;    /* lev[0]'s size: w x h, or the 2^n part of a 2^n + 1 LOD texture */
     const void *lev[7];
+    const void *pad;    /* a clamped texture's power-of-two copy, pw x ph (tex_pad); NULL: none */
+    uint16_t pw, ph;
+    bool pad_done;      /* tex_pad has looked at these texels */
 } SoftTex;
 static uint32_t sTexGen[MAX_TEXTURES] SAVESTATE_EXCLUDE; /* bumped whenever a texture's texels are (re)written: box row cache key */
 
@@ -226,7 +230,7 @@ static void mip_down(const void *src, int w, int h, bool is16, void *dst) {
         }
     }
 }
-static void build_mips(SoftTex *t) {
+static void mips_init(void) {
     if (gfx_soft_mips < 0) {
         const char *e = getenv("LAMBO_MIPS");
         gfx_soft_mips = !(e && e[0] == '0');
@@ -246,6 +250,9 @@ static void build_mips(SoftTex *t) {
         }
         sMipLin = sqrtf(sMipScale); /* exact for the whole and half steps (powers of two, sqrt 2 x them) */
     }
+}
+static void build_mips(SoftTex *t) {
+    mips_init();
     t->mw = (uint16_t)t->w; t->mh = (uint16_t)t->h;
     if (!gfx_soft_mips) return;
     int w = t->w, h = t->h;
@@ -326,6 +333,7 @@ static void gfx_soft_upload_texture(const uint8_t *buf, int width, int height, u
     }
     sTex[id].px = dst; sTex[id].is16 = is16; sTex[id].w = width; sTex[id].h = height; sTex[id].valid = true;
     sTex[id].nlev = 1; sTex[id].lev[0] = dst;
+    sTex[id].pad = NULL; sTex[id].pad_done = false;
     build_mips(&sTex[id]);
     sTexGen[id]++; /* box row cache key */
     { /* LAMBO_TEXDUMP=<dir>: every upload as RGB PPM + alpha PGM (debug). */
@@ -344,6 +352,29 @@ static void gfx_soft_upload_texture(const uint8_t *buf, int width, int height, u
     }
     PROF_END(PROF_TEX);
 }
+
+/* LAMBO_TEXPAD: the fast span loops read a texel at c & (size - 1) and so take power-of-two sizes only, but this game's
+ * tiles are 31x32, 17x17 and the like, clamped on the odd axis. Such a texture gets a copy with its last column (row)
+ * repeated up to the next power of two. Clamped to that size instead, a coordinate past the edge reads the same texel:
+ * the picture is unchanged (raster_tri_body keeps the real size for the texture scale). Made at the first draw, on the
+ * game thread. LAMBO_TEXPAD=0: off. */
+#define TEXPAD_MAX 64
+static int sTexPad SAVESTATE_EXCLUDE = -1;
+static void __attribute__((noinline)) tex_pad_make(SoftTex *t) {
+    if (!sTexPad || !t->px) return;
+    if (t->is16 || t->nlev > 1 || t->w > TEXPAD_MAX || t->h > TEXPAD_MAX) { t->pad_done = true; return; }
+    const int pw = tex_pad_size(t->w), ph = tex_pad_size(t->h);
+    if (pw == t->w && ph == t->h) { t->pad_done = true; return; }
+    if ((pw != t->w && t->wrap_s != WRAP_CLAMP) || (ph != t->h && t->wrap_t != WRAP_CLAMP)) return; /* (may change) */
+    t->pad_done = true;
+    const size_t bytes = ((size_t)pw * ph * 4 + 15u) & ~(size_t)15;
+    if (sArenaUsed + bytes > TEXARENA_SZ) return;
+    uint32_t *const d = (uint32_t *)&sTexArena[sArenaUsed];
+    sArenaUsed += bytes;
+    tex_pad_fill(d, pw, ph, (const uint32_t *)t->px, t->w, t->h);
+    t->pad = d; t->pw = (uint16_t)pw; t->ph = (uint16_t)ph;
+}
+static inline void tex_pad(SoftTex *t) { if (t->valid && !t->pad_done) tex_pad_make(t); }
 
 static void gfx_soft_set_sampler_parameters(int tile, bool linear, uint32_t cms, uint32_t cmt) {
     (void)linear;
@@ -586,7 +617,6 @@ static inline int32_t sat_i32(float f) {
     memcpy(&r, &t, sizeof r);
     return r;
 #endif
-    if (sSatI32 < 0) { const char *e = getenv("LAMBO_SATI32"); sSatI32 = !(e && e[0] == '0'); }
     if (!sSatI32) return (int32_t)f;
     return f != f ? 0 : f >= 2147483648.0f ? INT32_MAX : f <= -2147483648.0f ? INT32_MIN : (int32_t)f;
 }
@@ -608,11 +638,9 @@ static inline int32_t sat_i32(float f) {
 static int sNearW SAVESTATE_EXCLUDE = -1;
 /* LAMBO_PSHADE as gfx_pc's fog split needs it (the colour its cut corners take; raster_tri's pshade rule). */
 int gfx_soft_pshade_on(void) {
-    if (sPShade < 0) { const char *e = getenv("LAMBO_PSHADE"); sPShade = !(e && e[0] == '0'); }
     return sPShade;
 }
 int gfx_soft_nearw_on(void) {
-    if (sNearW < 0) { const char *e = getenv("LAMBO_NEARW"); sNearW = !(e && e[0] == '0'); }
     return sNearW;
 }
 #define ZQ_SCALE (65535.0f * 256.0f)
@@ -664,7 +692,6 @@ static inline int32_t to_fix16(float f) {
 static int sSpanWrap SAVESTATE_EXCLUDE = -1;
 static inline float wrap_far(float x, int period, int mode) {
     if (x <= 16000.0f && x >= -16000.0f) return x;
-    if (sSpanWrap < 0) { const char *e = getenv("LAMBO_SPANWRAP"); sSpanWrap = !(e && e[0] == '0'); }
     if (!sSpanWrap || mode != WRAP_REPEAT || period <= 0) return x;
     return x - (float)period * floorf(x / (float)period);
 }
@@ -759,7 +786,9 @@ static void gfx_soft_load_shader(struct ShaderProgram *p) {
     if (p != sCurShader) PEND_FLUSH();
     sCurShader = p;
 }
+static void fq_drain(void);
 static struct ShaderProgram *gfx_soft_create_and_load_new_shader(uint32_t shader_id) { PEND_FLUSH();
+    if (sNumShaders >= MAX_SHADERS) fq_drain(); /* the last one is rewritten in place */
     struct ShaderProgram *p = &sShaders[sNumShaders < MAX_SHADERS ? sNumShaders++ : MAX_SHADERS - 1];
     p->shader_id = shader_id;
     gfx_cc_get_features(shader_id, &p->cc);
@@ -804,6 +833,24 @@ static bool sUiMode;       /* HUD/menu triangles (game UI tags): never bilinear;
  * thicken thin strokes and the magnified-only bilinear breaks them into dots. */
 static bool sN64Filter, sTexLod;
 static int sMaxLevel; /* gSPTexture's level (mip levels - 1) of a G_TL_LOD draw, 0 otherwise (gfx_scegu_set_lod_level) */
+typedef struct { /* every render-state global raster_tri reads (the rest are fixed knobs); raster_tri
+                  * and what it calls read them through tlRs only, so that two threads can draw with different states */
+    bool depth_test, depth_mask, zdecal, use_alpha, tex_add, tex_lerp, force_in, ui_mode, n64_filter, tex_lod, own;
+    int vpx, vpy, vpw, vph, scx0, scy0, scx1, scy1, lerp_r, lerp_g, lerp_b;
+    int bilinear, magbilin, max_level;
+    float gate_scale, mip_scale;
+    struct ShaderProgram *shader;
+    /* the draw's texture and target, and raster_tri's per-row hook (DEF_OP_*, the deferred batch's id): rs_now */
+    const SoftTex *tex;
+    uint32_t tex_id;
+    uint32_t *fb;
+    uint16_t *zb;
+    int w, h, def_op;
+    uint8_t def_id;
+} RastState;
+static RastState sRsNow SAVESTATE_EXCLUDE;           /* the globals' state, for the draws made at once (rs_now) */
+static __thread RastState *tlRs = &sRsNow; /* the state this thread draws with */
+
 
 /* LAMBO_MIPLOD (2026-10-03, the reference sweep's Runway shutter and Depot containers): which mip level a span reads.
  * The old pick (0) took log2 of the longer texel-step vector a 16-pixel span and read the NEAREST texel of each level
@@ -864,7 +911,7 @@ static __attribute__((noinline)) void mip_pick_n64(const SoftTex *tex, int tw_l0
     const int32_t lod = rho < 512.0f ? (int32_t)(rho * 32.0f) : 0x7fff; /* NaN: the last level */
     const int top = tex->nlev - 1;
     int t1, t2;
-    n64_lod_tiles(lod, sMaxLevel, &t1, &t2, fr);
+    n64_lod_tiles(lod, tlRs->max_level, &t1, &t2, fr);
     if (t1 > top) t1 = top;
     if (t2 > top) t2 = top;
     if (!sTrilin && t2 != t1) { /* LAMBO_TRILIN=0 ("brilinear"): one level for the outer quarters of the step, cheaper */
@@ -918,7 +965,7 @@ static inline __attribute__((always_inline)) void mip_pick_fast(const SoftTex *t
     const int top = tex->nlev - 1;
     int t1, t2;
     uint32_t f;
-    n64_lod_tiles(lod, sMaxLevel, &t1, &t2, &f);
+    n64_lod_tiles(lod, tlRs->max_level, &t1, &t2, &f);
     if (t1 > top) t1 = top;
     if (t2 > top) t2 = top;
     if (!sTrilin && t2 != t1) {
@@ -949,7 +996,7 @@ static inline __attribute__((always_inline)) void mip_pick_fast(const SoftTex *t
 static int sLodLean SAVESTATE_EXCLUDE = -1;
 typedef struct { float lin; int mode, maxlev, trilin, far; } MipSet;
 static inline __attribute__((always_inline)) void mip_set_get(MipSet *m) {
-    m->lin = sMipLin; m->mode = sMipLod; m->maxlev = sMaxLevel; m->trilin = sTrilin; m->far = sMipFar;
+    m->lin = sMipLin; m->mode = sMipLod; m->maxlev = tlRs->max_level; m->trilin = sTrilin; m->far = sMipFar;
 }
 /* n64_lod_tiles for 0 <= lod <= 0x3fff and lod = 0x7fff (see above) */
 static inline __attribute__((always_inline)) void n64_lod_tiles_lean(int32_t lod, int max_level, int *t1, int *t2,
@@ -964,14 +1011,8 @@ static void gfx_soft_set_depth_test(bool d) { if (d != sDepthTest) PEND_FLUSH();
 static void gfx_soft_set_depth_mask(bool m) { if (m != sDepthMask) PEND_FLUSH(); sDepthMask = m; }
 static void gfx_soft_set_zmode_decal(bool d) { PEND_FLUSH(); sZDecal = d; }
 /* The decal depth window (16-bit depth units). Default 4; LAMBO_DECALBIAS=<n> overrides it. */
-static int gfx_soft_decal_bias(void) {
-    static int b = -1;
-    if (b < 0) {
-        const char *e = getenv("LAMBO_DECALBIAS");
-        b = e ? atoi(e) : 4;
-    }
-    return b;
-}
+static int sDecalBias SAVESTATE_EXCLUDE = 4;
+static int gfx_soft_decal_bias(void) { return sDecalBias; }
 static void gfx_soft_set_use_alpha(bool a) { PEND_FLUSH(); sUseAlpha = a; }
 static bool sOwnTri SAVESTATE_EXCLUDE; /* gfx_soft_set_own_edges (LAMBO_FILLRULE, see own_edge) */
 /* LAMBO_FILLRULE: gfx_pc says when the draw is blended or alpha-tested without AA_EN (see own_edge) */
@@ -1076,11 +1117,11 @@ static __thread bool tlAlphaOff, tlCvgMixed;
     } while (0)
 #endif
 static const AlphaRows *alpha_rows(uint32_t id, const SoftTex *t) {
-    if (sSpanSkip < 0) { const char *e = getenv("LAMBO_SPANSKIP"); sSpanSkip = !(e && e[0] == '0'); }
     if (!sSpanSkip || id == 0 || id >= MAX_TEXTURES || t->w > 4096 || t->h > 256) return NULL;
     for (int i = 0; i < AROWS_N; i++)
         if (sARows[i].id == id && sARows[i].gen == sTexGen[id] && sARows[i].w == t->w && sARows[i].h == t->h)
             return sARows[i].full ? NULL : &sARows[i]; /* opaque in every texel: no span is ever clear */
+    fq_drain(); /* its draws may read the entry this one replaces */
     AlphaRows *r = &sARows[sARowsNext++ % AROWS_N];
     r->id = id; r->gen = sTexGen[id]; r->w = t->w; r->h = t->h;
     int full = 1;
@@ -1804,7 +1845,9 @@ vk_mip_blend_span_neon(uint32_t *fb, uint16_t *zp, int span, int32_t uf, int32_t
  * triangle rows; see raster_tri_body). */
 enum { DEF_OP_NONE, DEF_OP_MARK, DEF_OP_COVER, DEF_OP_DIRECT, DEF_OP_RESOLVE };
 static int sDefOp SAVESTATE_EXCLUDE;
+static uint8_t sDefId SAVESTATE_EXCLUDE;        /* DEF_OP_MARK / DEF_OP_RESOLVE: the batch's id */
 static bool def_row(int y, int xs, int xe); /* true: draw nothing on this row */
+static uint8_t *sPend SAVESTATE_EXCLUDE;        /* per pixel of the deferring target: pending batch + 1, 0 = none */
 /* LAMBO_TJFILL (see tj_fill): the pixels of the draws that may leave one unwritten or write it without depth, marked a
  * byte a pixel (sTjMask) by tj_mark_batch -- each triangle's rows by the pixel-centre rule, computed there, nothing in
  * the span loops; sTjRow: the rows to clear. */
@@ -1839,6 +1882,7 @@ typedef struct {
     int32_t kdq_r, kdq_g, kdq_b, kdq_a;
     bool pshade;                                  /* colours are c/w: perspective-correct per span */
     float32x4_t dp, dc, dk;                       /* LAMBO_SPANVEC: { uwdx, vwdx, swdx, zdx }, { cbdx, cgdx, crdx, cadx }, K's */
+    const uint8_t *pend; uint8_t pend_id;         /* DEF_OP_RESOLVE: the marks and the batch's id (span skip) */
     int zsk;                                      /* LAMBO_ZSKIP: tests left this triangle (see hot_row_lean_body); 0: none */
 } HotTri;
 static int sHotRow SAVESTATE_EXCLUDE = -1;
@@ -1879,7 +1923,7 @@ static inline __attribute__((always_inline)) void hot_row_body(const HotTri *h, 
             const float duy = (h->uwdy - u_a * h->swdy) * rw * (float)tw_l0, dvy = (h->vwdy - v_a * h->swdy) * rw * (float)th_l0;
             const float rx = dux * dux + dvx * dvx, ry = duy * duy + dvy * dvy;
             union { float f; uint32_t u; } rb;
-            rb.f = (rx > ry ? rx : ry) * sMipScale;
+            rb.f = (rx > ry ? rx : ry) * tlRs->mip_scale;
             const int e = (int)((rb.u >> 23) & 0xff) - 127;
             const float l2 = ((float)e + (float)(rb.u & 0x7fffffu) * (1.0f / 8388608.0f)) * 0.5f;
             int lvl = 0;
@@ -2757,6 +2801,16 @@ static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and LAMBO_LEANASM=0): LE
  * alone without a depth test, draws no span here: BUILDLOG 2026-10-07.) */
 static int sSpanVec SAVESTATE_EXCLUDE = -1; /* LAMBO_SPANVEC */
 static int sZSkip SAVESTATE_EXCLUDE = -1;   /* LAMBO_ZSKIP */
+/* one of the n (<= 16) marks from p on is id? */
+static inline __attribute__((always_inline)) bool lean_pend_any(const uint8_t *p, int n, uint8_t id) {
+    if (n >= 8) {
+        const uint8x8_t v = vdup_n_u8(id);
+        const uint8x8_t m = vorr_u8(vceq_u8(vld1_u8(p), v), vceq_u8(vld1_u8(p + n - 8), v));
+        return vget_lane_u64(vreinterpret_u64_u8(m), 0) != 0;
+    }
+    for (int i = 0; i < n; i++) if (p[i] == id) return true;
+    return false;
+}
 static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri *h, const int kind, const bool nl, const int PV,
                                                                     int idx, int x, int xe,
                                                                     float zf, float cr, float cg, float cb, float ca,
@@ -2792,6 +2846,9 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
     float32x4_t P = { uw, vw, sw, zf }, C = { cb, cg, cr, ca }, K = { ckb, ckg, ckr, cka };
     float32x2_t uvn = vdup_n_f32(0.0f);
     float32x4_t cn = vdupq_n_f32(0.0f), kn = cn;
+    /* a draw without a depth test: a row of the farthest depth, never written (dmask false), passes every test */
+    static uint16_t kFarZ[PERSP_SPAN] = { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+                                          0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF };
     bool rw_stale = false; /* LAMBO_ZSKIP: rw is the skipped spans' end 1/w, not computed yet */
     while (x < xe) {
         int span = xe - x;
@@ -2808,6 +2865,22 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
         int32_t zq = vget_lane_s32(vcvt_s32_f32(vmul_n_f32(vmin_f32(vmax_f32(vdup_n_f32(zf), vdup_n_f32(-1.0f)),
                                                                      vdup_n_f32(2.0f)), 65535.0f * 256.0f)), 0);
         if (span_z_out(zf)) zq = span_zq_far(zf, h->zdx, span, h->zdq); /* LAMBO_NEARW (span_zq_far) */
+        if (h->pend && !lean_pend_any(h->pend + idx, span, h->pend_id)) { /* a deferred background's span, all covered */
+            idx += span;
+            if (PV) { P = Pn; C = Cn; K = Kn; }
+            else {
+                zf += h->zdx * fspan;
+                cr += h->crdx * fspan; cg += h->cgdx * fspan; cb += h->cbdx * fspan; ca += h->cadx * fspan;
+                if (vk) { ckr += h->ckrdx * fspan; ckg += h->ckgdx * fspan; ckb += h->ckbdx * fspan; cka += h->ckadx * fspan; }
+                uw += h->uwdx * fspan;
+                vw += h->vwdx * fspan;
+                sw = sw + h->swdx * fspan;
+            }
+            rw_stale = h->persp;
+            first = true;
+            x += span;
+            continue;
+        }
         if (h->zsk > 0) { /* LAMBO_ZSKIP (above): h->zsk > 0 only for depth-tested rows */
             const int64_t zl = (int64_t)zq + (int64_t)(span - 1) * h->zdq;
             const uint16_t *const zp = h->zb + idx;
@@ -2873,6 +2946,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
         } else {
             u_a = uw; v_a = vw; du = h->uwdx; dv = h->vwdx;
         }
+        uint16_t *const zrow = h->ztest ? h->zb + idx : kFarZ;
         const void *texpx = h->texpx, *texpx2 = NULL;
         int tw = h->tw, th = h->th, tmask_u = h->tmask_u, tmask_v = h->tmask_v, tw2 = 1;
         float su = h->su, sv = h->sv;
@@ -2886,7 +2960,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             const float duy = (h->uwdy - u_a * h->swdy) * rw * (float)tw_l0, dvy = (h->vwdy - v_a * h->swdy) * rw * (float)th_l0;
             const float rx = dux * dux + dvx * dvx, ry = duy * duy + dvy * dvy;
             union { float f; uint32_t u; } rb;
-            rb.f = (rx > ry ? rx : ry) * sMipScale;
+            rb.f = (rx > ry ? rx : ry) * tlRs->mip_scale;
             int lvl;
             uint32_t fr;
             bool ntri = false;
@@ -2994,7 +3068,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             const int mu = tmask_u, mv = tmask_v;
             const int32_t zdq = h->zdq;
             uint32_t *const fe = h->fbuf + idx + span;
-            uint16_t *const ze = h->zb + idx + span;
+            uint16_t *const ze = zrow + span;
             const uint32_t *const p32 = (const uint32_t *)texpx, *const p32b = (const uint32_t *)texpx2;
             /* LAMBO_TBILPAIR (a level L at least 2 wide), LAMBO_BILPAIR: LEAN_TBIL32P, LEAN_BIL32P */
             const bool tpair = h->tbilpair && mu > 0, bpair = h->bilpair; (void)tpair; (void)bpair;
@@ -3092,7 +3166,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
              * fetch, lerp, combine, alpha source, reject, blend and z, as the power-of-two rows above) */
             const int32_t zdq = h->zdq;
             uint32_t *const fe = h->fbuf + idx + span;
-            uint16_t *const ze = h->zb + idx + span;
+            uint16_t *const ze = zrow + span;
             const uint32_t *const p32 = (const uint32_t *)texpx;
             const int zbias = h->zbias, amin = h->amin; const bool dmask = h->dmask;
             const int fsrc = !h->a_tex ? 0 : !h->a_in ? 1 : 2;
@@ -3114,7 +3188,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             TbqS sp;
             sp.texpx = texpx; sp.texpx2 = texpx2; sp.mu = tmask_u; sp.mv = tmask_v; sp.mfrac = mfrac; sp.bil = use_bilin;
             sp.kind = blend ? 2 : vk && h->alpha ? 3 : vk ? 1 : 0; sp.span = span;
-            sp.fe = h->fbuf + idx + span; sp.ze = h->zb + idx + span;
+            sp.fe = h->fbuf + idx + span; sp.ze = zrow + span;
             vst1q_s32(sp.uvz, (int32x4_t){ uf, vf, zq, 0 }); vst1q_s32(sp.duvz, (int32x4_t){ duf, dvf, h->zdq, 0 });
             vst1q_s32(sp.acc, acc); vst1q_s32(sp.dacc, dacc);
             if (vk) { vst1q_s32(sp.kacc, kacc); vst1q_s32(sp.dkacc, dkacc); }
@@ -3123,30 +3197,30 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, h->t16 };
             if (blend) {
                 if (use_bilin)
-                    cm_bilin_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
+                    cm_bilin_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
                                              acc, dacc, h->a_tex, h->a_in, h->amin);
                 else
-                    cm_mip_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
+                    cm_mip_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
                                            mtri, texpx2, tw2, mfrac, acc, dacc, h->a_tex, h->a_in, h->amin, (nl && h->tbil) && mtri);
             } else if (vk) {
                 if (h->alpha) {
                     if (use_bilin)
-                        vk_bilin_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
+                        vk_bilin_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
                                                  h->ztest, h->texa, &ct, acc, dacc, kacc, dkacc, h->a_tex, h->amin);
                     else
-                        vk_mip_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
+                        vk_mip_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
                                                h->ztest, h->texa, &ct, mtri, texpx2, tw2, mfrac, acc, dacc, kacc, dkacc,
                                                h->a_tex, h->amin, (nl && h->tbil) && mtri);
                 } else if (use_bilin)
-                    vk_bilin_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
+                    vk_bilin_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
                                        h->texa, &ct, acc, dacc, kacc, dkacc);
                 else
-                    vk_mip_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
+                    vk_mip_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
                                      h->texa, &ct, mtri, texpx2, tw2, mfrac, acc, dacc, kacc, dkacc, (nl && h->tbil) && mtri);
             } else if (use_bilin)
-                cm_bilin_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct, acc, dacc);
+                cm_bilin_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct, acc, dacc);
             else
-                cm_mip_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
+                cm_mip_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
                                  mtri, texpx2, tw2, mfrac, acc, dacc, (nl && h->tbil) && mtri);
         }
         idx += span;
@@ -3263,7 +3337,7 @@ static inline __attribute__((always_inline)) int hot_tri_lean_body(const HotTri 
             xs++;
         }
         if (xs >= xe) continue;
-        if (sDefOp != DEF_OP_NONE && def_row(y, xs, xe)) continue;
+        if (tlRs->def_op != DEF_OP_NONE && def_row(y, xs, xe)) continue;
         tri_px += (uint32_t)(xe - xs);
         const float o = (float)(xs - minx);
         float w0 = b0 + o * w0dx;
@@ -3379,7 +3453,7 @@ static inline __attribute__((always_inline)) uint32_t fast_rows_t(const HotTri *
             }
             if (xs >= xe) continue;
         }
-        if (sDefOp != DEF_OP_NONE && def_row(y, xs, xe)) continue;
+        if (tlRs->def_op != DEF_OP_NONE && def_row(y, xs, xe)) continue;
         px += (uint32_t)(xe - xs);
         /* w0 * v0 + w1 * v1 + w2 * v2 for every value (W: w0, w1, w2 as raster_tri_body makes them) */
         const float32x2_t wl = vget_low_f32(W), wh = vget_high_f32(W);
@@ -3464,7 +3538,10 @@ static const SoftTex *sTexOverride SAVESTATE_EXCLUDE; /* a resolve's copy of its
  * magnified, each pixel lerps the grain's bilinear texel (its coordinate: the base's scaled by the
  * tiles' shifts, offset by their corners) into the base's by that fraction. */
 static struct { uint32_t id; int32_t ks, kt, os, ot; float minf; } sGrain SAVESTATE_EXCLUDE;
-void gfx_soft_set_grain(uint32_t id, float ks, float kt, float os, float ot, float minf) { PEND_FLUSH();
+void gfx_soft_set_grain(uint32_t id, float ks, float kt, float os, float ot, float minf) {
+    if (id == 0 && sGrain.id == 0) return; /* off already: nothing reads the rest */
+    PEND_FLUSH();
+    fq_drain(); /* the queued draws read sGrain, and the worker may be drawing them now */
     sGrain.id = id;
     sGrain.ks = (int32_t)(ks * 65536.0f); sGrain.kt = (int32_t)(kt * 65536.0f);
     sGrain.os = (int32_t)(os * 65536.0f); sGrain.ot = (int32_t)(ot * 65536.0f);
@@ -3511,13 +3588,13 @@ static inline __attribute__((always_inline)) bool edge_end_inside(float b, float
 
 static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, bool use_z);
 static int raster_tri(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, bool use_z) {
-    if (!sUseAlpha || !sCurShader || !sCurShader->cc.opt_texture_edge) return raster_tri_body(v0, v1, v2, use_z);
-    if (sCvgAlpha < 0) { const char *e = getenv("LAMBO_CVGALPHA"); sCvgAlpha = !(e && e[0] == '0'); }
+    RastState *const rs = tlRs;
+    if (!rs->use_alpha || !rs->shader || !rs->shader->cc.opt_texture_edge) return raster_tri_body(v0, v1, v2, use_z);
     if (!sCvgAlpha) return raster_tri_body(v0, v1, v2, use_z);
     /* raster_tri_body's a_tex: the texture supplies the alpha only when a valid texture is bound */
-    const SoftTex *tex = (sCurShader->cc.used_textures[0] || sCurShader->cc.used_textures[1])
-                             ? (sTexOverride ? sTexOverride : &sTex[sBoundTex[0]]) : NULL;
-    if (tex && tex->valid && sCurShader->a_tex) return raster_tri_body(v0, v1, v2, use_z);
+    const SoftTex *tex = (rs->shader->cc.used_textures[0] || rs->shader->cc.used_textures[1])
+                             ? rs->tex : NULL;
+    if (tex && tex->valid && rs->shader->a_tex) return raster_tri_body(v0, v1, v2, use_z);
     const int amn = v0->a < v1->a ? (v0->a < v2->a ? v0->a : v2->a) : (v1->a < v2->a ? v1->a : v2->a);
     const int amx = v0->a > v1->a ? (v0->a > v2->a ? v0->a : v2->a) : (v1->a > v2->a ? v1->a : v2->a);
     int n;
@@ -3541,9 +3618,9 @@ static int raster_tri(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, b
     if (amx < 32) { gfx_soft_cvg_tris[1]++; return -1; }
     if (amn >= 32) {
         gfx_soft_cvg_tris[0]++;
-        sUseAlpha = false;
+        rs->use_alpha = false;
         n = raster_tri_body(v0, v1, v2, use_z);
-        sUseAlpha = true;
+        rs->use_alpha = true;
         return n;
     }
     gfx_soft_cvg_tris[2]++;
@@ -3568,6 +3645,7 @@ static void split_job(void *arg) {
     SplitJob *const j = (SplitJob *)arg;
     j->skip_spans = j->skip_px = 0;
     tlSplit = j;
+    tlRs = &sRsNow;
     tlRowLo = j->ylo;
     if (j->bv != NULL) { /* a batch share: every triangle of the batch through raster_tri, the band's rows */
         for (int i = 0; i < j->bn; i++)
@@ -3693,11 +3771,14 @@ static int split_row(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, fl
 #endif
 
 static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, bool use_z) {
+    RastState *const rs = tlRs;
 #if defined(MIYOO)
     /* raster_tri's LAMBO_CVGALPHA choices, this thread's (tlAlphaOff, tlCvgMixed): read once, the body uses these */
-    const bool rtUseAlpha = sUseAlpha && !tlAlphaOff, rtCvgMixed = tlCvgMixed;
+    const bool rtUseAlpha = rs->use_alpha && !tlAlphaOff, rtCvgMixed = tlCvgMixed;
 #define sUseAlpha rtUseAlpha
 #define sCvgMixed rtCvgMixed
+#else
+#define sUseAlpha rs->use_alpha
 #endif
     float area = edge(v0, v1, v2->x, v2->y);
     if (area == 0.0f) return -1; /* (winding cull happens in gfx_sp_tri1; the GE cull mode is never set here) */
@@ -3712,17 +3793,17 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
      * clouds/track fragments on the win screen. viewport==full-screen for 1P
      * racing, so this is a no-op there. Texrects (2D path) stay scissor-only,
      * matching the N64 (they bypass the viewport). */
-    const bool vp_ok = sVpW > 0 && sVpH > 0;
-    const int vpx0 = !vp_ok ? 0    : (sVpX < 0 ? 0 : sVpX);
-    const int vpy0 = !vp_ok ? 0    : (sVpY < 0 ? 0 : sVpY);
-    const int vpx1 = !vp_ok ? sW   : (sVpX + sVpW > sW ? sW : sVpX + sVpW);
-    const int vpy1 = !vp_ok ? sH   : (sVpY + sVpH > sH ? sH : sVpY + sVpH);
+    const bool vp_ok = rs->vpw > 0 && rs->vph > 0;
+    const int vpx0 = !vp_ok ? 0    : (rs->vpx < 0 ? 0 : rs->vpx);
+    const int vpy0 = !vp_ok ? 0    : (rs->vpy < 0 ? 0 : rs->vpy);
+    const int vpx1 = !vp_ok ? rs->w   : (rs->vpx + rs->vpw > rs->w ? rs->w : rs->vpx + rs->vpw);
+    const int vpy1 = !vp_ok ? rs->h   : (rs->vpy + rs->vph > rs->h ? rs->h : rs->vpy + rs->vph);
     /* mins: a bare (int) truncation equals ifloorf under the >= 0 clamp that
      * follows (they differ only for negative x, which both clamp to 0). */
-    int minx = imax(imax(imax((int)fmin3(v0->x, v1->x, v2->x), sScX0), vpx0), 0);
-    int maxx = imin(imin(imin(iceilf (fmax3(v0->x, v1->x, v2->x)), sScX1), vpx1), sW);
-    int miny = imax(imax(imax((int)fmin3(v0->y, v1->y, v2->y), sScY0), vpy0), 0);
-    int maxy = imin(imin(imin(iceilf (fmax3(v0->y, v1->y, v2->y)), sScY1), vpy1), sH);
+    int minx = imax(imax(imax((int)fmin3(v0->x, v1->x, v2->x), rs->scx0), vpx0), 0);
+    int maxx = imin(imin(imin(iceilf (fmax3(v0->x, v1->x, v2->x)), rs->scx1), vpx1), rs->w);
+    int miny = imax(imax(imax((int)fmin3(v0->y, v1->y, v2->y), rs->scy0), vpy0), 0);
+    int maxy = imin(imin(imin(iceilf (fmax3(v0->y, v1->y, v2->y)), rs->scy1), vpy1), rs->h);
 #if defined(MIYOO)
     if (miny < tlRowLo) miny = tlRowLo; /* this thread's rows (a split share): a y scissor */
     if (maxy > tlRowHi) maxy = tlRowHi;
@@ -3747,14 +3828,12 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const float e1c = (fx - v2->x) * (v0->y - v2->y), e1x = v0->x - v2->x, e1y = v2->y; /* edge(v2,v0) */
     const float e2c = (fx - v0->x) * (v1->y - v0->y), e2x = v1->x - v0->x, e2y = v0->y; /* edge(v0,v1) */
     OwnTri oe; /* LAMBO_FILLRULE: the owned-edge test (see own_edge) */
-    const bool own = sOwnTri;
-    if (sOwnFast < 0) { const char *e = getenv("LAMBO_OWNFAST"); sOwnFast = e && e[0] == '1'; } /* off since the t10 Bench (0.25 ms slower on) */
+    const bool own = rs->own;
     const bool ownfast = sOwnFast > 0; /* LAMBO_OWNFAST: own_row */
     if (own) {
         const float s = area > 0.0f ? 1.0f : -1.0f;
         own_edge(&oe.e[0], v1, v2, s); own_edge(&oe.e[1], v2, v0, s); own_edge(&oe.e[2], v0, v1, s);
     }
-    if (sEdgeSkip < 0) { const char *e = getenv("LAMBO_EDGESKIP"); sEdgeSkip = e && e[0] == '1'; } /* default off (Bench 2) */
     /* LAMBO_EDGESKIP: per right-hand edge, P and M of edge_end_inside (unused when off or a left edge) */
     const bool eskip = sEdgeSkip > 0;
     float ep0 = 0.0f, em0 = 0.0f, ep1 = 0.0f, em1 = 0.0f, ep2 = 0.0f, em2 = 0.0f;
@@ -3820,8 +3899,8 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         }                                                                                                              \
         if (xs >= xe) continue;
 
-    const SoftTex *tex = (sCurShader && (sCurShader->cc.used_textures[0] || sCurShader->cc.used_textures[1]))
-                             ? (sTexOverride ? sTexOverride : &sTex[sBoundTex[0]]) : NULL;
+    const SoftTex *tex = (rs->shader && (rs->shader->cc.used_textures[0] || rs->shader->cc.used_textures[1]))
+                             ? rs->tex : NULL;
     if (tex && !tex->valid) {
         /* A textured draw without a texture comes out as a flat block of the combiner's colour (OoT's
          * v35 sunset bar, a texture cache reset under the draw's own imports). Said on the console a few
@@ -3835,8 +3914,8 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         sUntexTotal++;
         if (sUntexLogs < 4 || (sCountAll && (sUntexTotal & (sUntexTotal - 1)) == 0)) {
             sUntexLogs++;
-            port_log_always("gfx: untextured draw: tex %u not valid (bound %u/%u), %lu so far\n", (unsigned)sBoundTex[0],
-                            (unsigned)sBoundTex[0], (unsigned)sBoundTex[1], sUntexTotal);
+            port_log_always("gfx: untextured draw: tex %u not valid (bound %u/%u), %lu so far\n", (unsigned)rs->tex_id,
+                            (unsigned)rs->tex_id, (unsigned)rs->tex_id, sUntexTotal);
         }
 #if defined(MIYOO)
         }
@@ -3851,7 +3930,6 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
      * starts at y0, and the rest of the setup leaves nothing behind for a triangle that draws nothing (alpha_rows is
      * a cache, mip_lod_init and the switches read the environment once, sDbg* are read only after a pixel changed).
      * LAMBO_EMPTYTRI=0: the old order. */
-    if (sEmptyTri < 0) { const char *e = getenv("LAMBO_EMPTYTRI"); sEmptyTri = !(e && e[0] == '0'); }
     int y0 = miny;
     if (sEmptyTri) {
         for (; y0 < maxy; y0++) {
@@ -3862,9 +3940,13 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         if (y0 >= maxy) return 0;
     }
 
-    int tmask_u = tex ? pow2mask(tex->w) : -1, tmask_v = tex ? pow2mask(tex->h) : -1; /* per span with mips */
-    const bool tex_edge = sUseAlpha && sCurShader && sCurShader->cc.opt_texture_edge;
-    const bool ztest = use_z && sDepthTest;
+    /* the padded copy (tex_pad), if this draw clamps the padded axes */
+    const bool pad = tex && tex->pad && (tex->pw == tex->w || tex->wrap_s == WRAP_CLAMP) &&
+                     (tex->ph == tex->h || tex->wrap_t == WRAP_CLAMP);
+    int tw = !tex ? 0 : pad ? tex->pw : tex->w, th = !tex ? 0 : pad ? tex->ph : tex->h; /* per span with mips */
+    int tmask_u = tex ? pow2mask(tw) : -1, tmask_v = tex ? pow2mask(th) : -1;
+    const bool tex_edge = sUseAlpha && rs->shader && rs->shader->cc.opt_texture_edge;
+    const bool ztest = use_z && rs->depth_test;
     /* Magnified-only bilinear (device round 12, fixed round 13): the 4-tap
      * blend only helps when a texel covers >~1 screen pixel (close/magnified
      * surfaces). On minified surfaces (distant road/jungle) the 4 taps scatter
@@ -3877,15 +3959,15 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
      * minified. (Screen area is in internal-target pixels: fine while the 3D
      * target is locked at native; with the res ladder it would want
      * hysteresis.) */
-    bool use_bilin = gfx_soft_bilinear && tex && !sUiMode; /* HUD/menus: never bilinear (MK64 rule) */
+    bool use_bilin = rs->bilinear && tex && !rs->ui_mode; /* HUD/menus: never bilinear (MK64 rule) */
 #if defined(MIYOO)
     if (!tlSplit)
 #endif
     sDbgScr = sDbgUvc = -1.0f;
-    if (use_bilin && gfx_soft_magbilin && !sN64Filter) {
+    if (use_bilin && rs->magbilin && !rs->n64_filter) {
         const float uvcross = (v1->u - v0->u) * (v2->v - v0->v) - (v2->u - v0->u) * (v1->v - v0->v);
         const float scr = area < 0 ? -area : area;
-        const float uvc = (uvcross < 0 ? -uvcross : uvcross) * (float)tex->w * (float)tex->h * sGateScale; /* texel^2, in native-px terms */
+        const float uvc = (uvcross < 0 ? -uvcross : uvcross) * (float)tex->w * (float)tex->h * rs->gate_scale; /* texel^2, in native-px terms */
         use_bilin = scr * 2.0f >= uvc; /* bilinear until ~2x minified */
 #if defined(MIYOO)
         if (!tlSplit) { sDbgScr = scr; sDbgUvc = uvc; }
@@ -3899,18 +3981,17 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     sDbgBilin = use_bilin;
     const bool cvg_nb = sCvgMixed; /* LAMBO_CVGALPHA's mixed triangle: cut at 32, never blended (see raster_tri) */
     const int amin = cvg_nb ? 32 : tex_edge ? 0x55 : 8; /* alpha reject: texture-edge or near-zero (only under sUseAlpha) */
-    const bool rgb_tex = tex && sCurShader && sCurShader->rgb_tex, rgb_in = !sCurShader || sCurShader->rgb_in || sForceIn;
-    const bool a_tex = tex && sCurShader && sCurShader->a_tex, a_in = !sCurShader || sCurShader->a_in || sForceIn;
-    const bool rgb_texa = sCurShader && sCurShader->rgb_texa;
-    const void *texpx = tex ? tex->px : NULL; const bool t16 = tex && tex->is16;
+    const bool rgb_tex = tex && rs->shader && rs->shader->rgb_tex, rgb_in = !rs->shader || rs->shader->rgb_in || rs->force_in;
+    const bool a_tex = tex && rs->shader && rs->shader->a_tex, a_in = !rs->shader || rs->shader->a_in || rs->force_in;
+    const bool rgb_texa = rs->shader && rs->shader->rgb_texa;
+    const void *texpx = !tex ? NULL : pad ? tex->pad : tex->px; const bool t16 = tex && tex->is16;
     /* Flat shade (one vertex colour) skips the per-pixel colour stepping. */
     const bool flat = v0->r == v1->r && v1->r == v2->r && v0->g == v1->g && v1->g == v2->g &&
                       v0->b == v1->b && v1->b == v2->b && v0->a == v1->a && v1->a == v2->a;
     /* Per-vertex base colour K (see SoftVtx): only textured triangles with some K != 0. */
     const bool vk = tex && ((v0->kr | v0->kg | v0->kb | v0->ka | v1->kr | v1->kg | v1->kb | v1->ka |
                              v2->kr | v2->kg | v2->kb | v2->ka) != 0);
-    if (sPShade < 0) { const char *e = getenv("LAMBO_PSHADE"); sPShade = !(e && e[0] == '0'); }
-    const bool pshade = sPShade && tex && ztest && !sUiMode && !flat && v0->invw > 0.0f && v1->invw > 0.0f && v2->invw > 0.0f;
+    const bool pshade = sPShade && tex && ztest && !rs->ui_mode && !flat && v0->invw > 0.0f && v1->invw > 0.0f && v2->invw > 0.0f;
     const float pm0 = pshade ? v0->invw : 1.0f, pm1 = pshade ? v1->invw : 1.0f, pm2 = pshade ? v2->invw : 1.0f;
     const float kr0 = v0->kr * pm0, kr1 = v1->kr * pm1, kr2 = v2->kr * pm2, kg0 = v0->kg * pm0, kg1 = v1->kg * pm1, kg2 = v2->kg * pm2;
     const float kb0 = v0->kb * pm0, kb1 = v1->kb * pm1, kb2 = v2->kb * pm2, ka0 = v0->ka * pm0, ka1 = v1->ka * pm1, ka2 = v2->ka * pm2;
@@ -3961,17 +4042,15 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
 
     /* Per-pixel loop reloads these globals/fields otherwise (-fno-strict-aliasing
      * forces a reload after every framebuffer store): pin them to locals. */
-    uint32_t *const fbuf = sFB; uint16_t *const zb = sZB;
-    const int zbias = sZDecal ? gfx_soft_decal_bias() : 0; const bool dmask = sDepthMask, texadd = sTexAdd;
-    const bool texlerp = sTexLerp; const int lkr = sLerpR, lkg = sLerpG, lkb = sLerpB;
+    uint32_t *const fbuf = rs->fb; uint16_t *const zb = rs->zb;
+    const int zbias = rs->zdecal ? gfx_soft_decal_bias() : 0; const bool dmask = rs->depth_mask, texadd = rs->tex_add;
+    const bool texlerp = rs->tex_lerp; const int lkr = rs->lerp_r, lkg = rs->lerp_g, lkb = rs->lerp_b;
     const bool cm_mod = rgb_tex && rgb_in && !texlerp && !texadd && !rgb_texa; /* texture x shade: see SPAN_LOOP_CM */
-    int tw = tex ? tex->w : 0, th = tex ? tex->h : 0; /* per span with mips */
     const int ws = tex ? tex->wrap_s : 0, wt = tex ? tex->wrap_t : 0;
     /* Mipmaps (see build_mips): perspective 3D, opaque or blended (the file select's
      * folders and crests blend); tagged HUD and menus keep the full image. The level is
      * chosen per span from the larger of the x and y texel steps (the RDP's LOD rule), so
      * the y gradients of u/w, v/w and 1/w are needed too. */
-    mip_lod_init();
     /* LAMBO_MIPLOD 1: only the RDP's LOD draws, with more than one level (as the N64: the rest read tile 0) */
     /* LAMBO_XLUTILE0 (2026-10-15, the angrylion reference sweep: the Runway's dark ovals on the snow): a blended draw
      * whose alpha comes from its texture, without the RDP's LOD (no G_TL_LOD), reads tile 0 alone on the N64 --
@@ -3979,31 +4058,28 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
      * a coarse level, and a decal seen edge-on (the Runway's 32x64 oval, 64 texels in ~10 rows) lost its soft rim and
      * drew as a stepped dark trapezoid. Those draws now read level 0 as the RDP does (and LAMBO_MIPLOD=1); alpha-tested
      * (texture-edge) and opaque draws keep the old pick. LAMBO_XLUTILE0=0: the old pick. */
-    if (sXluTile0 < 0) { const char *e = getenv("LAMBO_XLUTILE0"); sXluTile0 = !(e && e[0] == '0'); }
-    const bool xlu_tile0 = sXluTile0 && sMipLod != 1 && !sTexLod && sUseAlpha && !tex_edge && a_tex;
-    const bool mip = tex && tex->nlev > 1 && persp && !sUiMode && !xlu_tile0 &&
-                     (sMipLod == 1 ? sTexLod && sMaxLevel > 0 : (!sN64Filter || sTexLod));
+    const bool xlu_tile0 = sXluTile0 && sMipLod != 1 && !rs->tex_lod && sUseAlpha && !tex_edge && a_tex;
+    const bool mip = tex && tex->nlev > 1 && persp && !rs->ui_mode && !xlu_tile0 &&
+                     (sMipLod == 1 ? rs->tex_lod && rs->max_level > 0 : (!rs->n64_filter || rs->tex_lod));
     /* the RDP's rule for this draw's level (mip_pick_n64): LAMBO_MIPLOD on and a G_TL_LOD draw; 2 and 3 leave the
      * other draws (the sky, characters, the gun) on the old pick */
-    const bool nlod = sMipLod > 0 && sTexLod;
+    const bool nlod = sMipLod > 0 && rs->tex_lod;
     /* the sprite span skip (span_clear): blended, alpha from the texture, no K, level 0 */
-    if (sMipSkip < 0) { const char *e = getenv("LAMBO_MIPSKIP"); sMipSkip = !(e && e[0] == '0'); }
 #if defined(MIYOO)
     const AlphaRows *const arows = (tex && sUseAlpha && a_tex && !vk &&
                                     (!mip || (sMipSkip && tex->mw == tex->w && tex->mh == tex->h)))
-                                       ? (tlSplit ? tlSplit->arows : alpha_rows(sBoundTex[0], tex)) : NULL;
+                                       ? (tlSplit ? tlSplit->arows : alpha_rows(rs->tex_id, tex)) : NULL;
 #else
     const AlphaRows *const arows = (tex && sUseAlpha && a_tex && !vk &&
                                     (!mip || (sMipSkip && tex->mw == tex->w && tex->mh == tex->h)))
-                                       ? alpha_rows(sBoundTex[0], tex) : NULL;
+                                       ? alpha_rows(rs->tex_id, tex) : NULL;
 #endif
     const void *const px_l0 = texpx;
     const int tw_l0 = mip ? tex->mw : tw, th_l0 = mip ? tex->mh : th;
     const int tmu_l0 = mip ? pow2mask(tex->mw) : tmask_u, tmv_l0 = mip ? pow2mask(tex->mh) : tmask_v;
-    float su = (float)tw, sv = (float)th; /* texels per unit u/v at this span's level: the full image's, halved per level */
+    float su = tex ? (float)tex->w : 0.0f, sv = tex ? (float)tex->h : 0.0f; /* texels per unit u/v at this span's level: the full image's, halved per level */
     const bool bilin_l0 = use_bilin;
     const bool tbil = nlod && bilin_l0; /* LAMBO_MIPLOD: a two-level span filters both levels (tribil_texel) */
-    if (sLodFast < 0) { const char *e = getenv("LAMBO_LODFAST"); sLodFast = !(e && e[0] == '0'); }
     const bool lodfast = sLodFast > 0;                  /* LAMBO_LODFAST: mip_pick_fast */
     const float ftw_l0 = (float)tw_l0, fth_l0 = (float)th_l0;
     bool mtri = false; /* this span blends level L (texpx..) with L+1 (texpx2..) by mfrac/256 */
@@ -4027,45 +4103,28 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
      * product and the final subtract/scale remain -- the SAME operations in the
      * same order as edge() (bit-identical, still no row-to-row accumulation, so
      * shared edges stay crack-free), minus 12 vertex loads + 9 subs + 3 muls. */
-    const SoftTex *gtex = (sGrain.id != 0 && tex && persp && ztest && (cm_mod || (vk && rgb_tex)) && !sUseAlpha && !sUiMode) ? &sTex[sGrain.id] : NULL;
+    const SoftTex *gtex = (sGrain.id != 0 && tex && persp && ztest && (cm_mod || (vk && rgb_tex)) && !sUseAlpha && !rs->ui_mode) ? &sTex[sGrain.id] : NULL;
     if (gtex && !gtex->valid) gtex = NULL;
     const int gmu = gtex ? pow2mask(gtex->w) : -1, gmv = gtex ? pow2mask(gtex->h) : -1;
     const int32_t gks = sGrain.ks, gkt = sGrain.kt, gos = sGrain.os, got = sGrain.ot;
 #if defined(HH_CM_NEON)
-    if (sHotRow < 0) { const char *e = getenv("LAMBO_HOTROW"); sHotRow = !(e && e[0] == '0'); }
-    if (sLeanRow < 0) { const char *e = getenv("LAMBO_LEANROW"); sLeanRow = !(e && e[0] == '0'); }
-    if (sLeanVk < 0) { const char *e = getenv("LAMBO_LEANVK"); sLeanVk = !(e && e[0] == '0'); }
-    if (sMipNeon < 0) sMipNeon = !(getenv("LAMBO_MIPNEON") && getenv("LAMBO_MIPNEON")[0] == '0');
-    if (sVkNeon < 0) { const char *e = getenv("LAMBO_VKNEON"); sVkNeon = !(e && e[0] == '0'); }
-    const bool hotrow = sHotRow && tex && ztest && cm_mod && !vk && !sUseAlpha && !sUiMode && sCmNeon && sMipNeon && !gtex;
+    const bool hotrow = sHotRow && tex && ztest && cm_mod && !vk && !sUseAlpha && !rs->ui_mode && sCmNeon && sMipNeon && !gtex;
     /* VK rows: raster_tri's vk branch takes vk_bilin/vk_mip_span_neon for every span of these */
-    if (sVkaNeon < 0) { const char *e = getenv("LAMBO_VKANEON"); sVkaNeon = !(e && e[0] == '0'); }
     const bool hotvk = sHotRow && vk && (!sUseAlpha || (sVkaNeon && !cvg_nb)) && rgb_tex && sVkNeon && sMipNeon && !gtex;
     /* LAMBO_LEANNOZ (2026-10-01): hot_row's case without the depth test -- raster_tri's spans called
      * cm_bilin_span_neon_noz, or the scalar loops for the nearest and two-level mip texels -- through the lean rows,
-     * when both axes repeat on a power of two (every span then takes their inline loops: no fallback needed) */
-    if (sLeanNoz < 0) { const char *e = getenv("LAMBO_LEANNOZ"); sLeanNoz = !(e && e[0] == '0'); }
-    const bool hotnoz = sLeanNoz && sLeanRow && sHotRow && tex && !ztest && cm_mod && !vk && !sUseAlpha && !sUiMode &&
-                        sCmNeon && sMipNeon && !gtex && ws == WRAP_REPEAT && wt == WRAP_REPEAT && tmu_l0 >= 0 && tmv_l0 >= 0;
+     * and the clamped or odd-sized textures' spans through the span functions over a row of the farthest depth (kFarZ) */
+    const bool hotnoz = sLeanNoz && sLeanRow && sHotRow && tex && !ztest && cm_mod && !vk && !sUseAlpha && !rs->ui_mode &&
+                        sCmNeon && sMipNeon && !gtex;
     /* LAMBO_LEANBLEND (2026-10-01): the blended texture x shade rows (explosions and smoke, cut-outs at a distance) --
      * raster_tri's spans called the span skip and cm_bilin_blend_span_neon / cm_mip_blend_span_neon a span */
-    if (sLeanBlend < 0) { const char *e = getenv("LAMBO_LEANBLEND"); sLeanBlend = !(e && e[0] == '0'); }
-    if (sLeanNp2 < 0) { const char *e = getenv("LAMBO_LEANNP2"); sLeanNp2 = !(e && e[0] == '0'); }
-    if (sLeanAsm < 0) { const char *e = getenv("LAMBO_LEANASM"); sLeanAsm = e && e[0] == '1'; } /* default off (t6 Bench) */
-    if (sCmbNeon < 0) { const char *e = getenv("LAMBO_CMBNEON"); sCmbNeon = !(e && e[0] == '0'); }
-    const bool hotblend = sLeanBlend && sLeanRow && sHotRow && tex && ztest && cm_mod && !vk && sUseAlpha && !cvg_nb &&
-                          !sUiMode && sCmNeon && sMipNeon && sCmbNeon && !gtex;
+    const bool hotblend = sLeanBlend && sLeanRow && sHotRow && tex && cm_mod && !vk && sUseAlpha && !cvg_nb &&
+                          !rs->ui_mode && sCmNeon && sMipNeon && sCmbNeon && !gtex;
     HotTri ht;
     if (hotrow || hotvk || hotnoz || hotblend) {
-        ht.fbuf = fbuf; ht.zb = zb; ht.zbias = zbias; ht.dmask = dmask; ht.persp = persp; ht.mip = mip; ht.t16 = t16;
+        ht.fbuf = fbuf; ht.zb = zb; ht.zbias = zbias; ht.dmask = dmask && ztest; ht.persp = persp; ht.mip = mip; ht.t16 = t16;
         ht.bilin_l0 = bilin_l0; ht.tbil = tbil; ht.nlod = nlod; ht.lodfast = lodfast;
-        if (sTbilPair < 0) { const char *e = getenv("LAMBO_TBILPAIR"); sTbilPair = !(e && e[0] == '0'); }
-        if (sBilPair < 0) { const char *e = getenv("LAMBO_BILPAIR"); sBilPair = !(e && e[0] == '0'); }
-        if (sLodLean < 0) { const char *e = getenv("LAMBO_LODLEAN"); sLodLean = !(e && e[0] == '0'); }
         ht.lodlean = sLodLean > 0 && lodfast;
-        if (sTbilSpan < 0) { const char *e = getenv("LAMBO_TBILSPAN"); sTbilSpan = !(e && e[0] == '0'); }
-        if (sBilSpan < 0) { const char *e = getenv("LAMBO_BILSPAN"); sBilSpan = !(e && e[0] == '0'); }
-        if (sClampSpan < 0) { const char *e = getenv("LAMBO_CLAMPSPAN"); sClampSpan = !(e && e[0] == '0'); }
         ht.tbilpair = sTbilPair > 0; ht.bilpair = sBilPair > 0; ht.ftw_l0 = ftw_l0; ht.fth_l0 = fth_l0; ht.tex = tex; ht.ws = ws; ht.wt = wt;
         ht.tw_l0 = tw_l0; ht.th_l0 = th_l0; ht.tmu_l0 = tmu_l0; ht.tmv_l0 = tmv_l0;
         ht.texpx = texpx; ht.tw = tw; ht.th = th; ht.tmask_u = tmask_u; ht.tmask_v = tmask_v; ht.su = su; ht.sv = sv;
@@ -4076,22 +4135,18 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         ht.a_in = a_in; ht.arows = arows;
         ht.ckrdx = ckrdx; ht.ckgdx = ckgdx; ht.ckbdx = ckbdx; ht.ckadx = ckadx;
         ht.kdq_r = kdq_r_t; ht.kdq_g = kdq_g_t; ht.kdq_b = kdq_b_t; ht.kdq_a = kdq_a_t;
-        if (sSpanVec < 0) { const char *e = getenv("LAMBO_SPANVEC"); sSpanVec = !(e && e[0] == '0'); }
-        if (sZSkip < 0) { const char *e = getenv("LAMBO_ZSKIP"); sZSkip = !(e && e[0] == '0'); }
         ht.dp = (float32x4_t){ uwdx, vwdx, swdx, zdx }; ht.dc = (float32x4_t){ cbdx, cgdx, crdx, cadx };
         ht.dk = (float32x4_t){ ckbdx, ckgdx, ckrdx, ckadx };
+        ht.pend = rs->def_op == DEF_OP_RESOLVE ? sPend : NULL; ht.pend_id = rs->def_id;
         ht.zsk = sZSkip > 0 && ztest ? 4 : 0; /* LAMBO_ZSKIP: depth-tested rows only */
     }
 #endif
     uint32_t tri_px = 0; /* span pixels of this triangle (<= 57,600); folded into the global once below */
 #if defined(HH_CM_NEON)
-    if (sTbilNeon < 0) { const char *e = getenv("LAMBO_TBILNEON"); sTbilNeon = !(e && e[0] == '0'); }
-    if (sLeanClamp < 0) { const char *e = getenv("LAMBO_LEANCLAMP"); sLeanClamp = !(e && e[0] == '0'); }
 #endif
 #if defined(HH_CM_NEON)
-    if (sLeanTri < 0) { const char *e = getenv("LAMBO_LEANTRI"); sLeanTri = e && e[0] == '1'; }
     if (sLeanTri && sLeanRow && (hotrow || hotnoz || hotblend || (hotvk && sLeanVk))) { /* the row loop in hot_tri_lean (LAMBO_LEANTRI) */
-        const LeanTri lt = { minx, maxx, miny, maxy, ek0, ek1, ek2, sW,
+        const LeanTri lt = { minx, maxx, miny, maxy, ek0, ek1, ek2, rs->w,
                              inv_area, w0dx, w1dx, w2dx, e0c, e0x, e0y, e1c, e1x, e1y, e2c, e2x, e2y,
                              z0, z1, z2, r0, r1, r2, g0, g1, g2, bl0, bl1, bl2, a0, a1, a2,
                              uw0, uw1, uw2, vw0, vw1, vw2, iw0, iw1, iw2,
@@ -4099,7 +4154,6 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         return hotvk ? hot_tri_vk_lean(&ht, &lt) : hotblend ? hot_tri_blend_lean(&ht, &lt) : hot_tri_lean(&ht, &lt);
     }
     const bool spanvec = sSpanVec > 0; /* LAMBO_SPANVEC: the lean rows' _v set-up (set with the HotTri, read with it) */
-    if (sFastRows < 0) { const char *e = getenv("LAMBO_FASTROWS"); sFastRows = e && e[0] == '1'; } /* default off (2026-10-10) */
     if (sFastRows > 0 && !eskip && sLeanRow && (hotrow || hotnoz || hotblend || (hotvk && sLeanVk))) { /* LAMBO_FASTROWS */
         FastRows fr;
         fr.va0 = (float32x4_t){ z0, r0, g0, bl0 }; fr.vb0 = (float32x4_t){ a0, uw0, vw0, iw0 };
@@ -4110,7 +4164,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         fr.fa = (float32x4_t){ 0.0f, r0, g0, bl0 }; fr.fb = (float32x4_t){ a0, 0.0f, 0.0f, 0.0f };
         fr.e0c = e0c; fr.e0x = e0x; fr.e0y = e0y; fr.e1c = e1c; fr.e1x = e1x; fr.e1y = e1y;
         fr.e2c = e2c; fr.e2x = e2x; fr.e2y = e2y; fr.inv_area = inv_area; fr.w0dx = w0dx; fr.w1dx = w1dx; fr.w2dx = w2dx;
-        fr.minx = minx; fr.maxx = maxx; fr.sw = sW; fr.ek0 = ek0; fr.ek1 = ek1; fr.ek2 = ek2;
+        fr.minx = minx; fr.maxx = maxx; fr.sw = rs->w; fr.ek0 = ek0; fr.ek1 = ek1; fr.ek2 = ek2;
         fr.flat = flat; fr.persp = persp; fr.own = own; fr.spanvec = spanvec; fr.oe = &oe;
         return (int)(hotvk ? fast_rows_vk(&ht, &fr, y0, maxy) : hotblend ? fast_rows_blend(&ht, &fr, y0, maxy)
                                                                 : fast_rows_cm(&ht, &fr, y0, maxy));
@@ -4124,11 +4178,9 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     int yend = maxy;
     SplitJob job;
     bool split = false;
-    if (!tlSplit && tlRowHi == 0x7fffffff && sDefOp != DEF_OP_MARK && miyoo_worker_ready() && maxy - y0 >= sSplitRows) {
+    if (!tlSplit && tlRowHi == 0x7fffffff && rs->def_op != DEF_OP_MARK && miyoo_worker_ready() && maxy - y0 >= sSplitRows) {
         const int ym = split_row(v0, v1, v2, area, minx, maxx, y0, maxy);
         if (ym > y0 && ym < maxy) {
-            /* a switch the rows read and set on first use, set here first so the two threads never race on it */
-            if (sCmNoZ < 0) sCmNoZ = !(getenv("LAMBO_CMNOZ") && getenv("LAMBO_CMNOZ")[0] == '0');
             job.v0 = v0; job.v1 = v1; job.v2 = v2; job.use_z = use_z; job.ylo = ym; job.arows = arows;
             job.bv = NULL; job.alpha_off = tlAlphaOff; job.cvg_mixed = tlCvgMixed;
             split_post(&job);
@@ -4141,7 +4193,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     for (int y = y0; y < maxy; y++) {
 #endif
         TRI_ROW_ENDS()
-        if (sDefOp != DEF_OP_NONE && def_row(y, xs, xe)) continue;
+        if (rs->def_op != DEF_OP_NONE && def_row(y, xs, xe)) continue;
         tri_px += (uint32_t)(xe - xs); /* fill/overdraw proxy (before z-reject) */
 
         /* Barycentrics at the span start. */
@@ -4160,7 +4212,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         float ckr = 0.0f, ckg = 0.0f, ckb = 0.0f, cka = 0.0f;
         if (vk) { ckr = w0*kr0 + w1*kr1 + w2*kr2; ckg = w0*kg0 + w1*kg1 + w2*kg2; ckb = w0*kb0 + w1*kb1 + w2*kb2; cka = w0*ka0 + w1*ka1 + w2*ka2; }
 
-        int idx = y * sW + xs;
+        int idx = y * rs->w + xs;
 
         /* 1/w at the span start. The old loop recomputed it every span, but
          * the next span's start w IS this span's end w (same float op), so
@@ -4219,7 +4271,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                 const float duy = (uwdy - u_a * swdy) * rw * (float)tw_l0, dvy = (vwdy - v_a * swdy) * rw * (float)th_l0;
                 const float rx = dux * dux + dvx * dvx, ry = duy * duy + dvy * dvy;
                 union { float f; uint32_t u; } rb;
-                rb.f = (rx > ry ? rx : ry) * sMipScale;
+                rb.f = (rx > ry ? rx : ry) * rs->mip_scale;
                 /* log2(rho) = (exponent + log2(mantissa)) / 2, log2(m) ~ m - 1 */
                 const int e = (int)((rb.u >> 23) & 0xff) - 127;
                 const float l2 = ((float)e + (float)(rb.u & 0x7fffffu) * (1.0f / 8388608.0f)) * 0.5f;
@@ -4406,7 +4458,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                 fbuf[idx] = argb((uint8_t)fr,(uint8_t)fg,(uint8_t)fb,255);                              \
                 if (ZTEST && dmask) zb[idx] = (uint16_t)uz;                                             \
             }
-            const bool boxspan = tex && !use_bilin && sUiMode && gfx_soft_hud_box > 0 && duf > 66846 && duf <= 196608;
+            const bool boxspan = tex && !use_bilin && rs->ui_mode && gfx_soft_hud_box > 0 && duf > 66846 && duf <= 196608;
             /* nearest (no mips, no HUD box): floor(u) is one of bilinear's taps, so the same test
              * is exact for it (MK64's finding, round 18) */
             if (arows && ((mip && tbil && (mlvl > 0 || mtri)) ? span_clear_mipb(arows, uf, vf, duf, dvf, span, ws, wt, tw, th, mlvl, mtri)
@@ -4424,7 +4476,6 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                 if (ztest) SPAN_LOOP_VK(1, 0, GRAIN) else SPAN_LOOP_VK(0, 0, GRAIN)
             } else if (vk) {
 #if defined(HH_CM_NEON)
-                if (sVkNeon < 0) { const char *e = getenv("LAMBO_VKNEON"); sVkNeon = !(e && e[0] == '0'); }
                 if (use_bilin && !sUseAlpha && rgb_tex && sVkNeon) {
                     const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, t16 };
                     const int32_t accv[4] = { bq, gq, rq, aq }, daccv[4] = { bdq, gdq, rdq, adq };
@@ -4433,7 +4484,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                                        rgb_texa, &ct, vld1q_s32(accv), vld1q_s32(daccv), vld1q_s32(kaccv), vld1q_s32(dkaccv));
                     idx += span;
                 } else if (!use_bilin && !sUseAlpha && rgb_tex && sVkNeon &&
-                           (sMipNeon >= 0 ? sMipNeon : (sMipNeon = !(getenv("LAMBO_MIPNEON") && getenv("LAMBO_MIPNEON")[0] == '0')))) {
+                           sMipNeon) {
                     const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, t16 };
                     const int32_t accv[4] = { bq, gq, rq, aq }, daccv[4] = { bdq, gdq, rdq, adq };
                     const int32_t kaccv[4] = { kq_b, kq_g, kq_r, kq_a }, dkaccv[4] = { kdq_b, kdq_g, kdq_r, kdq_a };
@@ -4442,7 +4493,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                                      vld1q_s32(kaccv), vld1q_s32(dkaccv), tbil && mtri);
                     idx += span;
                 } else if (sUseAlpha && !cvg_nb && rgb_tex && sVkNeon && sMipNeon &&
-                           (sVkaNeon >= 0 ? sVkaNeon : (sVkaNeon = !(getenv("LAMBO_VKANEON") && getenv("LAMBO_VKANEON")[0] == '0')))) {
+                           sVkaNeon) {
                     /* blended K spans (the Jungle's foliage): bilinear or mip, as the scalar loops below */
                     const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, t16 };
                     const int32_t accv[4] = { bq, gq, rq, aq }, daccv[4] = { bdq, gdq, rdq, adq };
@@ -4479,13 +4530,13 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                                        vld1q_s32(accv), vld1q_s32(daccv));
                     idx += span;
                 } else if (use_bilin && sUseAlpha && !cvg_nb && sCmNeon &&
-                           (sCmbNeon >= 0 ? sCmbNeon : (sCmbNeon = !(getenv("LAMBO_CMBNEON") && getenv("LAMBO_CMBNEON")[0] == '0')))) {
+                           sCmbNeon) {
                     const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, t16 };
                     const int32_t accv[4] = { bq, gq, rq, aq }, daccv[4] = { bdq, gdq, rdq, adq };
                     cm_bilin_blend_span_neon(fbuf + idx, zb + idx, span, uf, vf, duf, dvf, zq, zdq, zbias, dmask, &ct,
                                              vld1q_s32(accv), vld1q_s32(daccv), a_tex, a_in, amin);
                     idx += span;
-                } else if (!use_bilin && sUseAlpha && !cvg_nb && sCmNeon && sMipNeon > 0 && (sCmbNeon >= 0 ? sCmbNeon : (sCmbNeon = !(getenv("LAMBO_CMBNEON") && getenv("LAMBO_CMBNEON")[0] == '0')))) {
+                } else if (!use_bilin && sUseAlpha && !cvg_nb && sCmNeon && sMipNeon > 0 && sCmbNeon) {
                     /* blended nearest / two-level mip texels x shade (the Cradle's distant girders) */
                     const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, t16 };
                     const int32_t accv[4] = { bq, gq, rq, aq }, daccv[4] = { bdq, gdq, rdq, adq };
@@ -4493,7 +4544,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                                            mtri, texpx2, tw2, mfrac, vld1q_s32(accv), vld1q_s32(daccv), a_tex, a_in, amin, tbil && mtri);
                     idx += span;
                 } else if (!use_bilin && !sUseAlpha && sCmNeon &&
-                           (sMipNeon >= 0 ? sMipNeon : (sMipNeon = !(getenv("LAMBO_MIPNEON") && getenv("LAMBO_MIPNEON")[0] == '0')))) {
+                           sMipNeon) {
                     /* nearest or two-level mip texels x shade (flat: zero steps, as above) */
                     const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, t16 };
                     const int32_t accv[4] = { bq, gq, rq, aq }, daccv[4] = { bdq, gdq, rdq, adq };
@@ -4511,7 +4562,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
                 }
 #if defined(HH_CM_NEON)
             } else if (tex && !ztest && cm_mod && !boxspan && use_bilin && !sUseAlpha && sCmNeon &&
-                       (sCmNoZ >= 0 ? sCmNoZ : (sCmNoZ = !(getenv("LAMBO_CMNOZ") && getenv("LAMBO_CMNOZ")[0] == '0')))) {
+                       sCmNoZ) {
                 const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, t16 };
                 const int32_t accv[4] = { bq, gq, rq, aq }, daccv[4] = { bdq, gdq, rdq, adq };
                 cm_bilin_span_neon_noz(fbuf + idx, span, uf, vf, duf, dvf, &ct, vld1q_s32(accv), vld1q_s32(daccv));
@@ -4573,6 +4624,8 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
 #if defined(MIYOO)
 #undef sUseAlpha
 #undef sCvgMixed
+#else
+#undef sUseAlpha
 #endif
     return (int)tri_px;
 }
@@ -4643,7 +4696,6 @@ static int batch_raster(const SoftVtx *v, int n, int *res, uint32_t *pollwork, u
     const SoftTex *tex = (sCurShader && (sCurShader->cc.used_textures[0] || sCurShader->cc.used_textures[1]))
                              ? (sTexOverride ? sTexOverride : &sTex[sBoundTex[0]]) : NULL;
     if (tex && !tex->valid) tex = NULL;
-    if (sCmNoZ < 0) sCmNoZ = !(getenv("LAMBO_CMNOZ") && getenv("LAMBO_CMNOZ")[0] == '0'); /* as for a triangle share */
     SplitJob job;
     memset(&job, 0, sizeof(job));
     job.use_z = true; job.ylo = ym; job.arows = tex ? alpha_rows(sBoundTex[0], tex) : NULL;
@@ -4748,13 +4800,6 @@ static void pick_dump_texture(uint32_t id) {
 #define DEF_MAX 8               /* batches deferred a frame: bit k of sPendRow */
 #define DEF_VTX (3 * 64)        /* vertices kept across them */
 #define DEF_TEXB (256 * 1024)   /* texel bytes kept across them (the sky: 64x64 x 4 + levels, ~22 KB) */
-typedef struct { /* every render-state global raster_tri reads (the rest are fixed knobs) */
-    bool depth_test, depth_mask, zdecal, use_alpha, tex_add, tex_lerp, force_in, ui_mode, n64_filter, tex_lod, own;
-    int vpx, vpy, vpw, vph, scx0, scy0, scx1, scy1, lerp_r, lerp_g, lerp_b;
-    int bilinear, magbilin, max_level;
-    float gate_scale, mip_scale;
-    struct ShaderProgram *shader;
-} RastState;
 static void rs_save(RastState *r) {
     r->depth_test = sDepthTest; r->depth_mask = sDepthMask; r->zdecal = sZDecal; r->use_alpha = sUseAlpha;
     r->tex_add = sTexAdd; r->tex_lerp = sTexLerp; r->force_in = sForceIn; r->ui_mode = sUiMode;
@@ -4775,6 +4820,15 @@ static void rs_load(const RastState *r) {
     gfx_soft_bilinear = r->bilinear; gfx_soft_magbilin = r->magbilin;
     sGateScale = r->gate_scale; sMipScale = r->mip_scale; sCurShader = r->shader;
 }
+/* the globals' state as the state this thread draws with */
+static void rs_now(void) {
+    rs_save(&sRsNow);
+    if (!sTexOverride) tex_pad(&sTex[sBoundTex[0]]);
+    sRsNow.tex = sTexOverride ? sTexOverride : &sTex[sBoundTex[0]]; sRsNow.tex_id = sBoundTex[0];
+    sRsNow.fb = sFB; sRsNow.zb = sZB; sRsNow.w = sW; sRsNow.h = sH;
+    sRsNow.def_op = sDefOp; sRsNow.def_id = sDefId;
+    tlRs = &sRsNow;
+}
 typedef struct {
     RastState st;
     struct ShaderProgram shader; /* copies: shaders and textures can change before the resolve */
@@ -4787,14 +4841,12 @@ static int sDefN SAVESTATE_EXCLUDE, sDefVtxN SAVESTATE_EXCLUDE;
 static size_t sDefTexN SAVESTATE_EXCLUDE;
 static SoftVtx sDefVtx[DEF_VTX] SAVESTATE_EXCLUDE;
 static uint8_t *sDefTex SAVESTATE_EXCLUDE;      /* DEF_TEXB bytes */
-static uint8_t *sPend SAVESTATE_EXCLUDE;        /* per pixel of the deferring target: pending batch + 1, 0 = none */
 static uint8_t *sPendRow SAVESTATE_EXCLUDE;     /* per row: bit k = maybe pending for batch k */
 static uint8_t *sCovRow SAVESTATE_EXCLUDE;      /* per row: 1 = a cover or a second batch's mark touched it */
 bool gfx_soft_depth_written SAVESTATE_EXCLUDE;  /* a depth-writing batch drew since the frame's depth clear */
 static uint32_t *sDefScratch SAVESTATE_EXCLUDE; /* resolves rasterize here */
 static uint32_t *sDefFB SAVESTATE_EXCLUDE;      /* the target the batches were deferred on */
 static int sDefCap SAVESTATE_EXCLUDE, sDefRows SAVESTATE_EXCLUDE, sDefW SAVESTATE_EXCLUDE;
-static uint8_t sDefId SAVESTATE_EXCLUDE;        /* DEF_OP_MARK / DEF_OP_RESOLVE: the batch's id */
 int gfx_soft_defer SAVESTATE_EXCLUDE = -1;      /* LAMBO_DEFER=0: draw every batch at once (A/B) */
 uint32_t gfx_soft_defer_px SAVESTATE_EXCLUDE;   /* sky pixels a resolve drew (tests) */
 /* Where the world covers little of the sky (the Cradle: nearly all of it shows) deferring only
@@ -4804,26 +4856,28 @@ uint32_t gfx_soft_defer_px SAVESTATE_EXCLUDE;   /* sky pixels a resolve drew (te
 static uint32_t sDefMarkPx SAVESTATE_EXCLUDE, sDefDrawPx SAVESTATE_EXCLUDE; /* this frame */
 static int sDefRest SAVESTATE_EXCLUDE;
 
+static __thread uint32_t tlMarkPx; /* DEF_OP_MARK's pixels, this thread */
 static bool def_row(int y, int xs, int xe) {
     uint8_t *const p = sPend + y * sDefW;
-    const uint8_t bit = (uint8_t)(1u << (sDefId - 1));
-    switch (sDefOp) {
+    if (tlRs->def_op == DEF_OP_COVER) { /* an opaque draw: it has no def_id */
+        if (sPendRow[y]) { memset(p + xs, 0, (size_t)(xe - xs)); sCovRow[y] = 1; }
+        return false;
+    }
+    const uint8_t bit = (uint8_t)(1u << (tlRs->def_id - 1));
+    switch (tlRs->def_op) {
     case DEF_OP_MARK:
-        memset(p + xs, sDefId, (size_t)(xe - xs));
-        sDefMarkPx += (uint32_t)(xe - xs);
+        memset(p + xs, tlRs->def_id, (size_t)(xe - xs));
+        tlMarkPx += (uint32_t)(xe - xs);
         if (sPendRow[y] & (uint8_t)~bit) sCovRow[y] = 1; /* another batch's pixels on this row */
         sPendRow[y] |= bit;
         return true;
-    case DEF_OP_COVER:
-        if (sPendRow[y]) { memset(p + xs, 0, (size_t)(xe - xs)); sCovRow[y] = 1; }
-        return false;
     case DEF_OP_DIRECT: /* an untouched row: every pixel of the span is this batch's, pending */
         if (!(sPendRow[y] & bit) || sCovRow[y]) return true;
         memset(p + xs, 0, (size_t)(xe - xs));
         return false;
     case DEF_OP_RESOLVE:
         if (!(sPendRow[y] & bit) || !sCovRow[y]) return true;
-        return memchr(p + xs, sDefId, (size_t)(xe - xs)) == NULL; /* nothing of this batch pending here */
+        return memchr(p + xs, tlRs->def_id, (size_t)(xe - xs)) == NULL; /* nothing of this batch pending here */
     }
     return false;
 }
@@ -5032,6 +5086,7 @@ static bool def_buffers(void) {
 /* A copy of texture t (its image and every mip level) in sDefTex; false = no room. */
 static bool def_copy_tex(const SoftTex *t, SoftTex *out) {
     *out = *t;
+    out->pad = NULL; out->pad_done = true;
     if (!t->valid || !t->px) return true;
     const size_t bpp = t->is16 ? 2u : 4u;
     const void *src[8]; size_t bytes[8]; int n = 0;
@@ -5071,9 +5126,25 @@ static bool def_record(const SoftVtx *v, size_t ntris) {
     sDefFB = sFB;
     sDefId = (uint8_t)(++sDefN);
     sDefOp = DEF_OP_MARK;
+    rs_now();
+    tlMarkPx = 0;
     for (size_t i = 0; i < ntris; i++) raster_tri(&v[i * 3], &v[i * 3 + 1], &v[i * 3 + 2], true);
+    sDefMarkPx += tlMarkPx;
     sDefOp = DEF_OP_NONE;
     return true;
+}
+/* A row's pixels marked id, from the scratch buffer to the target; the marks cleared. */
+static void def_copy_marked(uint32_t *dst, const uint32_t *src, uint8_t *p, int w, uint8_t id) {
+    const uint32_t all = id * 0x01010101u;
+    int x = 0;
+    for (; x + 4 <= w; x += 4) { /* four marks at a time: none, all this batch's, or mixed */
+        uint32_t m;
+        memcpy(&m, p + x, 4);
+        if (m == 0) continue;
+        if (m == all) { memcpy(dst + x, src + x, 16); memset(p + x, 0, 4); continue; }
+        for (int i = x; i < x + 4; i++) if (p[i] == id) { dst[i] = src[i]; p[i] = 0; }
+    }
+    for (; x < w; x++) if (p[x] == id) { dst[x] = src[x]; p[x] = 0; }
 }
 /* Draw batch k's pending pixels in rows [ry0, ry1). */
 static void def_raster(int k, int ry0, int ry1) {
@@ -5095,6 +5166,7 @@ static void def_raster(int k, int ry0, int ry1) {
         if (pass == 0 ? !clean : !dirty) continue;
         sDefOp = pass == 0 ? DEF_OP_DIRECT : DEF_OP_RESOLVE;
         sFB = pass == 0 ? fb : sDefScratch;
+        rs_now();
 #if defined(MIYOO)
         int i = 0;
         { /* the second core: the resolve's rows shared too (batch_raster; def_row's ops here touch their own row) */
@@ -5123,19 +5195,7 @@ static void def_raster(int k, int ry0, int ry1) {
     for (int y = ry0; y < ry1; y++) {
         if (!(sPendRow[y] & bit)) continue;
         if (!sCovRow[y]) { sPendRow[y] &= (uint8_t)~bit; continue; } /* drawn in place */
-        uint8_t *p = sPend + y * sW;
-        const uint32_t *src = sDefScratch + y * sW;
-        uint32_t *dst = sFB + y * sW;
-        const uint32_t all = id * 0x01010101u;
-        int x = 0;
-        for (; x + 4 <= sW; x += 4) { /* four marks at a time: none, all this batch's, or mixed */
-            uint32_t m;
-            memcpy(&m, p + x, 4);
-            if (m == 0) continue;
-            if (m == all) { memcpy(dst + x, src + x, 16); memset(p + x, 0, 4); continue; }
-            for (int i = x; i < x + 4; i++) if (p[i] == id) { dst[i] = src[i]; p[i] = 0; }
-        }
-        for (; x < sW; x++) if (p[x] == id) { dst[x] = src[x]; p[x] = 0; }
+        def_copy_marked(sFB + y * sW, sDefScratch + y * sW, sPend + y * sW, sW, id);
         sPendRow[y] &= (uint8_t)~bit;
     }
 }
@@ -5170,6 +5230,7 @@ static void def_resolve_batch(const SoftVtx *v, size_t ntris) {
     }
 }
 static void def_resolve_all(void) {
+    fq_drain();
     if (!sDefN) return;
     /* every target switch resolves first, so the batches' target is the current one; if not, draw
      * them on theirs (their raster reads no depth) */
@@ -5231,6 +5292,8 @@ static void __attribute__((noinline)) tj_mark_batch(const SoftVtx *v, size_t num
         }
     }
 }
+extern int gfx_soft_census_on;
+#include "gfx_frameq.h"
 static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, size_t num_tris) {
     (void)buf_vbo_len;
     PROF_BEGIN();
@@ -5282,6 +5345,7 @@ static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, siz
         }
     }
     if (gfx_soft_defer < 0) { const char *e = getenv("LAMBO_DEFER"); gfx_soft_defer = !(e && e[0] == '0'); }
+    if (fq_record(v, num_tris)) { PROF_END(PROF_R3D); return; }
     bool cover = false;
     const bool writes_depth = sDepthTest && sDepthMask; /* raster_tri writes depth only under its test */
     if (gfx_soft_defer && sPhase3D && !sSkyPass && sPickX < 0) {
@@ -5294,6 +5358,7 @@ static void gfx_soft_draw_triangles_now(float buf_vbo[], size_t buf_vbo_len, siz
         def_resolve_all();
     }
     if (cover) sDefOp = DEF_OP_COVER;
+    rs_now();
     tj_mark_batch(v, num_tris); /* LAMBO_TJFILL */
     if (writes_depth) gfx_soft_depth_written = true;
     uint32_t away = 0; /* LAMBO_RSPYIELD (hh_os.c): time the kernel ran during the polls below, out of this timer */
@@ -5748,12 +5813,19 @@ static void nat_ready(void) {
 /* Before writing the current target (only native is cleared lazily). */
 static void target_ready(void) { if (sFB == sNatFB) nat_ready(); }
 /* Presented image: always the native target (composited at end_frame). */
-uint32_t *gfx_soft_get_framebuffer(int *w, int *h) { PEND_FLUSH(); if (w) *w = sNatW; if (h) *h = sNatH; return sNatFB; }
+uint32_t *gfx_soft_get_framebuffer(int *w, int *h) { PEND_FLUSH(); fq_drain(); if (w) *w = sNatW; if (h) *h = sNatH; return sNatFB; }
 
 /* The frame as the N64's video interface would send it out: gamma corrected into a copy while the game has the
  * VI's gamma on (gfx_vi_gamma, set at each retrace). The frame buffer itself stays linear: the game's colour
  * image is loaded from and stored to it. */
 int gfx_vi_gamma SAVESTATE_EXCLUDE;
+/* the table for a caller that corrects the picture itself (gfx_sdl12.c's present thread); NULL: gamma off */
+const uint8_t *gfx_soft_gamma_lut(void) {
+    static uint8_t lut[256] SAVESTATE_EXCLUDE;
+    if (!gfx_vi_gamma) return NULL;
+    if (lut[255] == 0) vi_gamma_build(lut);
+    return lut;
+}
 const uint32_t *gfx_soft_display(const uint32_t *fb, int w, int h) {
     static uint32_t *out SAVESTATE_EXCLUDE;
     static size_t cap SAVESTATE_EXCLUDE;
@@ -5801,6 +5873,17 @@ void gfx_soft_cimg_load(uint32_t addr, int width) {
         uint32_t *d = sNatFB + (size_t)y * sNatW;
         const uint32_t row = addr + (uint32_t)(y * width) * 2;
         int x = 0;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+        if ((row & 3) == 0)
+            for (; x + 8 <= w; x += 8) { /* the loop below, eight pixels at a time */
+                const uint16x8_t v = vrev32q_u16(vld1q_u16((const uint16_t *)hh_xa(row + 2 * x)));
+                uint8x8x4_t c;
+                c.val[2] = vshrn_n_u16(v, 8); c.val[1] = vshrn_n_u16(v, 3); c.val[0] = vmovn_u16(vshlq_n_u16(v, 2));
+                for (int k = 0; k < 3; k++) c.val[k] = vsri_n_u8(c.val[k], c.val[k], 5);
+                c.val[3] = vdup_n_u8(0xFF);
+                vst4_u8((uint8_t *)(d + x), c);
+            }
+#endif
         if (((row) & 3) == 0) {
             const uint32_t *wp = (const uint32_t *)hh_xa(row);
             for (; x + 1 < w; x += 2) {
@@ -5838,7 +5921,18 @@ void gfx_soft_cimg_store(uint32_t addr, int width) {
     for (int y = 0; y < sNatH; y++) {
         const uint32_t *sp = sNatFB + (size_t)y * sNatW;
         const uint32_t row = addr + (uint32_t)(y * width) * 2;
-        for (int x = 0; x < w; x++) {
+        int x = 0;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+        if ((row & 3) == 0)
+            for (; x + 8 <= w; x += 8) {
+                const uint8x8x4_t c = vld4_u8((const uint8_t *)(sp + x));
+                uint16x8_t v = vshll_n_u8(c.val[2], 8);
+                v = vsriq_n_u16(v, vshll_n_u8(c.val[1], 8), 5);
+                v = vsriq_n_u16(v, vshll_n_u8(c.val[0], 8), 10);
+                vst1q_u16((uint16_t *)hh_xa(row + 2 * x), vrev32q_u16(vorrq_u16(v, vdupq_n_u16(1))));
+            }
+#endif
+        for (; x < w; x++) {
             const uint32_t c = sp[x];
             hh_wr16(row + 2 * x, (uint16_t)(((c >> 19) & 31) << 11 | ((c >> 11) & 31) << 6 | ((c >> 3) & 31) << 1 | 1));
         }
@@ -5983,11 +6077,58 @@ static void ensure_targets(void) {
     if (ow != sNatW || oh != sNatH || iw != sIntW || ih != sIntH) { build_maps(); sIntClean = false; }
 }
 
-static void gfx_soft_init(void) { PEND_FLUSH();
-    unpack_lut_init();
+/* Every switch raster_tri reads, set once on the game thread before the first draw: the worker reads them while it draws
+ * (gfx_frameq.h, SplitJob), so none may be set on first use. A new switch the rows read belongs here. */
+static void raster_switches_init(void) {
+    if (sSatI32 < 0) { const char *e = getenv("LAMBO_SATI32"); sSatI32 = !(e && e[0] == '0'); }
+    if (sTexPad < 0) { const char *e = getenv("LAMBO_TEXPAD"); sTexPad = !(e && e[0] == '0'); }
+    if (sPShade < 0) { const char *e = getenv("LAMBO_PSHADE"); sPShade = !(e && e[0] == '0'); }
+    if (sNearW < 0) { const char *e = getenv("LAMBO_NEARW"); sNearW = !(e && e[0] == '0'); }
+    if (sSpanWrap < 0) { const char *e = getenv("LAMBO_SPANWRAP"); sSpanWrap = !(e && e[0] == '0'); }
+    if (sSpanSkip < 0) { const char *e = getenv("LAMBO_SPANSKIP"); sSpanSkip = !(e && e[0] == '0'); }
+    if (sCvgAlpha < 0) { const char *e = getenv("LAMBO_CVGALPHA"); sCvgAlpha = !(e && e[0] == '0'); }
+    if (sOwnFast < 0) { const char *e = getenv("LAMBO_OWNFAST"); sOwnFast = e && e[0] == '1'; } /* off since the t10 Bench (0.25 ms slower on) */
+    if (sEdgeSkip < 0) { const char *e = getenv("LAMBO_EDGESKIP"); sEdgeSkip = e && e[0] == '1'; } /* default off (Bench 2) */
+    if (sEmptyTri < 0) { const char *e = getenv("LAMBO_EMPTYTRI"); sEmptyTri = !(e && e[0] == '0'); }
+    if (sXluTile0 < 0) { const char *e = getenv("LAMBO_XLUTILE0"); sXluTile0 = !(e && e[0] == '0'); }
+    if (sMipSkip < 0) { const char *e = getenv("LAMBO_MIPSKIP"); sMipSkip = !(e && e[0] == '0'); }
+    if (sLodFast < 0) { const char *e = getenv("LAMBO_LODFAST"); sLodFast = !(e && e[0] == '0'); }
+    if (gfx_soft_zoutint < 0) { const char *e = getenv("LAMBO_ZOUTINT"); gfx_soft_zoutint = !(e && e[0] == '0'); }
+    if (gfx_soft_hud_box < 0) { const char *e = getenv("LAMBO_HUDFILTER"); gfx_soft_hud_box = !(e && e[0] == '0'); }
+    { const char *e = getenv("LAMBO_DECALBIAS"); if (e) sDecalBias = atoi(e); }
+    mip_lod_init();
+    mips_init();
 #if defined(HH_CM_NEON)
     { const char *e = getenv("LAMBO_CMNEON"); if (e && e[0] == '0') sCmNeon = 0; }
+    if (sCmNoZ < 0) { const char *e = getenv("LAMBO_CMNOZ"); sCmNoZ = !(e && e[0] == '0'); }
+    if (sHotRow < 0) { const char *e = getenv("LAMBO_HOTROW"); sHotRow = !(e && e[0] == '0'); }
+    if (sLeanRow < 0) { const char *e = getenv("LAMBO_LEANROW"); sLeanRow = !(e && e[0] == '0'); }
+    if (sLeanVk < 0) { const char *e = getenv("LAMBO_LEANVK"); sLeanVk = !(e && e[0] == '0'); }
+    if (sMipNeon < 0) sMipNeon = !(getenv("LAMBO_MIPNEON") && getenv("LAMBO_MIPNEON")[0] == '0');
+    if (sVkNeon < 0) { const char *e = getenv("LAMBO_VKNEON"); sVkNeon = !(e && e[0] == '0'); }
+    if (sVkaNeon < 0) { const char *e = getenv("LAMBO_VKANEON"); sVkaNeon = !(e && e[0] == '0'); }
+    if (sLeanNoz < 0) { const char *e = getenv("LAMBO_LEANNOZ"); sLeanNoz = !(e && e[0] == '0'); }
+    if (sLeanBlend < 0) { const char *e = getenv("LAMBO_LEANBLEND"); sLeanBlend = !(e && e[0] == '0'); }
+    if (sLeanNp2 < 0) { const char *e = getenv("LAMBO_LEANNP2"); sLeanNp2 = !(e && e[0] == '0'); }
+    if (sLeanAsm < 0) { const char *e = getenv("LAMBO_LEANASM"); sLeanAsm = e && e[0] == '1'; } /* default off (t6 Bench) */
+    if (sCmbNeon < 0) { const char *e = getenv("LAMBO_CMBNEON"); sCmbNeon = !(e && e[0] == '0'); }
+    if (sTbilPair < 0) { const char *e = getenv("LAMBO_TBILPAIR"); sTbilPair = !(e && e[0] == '0'); }
+    if (sBilPair < 0) { const char *e = getenv("LAMBO_BILPAIR"); sBilPair = !(e && e[0] == '0'); }
+    if (sLodLean < 0) { const char *e = getenv("LAMBO_LODLEAN"); sLodLean = !(e && e[0] == '0'); }
+    if (sTbilSpan < 0) { const char *e = getenv("LAMBO_TBILSPAN"); sTbilSpan = !(e && e[0] == '0'); }
+    if (sBilSpan < 0) { const char *e = getenv("LAMBO_BILSPAN"); sBilSpan = !(e && e[0] == '0'); }
+    if (sClampSpan < 0) { const char *e = getenv("LAMBO_CLAMPSPAN"); sClampSpan = !(e && e[0] == '0'); }
+    if (sSpanVec < 0) { const char *e = getenv("LAMBO_SPANVEC"); sSpanVec = !(e && e[0] == '0'); }
+    if (sZSkip < 0) { const char *e = getenv("LAMBO_ZSKIP"); sZSkip = !(e && e[0] == '0'); }
+    if (sTbilNeon < 0) { const char *e = getenv("LAMBO_TBILNEON"); sTbilNeon = !(e && e[0] == '0'); }
+    if (sLeanClamp < 0) { const char *e = getenv("LAMBO_LEANCLAMP"); sLeanClamp = !(e && e[0] == '0'); }
+    if (sLeanTri < 0) { const char *e = getenv("LAMBO_LEANTRI"); sLeanTri = e && e[0] == '1'; }
+    if (sFastRows < 0) { const char *e = getenv("LAMBO_FASTROWS"); sFastRows = e && e[0] == '1'; } /* default off (2026-10-10) */
 #endif
+}
+static void gfx_soft_init(void) { PEND_FLUSH();
+    unpack_lut_init();
+    raster_switches_init();
     if (!sTexArena) {
         sTexArena = aligned_alloc(16, TEXARENA_SZ);
         if (!sTexArena) { fprintf(stderr, "gfx_soft: cannot allocate the %u MB texture arena\n", (unsigned) (TEXARENA_SZ >> 20)); abort(); }
@@ -6019,7 +6160,7 @@ void gfx_soft_set_pause_background_active(bool on) { PEND_FLUSH();
 }
 
 static void gfx_soft_start_frame(void) {
-    if (gfx_soft_zoutint < 0) { const char *e = getenv("LAMBO_ZOUTINT"); gfx_soft_zoutint = !(e && e[0] == '0'); } PEND_FLUSH();
+    PEND_FLUSH();
 #if defined(MIYOO)
     { extern void gfx_miyoo_present_fence(void); gfx_miyoo_present_fence(); } /* the last frame taken (gfx_sdl12.c sPresSrc) */
 #endif
@@ -6439,12 +6580,13 @@ static uint32_t sT1sTick SAVESTATE_EXCLUDE;
 bool gfx_soft_blend_textures(uint32_t dst, uint32_t id0, uint32_t id1, int W, int H, int base_s, int base_t,
                              int uls1, int ult1, int shs1, int sht1, int rgb_mode, int a_mode,
                              int krgb_src, const uint8_t krgb[3], int ka_src, uint8_t ka, int filt1,
-                             int dq_s, int dq_t, int mips) { PEND_FLUSH();
+                             int dq_s, int dq_t, int mips) { PEND_FLUSH(); fq_drain(); /* may write dst's texels in place */
     if (dst == 0 || dst >= MAX_TEXTURES || id0 >= MAX_TEXTURES || id1 >= MAX_TEXTURES) return false;
     const SoftTex *t0 = &sTex[id0], *t1 = &sTex[id1];
     if (!t0->valid || !t1->valid || W <= 0 || H <= 0 || W * H > 256 * 256) return false;
     uint32_t *out;
     sTexGen[dst]++; /* rewritten, possibly in place: box row cache key */
+    sTex[dst].pad = NULL; sTex[dst].pad_done = true; /* no copy of texels that change every frame */
     if (sTex[dst].valid && !sTex[dst].is16 && sTex[dst].w == W && sTex[dst].h == H) {
         out = (uint32_t *)sTex[dst].px;
     } else {
@@ -6553,7 +6695,7 @@ void texman_bind_tex(unsigned int num) { PEND_FLUSH(); sBoundTex[sTexUploadTile]
 /* The cache reset (gfx_texture_cache_reset). Ids restart at 1, so the bound ids and everything keyed by
  * an id (the alpha-row table, the tile-1 samples: id + generation) must not match the new textures that
  * take them: the bindings are dropped and every generation moves on (round 20; gfx_cache_epoch). */
-void texman_clear(void) { PEND_FLUSH();
+void texman_clear(void) { PEND_FLUSH(); fq_drain();
     sArenaUsed = 0; memset(sTex, 0, sizeof(sTex)); sNextTexId = 1; box_cache_clear();
     sBoundTex[0] = sBoundTex[1] = 0;
     for (int i = 0; i < MAX_TEXTURES; i++) sTexGen[i]++;

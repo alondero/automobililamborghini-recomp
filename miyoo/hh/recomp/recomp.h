@@ -106,10 +106,14 @@ static inline void DDIVU(uint64_t a, uint64_t b, uint64_t* quot, uint64_t* rem) 
     *rem = a % b;
 }
 
-typedef uint64_t gpr;
+/* hh: MIPS registers are 32 bits here. The ROM's own code never uses the upper halves: only ten libultra helpers for
+ * 64-bit arithmetic do, and hh_mips64.c has those in C (WIDE_HELPERS in scripts/gen_miyoo_recomp.py; opt_miyoo_recomp.py
+ * stops if any other function uses a 64-bit register). N64 RAM is mapped at its own address (HH_RDRAM), so a register is a
+ * host pointer and rdram is not needed. */
+typedef uint32_t gpr;
 
 #define SIGNED(val) \
-    ((int64_t)(val))
+    ((int32_t)(val))
 
 #define ADD32(a, b) \
     ((gpr)(int32_t)((a) + (b)))
@@ -118,23 +122,23 @@ typedef uint64_t gpr;
     ((gpr)(int32_t)((a) - (b)))
 
 #define MEM_W(offset, reg) \
-    (*(int32_t*)(rdram + ((((reg) + (offset))) - 0xFFFFFFFF80000000)))
+    (*(int32_t*)((uint32_t)((reg) + (offset))))
 
 #define MEM_H(offset, reg) \
-    (*(int16_t*)(rdram + ((((reg) + (offset)) ^ 2) - 0xFFFFFFFF80000000)))
+    (*(int16_t*)((uint32_t)(((reg) + (offset)) ^ 2)))
 
 #define MEM_B(offset, reg) \
-    (*(int8_t*)(rdram + ((((reg) + (offset)) ^ 3) - 0xFFFFFFFF80000000)))
+    (*(int8_t*)((uint32_t)(((reg) + (offset)) ^ 3)))
 
 #define MEM_HU(offset, reg) \
-    (*(uint16_t*)(rdram + ((((reg) + (offset)) ^ 2) - 0xFFFFFFFF80000000)))
+    (*(uint16_t*)((uint32_t)(((reg) + (offset)) ^ 2)))
 
 #define MEM_BU(offset, reg) \
-    (*(uint8_t*)(rdram + ((((reg) + (offset)) ^ 3) - 0xFFFFFFFF80000000)))
+    (*(uint8_t*)((uint32_t)(((reg) + (offset)) ^ 3)))
 
 #define SD(val, offset, reg) { \
-    *(uint32_t*)(rdram + ((((reg) + (offset) + 4)) - 0xFFFFFFFF80000000)) = (uint32_t)((gpr)(val) >> 0); \
-    *(uint32_t*)(rdram + ((((reg) + (offset) + 0)) - 0xFFFFFFFF80000000)) = (uint32_t)((gpr)(val) >> 32); \
+    *(uint32_t*)((uint32_t)((reg) + (offset) + 4)) = (uint32_t)((uint64_t)(val) >> 0); \
+    *(uint32_t*)((uint32_t)((reg) + (offset) + 0)) = (uint32_t)((uint64_t)(val) >> 32); \
 }
 
 static inline uint64_t load_doubleword(uint8_t* rdram, gpr reg, gpr offset) {
@@ -212,80 +216,23 @@ static inline void do_swr(uint8_t* rdram, gpr offset, gpr reg, gpr val) {
     MEM_W(0, word_address) = masked_initial_value | shifted_input_value;
 }
 
-static inline gpr do_ldl(uint8_t* rdram, gpr initial_value, gpr offset, gpr reg) {
-    // Calculate the overall address
-    gpr address = (offset + reg);
-
-    // Load the aligned dword
-    gpr dword_address = address & ~0x7;
-    uint64_t loaded_value = load_doubleword(rdram, 0, dword_address);
-
-    // Mask the existing value and shift the loaded value appropriately
-    gpr misalignment = address & 0x7;
-    gpr masked_value = initial_value & ~(0xFFFFFFFFFFFFFFFFu << (misalignment * 8));
-    loaded_value <<= (misalignment * 8);
-
-    return masked_value | loaded_value;
+/* hh: on ARM the rounding mode is read and set in the FPSCR directly (a libm call each way otherwise). */
+#if defined(__arm__) && defined(__VFP_FP__)
+static inline uint32_t get_cop1_cs(void) {
+    uint32_t fpscr;
+    __asm__ __volatile__("vmrs %0, fpscr" : "=r"(fpscr) : : "memory");
+    /* ARM: 0 nearest, 1 up, 2 down, 3 zero. MIPS: 0 nearest, 1 zero, 2 up, 3 down */
+    return (0x1320u >> ((fpscr >> 22 & 3u) * 4u)) & 3u;
 }
 
-static inline gpr do_ldr(uint8_t* rdram, gpr initial_value, gpr offset, gpr reg) {
-    // Calculate the overall address
-    gpr address = (offset + reg);
-
-    // Load the aligned dword
-    gpr dword_address = address & ~0x7;
-    uint64_t loaded_value = load_doubleword(rdram, 0, dword_address);
-
-    // Mask the existing value and shift the loaded value appropriately
-    gpr misalignment = address & 0x7;
-    gpr masked_value = initial_value & ~(0xFFFFFFFFFFFFFFFFu >> (56 - misalignment * 8));
-    loaded_value >>= (56 - misalignment * 8);
-
-    return masked_value | loaded_value;
+static inline void set_cop1_cs(uint32_t val) {
+    uint32_t fpscr;
+    __asm__ __volatile__("vmrs %0, fpscr" : "=r"(fpscr) : : "memory");
+    fpscr = (fpscr & ~(3u << 22)) | ((0x2130u >> ((val & 3u) * 4u)) & 3u) << 22;
+    __asm__ __volatile__("vmsr fpscr, %0" : : "r"(fpscr) : "memory");
 }
-
-static inline void do_sdl(uint8_t* rdram, gpr offset, gpr reg, gpr val) {
-    // Calculate the overall address
-    gpr address = (offset + reg);
-
-    // Get the initial value of the aligned dword
-    gpr dword_address = address & ~0x7;
-    uint64_t initial_value = load_doubleword(rdram, 0, dword_address);
-
-    // Mask the initial value and shift the input value appropriately
-    gpr misalignment = address & 0x7;
-    uint64_t masked_initial_value = initial_value & ~(0xFFFFFFFFFFFFFFFFu >> (misalignment * 8));
-    uint64_t shifted_input_value = val >> (misalignment * 8);
-
-    uint64_t ret = masked_initial_value | shifted_input_value;
-    uint32_t lo = (uint32_t)ret;
-    uint32_t hi = (uint32_t)(ret >> 32);
-
-    MEM_W(0, dword_address + 4) = lo;
-    MEM_W(0, dword_address + 0) = hi;
-}
-
-static inline void do_sdr(uint8_t* rdram, gpr offset, gpr reg, gpr val) {
-    // Calculate the overall address
-    gpr address = (offset + reg);
-
-    // Get the initial value of the aligned dword
-    gpr dword_address = address & ~0x7;
-    uint64_t initial_value = load_doubleword(rdram, 0, dword_address);
-
-    // Mask the initial value and shift the input value appropriately
-    gpr misalignment = address & 0x7;
-    uint64_t masked_initial_value = initial_value & ~(0xFFFFFFFFFFFFFFFFu << (56 - misalignment * 8));
-    uint64_t shifted_input_value = val << (56 - misalignment * 8);
-
-    uint64_t ret = masked_initial_value | shifted_input_value;
-    uint32_t lo = (uint32_t)ret;
-    uint32_t hi = (uint32_t)(ret >> 32);
-
-    MEM_W(0, dword_address + 4) = lo;
-    MEM_W(0, dword_address + 0) = hi;
-}
-
+#define HH_FP_FENCE(d) __asm__ __volatile__("" : "+w"(d))
+#else
 static inline uint32_t get_cop1_cs() {
     uint32_t rounding_mode = 0;
     switch (fegetround()) {
@@ -329,6 +276,8 @@ static inline void set_cop1_cs(uint32_t val) {
     }
     fesetround(round);
 }
+#define HH_FP_FENCE(d) __asm__ __volatile__("" : "+x"(d))
+#endif
 
 #define S32(val) \
     ((int32_t)(val))
@@ -388,7 +337,14 @@ static inline void set_cop1_cs(uint32_t val) {
 
 static inline int32_t do_cvt_w_s(float val) {
     // Rounding mode aware float to 32-bit int conversion.
+#if defined(__arm__) && defined(__VFP_FP__)
+    float r;
+    __asm__ __volatile__("vcvtr.s32.f32 %0, %1" : "=t"(r) : "t"(val)); /* lrintf without the call */
+    union { float f; int32_t i; } u = { r };
+    return u.i;
+#else
     return (int32_t)lrintf(val);
+#endif
 }
 
 #define CVT_W_S(val) \

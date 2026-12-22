@@ -38,6 +38,14 @@ NATIVE = [
     "func_8007AC78", "func_8007AB10",  # osMotorStart / osMotorStop
 ]
 
+# libultra's 64-bit arithmetic helpers, in C in miyoo/hh/hh_mips64.c. They are the only functions that use a MIPS
+# register's upper half, so without them the handheld keeps registers in 32 bits (scripts/opt_miyoo_recomp.py checks).
+WIDE_HELPERS = [
+    "func_8007DD80", "func_8007DDAC", "func_8007DDE8", "func_8007DE24", "func_8007DE50",
+    "func_8007DE8C", "func_8007DEE8", "func_8007DF18", "func_8007DF78", "func_8007E014",
+]
+NATIVE += WIDE_HELPERS
+
 # Replaced on desktop by readable sources in guest/, which the handheld does
 # not build: the retail bodies are recompiled instead.
 RETAIL_BODIES = frozenset(
@@ -83,7 +91,7 @@ def plan(section, patches):
     # Ignored functions get no recompiled body. Those without a runtime
     # replacement are unreachable on desktop too; the function table traps them.
     ignored = [name for name in patches["ignored"] if name in present and name not in RETAIL_BODIES]
-    ignored = [name for name in ignored if name not in stubs]
+    ignored = [name for name in ignored if name not in stubs] + [n for n in WIDE_HELPERS if n not in patches["ignored"]]
     trapped = [name for name in ignored if name not in NATIVE]
     ignored_out = sorted(set(ignored) | set(hle.values()))
     return funcs, hle, stubs, ignored_out, trapped
