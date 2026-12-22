@@ -170,9 +170,11 @@ unsupported tasks stay native.
 
 ## Capture and offline bridge contract
 
-The producer still requires `LAMBO_RT_SUN_PROBE=1`. The additional camera hook
-at the common camera epilogue `0x80035C40` captures after heading storage,
-including views where the flare is skipped. Camera scratch slots 1/2 match
+The producer still requires `LAMBO_RT_SUN_PROBE=1`. The camera capture
+runs at the end of every camera update, after heading storage. It was a hook at
+`0x80035C40` and is now the `CAMERA_DONE` request of the
+[race camera source](race-camera-source.md). It includes views where the flare
+is skipped. Camera scratch slots 1/2 match
 views 1/2 in the measured scenarios; this does not establish all modes' mapping.
 Emitter entry/common-epilogue hooks bracket these runtime PCs:
 

@@ -8,7 +8,7 @@ __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
 extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void), func_80042270(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[10], returns[10];
+static unsigned entries[15], returns[15];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -55,6 +55,38 @@ void return_vehicle_physics(void) {
     ++returns[8];
     if (returns[8] == 12 && entries[8] == 12 && !physics_faults)
         lambo_log_v1("[guest-source-smoke] vehicle physics entry/return passed");
+}
+/* The race core: setup runs once before the first frame, then the frame reaches
+ * the engine, wall, trigger and camera bodies. The engine body reads its car
+ * from 0x80098398 and the wall body takes it in a0. The camera runs last in a
+ * frame, so it reports. */
+HOOK(boot_pad_apply_calibration, 10)
+HOOK(func_8002AE94, 13)
+static unsigned core_faults;
+static void enter_core(int index, s16 car) {
+    if (car < 0 || car >= 64 || entries[index] != returns[index] || returns[10] != 1) ++core_faults;
+    ++entries[index];
+}
+__attribute__((retain, section(".recomp_hook.func_8002622C")))
+void enter_engine_update(void) { enter_core(11, *(volatile s16*)0x80098398); }
+__attribute__((retain, section(".recomp_hook_return.func_8002622C")))
+void return_engine_update(void) { ++returns[11]; }
+__attribute__((retain, section(".recomp_hook.func_8005AC84")))
+void enter_wall_collision(s16 car) { enter_core(12, car); }
+__attribute__((retain, section(".recomp_hook_return.func_8005AC84")))
+void return_wall_collision(void) { ++returns[12]; }
+__attribute__((retain, section(".recomp_hook.func_80032450")))
+void enter_race_camera(void) { enter_core(14, 0); }
+__attribute__((retain, section(".recomp_hook_return.func_80032450")))
+void return_race_camera(void) {
+    static int reported;
+    int complete = returns[10] == 1 && !core_faults;
+    ++returns[14];
+    for (unsigned i = 11; i < 15; ++i) complete &= returns[i] > 0 && entries[i] == returns[i];
+    if (!reported && complete) {
+        reported = 1;
+        lambo_log_v1("[guest-source-smoke] race core entry/return passed");
+    }
 }
 /* The race draws its first scene after its first update, so report once the
  * updater, race/AI and scene builder pairs have all completed in a race. */

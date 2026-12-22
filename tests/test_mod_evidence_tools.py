@@ -1,12 +1,13 @@
 """Evidence tools must detect drift without changing the inspected checkout."""
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
 import tomllib
 import unittest
 
-from scripts.gen_mod_pool_trace import ROOT, SITES, summarize_run, trace_config
+from scripts.gen_mod_pool_trace import RESET_ENTRY, ROOT, SITES, summarize_run, trace_config
 from tools.verify_dependency_trees import recorded_pin, verify_dependency
 
 
@@ -114,8 +115,15 @@ class PoolDiagnosticTests(unittest.TestCase):
         generated = tomllib.loads(trace_config(source))
         old_hooks = original["patches"]["hook"]
         self.assertEqual(generated["patches"]["hook"][:-3], old_hooks)
-        self.assertEqual({hook["before_vram"]: hook["func"]
-                          for hook in generated["patches"]["hook"][-3:]}, SITES)
+        added = generated["patches"]["hook"][-3:]
+        # Race setup is guest source; its call is reported from the reset entry.
+        expected = {pc: name for pc, name in SITES.items() if name != "boot_pad_apply_calibration"}
+        expected[RESET_ENTRY[1]] = RESET_ENTRY[0]
+        self.assertEqual({hook["before_vram"]: hook["func"] for hook in added}, expected)
+        self.assertEqual({int(re.search(r"caller=(0x[0-9a-f]+)", hook["text"])[1], 16)
+                          for hook in added}, set(SITES))
+        setup = next(hook for hook in added if hook["func"] == RESET_ENTRY[0])
+        self.assertIn("(gpr)(int32_t)0x800CE6ACu) == 7) printf(", setup["text"])
         self.assertTrue(all(Path(generated["input"][key]).is_absolute()
                             for key in ("output_func_path", "symbols_file_path", "rom_file_path")))
         self.assertEqual(source.read_bytes(), before)

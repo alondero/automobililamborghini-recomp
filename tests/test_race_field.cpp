@@ -12,8 +12,8 @@ void lambo_field_count(uint8_t*);
 void lambo_field_restart(uint8_t*);
 int lambo_field_roster(uint8_t*);
 void lambo_field_prepare(uint8_t*);
-void lambo_field_grid_begin(uint8_t*, recomp_context*);
-void lambo_field_grid_slot(uint8_t*, recomp_context*);
+void lambo_field_grid_begin(uint8_t*);
+int lambo_field_start_record(uint8_t*, int, int);
 void lambo_field_grid_end(uint8_t*);
 void lambo_field_rank_text(uint8_t*, int, int);
 void lambo_field_standings(uint8_t*, recomp_context*, int);
@@ -135,13 +135,16 @@ int main() {
                 w(a + 8) = (i % 8 / 2) * 2500; w(a + 12) = reverse ? 350 : 70;
                 w(a + 20) = reverse ? 36 : 38;
             }
-            if (n == 6) continue;
-            lambo_field_grid_begin(rdram, &ctx);
+            // The stock field keeps every authored record.
+            if (n == 6) {
+                for (int i = 0; i < n; ++i) assert(lambo_field_start_record(rdram, i, i + 3) == i + 3);
+                continue;
+            }
+            lambo_field_grid_begin(rdram);
             int previous[2] = {-2500, -2500};
             for (int i = 0; i < n; ++i) {
-                MEM_H(0x5E, ctx.r29) = i;
-                lambo_field_grid_slot(rdram, &ctx);
-                uint32_t a = (uint32_t)w(0x80098238) + 0x14 + MEM_H(0x5C, ctx.r29) * 28;
+                const int record = lambo_field_start_record(rdram, i, reverse ? i + 8 : i);
+                uint32_t a = (uint32_t)w(0x80098238) + 0x14 + record * 28;
                 assert(w(a) == (i & 1) * 1000 && w(a+4) == 900);
                 assert(w(a+8) >= 0 && w(a+8) <= 7500);
                 assert(w(a+8) - previous[i & 1] >= 1000);

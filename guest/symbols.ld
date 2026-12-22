@@ -100,3 +100,9 @@ lambo_flow_sky_visible = 0x8F000060;
 lambo_option_value = 0x8F000064;
 lambo_option_available = 0x8F000068;
 lambo_option_step = 0x8F00006C;
+
+/* Race setup and race camera host seams; docs/race-core-source.md. */
+lambo_race_seam = 0x8F000070;
+lambo_race_camera_distance = 0x8F000074;
+lambo_race_camera_height = 0x8F000078;
+lambo_race_grid_slot = 0x8F00007C;

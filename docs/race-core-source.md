@@ -1,0 +1,205 @@
+# USA race core source replacements
+
+Status: **Implemented**. Five USA race functions are guest C. Each has its own
+ROM-oracle parity test. They are behavioral source, not a byte-matched build of
+the original source, and they are not meant to change the game.
+
+| Page | Symbol | Runtime range | Size | Oracle updates |
+|---|---|---|---:|---:|
+| [Race cameras](race-camera-source.md) | `func_80032450` | `0x80031850..0x80035C54` | `0x4404` | 12,000 |
+| [Race setup](race-setup-source.md) | `boot_pad_apply_calibration` | `0x80005A24..0x80008208` | `0x27E4` | 3,000 |
+| [Wall collision](wall-collision-source.md) | `func_8005AC84` | `0x8005A084..0x8005DA60` | `0x39DC` | 12,800 |
+| [Engine, gearbox and fuel](engine-update-source.md) | `func_8002622C` | `0x8002562C..0x8002747C` | `0x1E50` | 6,400 |
+| [Track triggers](track-triggers-source.md) | `func_8002AE94` | `0x8002A294..0x8002C77C` | `0x24E8` | 14,800 |
+
+ROM offsets are the runtime address less `0x80000000` plus `0xC00`. The USA ROM
+SHA-256 is `CAB2467684A58BC19C787423D704A961AA497629763367D9FE691172DE58591C`.
+
+## Why these five
+
+The ranking used one measure: how many generated hooks still patched each
+function. Every hook ties the port to an instruction address inside ROM-derived
+code. Before this work the generation input held 1,550 hooks. These five bodies
+held 673 of them, more than any other five: 653 references to relocated
+[race tables](race-fields.md) and 20 port features. Two absorbed split fragments
+held 85 more. The input now holds 792. These bodies also own state that
+players and mods care about: the camera, the starting grid, walls, the engine
+and race progress.
+
+The next bodies by the same count, for a later session:
+
+| Symbol | Hooks |
+|---|---:|
+| `func_80011F70` (object spawner) | 99 |
+| `func_800170C4` | 80 |
+| `func_80009158` | 72 |
+| `func_80028250` | 55 |
+| `func_80038D6C` | 55 |
+
+## Boundary findings
+
+[tests/test_race_core_evidence.py](../tests/test_race_core_evidence.py) checks
+the ROM and body hashes, ranges, frames, static callers, direct calls, wiring
+and documented constants. Each body has one frame, one return, no jump table
+and no static branch that leaves it. No stored or materialized pointer to an
+entry was found. A static scan does not establish indirect callers. The
+replacements keep the original entries for those and for runtime mod hooks.
+
+The declared symbol sizes had errors, now corrected:
+
+- `boot_pad_apply_calibration` and `func_8002622C` were four bytes short. The
+  missing word was the delay slot of the return.
+- `func_8005AC84` was `0x20C` bytes too long. It ran into the next fragment.
+- `func_8005E52C` was declared `0x340` bytes long and covered the start of an
+  independent function, `func_8005E660`. It is now `0x134`.
+
+Fourteen older split symbols after or inside these ranges had no direct caller.
+The registry records them as absorbed.
+
+The sources were written by hand from instruction listings. No decompiler output
+was used.
+
+## Guest data contract
+
+[guest/race_world.h](../guest/race_world.h) declares the records and globals
+that the five sources share, with size and offset assertions. All accesses
+compile for the big-endian MIPS guest and are never cast over host RDRAM. A
+`field_XX` or `D_XXXXXXXX` name has a recovered width and place only.
+
+| Record | Base and stride |
+|---|---|
+| Vehicle | `0x80910000`, `0x10C` |
+| Racer, indexed by channel from 1 | `0x80902000`, `0x84` |
+| Wheel part | `0x80918000`, `0x40` |
+| Channel to vehicle map, s16 | `0x80901100` |
+| Camera tables, one entry per channel | `0x80900000`, one `0x100` page each |
+| Engine row, by car category | `0x8013E0F0`, `0x34` |
+| Waypoint, through a pointer at `0x800BF1C8` | `0x10` |
+| Sector, through a pointer at `0x800BF1C4` | `0x10` |
+| Route | `0x80121750`, `0x10` |
+| Pit box | `0x801E9ECC`, `0x30` per circuit, `0x10` per box |
+
+The first five use the port's [expanded race tables](race-fields.md). The
+sources read them directly, so the relocation hooks and instruction patches are
+gone from the generation inputs. Tuning constants keep their USA ROM addresses,
+one for each use in the original.
+
+The original keeps loop counters and working values in fixed globals. Called
+functions can read or change them. The sources store and reload each one where a
+called function could see it.
+
+## Host seams
+
+Only race setup and the race cameras call the host. The calls replace hooks that
+used to sit at fixed instruction addresses. All run synchronously on the game
+thread. None passes a guest pointer. The adapters are in
+[src/lambo_race_seams.cpp](../src/lambo_race_seams.cpp).
+
+| Guest call | Identity | Result |
+|---|---|---|
+| `lambo_race_seam(request)` | `0x8F000070` | None. See the requests below. |
+| `lambo_race_camera_distance(authored)` | `0x8F000074` | The distance to use, in world units. The authored value unless a [camera setting](configuration.md) applies. |
+| `lambo_race_camera_height(authored)` | `0x8F000078` | The height to use, in world units. Same rule. |
+| `lambo_race_grid_slot(entrant, authored)` | `0x8F00007C` | The start record to use. The authored index for a stock field. |
+
+Requests are listed in [guest/race_seam.h](../guest/race_seam.h). The values are
+append-only. The host ignores an unknown request.
+
+| Request | Moment | Host work |
+|---|---|---|
+| `SETUP_BEGIN` | setup entry | Clears the extra race storage and applies the field setting. |
+| `FIELD_COUNT` | after the field size is stored, modes 1 to 3 | May raise a one-player field to the [chosen size](race-fields.md). |
+| `TRACK_LOADED` | right after the track header pointer is stored | [Track Lab](TRACK_LAB.md) corrections, then the imported-course reset, then the [rain](rain.md) cache reset. |
+| `GRID_BEGIN`, `GRID_END` | around the grid loop | Points the track header at a temporary copy for larger fields, then restores it. |
+| `CAMERA_DONE` | once after every camera update | Renderer probe for the sun. |
+
+## Verification
+
+[The oracle builder](../tests/build_race_core_reference.py) checks the ROM and
+body digests, then rebuilds each original body with N64Recomp. It does not read
+the production hook or patch lists. The hooks each body had before this change
+are frozen in the builder, so the comparison covers the host seams too.
+
+Each test runs the compiled guest and the oracle on identical memory. After
+every update it compares:
+
+- all test RAM outside the guest stack. The two compilers place temporaries
+  differently there;
+- every ordered service call with its arguments, and the memory the service
+  could see at that call.
+
+The oracle also reports the outcome of every conditional branch. A test fails if
+its fixtures miss an outcome that the test does not name as unreachable:
+
+| Test | Branch outcomes reached | Service calls compared | Named as unreachable |
+|---|---:|---:|---|
+| Race cameras | 111 | 184,644 | Paths for a negative distance or an overflowing unsigned conversion; race phase 0 after the intro camera took it. |
+| Race setup | 80 | 384,531 | None. |
+| Wall collision | 164 | 166,383 | Overflow paths of a pan conversion that stays in 0..128; two searches over an empty contact list. |
+| Engine | 86 | 41,716 | None. |
+| Track triggers | 205 | 8,250 | A reversed checkpoint number below zero. |
+
+[tests/test_race_seams.cpp](../tests/test_race_seams.cpp) checks each host
+adapter, its registers and the order of the `TRACK_LOADED` work.
+
+Removing the hooks changed no other function. With the five bodies restored to
+the generator's input, the full relocation inventory matches its earlier pinned
+fingerprint.
+
+### Game runs
+
+On 2026-12-22 a Linux build (GCC, `build.sh`) with the USA ROM passed these
+headless runs:
+
+| Run | Covers |
+|---|---|
+| `harness-smoke` and the time-trial replays for circuits 1 to 6 | Driven time trials; every replay frame verified. |
+| `tools/run_runtime_acceptance.py --headless` | Moving fields of 2, 6 and 16 cars, and championship results into round two. |
+| `tools/check_guest_source_mods.py` | All 16 cases, including entry and return hooks and replacement conflicts for these five functions. |
+
+The oracle's called functions are stand-ins, so one further comparison used the
+real ones. The executable from before this change and the new one drove the same
+eight replays with the vehicle trace on:
+
+| Mode | Circuit | Players | Vehicle records |
+|---|---:|---:|---:|
+| Time trial | 1 | 1 | 600 |
+| Arcade | 1 | 1 | 3,600 |
+| Single race | 5 | 1 | 3,600 |
+| Single race, reversed | 3 | 1 | 3,600 |
+| Championship | 2 | 2 | 2,400 |
+| Single race | 4 | 4 | 2,400 |
+| Single race, long replay | 2 | 1 | 10,980 |
+| Arcade, long replay | 6 | 1 | 12,978 |
+
+All 40,158 traced vehicle records were identical in every byte, in two runs of
+the new executable and four of the old one. A RAM snapshot late in each race had
+identical relocated race tables, which hold the racers, cameras, vehicles and
+wheel parts.
+
+Other RAM varies between two runs of the same executable, mostly in audio and
+thread state. The new executable differed from the old one by about as much as
+the old one differed from itself. One difference did repeat: unused bytes in
+queued audio events. They hold leftovers from the caller's stack, which the two
+compilers fill differently.
+
+### Limits
+
+- The oracle tests use deterministic stand-ins for called functions.
+- No fixture uses a NaN input.
+- No race was driven to a natural finish. The finish, pit and results paths are
+  covered by the oracle only.
+- No rendered image, sound output, Windows, Android, Miyoo or physical
+  controller was checked for this change.
+
+## Runtime mods
+
+[src/register_overlays.cpp](../src/register_overlays.cpp) keeps the five
+original entries and sizes in the runtime's base function table. Mods can hook
+the functions, and an ordinary replacement reports a conflict. The
+[guest-source smoke package](../tests/mods/guest_source/README.md) covers both.
+
+## Regions
+
+These pages describe the USA functions. The Japanese generation input keeps its
+original bodies and hooks. No Japanese behavior is claimed.

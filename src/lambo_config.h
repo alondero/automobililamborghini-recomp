@@ -187,12 +187,12 @@ void set_global_fog_scale(double scale);
 //       from the car. The ROM keeps that distance as a per-player s16 (900 for
 //       the standard chase cam, written by the game's own camera logic) and
 //       multiplies it by a unit view vector every frame (consumers are the mul.s
-//       at 0x80033E5C / 0x80033ED8 in func_80032450, verified live). 0.6 = 40%
+//       at 0x80033E5C / 0x80033ED8 in func_80032450, now guest/race_camera.c). 0.6 = 40%
 //       closer. Overrides apply during player countdowns and driving; intro and
 //       demo/attract sequences retain their authored camera values.
 //   camera_height_scale   -- multiplier on the authored eye-height offset. The ROM
 //       adds a per-camera-mode table value (s16) to the car's Y every frame
-//       (consumer add.s at 0x80034A08 in func_80032450); 0.5 = half as high, so
+//       (consumer add.s at 0x80034A08, now guest/race_camera.c); 0.5 = half as high, so
 //       the ground plane streaks past faster.
 //   camera_fov_add        -- degrees added to each layout's authored perspective
 //       FOV (1P races 40, 2P halves 20, 3P/4P 32, special cameras 52). Applied

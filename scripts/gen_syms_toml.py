@@ -299,13 +299,11 @@ SPLIT_MERGES = {
     # the link (TRACKER #58: un-split + emit it real next). The state=7 store is UNCONDITIONAL after the
     # jal's, so the stubbed callee does not block the 6->7 advance.
     "func_800030F8": (0x2F20, ["func_80003258", "func_80005398", "func_80005418", "func_8000577C", "func_80005A24"]),
-    # boot_pad_apply_calibration (runtime 0x80005A24) is jal'd by the now-real func_800028D0 state
-    # dispatch. splat capped its dump size at 0x1BE4 (ending at func_80008208); it really runs to
-    # 0x80008E04 (docs/symbol_addrs.txt) -- size 0x27E0 -- absorbing the jump-table tail. With the
-    # short size it branched to 0x80007D8C/765C/762C ("branching outside"). func_80008208 IS an
-    # independent jal target (race loop) and stays a kept STUB, so we grow the head WITHOUT dropping
-    # it (the proven "grow head, keep tail stubbed" overlap pattern). Emitted via FORCE_EMIT below.
-    "boot_pad_apply_calibration": (0x27E0, []),
+    # boot_pad_apply_calibration (runtime 0x80005A24) is race setup, jal'd by func_800028D0's state
+    # dispatch. splat capped its dump size at 0x1BE4; it runs to its return at 0x80008200, whose
+    # delay slot is the last word -> size 0x27E4. The five split pieces inside it have no caller and
+    # are absorbed by the guest/race_setup.c replacement in decompilation.toml.
+    "boot_pad_apply_calibration": (0x27E4, []),
     # func_80075C60 (runtime 0x80075060) is osViSetMode -- verified from bytes (writes
     # __osViNext(D_8008D1A4)->modep(+0x8), state(+0x0)=1, control(+0xC)=modep->comRegs.ctrl(+0x4))
     # and from live gdb (W115, 2026-07-02): jal'd from osCreateScheduler (func_80074B90 @ splat
@@ -764,7 +762,6 @@ def parse_force_stub_file(path):
 # instead). Empty today: the one referenced-ignored function found so far (func_80073F90)
 # branches outside its own claimed range here, so it is force-stubbed, not emitted.
 FORCE_EMIT = [
-    "boot_pad_apply_calibration",  # jal'd by real func_800028D0; merged to 0x27E0 (see SPLIT_MERGES)
     "func_80009158",  # per-frame attract sub-mode sequencer; race-`ignored`; merged to 0x13C8 (see SPLIT_MERGES)
 ]
 
@@ -986,14 +983,9 @@ func = "func_80036854"
 before_vram = 0x80035C54
 text = "{ extern void lambo_rt_probe_sun_art(uint8_t*); lambo_rt_probe_sun_art(rdram); extern unsigned lambo_rain_active(uint8_t*); if (lambo_rain_active(rdram)) return; }"
 
-# Capture after each camera calculation even when the flare is not submitted
-# (two-player/city views). Emitter spans are diagnostic PC/cursor provenance,
+# guest/race_camera.c captures after each camera calculation, even when the flare is not
+# submitted (two-player/city views). Emitter spans are diagnostic PC/cursor provenance,
 # never runtime caster/receiver admission. Layout/lifetime: docs/rt-shadows.md.
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80035C40
-text = "{ extern void lambo_rt_probe_sun_art(uint8_t*); lambo_rt_probe_sun_art(rdram); }"
-
 # Rain producers use the same fenced task slots. The road and spray seams are
 # guest calls in guest/scene_builder.c; the camera seams are guest calls in
 # guest/game_flow.c. Source witnesses and failure behavior: docs/rain.md.
@@ -1076,17 +1068,9 @@ func = "func_800102D8"
 before_vram = 0x8001025C
 text = "{ extern void lambo_sky_extend_panorama(uint8_t*); lambo_sky_extend_panorama(rdram); }"
 
-# Track Lab v0 -- apply a guarded, same-size PVS correction after the stock track
-# loader has populated the active context. Companion disassembly labels this point
-# 0x80006C94; the whole-ROM recomp uses runtime addresses (splat - 0xC00), hence
-# 0x80006094 here. The preceding runtime instruction at 0x80006090 stores the newly
-# loaded 0x80251800 context in D_80098238. Applying here keeps the stock downstream
-# initialization authoritative and never replaces geometry, navigation, or collision.
-# Then discard rain geometry cached from the previous track; docs/rain.md.
-[[patches.hook]]
-func = "boot_pad_apply_calibration"
-before_vram = 0x80006094
-text = "{ extern void lambo_track_patch_on_track_loaded(uint8_t*); lambo_track_patch_on_track_loaded(rdram); extern void lambo_wdc_on_track_loaded(uint8_t*); lambo_wdc_on_track_loaded(rdram); extern void lambo_rain_invalidate(void); lambo_rain_invalidate(); }"
+# Track Lab, WDC collision and the rain cache react to a loaded track through a
+# guest call in guest/race_setup.c, right after it stores the 0x80251800 context
+# in D_80098238. Contract: docs/race-setup-source.md.
 
 # The optional WDC carousel wraps the original arrow callbacks and map draw.
 # Standalone authoring packages may still replace these three entry hooks.
@@ -1189,97 +1173,10 @@ text = "{ extern int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned); c
 # Issue #78 — 3P/4P per-quadrant HUD text anchors are sent by guest/hud_dispatch.c.
 
 # Sense of speed -- opt-in chase-camera + FOV knobs (graphics.json keys
-# "camera_distance_scale" / "camera_height" / "camera_fov_add"; defaults are exactly
-# the ROM's values, so stock presentation is unchanged unless configured). Natives in
-# src/lambo_camera.cpp return IEEE float bits; hooks overwrite the register holding an
-# authored value just before its consuming instruction.
-#
-# The LIVE race camera is func_80032450's L_800324C8 path (verified live: the classic
-# chase math at L_800320xx and the view-matrix builder at 0x800323CC never run in a
-# warped race -- a LAMBO_CAM_TRACE probe there never fires):
-#   eye.x/z = car + viewdir * (per-player s16 distance, e.g. 900)
-#             -- distance consumer mul.s at 0x80032708 -> scale site R
-#   eye.y   = track-anchor table entry + 300.0
-#             -- height adder add.s at 0x80032780 -> height site 1
-# DISTANCE is therefore a SCALE knob: every site that multiplies an authored camera
-# distance into an eye offset rescales it in place (ctx->fX already holds the authored
-# value when the hook runs). Sites:
-#   R   0x80032708 mul.s f8 = dist * dirX     (the live race path)
-#   1-3 0x800320E4/0x80032124/0x800321F8      (func_80032450 chase paths; dormant in
-#                                              races but kept consistent for any mode
-#                                              that wakes them)
-#   4   0x80031E80 c.lt.s follow-dist compare (mode-transition key; scaled to match)
-#   5/6 boot_pad_apply_calibration 0x80007CF4/0x80007D4C (demo/attract camera,
-#                                              absolute eye = car - dir*900)
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80032708
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f6.u32l = lambo_camera_scale_bits((uint32_t)ctx->f6.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x800320E4
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f6.u32l = lambo_camera_scale_bits((uint32_t)ctx->f6.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80032124
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f16.u32l = lambo_camera_scale_bits((uint32_t)ctx->f16.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x800321F8
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f18.u32l = lambo_camera_scale_bits((uint32_t)ctx->f18.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80031E80
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f6.u32l = lambo_camera_scale_bits((uint32_t)ctx->f6.u32l, rdram); }"
-
-[[patches.hook]]
-func = "boot_pad_apply_calibration"
-before_vram = 0x80007CF4
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f18.u32l = lambo_camera_scale_bits((uint32_t)ctx->f18.u32l, rdram); }"
-
-[[patches.hook]]
-func = "boot_pad_apply_calibration"
-before_vram = 0x80007D4C
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f4.u32l = lambo_camera_scale_bits((uint32_t)ctx->f4.u32l, rdram); }"
-
-# Race-camera HEIGHT: replaces the authored +300 constant (mtc1 $at,$f6 at
-# 0x80032774) right before its add.s consumer.
-# Sense of speed -- opt-in chase-camera + FOV knobs (graphics.json keys
 # "camera_distance_scale" / "camera_height_scale" / "camera_fov_add"; defaults are
-# exactly the ROM's behaviour, so stock presentation is unchanged unless configured).
-# Natives in src/lambo_camera.cpp rescale an authored value in place just before its
-# consuming instruction.
-#
-# The LIVE race camera is func_80032450's gate==0 body (verified empirically with
-# first-arrival route tracing; the flag!=0 table path and the legacy chase math never
-# run during gameplay):
-#   eye.x   = carX - dirX * dist   -- dist consumer mul.s at 0x80033E5C
-#   eye.z   = carZ - dirZ * dist   -- dist consumer mul.s at 0x80033ED8
-#             (dist = per-player s16 at 0x800A2D28[i], e.g. 900)
-#   eye.y   = carY + heightParam   -- consumer add.s at 0x80034A08
-#             (heightParam = per-camera-mode table s16, float-converted in $f4)
-# The demo/attract camera (boot_pad_apply_calibration) uses an absolute eye =
-# car - dir*900; its mul.s consumers take the same distance scale so both camera
-# families respond consistently, as do func_80032450's dormant chase paths and its
-# follow-distance compare keyed on the same 900.
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80033E5C
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f16.u32l = lambo_camera_scale_bits((uint32_t)ctx->f16.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80033ED8
-text = "{ extern unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*); ctx->f16.u32l = lambo_camera_scale_bits((uint32_t)ctx->f16.u32l, rdram); }"
-
-[[patches.hook]]
-func = "func_80032450"
-before_vram = 0x80034A08
-text = "{ extern unsigned int lambo_camera_height_bits(unsigned int, uint8_t*); ctx->f4.u32l = lambo_camera_height_bits((uint32_t)ctx->f4.u32l, rdram); }"
+# exactly the ROM's behaviour). The authored distance and height pass through named
+# guest calls in guest/race_camera.c and guest/race_setup.c. Natives stay in
+# src/lambo_camera.cpp; contracts: docs/race-camera-source.md.
 
 # Remember player one's name across launches. The name editor owns four one-based,
 # 13-byte buffers at 0x800A4819 + driver*13 (12 chars + NUL); player one is therefore
@@ -2087,7 +1984,7 @@ def main():
     race_ignored += [n for n in extra_ignore if n in present and n not in race_ignored]
     race_ignored += [n for n in NATIVE_OVERRIDES if n in present and n not in race_ignored]
     # Replaced by readable MIPS source in guest/, built by CMake.
-    race_ignored += load_guest_source_replacements()
+    race_ignored += [n for n in load_guest_source_replacements() if n not in race_ignored]
     race_ignored += [n for n in replacement_absorbed if n not in race_ignored]
     force = list(FORCE_STUB)
     if FORCE_STUB_FILE.exists():

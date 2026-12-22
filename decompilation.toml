@@ -113,3 +113,53 @@ status = "behavioral"
 source = "guest/menu_items.c"
 documentation = "docs/native-options-menu.md"
 verification = "3,840 deterministic ROM-oracle frames"
+
+[[replacement]]
+symbol = "func_80032450"
+label = "USA race cameras"
+unit = "race-camera"
+status = "behavioral"
+source = "guest/race_camera.c"
+documentation = "docs/race-camera-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+absorbs = ["func_80035C54"]
+
+[[replacement]]
+symbol = "boot_pad_apply_calibration"
+label = "USA race setup"
+unit = "race-setup"
+status = "behavioral"
+source = "guest/race_setup.c"
+documentation = "docs/race-setup-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_80008208", "func_80008290", "func_800082CC", "func_80008408", "func_80008558"]
+
+[[replacement]]
+symbol = "func_8005AC84"
+label = "USA wall collision"
+unit = "wall-collision"
+status = "behavioral"
+source = "guest/wall_collision.c"
+documentation = "docs/wall-collision-source.md"
+verification = "12,800 deterministic ROM-oracle updates"
+absorbs = ["func_8005DA60", "func_8005DC6C", "func_8005DFF4", "func_8005E104", "func_8005E2A0", "func_8005E52C"]
+
+[[replacement]]
+symbol = "func_8002622C"
+label = "USA engine, gearbox and fuel"
+unit = "engine-update"
+status = "behavioral"
+source = "guest/engine_update.c"
+documentation = "docs/engine-update-source.md"
+verification = "6,400 deterministic ROM-oracle updates"
+absorbs = ["func_80027650"]
+
+[[replacement]]
+symbol = "func_8002AE94"
+label = "USA track triggers"
+unit = "track-triggers"
+status = "behavioral"
+source = "guest/track_triggers.c"
+documentation = "docs/track-triggers-source.md"
+verification = "14,800 deterministic ROM-oracle updates"
+absorbs = ["func_8002C77C"]

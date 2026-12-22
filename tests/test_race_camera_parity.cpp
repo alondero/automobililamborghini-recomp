@@ -1,0 +1,172 @@
+// USA race camera parity against its generated ROM oracle.
+#include "race_seam_stubs.h"
+using namespace parity;
+
+extern "C" void func_80032450(uint8_t*, recomp_context*);
+extern "C" void func_80032450_reference(uint8_t*, recomp_context*);
+extern "C" void lambo_field_grid_begin(uint8_t*) { std::abort(); }
+extern "C" void lambo_field_grid_end(uint8_t*) { std::abort(); }
+extern "C" int lambo_field_start_record(uint8_t*, int, int) { std::abort(); }
+
+extern "C" void func_80066F84(uint8_t* rdram, recomp_context* ctx) { sound(rdram, ctx); }
+extern "C" void func_80075720(uint8_t* rdram, recomp_context* ctx) {
+    math("square root", rdram, ctx, [](float v) { return std::sqrt(v); });
+}
+extern "C" void func_80075730(uint8_t* rdram, recomp_context* ctx) {
+    math("sine", rdram, ctx, [](float v) { return std::sin(v); });
+}
+extern "C" void func_800758F0(uint8_t* rdram, recomp_context* ctx) {
+    math("cosine", rdram, ctx, [](float v) { return std::cos(v); });
+}
+extern "C" void func_80037F5C(uint8_t* rdram, recomp_context* ctx) {
+    record("bearing", rdram, {ctx->f12.u32l, ctx->f14.u32l});
+    float degrees = std::atan2(ctx->f14.fl, ctx->f12.fl) * 57.29578f;
+    ctx->f0.fl = degrees < 0.0f ? degrees + 360.0f : degrees;
+}
+extern "C" void func_80014100(uint8_t* rdram, recomp_context* ctx) {
+    record("track sector", rdram, {low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7)});
+    ctx->r2 = static_cast<gpr>(reply(20));
+}
+// Ground height near the car, sometimes above the camera.
+extern "C" void func_80014390(uint8_t* rdram, recomp_context*) {
+    record("ground", rdram, {});
+    const uint32_t car = vehicle(static_cast<uint32_t>(get_half(rdram, 0x800ce6a8)));
+    floating(rdram, 0x80098890, get_float(rdram, car + 0x18) + static_cast<float>(reply(900)) - 300.0f);
+    word(rdram, 0x800ce684, 0x80261000u + reply(20) * 0x10);
+}
+extern "C" void func_80037780(uint8_t* rdram, recomp_context* ctx) {
+    record("rotate", rdram, {low(ctx->r4)});
+    const uint32_t v = vehicle(low(ctx->r4));
+    const float s = get_float(rdram, v + 0x40), c = get_float(rdram, v + 0x44);
+    const float x = get_float(rdram, 0x8009884c), z = get_float(rdram, 0x800988d8);
+    floating(rdram, 0x8009884c, x * c + z * s);
+    floating(rdram, 0x80098890, get_float(rdram, 0x80098890) + 1.5f);
+    floating(rdram, 0x800988d8, z * c - x * s);
+}
+extern "C" void func_8005A7B0(uint8_t* rdram, recomp_context* ctx) {
+    record("wall test", rdram, {low(ctx->r4)});
+    ctx->r2 = reply(3) == 0;
+    if (ctx->r2 == 0) return;
+    const float bearing = static_cast<float>(reply(628)) * 0.01f;
+    floating(rdram, 0x800988e4, get_float(rdram, 0x8009884c) + static_cast<float>(reply(80)) - 40.0f);
+    floating(rdram, 0x80098cd0, get_float(rdram, 0x800988d8) + static_cast<float>(reply(70)) - 35.0f);
+    floating(rdram, 0x800a2bbc, std::sin(bearing));
+    floating(rdram, 0x800a2bc4, std::cos(bearing));
+}
+extern "C" void func_80076338(uint8_t* rdram, recomp_context* ctx) {
+    std::vector<uint32_t> arguments{low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7)};
+    for (int offset = 0x10; offset < 0x28; offset += 4) arguments.push_back(stacked(rdram, ctx, offset));
+    record("look at", rdram, arguments);
+}
+
+static void camera(uint8_t* rdram, unsigned page, unsigned channel, float value) {
+    floating(rdram, 0x80900000u + page * 0x100 + channel * 4, value);
+}
+
+static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned index) {
+    enum { Intro, Pit, Chase, Cockpit, Demo };
+    const unsigned scene = index % 5, channel = 1 + random.below(4), car = random.below(64);
+    const uint32_t v = vehicle(car), r = racer(channel);
+    pattern_tables(rdram);
+    const int viewport = random.chance(80) ? static_cast<int>(channel) : random.between(1, 4);
+    half(rdram, 0x800ce6a4, random.between(1, 4));
+    half(rdram, 0x800ce6a6, scene == Pit ? random.between(0, 2) : viewport);
+    half(rdram, 0x800ce6a8, static_cast<int>(car));
+    half(rdram, 0x800ce6aa, static_cast<int>(channel));
+    half(rdram, 0x800ce6b0, scene == Intro ? 0 : random.between(1, 5));
+    half(rdram, 0x800ce6b2, 44);
+    half(rdram, 0x800ce6b4, scene == Demo ? 4 : random.between(0, 3));
+    half(rdram, 0x800ce778, random.pick({0, 5, 18, 19}));
+    half(rdram, 0x800ce780, random.pick({0, 15, 16, 40}));
+    half(rdram, 0x800ce782, random.pick({0, 0, 1, 30}));
+    half(rdram, 0x800ce794, random.between(0, 5));
+    half(rdram, 0x800ce7a8, random.chance(50));
+    half(rdram, 0x800ce7bc, random.chance(50));
+    half(rdram, 0x800ce808, random.pick({0, 0, 1, 2, 2}));
+    half(rdram, 0x800a2dbe, random.between(0, 3));
+    word(rdram, 0x800a2bfc, 0x80200000u + random.below(2) * 0x7a50);
+    word(rdram, 0x800bf1c4, 0x80261000u);
+    for (uint32_t i = 0; i < 24; ++i) half(rdram, 0x8026100cu + i * 0x10, static_cast<int>(100 + i));
+    for (uint32_t port = 1; port < 5; ++port) half(rdram, 0x800a39da + port * 6, random.pick({0, 0, 2, 8, 0x4000}));
+
+    half(rdram, racer(static_cast<uint32_t>(viewport)) + 2, random.chance(25));
+    half(rdram, r + 0x02, random.chance(25));
+    half(rdram, r + 0x24, random.between(0, 19));
+    half(rdram, r + 0x26, random.between(0, 19));
+    half(rdram, r + 0x50, scene == Pit);
+    const float x = random.range(-40000.0f, 40000.0f), y = random.range(1500.0f, 5000.0f);
+    const float z = random.range(-40000.0f, 40000.0f);
+    floating(rdram, v + 0x14, x);
+    floating(rdram, v + 0x18, y);
+    floating(rdram, v + 0x1c, z);
+    const float lean_x = random.range(-0.4f, 0.4f), lean_z = random.range(-0.4f, 0.4f);
+    floating(rdram, v + 0x20, lean_x);
+    floating(rdram, v + 0x24, std::sqrt(1.0f - lean_x * lean_x - lean_z * lean_z));
+    floating(rdram, v + 0x28, lean_z);
+    const float heading = random.range(-3.2f, 3.2f), speed = random.range(0.0f, 300.0f);
+    floating(rdram, v + 0x40, std::sin(heading));
+    floating(rdram, v + 0x44, std::cos(heading));
+    floating(rdram, v + 0x6c, std::sin(heading) * speed);
+    floating(rdram, v + 0x74, std::cos(heading) * speed);
+    for (uint32_t i = 0; i < 6 * 0x30; i += 4)
+        floating(rdram, 0x801e9eccu + i, i % 16 == 12 ? random.range(-3.2f, 3.2f) : random.range(-40000.0f, 40000.0f));
+
+    const int view = random.between(0, 2);
+    half(rdram, 0x80900000u + channel * 2, view);
+    static const int distances[] = {50, 99, 100};
+    static const int far[] = {101, 160, 260, 600, 680, 720, 760, 900, 1500, 40000};
+    int wanted = get_half(rdram, 0x8013e610u + static_cast<uint32_t>(view * 12 + random.between(1, 5) * 2));
+    if (random.chance(50)) wanted += random.pick({-80, -79, 0, 79, 80});
+    half(rdram, 0x80900100u + channel * 2,
+         scene == Cockpit ? random.pick(distances) : random.chance(50) && wanted > 100 ? wanted : random.pick(far));
+    half(rdram, 0x80900200u + channel * 2, random.chance(50) ? 0 : random.between(-180, 360));
+    const float course = heading + (random.chance(30) ? 0.0f : random.range(-0.8f, 0.8f));
+    camera(rdram, 4, channel, std::sin(course));
+    camera(rdram, 5, channel, std::cos(course));
+    const float lag = random.chance(40) ? 0.0f : random.range(-0.0697f, 0.0697f);
+    floating(rdram, 0x800a2f40u + channel * 4, lag);
+    floating(rdram, 0x800a2f68u + channel * 4, std::cos(lag));
+    const float reach = random.chance(50) ? 700.0f : random.range(100.0f, 3000.0f);
+    camera(rdram, 6, channel, x - std::sin(course) * reach);
+    camera(rdram, 7, channel, y + random.range(-100.0f, 900.0f));
+    camera(rdram, 8, channel, z - std::cos(course) * reach);
+    camera(rdram, 9, channel, random.range(-400.0f, 400.0f));
+    camera(rdram, 10, channel, random.range(15.0f, 50.0f));
+    camera(rdram, 11, channel, random.range(-400.0f, 400.0f));
+    if (scene == Intro) {
+        // Far from the car, near it, or arrived and circling it.
+        const float offset = random.pick({0, 0, 0, 60, 99, 101, 4000}) * 1.0f, way = random.range(-3.2f, 3.2f);
+        const float tx = x + std::sin(way) * offset, tz = z + std::cos(way) * offset;
+        camera(rdram, 9, channel, tx);
+        camera(rdram, 10, channel, offset == 0.0f ? y + 100.0f : y + random.range(0.0f, 200.0f));
+        camera(rdram, 11, channel, tz);
+        // Level with the car on one or two axes only.
+        if (random.chance(8)) {
+            const bool level = random.chance(50);
+            camera(rdram, 9, channel, x);
+            camera(rdram, 10, channel, level ? y + 100.0f : y + 900.0f);
+            camera(rdram, 11, channel, level ? z + 900.0f : z);
+        }
+        const float orbit = random.pick({40, 90, 300, 850, 895, 1100, 1210, 1300, 6000}) * 1.0f;
+        const float at = random.range(-3.2f, 3.2f);
+        camera(rdram, 6, channel, tx + std::sin(at) * orbit);
+        camera(rdram, 7, channel, y + random.pick({50, 180, 204, 500}) * 1.0f);
+        camera(rdram, 8, channel, tz + std::cos(at) * orbit);
+        const float before = random.range(-3.2f, 3.2f);
+        camera(rdram, 4, channel, std::sin(before));
+        camera(rdram, 5, channel, std::cos(before));
+    }
+    return {};
+}
+
+int main(int argc, char** argv) {
+    const auto base = base_image(read_rom(argc, argv));
+    return compare("race camera", func_80032450, func_80032450_reference, base, 12000, configure,
+                   {// A halfword distance is never negative as a word.
+                    0x800326d8u, 0x800327b0u, 0x80033d30u, 0x80033dacu, 0x80033e2cu, 0x80033ea8u,
+                    // Its unsigned conversion never overflows.
+                    0x800341f4u, 0x80034228u, 0x80034229u, 0x80034251u,
+                    0x80034734u, 0x80034768u, 0x80034769u, 0x80034791u,
+                    // The intro camera already took race phase 0.
+                    0x8003336du});
+}

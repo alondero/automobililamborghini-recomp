@@ -247,15 +247,16 @@ be added later, but must not be invented just to make the map look complete.
 The current complete replacements are the pit-stop handler, both vehicle
 selection handlers, the pre-race menu input handler and item renderer, the linked-object vehicle
 updater, the USA race/AI control body, the USA scene builder, the USA
-per-frame 2D dispatcher, the USA race frame state machine, and the USA vehicle
-physics body. Their
+per-frame 2D dispatcher, the USA race frame state machine, the USA vehicle
+physics body, and the five USA [race core](race-core-source.md) bodies: cameras,
+race setup, wall collision, engine and track triggers. Their
 evidence pages are linked from the report and from the registry. They are behavioral source, not byte-matched
 preservation.
 
 High-value future work is not simply the next large unnamed function. The best
 candidates are clusters where several fragile mechanisms share one owner:
 scene/object iteration, visibility and interpolation, display-list emitters,
-race launch and setup, remaining cheat gates, and gameplay state that should
+race launch, remaining cheat gates, and gameplay state that should
 become a documented mod capability. Some fixed-address runtime work should not
 be migrated merely to raise the percentage; it needs a scheduler, threading,
 or host-service design instead.

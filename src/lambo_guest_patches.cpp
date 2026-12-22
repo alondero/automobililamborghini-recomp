@@ -48,6 +48,10 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000060, lambo_flow_sky_visible},
         {0x8f000064, lambo_option_value},
         {0x8f000068, lambo_option_available},
-        {0x8f00006c, lambo_option_step}, {0, nullptr}};
+        {0x8f00006c, lambo_option_step},
+        {0x8f000070, lambo_race_seam},
+        {0x8f000074, lambo_race_camera_distance},
+        {0x8f000078, lambo_race_camera_height},
+        {0x8f00007c, lambo_race_grid_slot}, {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

@@ -27,11 +27,30 @@ EXPECTED_REPLACEMENTS = [
     "func_800030F8",
     "func_8001EC1C",
     "func_80042270",
+    "func_80032450",
+    "boot_pad_apply_calibration",
+    "func_8005AC84",
+    "func_8002622C",
+    "func_8002AE94",
 ]
 EXPECTED_ABSORBED = {
     "func_8003F5F0": "func_8003F56C",
     "func_80042C4C": "func_800427D4",
     "func_8001E01C": "func_80019D20",
+    "func_80035C54": "func_80032450",
+    "func_80008208": "boot_pad_apply_calibration",
+    "func_80008290": "boot_pad_apply_calibration",
+    "func_800082CC": "boot_pad_apply_calibration",
+    "func_80008408": "boot_pad_apply_calibration",
+    "func_80008558": "boot_pad_apply_calibration",
+    "func_8005DA60": "func_8005AC84",
+    "func_8005DC6C": "func_8005AC84",
+    "func_8005DFF4": "func_8005AC84",
+    "func_8005E104": "func_8005AC84",
+    "func_8005E2A0": "func_8005AC84",
+    "func_8005E52C": "func_8005AC84",
+    "func_80027650": "func_8002622C",
+    "func_8002C77C": "func_8002AE94",
 }
 
 
@@ -47,7 +66,7 @@ class RegistryTests(unittest.TestCase):
                      for section in symbols["section"] for function in section["functions"]}
         source = (ROOT / "src" / "register_overlays.cpp").read_text(encoding="utf-8")
         listed = {name: (int(vram, 16), int(size, 16)) for name, vram, size in re.findall(
-            r"\{(func_[0-9A-F]{8}), (0x[0-9a-f]+)u, (0x[0-9a-f]+)\},", source)}
+            r"\{(\w+), (0x[0-9a-f]+)u, (0x[0-9a-f]+)\},", source)}
         self.assertEqual(listed, {name: functions[name] for name in EXPECTED_REPLACEMENTS})
 
     def test_registry_is_valid_and_lists_the_current_complete_replacements(self):
@@ -127,19 +146,19 @@ class ReportTests(unittest.TestCase):
     def test_current_progress_totals_are_recomputed_from_inputs(self):
         totals = self.report["totals"]
         self.assertEqual(totals["declaredFunctions"], 915)
-        self.assertEqual(totals["absorbedFunctions"], 3)
-        self.assertEqual(totals["functions"], 912)
-        self.assertEqual(totals["sourceFunctions"], 11)
+        self.assertEqual(totals["absorbedFunctions"], 17)
+        self.assertEqual(totals["functions"], 898)
+        self.assertEqual(totals["sourceFunctions"], 16)
         self.assertEqual(totals["matchingFunctions"], 0)
-        self.assertEqual(totals["declaredBytes"], 664740)
-        self.assertEqual(totals["duplicatedDeclaredBytes"], 115104)
+        self.assertEqual(totals["declaredBytes"], 663700)
+        self.assertEqual(totals["duplicatedDeclaredBytes"], 114064)
         self.assertEqual(totals["uniqueCodeBytes"], 549636)
         self.assertEqual(totals["sectionBytes"], 550544)
-        self.assertEqual(totals["sourceBytes"], 124096)
+        self.assertEqual(totals["sourceBytes"], 183740)
         self.assertEqual(totals["unclassifiedBytes"], 908)
         self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 11 / 912 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 124096 / 549636 * 100)
+        self.assertAlmostEqual(totals["functionPercent"], 16 / 898 * 100)
+        self.assertAlmostEqual(totals["sourcePercent"], 183740 / 549636 * 100)
 
     def test_absorbed_fragments_do_not_steal_area_or_count_as_remaining(self):
         functions = {function["name"]: function for function in self.report["functions"]}

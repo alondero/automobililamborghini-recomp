@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--menu-walk-only", action="store_true")
     parser.add_argument("--output", type=Path, default=ROOT / "build/guest-source-smoke")
     args = parser.parse_args()
-    variants = ["menu-walk"] if args.menu_walk_only else ["hooks", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20", "func_8002D37C", "func_8000A6C0", "func_80050860", "func_800030F8", "func_8001EC1C", "func_80042270"]
+    variants = ["menu-walk"] if args.menu_walk_only else ["hooks", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20", "func_8002D37C", "func_8000A6C0", "func_80050860", "func_800030F8", "func_8001EC1C", "func_80042270", "func_80032450", "boot_pad_apply_calibration", "func_8005AC84", "func_8002622C", "func_8002AE94"]
     for variant in variants:
         output = args.output.resolve() / variant
         output.mkdir(parents=True, exist_ok=True)

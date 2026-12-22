@@ -36,15 +36,15 @@ what the branch actually gates:
 |---|---|---|---|
 | func_80060464 | 0x8005FA34 | per-car geometry detail vs 100.0u — **the A4 patch**; branch already NOP'd at recompile (`[[patches.instruction]]` vram 0x8005FA3C) | YES — already always-on baseline |
 | func_80056318 | 0x8005659C | texrect overlay sprite draw: `(f − 100.0) ≤ g` else per-object flag at 0x800A85F8+2i → skip. Emits G_RDPHALF_1/2 (0xB4/0xB3) + packed 12-bit rect coords via DL cursor 0x800A39CC. Called 3× from func_80050860 (2D overlay dispatcher) | **probe needed** — only surviving pop-up candidate |
-| func_80032450 | 0x80031A04 | dist ≤ 100.0 → per-player camera-follow targets (0x800Bxxxx +0x69BC/0x69C0 copied to 0x800A2E48[i] with ±100 offsets) | no — camera math |
+| func_80032450 (now `guest/race_camera.c`) | 0x80031A04 | dist ≤ 100.0 → per-player camera-follow targets (0x800Bxxxx +0x69BC/0x69C0 copied to 0x800A2E48[i] with ±100 offsets) | no — camera math |
 | func_800030F8 | 0x80002728 | attract/state timing after a `players < 2` check (players halfword = 0x800CE6A4) | no |
 | func_80009158 | 0x8000874C | position-delta > 35.0 sets a flag | no |
 | func_8000A6C0, func_8000F068, func_800152BC, func_800165FC | various | ratio/range/normalisation math on shared globals (0x800CE7C8 cluster) | no |
 | func_800102D8 (sky emitter) | 0x8000F730 | angle wraparound at 360.0 | no |
-| func_800170C4, func_8001EC1C (now `guest/vehicle_physics.c`), func_8005AC84 | various | clamps (±151, 6144, 135-fold) | no |
+| func_800170C4, func_8001EC1C (now `guest/vehicle_physics.c`), func_8005AC84 (now `guest/wall_collision.c`) | various | clamps (±151, 6144, 135-fold) | no |
 | func_80019D20, func_80028250, func_80037F5C | various | dot-product sign / atan2 quadrant handling | no |
-| func_8002622C, func_8002D37C | various | progress/AI table comparisons | no |
-| func_8002AE94 | 0x8002BEC8 | lap/position race logic (12.0 threshold on struct+0x58) | no |
+| func_8002622C (now `guest/engine_update.c`), func_8002D37C | various | progress/AI table comparisons | no |
+| func_8002AE94 (now `guest/track_triggers.c`) | 0x8002BEC8 | lap/position race logic (12.0 threshold on struct+0x58) | no |
 | func_80036854 (lens flare, #40) | 0x80035CCC | flare angle bounds ±155 | no |
 | func_80038D6C | 0x80039364 | `200 − counter` timer clamp | no |
 | func_8004384C (3D viewport builder) | 0x80043264 | angle wraparound at 256.0 | no |

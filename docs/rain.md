@@ -128,12 +128,13 @@ Invalidation rule:
 - A changed key field rebuilds that entry on its next use. A reused record
   address with new list pointers therefore never serves the old puddles.
 - The whole cache is cleared on any frame outside a race (state other than 8),
-  on a circuit change (0x800CE794), after the track loader (hook 0x80006094)
+  on a circuit change (0x800CE794), after the track loader (the `TRACK_LOADED`
+  request of the [race setup source](race-setup-source.md), originally 0x80006094)
   and after a developer save-state load.
 - More than 1024 entries clears the cache and rebuilds from the current frame.
 
 A failed decode is cached like a success. Rain builds only in a race, and the
-track loader hook runs after the stock loader has filled the lists.
+track loader request runs after the stock loader has filled the lists.
 
 A list rewritten in place under the same pointers is detected only by those
 events. Inferred: no supported feature does that during a race. Track Lab

@@ -41,7 +41,7 @@ oracle is the behavioral check, not the decompiler output.
 16-entry table at `0x8008D610`. Entry `N-1` serves state `N`.
 
 - State 7 enters at `0x80001E6C`. It calls the race loader
-  `boot_pad_apply_calibration` (runtime `0x80005A24`), stores 8 in the state
+  `boot_pad_apply_calibration` (runtime `0x80005A24`, now [guest source](race-setup-source.md)), stores 8 in the state
   word, and falls through to state 8 in the same frame.
 - State 8 enters at `0x80001E80`, the only call to this function.
 

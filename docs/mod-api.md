@@ -120,6 +120,8 @@ configuration with a `printf` hook immediately before each call; generated C
 is rebuilt, not edited. The headless [scenario](../scenarios/mod-pool-callers.json)
 uses `recordings/menu-to-race-smoke.jsonl`. It runs with the ordinary executable;
 the diagnostic build is needed only to collect the dynamic reset counts.
+[Race setup](race-setup-source.md) is guest source now, so its first site is traced
+at the entry of `func_80011710` while the state is 7.
 The recorded run consumed 1272/1272 frames, reached state 8 and produced:
 
 | Call site | Generated caller | Dispatcher states with a direct call path | Observed state at reset |

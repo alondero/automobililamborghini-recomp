@@ -116,18 +116,9 @@ def patch_blocks(rom, functions):
                        (0x8003B1B8, 2), (0x8003B210, 3)):
         hook('func_80038D6C', pc, f'extern void lambo_field_standings(uint8_t*, recomp_context*, int); lambo_field_standings(rdram, ctx, {column});')
     # The pause-menu restart marker is sent by guest/game_flow.c.
-    setup = "boot_pad_apply_calibration"
-    hook(setup, 0x80005A24, 'extern void lambo_field_prepare(uint8_t*); lambo_field_prepare(rdram);')
-    for pc in (0x80005AE0, 0x80005C94, 0x80005D78):
-        hook(setup, pc, 'extern void lambo_field_count(uint8_t*); lambo_field_count(rdram);')
+    # The setup and grid seams of boot_pad_apply_calibration, and its three
+    # 17-entry loop bounds, are owned by guest/race_setup.c.
     hook('func_8000637C', 0x8000577C, 'extern int lambo_field_roster(uint8_t*); if (lambo_field_roster(rdram)) return;')
-    for pc, immediate in ((0x80005DCC, 17), (0x800067BC, 17), (0x80006FAC, 17)):
-        word = struct.unpack_from('>I', rom, pc - 0x80000000 + 0xC00)[0]
-        result.append(f'\n[[patches.instruction]]\nfunc = "{setup}"\nvram = {pc:#x}\nvalue = {(word & 0xffff0000) | immediate:#x}\n')
-    hook(setup, 0x8000700C, 'extern void lambo_field_grid_begin(uint8_t*, recomp_context*); lambo_field_grid_begin(rdram, ctx);')
-    for pc in (0x80007048, 0x8000709C):
-        hook(setup, pc, 'extern void lambo_field_grid_slot(uint8_t*, recomp_context*); lambo_field_grid_slot(rdram, ctx);')
-    hook(setup, 0x80007D8C, 'extern void lambo_field_grid_end(uint8_t*); lambo_field_grid_end(rdram);')
     for name, pc, rank, count in [('func_800583B8', 0x80057830, 'MEM_H(0x1A, ctx->r29)', 1),
                                   ('func_80038D6C', 0x8003B41C, 'ctx->r8', 0),
                                   ('func_80038D6C', 0x8003AF64, 'MEM_H(0, (gpr)(int32_t)0x800986C8)', 0)]:

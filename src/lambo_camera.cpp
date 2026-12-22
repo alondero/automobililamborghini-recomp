@@ -1,16 +1,19 @@
 // Sense-of-speed chase-camera + FOV knobs (see lambo_config.h for the user-facing
-// story). This file holds the float-bit shims the recompiled hook text calls: hooks
-// are emitted into ROM-derived C, which cannot include the C++ config header, so
+// story). This file holds the float-bit shims that guest source adapters and
+// recompiled hook text call. Hook text cannot include the C++ config header, so
 // each knob is exposed as an extern "C" function returning IEEE-754 bits.
 //
-// The LIVE race camera lives in func_80032450's L_800324C8 path (verified live via
+// The race cameras are guest source: guest/race_camera.c replaces func_80032450 and
+// calls these shims through lambo_race_camera_distance and _height
+// (docs/race-camera-source.md). The addresses below are in the original body.
+// Its live path is L_800324C8 (verified via
 // LAMBO_CAM_TRACE probes -- the classic chase math at L_800320xx never runs in a
 // race):
 //   eye.x/z = car + viewdir * (per-player s16 distance, e.g. 900)
 //             -- distance consumer mul.s at 0x80032708 (scale site 1)
 //   eye.y   = track anchor table entry + 300.0
 //             -- height adder add.s at 0x80032780 (height site 1)
-// The demo/attract camera is produced by boot_pad_apply_calibration with an
+// The camera's starting position is set by guest/race_setup.c with an
 // absolute eye = car - dir*900, carY+1000. Shared hooks preserve authored
 // values outside player countdowns and driving, including this demo/attract camera.
 //

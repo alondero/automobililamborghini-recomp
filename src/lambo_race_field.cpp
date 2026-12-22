@@ -63,7 +63,7 @@ extern "C" int lambo_field_roster(uint8_t* rdram) {
         half(rdram, LAMBO_FIELD_ROSTER + i * 2) = ((player / 3 + i) % 8) * 3 + (player % 3 + i / 8) % 3;
     return 1;
 }
-extern "C" void lambo_field_grid_begin(uint8_t* rdram, recomp_context*) {
+extern "C" void lambo_field_grid_begin(uint8_t* rdram) {
     if (!customized(rdram)) return;
     const uint32_t original = word(rdram, 0x80098238);
     word(rdram, meta + 4) = original;
@@ -71,9 +71,9 @@ extern "C" void lambo_field_grid_begin(uint8_t* rdram, recomp_context*) {
     std::memcpy(rdram + (grid & 0xFFFFFF), rdram + (original & 0xFFFFFF), 0x400);
     word(rdram, 0x80098238) = grid;
 }
-extern "C" void lambo_field_grid_slot(uint8_t* rdram, recomp_context* ctx) {
-    if (!customized(rdram)) return;
-    const int i = MEM_H(0x5E, ctx->r29);
+// Zero-based entrant and its authored start record; returns the record to use.
+extern "C" int lambo_field_start_record(uint8_t* rdram, int i, int authored) {
+    if (!customized(rdram)) return authored;
     const int direction = half(rdram, grid_direction_addr) ? 8 : 0;
     const uint32_t original = word(rdram, meta + 4);
     // Keep larger fields inside the authored four-row starting area. Interpolate
@@ -97,7 +97,7 @@ extern "C" void lambo_field_grid_slot(uint8_t* rdram, recomp_context* ctx) {
             word(rdram, target + offset) += delta * remainder / denominator;
         }
     }
-    MEM_H(0x5C, ctx->r29) = direction;
+    return direction;
 }
 extern "C" void lambo_field_grid_end(uint8_t* rdram) {
     if (!customized(rdram)) return;
