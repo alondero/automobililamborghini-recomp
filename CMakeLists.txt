@@ -234,42 +234,35 @@ if(BUILD_TESTING)
 
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs/funcs.h")
         file(GLOB ROM_RECOMP_SOURCES CONFIGURE_DEPENDS RecompiledFuncs/funcs_*.c)
-        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/player_record_funcs.c
-            COMMAND ${LAMBO_PYTHON_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_player_record_funcs.py
-                ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs
-                ${CMAKE_CURRENT_BINARY_DIR}/player_record_funcs.c
-            DEPENDS tests/extract_player_record_funcs.py ${ROM_RECOMP_SOURCES}
-            VERBATIM)
         add_executable(lambo_player_records_tests
             tests/test_player_records.cpp
-            ${CMAKE_CURRENT_BINARY_DIR}/player_record_funcs.c
-            src/lambo_player_name.cpp src/lambo_log.cpp)
+            src/lambo_menu_seams.cpp src/lambo_player_name.cpp src/lambo_log.cpp)
         target_include_directories(lambo_player_records_tests PRIVATE
             src RecompiledFuncs ${N64MR}/N64Recomp/include
             ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
         target_link_libraries(lambo_player_records_tests PRIVATE Threads::Threads)
         add_test(NAME lambo_player_records COMMAND lambo_player_records_tests)
-        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/race_field_funcs.c
-            COMMAND ${LAMBO_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_race_field_funcs.py
-                ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs ${CMAKE_CURRENT_BINARY_DIR}/race_field_funcs.c
-            DEPENDS tests/extract_race_field_funcs.py ${ROM_RECOMP_SOURCES} VERBATIM)
-        add_executable(lambo_race_field_tests tests/test_race_field.cpp tests/test_ai_speed_limits.cpp src/lambo_race_field.cpp
-            ${CMAKE_CURRENT_BINARY_DIR}/race_field_funcs.c)
+        add_executable(lambo_race_field_tests tests/test_race_field.cpp tests/test_ai_speed_limits.cpp src/lambo_race_field.cpp)
         target_include_directories(lambo_race_field_tests PRIVATE src RecompiledFuncs
             ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
         add_test(NAME lambo_race_field COMMAND lambo_race_field_tests)
 
-
-        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cheat_funcs.c
+        # The pair loop of car contacts and its small helpers, as recompiled.
+        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/car_contact_funcs.c
             COMMAND ${LAMBO_PYTHON_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_cheat_funcs.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_rom_funcs.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs
-                ${CMAKE_CURRENT_BINARY_DIR}/cheat_funcs.c
-            DEPENDS tests/extract_cheat_funcs.py ${ROM_RECOMP_SOURCES}
+                ${CMAKE_CURRENT_BINARY_DIR}/car_contact_funcs.c
+                func_80060464 func_80063DF8 func_8006424C func_80064F64 func_80064104
+            DEPENDS tests/extract_rom_funcs.py ${ROM_RECOMP_SOURCES}
             VERBATIM)
+        add_executable(lambo_car_height_contact_tests tests/test_car_height_contact.cpp
+            ${CMAKE_CURRENT_BINARY_DIR}/car_contact_funcs.c)
+        target_include_directories(lambo_car_height_contact_tests PRIVATE RecompiledFuncs
+            ${N64MR}/N64Recomp/include)
+        add_test(NAME lambo_car_height_contact COMMAND lambo_car_height_contact_tests)
+
         add_executable(lambo_cheat_tests tests/test_cheats.cpp
-            ${CMAKE_CURRENT_BINARY_DIR}/cheat_funcs.c
             src/lambo_cheats.cpp src/lambo_cheats_runtime.cpp)
         target_include_directories(lambo_cheat_tests PRIVATE src RecompiledFuncs
             ${N64MR}/N64Recomp/include)
@@ -310,6 +303,12 @@ if(BUILD_TESTING)
     add_executable(lambo_race_seam_tests tests/test_race_seams.cpp src/lambo_race_seams.cpp)
     target_include_directories(lambo_race_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_race_seams COMMAND lambo_race_seam_tests)
+    add_executable(lambo_frame_seam_tests tests/test_frame_seams.cpp src/lambo_frame_seams.cpp)
+    target_include_directories(lambo_frame_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
+    add_test(NAME lambo_frame_seams COMMAND lambo_frame_seam_tests)
+    add_executable(lambo_menu_seam_tests tests/test_menu_seams.cpp src/lambo_menu_seams.cpp)
+    target_include_directories(lambo_menu_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
+    add_test(NAME lambo_menu_seams COMMAND lambo_menu_seam_tests)
 
     add_executable(lambo_car_card_tests tests/test_car_card.cpp src/lambo_car_card.cpp)
     target_include_directories(lambo_car_card_tests PRIVATE src
@@ -1074,7 +1073,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_hud_widescreen.c  # extended-GBI alignment around race HUD elements
         src/lambo_hud.cpp          # host seams of the guest 2D dispatcher
         src/lambo_game_flow.cpp    # host seams of the guest race frame state machine
-        src/lambo_race_seams.cpp   # host seams of the guest race setup and race cameras
+        src/lambo_menu_seams.cpp   # host seams of the guest task submit and player names
+    src/lambo_race_seams.cpp   # host seams of the guest race setup and race cameras
+        src/lambo_frame_seams.cpp  # host seams of the guest main loop and state dispatcher
         src/lambo_car_card.cpp     # optional car-select info card
         src/lambo_flare_widescreen.c  # extended-GBI aspect policy for lens flares
         src/lambo_fog_widescreen.cpp  # wider fog policy for three/four-player views

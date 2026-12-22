@@ -252,9 +252,11 @@ updater, the USA race/AI control body, the USA scene builder, the USA
 per-frame 2D dispatcher, the USA race frame state machine, the USA vehicle
 physics body, the USA [race core](race-core-source.md) bodies (cameras, race
 setup, wall collision, engine, track triggers, object spawner, vehicle movement,
-pace control and waypoint progress) and the USA
-[menu screens](menu-screens-source.md). Their
-evidence pages are linked from the report and from the registry. They are behavioral source, not byte-matched
+pace control and waypoint progress), the smaller USA
+[race helpers](race-helpers-source.md), the USA [menu screens](menu-screens-source.md), the
+[main loop and state dispatcher](game-states-source.md) and the
+[sound-effect requests](engine-audio.md). The USA generation input has no hook and no
+instruction patch left. Their evidence pages are linked from the report and from the registry. They are behavioral source, not byte-matched
 preservation.
 
 High-value future work is not simply the next large unnamed function. The best

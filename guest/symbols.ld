@@ -106,3 +106,43 @@ lambo_race_seam = 0x8F000070;
 lambo_race_camera_distance = 0x8F000074;
 lambo_race_camera_height = 0x8F000078;
 lambo_race_grid_slot = 0x8F00007C;
+lambo_race_roster = 0x8F000080;
+
+/* Graphics task and player name host seams; docs/race-helpers-source.md. */
+lambo_task_publish = 0x8F000084;
+lambo_name_save = 0x8F000088;
+lambo_name_restore = 0x8F00008C;
+/* The runtime's register adapter; its plain name is a native function. */
+osSendMesg_recomp = 0x8F000090;
+lambo_get_reverse_tracks = 0x8F000094;
+lambo_name_seed = 0x8F000098;
+lambo_emitter_begin = 0x8F00009C;
+lambo_emitter_end = 0x8F0000A0;
+lambo_get_map_percent = 0x8F0000A4;
+lambo_get_digit_texture = 0x8F0000A8;
+lambo_is_sun_hidden = 0x8F0000AC;
+
+/* Game update host seams; docs/game-states-source.md. */
+lambo_frame_begin = 0x8F0000B0;
+lambo_car_card = 0x8F0000B4;
+lambo_frame_end = 0x8F0000B8;
+
+/* Main game thread host seams and runtime adapters; docs/game-states-source.md. */
+lambo_mod_boot = 0x8F0000BC;
+lambo_pads_read = 0x8F0000C0;
+lambo_main_loop_wait = 0x8F0000C4;
+lambo_is_countdown_frozen = 0x8F0000C8;
+lambo_is_race_clock_frozen = 0x8F0000CC;
+osCreateMesgQueue_recomp = 0x8F0000D0;
+osCreateThread_recomp = 0x8F0000D4;
+osStartThread_recomp = 0x8F0000D8;
+osSetEventMesg_recomp = 0x8F0000DC;
+osRecvMesg_recomp = 0x8F0000E0;
+
+/* Engine sound host seams; docs/engine-audio.md. */
+lambo_engine_sound = 0x8F0000E4;
+lambo_engine_sound_reset = 0x8F0000E8;
+
+/* Imported courses in the circuit selector; docs/race-helpers-source.md. */
+lambo_course_step = 0x8F0000EC;
+lambo_wdc_draw_name = 0x8F0000F0;

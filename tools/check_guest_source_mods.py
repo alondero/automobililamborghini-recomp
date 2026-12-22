@@ -1,5 +1,6 @@
 """Run source-patch hook and ordinary replacement-conflict packages headlessly."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ HUD_PASS = "[guest-source-smoke] 2D dispatcher entry/return passed"
 FLOW_PASS = "[guest-source-smoke] race frame entry/return passed"
 CORE_PASS = "[guest-source-smoke] race core entry/return passed"
 MOTION_PASS = "[guest-source-smoke] race motion entry/return passed"
+HELPERS_PASS = "[guest-source-smoke] race helpers entry/return passed"
 MENU_PASS = "[guest-source-smoke] menu screens entry/return passed"
 PHYSICS_PASS = "[guest-source-smoke] vehicle physics entry/return passed"
 CONFLICT = "Attempted to replace a function that's been patched by the base recomp"
@@ -33,8 +35,8 @@ def main():
     if (executable.parent / "portable.txt").exists():
         parser.error("Use an executable without portable.txt to keep the test profile isolated")
     args.output.mkdir(parents=True, exist_ok=True)
-    failed = False
-    for variant in ["hooks", "menus", *mod_fixture_symbols()]:
+
+    def check(variant):
         with tempfile.TemporaryDirectory(prefix="lambo-guest-source-") as directory:
             root = Path(directory)
             profile = root / "LamborghiniRecomp"
@@ -67,6 +69,7 @@ def main():
                               output.count(PHYSICS_PASS) == 1 and
                               output.count(CORE_PASS) == 1 and
                               output.count(MOTION_PASS) == 1 and
+                              output.count(HELPERS_PASS) == 1 and
                               "analog throttle field:" in output and "analog brake field:" in output and
                               "[guest-source-smoke] FAILED" not in output and
                               "Error loading mods:" not in output)
@@ -84,9 +87,12 @@ def main():
                 output += "\nFixture timed out after 60 seconds.\n"
                 passed = False
             (args.output / f"{variant}.log").write_text(output, encoding="utf-8")
-            print(f"{'PASS' if passed else 'FAIL'} {variant}")
-            failed |= not passed
-    return int(failed)
+            print(f"{'PASS' if passed else 'FAIL'} {variant}", flush=True)
+            return passed
+
+    # Each case has its own profile. The conflict cases stop before the game starts.
+    with ThreadPoolExecutor(4) as pool:
+        return int(not all(list(pool.map(check, ["hooks", "menus", *mod_fixture_symbols()]))))
 
 
 if __name__ == "__main__":

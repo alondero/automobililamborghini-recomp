@@ -31,7 +31,7 @@ def word(rom, pc):
 
 
 class WeatherPackageContractTests(unittest.TestCase):
-    def test_hook_is_the_unprotected_stock_function(self):
+    def test_hook_is_an_unprotected_function(self):
         source = (ROOT / "mods/jp_weather/weather.c").read_text(encoding="utf-8")
         hooks = re.findall(r'\.recomp_hook\.([A-Za-z_0-9]+)', source)
         self.assertEqual(hooks, ["func_80066F84"])
@@ -39,7 +39,9 @@ class WeatherPackageContractTests(unittest.TestCase):
         self.assertEqual((function["vram"], function["size"]), (0x80066384, 0x138))
         config = load_toml("lamborghini.us.toml")
         self.assertNotIn(function["vram"], protected_addresses(config, load_toml("lamborghini.syms.toml")))
-        self.assertNotIn(hooks[0], config.get("patches", {}).get("ignored", []))
+        # The body is guest source now. The runtime regenerates that for the hook.
+        registry = {entry["symbol"] for entry in load_toml("decompilation.toml")["replacement"]}
+        self.assertIn(hooks[0], registry)
 
     def test_hook_does_not_assume_base_jal_updates_guest_ra(self):
         source = (ROOT / "mods/jp_weather/weather.c").read_text(encoding="utf-8")

@@ -8,7 +8,7 @@ __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
 extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void), func_80042270(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[20], returns[20];
+static unsigned entries[73], returns[73];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -26,9 +26,89 @@ __attribute__((retain, section(".recomp_hook_return.func_8002D37C")))
 void return_race_ai(void) { ++returns[4]; }
 __attribute__((retain, section(".recomp_hook.func_80050860")))
 void enter_hud_dispatch(void) { ++entries[6]; }
+/* The race helpers: object pools, car pose, ground queries and readouts. Those
+ * a one-player race always reaches must have completed by the third 2D layer,
+ * and no entry may be left without its return. */
+HOOK(func_80011710, 20)
+HOOK(func_80011ADC, 21)
+HOOK(func_80012E7C, 22)
+HOOK(func_800131A8, 23)
+HOOK(func_80013328, 24)
+HOOK(func_80029DCC, 25)
+HOOK(func_8002A070, 26)
+HOOK(func_8002807C, 27)
+HOOK(func_80014D50, 28)
+HOOK(func_80037780, 29)
+HOOK(func_80037BC0, 30)
+HOOK(func_8000637C, 31)
+HOOK(func_80010ED4, 32)
+HOOK(func_80014100, 33)
+HOOK(func_80014390, 34)
+HOOK(func_8005A7B0, 35)
+HOOK(func_800583B8, 36)
+HOOK(func_80058614, 37)
+HOOK(func_80058770, 38)
+HOOK(func_8006D6C0, 39)
+HOOK(func_8006D8A4, 40)
+HOOK(func_8006E26C, 41)
+HOOK(func_8006E450, 42)
+HOOK(func_80070E48, 43)
+HOOK(func_800389A4, 44)
+HOOK(func_80006018, 45)
+HOOK(func_800256C0, 46)
+HOOK(func_800400EC, 47)
+HOOK(func_800401F0, 48)
+HOOK(func_80041538, 49)
+HOOK(func_80025834, 50)
+HOOK(func_8002A228, 51)
+HOOK(func_800657CC, 52)
+HOOK(func_8003CD84, 53)
+HOOK(func_800152BC, 54)
+HOOK(func_800165FC, 55)
+HOOK(func_8000F068, 56)
+HOOK(func_800102D8, 57)
+HOOK(func_80036854, 58)
+HOOK(func_8004384C, 59)
+HOOK(func_8004C070, 60)
+HOOK(func_80054FFC, 61)
+HOOK(func_80059C2C, 62)
+HOOK(func_80066F84, 63)
+HOOK(func_800670BC, 64)
+HOOK(func_800671F8, 65)
+HOOK(func_800673A0, 66)
+HOOK(func_80066EB4, 67)
+HOOK(func_8003E998, 68)
+HOOK(func_8003EA34, 69)
+HOOK(func_80044E2C, 70)
+/* These two are still running when the report is made inside a game update. The
+ * main thread's body never returns. */
+#define GAME_UPDATE 71
+#define MAIN_THREAD 72
+HOOK(func_800028D0, GAME_UPDATE)
+HOOK(BootLoadInitialAssets, MAIN_THREAD)
+/* The speed and gear text (37, 38) belong to the two-player layout, and the tire
+ * sounds of 46 to the pause menu. */
+static const u8 always_reached[] = {20, 24, 31, 28, 29, 30, 32, 33, 34, 45, 50, 52, 54, 57, 61, 63, 65};
+static void report_unfinished(unsigned index) {
+    char message[] = "[guest-source-smoke] FAILED at hook 00";
+    message[sizeof(message) - 3] += index / 10;
+    message[sizeof(message) - 2] += index % 10;
+    lambo_log_v1(message);
+}
+static void report_helpers(void) {
+    unsigned faults = 0;
+#define EXPECT(condition, index) if (!(condition)) { ++faults; report_unfinished(index); }
+    for (unsigned i = 0; i < sizeof(always_reached); ++i) EXPECT(entries[always_reached[i]], always_reached[i])
+    for (unsigned i = 20; i < GAME_UPDATE; ++i) EXPECT(entries[i] == returns[i], i)
+    EXPECT(entries[GAME_UPDATE] >= 2 && entries[GAME_UPDATE] == returns[GAME_UPDATE] + 1, GAME_UPDATE)
+    EXPECT(entries[MAIN_THREAD] == 1 && returns[MAIN_THREAD] == 0, MAIN_THREAD)
+#undef EXPECT
+    if (!faults) lambo_log_v1("[guest-source-smoke] race helpers entry/return passed");
+}
 __attribute__((retain, section(".recomp_hook_return.func_80050860")))
 void return_hud_dispatch(void) {
     ++returns[6];
+    if (returns[6] == 3) report_helpers();
     if (returns[6] == 2 && entries[6] == 2)
         lambo_log_v1("[guest-source-smoke] 2D dispatcher entry/return passed");
 }

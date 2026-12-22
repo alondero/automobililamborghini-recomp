@@ -96,10 +96,10 @@ MIPS code. Declare `game_id = "lamborghini"` and
 `lamborghini.syms.toml` for function references. These symbols describe the USA
 ROM only. They are an experimental interface, not a stable gameplay API.
 
-Stock functions can be hooked or replaced. Functions with port-injected hooks,
-instruction patches, or stubs are marked unhookable: rebuilding them from the
-original ROM would remove port fixes. Ordinary replacements of those functions
-report a base-recomp conflict. The runtime's explicit force-patch mechanism
+Stock functions can be hooked or replaced. Functions that the port rewrote as guest
+source can be hooked, and keep the port's changes. Stubs and native functions are
+unhookable: there is no body to rebuild. Ordinary replacements of a rewritten,
+stubbed or native function report a base-recomp conflict. The runtime's explicit force-patch mechanism
 bypasses replacement conflicts; authors then own the removed port behavior.
 Use the [versioned game interface](mod-api.md) for named data, events, utility
 stores and racer extensions. Arbitrary guest-memory edits have no compatibility
@@ -202,8 +202,8 @@ without restarting the application.
 `tools/check_mod_support.py` runs the package in isolated profiles. Enabled and
 disabled runs produced one and zero log markers respectively, both starting
 guest threads. An excessive minimum version and a protected-function hook both
-returned exit code 2 before a guest game thread started. The protected variant targets
-`BootLoadInitialAssets` with an ordinary hook.
+returned exit code 2 before a guest game thread started. The protected variant now
+targets the native rumble function `func_8006A8B4` with an ordinary hook.
 
 ~~~text
 python tools/check_mod_support.py --exe build/lamborghini_modern.exe --package build/mod-smoke/lambo_mod_smoke.nrm --native-library build/mod-smoke/lambo_mod_native_smoke.dll --rom "Automobili Lamborghini (USA).z64"

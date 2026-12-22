@@ -115,12 +115,14 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     add_test(NAME lambo_vehicle_physics_parity COMMAND lambo_vehicle_physics_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     # The race-core and menu-screen bodies share one oracle builder and one harness.
-    function(lambo_race_core_parity symbol test)
+    # `symbols` is one function or a quoted list of the functions in one source file.
+    function(lambo_race_core_parity symbols test)
         cmake_parse_arguments(CORE "" "" "SOURCES;SERVICES" ${ARGN})
-        set(reference "${CMAKE_CURRENT_BINARY_DIR}/race-core-reference/${symbol}")
+        list(JOIN symbols "," names)
+        set(reference "${CMAKE_CURRENT_BINARY_DIR}/race-core-reference/${test}")
         add_custom_command(OUTPUT "${reference}/reference.c"
             COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_race_core_reference.py"
-                "${symbol}" "${LAMBO_GUEST_RECOMPILER}" "${reference}"
+                "${names}" "${LAMBO_GUEST_RECOMPILER}" "${reference}"
             DEPENDS tests/build_race_core_reference.py scripts/race_field_patches.py
                 "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
             VERBATIM)
@@ -135,7 +137,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         foreach(service IN LISTS CORE_SERVICES)
             list(APPEND services --service ${service})
         endforeach()
-        lambo_test_guest_functions(${target} ${symbol} ${services})
+        lambo_test_guest_functions(${target} ${symbols} ${services})
         add_test(NAME "lambo_${test}_parity" COMMAND ${target}
             "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     endfunction()
@@ -151,6 +153,34 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     lambo_race_core_parity(func_80028250 route_progress SERVICES func_8002AE94)
     lambo_race_core_parity(func_80038D6C menu_screens
         SERVICES native_options_frame func_80042270 func_8000A6C0)
+    lambo_race_core_parity("func_80011710;func_80011ADC;func_80012E7C;func_800131A8;func_80013328" object_lists
+        SOURCES src/lambo_race_seams.cpp)
+    lambo_race_core_parity("func_80029DCC;func_8002A070;func_8002807C;func_80014D50" car_effects)
+    lambo_race_core_parity("func_80037780;func_80037BC0" car_pose)
+    lambo_race_core_parity(func_8000637C field_roster SOURCES src/lambo_race_seams.cpp)
+    lambo_race_core_parity("func_80010ED4;func_80014100;func_80014390;func_8005A7B0" track_ground)
+    lambo_race_core_parity("func_800583B8;func_80058614;func_80058770" race_readouts)
+    lambo_race_core_parity("func_8006D6C0;func_8006D8A4;func_8006E26C;func_8006E450;func_80070E48" pit_wheels)
+    lambo_race_core_parity(func_800389A4 menu_scene)
+    lambo_race_core_parity(func_80006018 task_submit SOURCES src/lambo_menu_seams.cpp)
+    lambo_race_core_parity("func_800256C0;func_80025834" car_sounds)
+    lambo_race_core_parity(func_8002A228 lap_times SOURCES src/lambo_menu_seams.cpp)
+    lambo_race_core_parity(func_800657CC car_contact)
+    lambo_race_core_parity(func_8003CD84 menu_setup SOURCES src/lambo_menu_seams.cpp)
+    lambo_race_core_parity("func_800152BC;func_800165FC" skid_marks)
+    lambo_race_core_parity(func_8000F068 smoke)
+    lambo_race_core_parity(func_800102D8 sky SOURCES src/lambo_race_seams.cpp)
+    lambo_race_core_parity(func_80036854 sun_flare SOURCES src/lambo_race_seams.cpp)
+    lambo_race_core_parity(func_8004384C menu_flag)
+    lambo_race_core_parity(func_8004C070 large_font)
+    lambo_race_core_parity(func_80054FFC minimap)
+    lambo_race_core_parity(func_80059C2C finish_banner)
+    lambo_race_core_parity(func_800028D0 game_states)
+    lambo_race_core_parity(BootLoadInitialAssets boot_loader)
+    lambo_race_core_parity("func_80066F84;func_800670BC;func_800671F8;func_800673A0;func_80066EB4" sound_effects)
+    lambo_race_core_parity("func_8003E998;func_8003EA34;func_80044E2C" circuit_menu)
+    lambo_race_core_parity("func_800400EC;func_800401F0;func_80041538" best_races
+        SOURCES src/lambo_menu_seams.cpp)
     set(HUD_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/hud-reference")
     add_custom_command(OUTPUT "${HUD_REFERENCE_DIR}/hud_reference.c"
         COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hud_reference.py"
@@ -240,10 +270,14 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     lambo_test_guest_functions(lambo_selector_parity_tests func_8003F40C func_8003F56C)
     add_test(NAME lambo_vehicle_select_parity COMMAND lambo_selector_parity_tests)
     if(TARGET lambo_race_field_tests)
-        lambo_test_guest_functions(lambo_race_field_tests func_80009158)
+        lambo_test_guest_functions(lambo_race_field_tests func_80009158 func_8003CD84
+            func_8004C070 func_80054FFC)
+    endif()
+    if(TARGET lambo_player_records_tests)
+        lambo_test_guest_functions(lambo_player_records_tests func_8002A228 func_800401F0)
     endif()
     if(TARGET lambo_cheat_tests)
-        lambo_test_guest_functions(lambo_cheat_tests func_8003F40C func_8003F56C)
+        lambo_test_guest_functions(lambo_cheat_tests func_8003CD84 func_8003F40C func_8003F56C)
     endif()
     set(PIT_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/pit-reference")
     add_custom_command(OUTPUT "${PIT_REFERENCE_DIR}/pit_reference.c"

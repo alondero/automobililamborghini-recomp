@@ -176,9 +176,11 @@ runs at the end of every camera update, after heading storage. It was a hook at
 [race camera source](race-camera-source.md). It includes views where the flare
 is skipped. Camera scratch slots 1/2 match
 views 1/2 in the measured scenarios; this does not establish all modes' mapping.
-Emitter entry/common-epilogue hooks bracket these runtime PCs:
+Each emitter reports its entry and its end. The first is guest source with its own
+seam. The other three call `lambo_emitter_begin()` and `lambo_emitter_end()` with the
+entry address. Those calls replace hooks at these runtime addresses:
 
-| Emitter | Entry | End hook |
+| Emitter | Entry | Former end hook |
 | --- | --- | --- |
 | World/object builder | `0x80009AC0` | `0x8000E440` |
 | Panorama | `0x8000F6D8` | `0x800102C4` |
@@ -194,8 +196,8 @@ one-time alias consumption follow the [existing bridge](rt-shadows.md#native-pro
 
 `LAMBO_RT_CAPTURE_DIR` additionally writes four paired schema-3 JSON/0x924000-byte
 word-swapped snapshots at task sequences 60/300/420/540. The game producer
-copies native RAM at `0x80005728` in `func_80006018`, after the task descriptor
-is complete and before `osSendMesg` at `0x80005734` publishes it. Mutable
+copies native RAM in `func_80006018` (`guest/task_submit.c`), after the task
+descriptor is complete and before `osSendMesg` publishes it. Mutable
 object/segment globals can change with an older task outstanding; the arena
 reuse fence alone would not authenticate those records. The immutable copy
 travels with the matching task; HLE only writes owned bytes to disk. At most

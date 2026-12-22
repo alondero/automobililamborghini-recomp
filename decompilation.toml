@@ -211,3 +211,498 @@ source = "guest/menu_screens.c"
 documentation = "docs/menu-screens-source.md"
 verification = "14,700 deterministic ROM-oracle updates"
 absorbs = ["func_8003C184"]
+
+[[replacement]]
+symbol = "func_80011710"
+label = "USA scene pool reset"
+unit = "object-lists"
+status = "behavioral"
+source = "guest/object_lists.c"
+documentation = "docs/race-helpers-source.md"
+verification = "64 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80011ADC"
+label = "USA object removal"
+unit = "object-lists"
+status = "behavioral"
+source = "guest/object_lists.c"
+documentation = "docs/race-helpers-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80012E7C"
+label = "USA part insertion"
+unit = "object-lists"
+status = "behavioral"
+source = "guest/object_lists.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800131A8"
+label = "USA part removal"
+unit = "object-lists"
+status = "behavioral"
+source = "guest/object_lists.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80013328"
+label = "USA car spawner"
+unit = "object-lists"
+status = "behavioral"
+source = "guest/object_lists.c"
+documentation = "docs/race-helpers-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80013388", "func_80013500", "func_80013790"]
+
+[[replacement]]
+symbol = "func_80029DCC"
+label = "USA brake part, pressed"
+unit = "car-effects"
+status = "behavioral"
+source = "guest/car_effects.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8002A070"
+label = "USA brake part, released"
+unit = "car-effects"
+status = "behavioral"
+source = "guest/car_effects.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8002807C"
+label = "USA car shadows"
+unit = "car-effects"
+status = "behavioral"
+source = "guest/car_effects.c"
+documentation = "docs/race-helpers-source.md"
+verification = "600 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80014D50"
+label = "USA shadow ground fit"
+unit = "car-effects"
+status = "behavioral"
+source = "guest/car_effects.c"
+documentation = "docs/race-helpers-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80037780"
+label = "USA car axis turn"
+unit = "car-pose"
+status = "behavioral"
+source = "guest/car_pose.c"
+documentation = "docs/race-helpers-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+absorbs = ["func_800377A8", "func_80037898"]
+
+[[replacement]]
+symbol = "func_80037BC0"
+label = "USA ground pose"
+unit = "car-pose"
+status = "behavioral"
+source = "guest/car_pose.c"
+documentation = "docs/race-helpers-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+absorbs = ["func_80037DA4"]
+
+[[replacement]]
+symbol = "func_8000637C"
+label = "USA computer car draw"
+unit = "field-roster"
+status = "behavioral"
+source = "guest/field_roster.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80010ED4"
+label = "USA ground brightness"
+unit = "track-ground"
+status = "behavioral"
+source = "guest/track_ground.c"
+documentation = "docs/race-helpers-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+absorbs = ["func_80010EDC", "func_80011370"]
+
+[[replacement]]
+symbol = "func_80014100"
+label = "USA sector tracking"
+unit = "track-ground"
+status = "behavioral"
+source = "guest/track_ground.c"
+documentation = "docs/race-helpers-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+absorbs = ["func_80014150"]
+
+[[replacement]]
+symbol = "func_80014390"
+label = "USA ground height"
+unit = "track-ground"
+status = "behavioral"
+source = "guest/track_ground.c"
+documentation = "docs/race-helpers-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+absorbs = ["func_80014444"]
+
+[[replacement]]
+symbol = "func_8005A7B0"
+label = "USA wall search"
+unit = "track-ground"
+status = "behavioral"
+source = "guest/track_ground.c"
+documentation = "docs/race-helpers-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800583B8"
+label = "USA place readout"
+unit = "race-readouts"
+status = "behavioral"
+source = "guest/race_readouts.c"
+documentation = "docs/race-helpers-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80058614"
+label = "USA speed readout"
+unit = "race-readouts"
+status = "behavioral"
+source = "guest/race_readouts.c"
+documentation = "docs/race-helpers-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80058770"
+label = "USA gear readout"
+unit = "race-readouts"
+status = "behavioral"
+source = "guest/race_readouts.c"
+documentation = "docs/race-helpers-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80058964"]
+
+[[replacement]]
+symbol = "func_8006D6C0"
+label = "USA pit wheel station 2"
+unit = "pit-wheels"
+status = "behavioral"
+source = "guest/pit_wheels.c"
+documentation = "docs/race-helpers-source.md"
+verification = "500 deterministic ROM-oracle updates"
+absorbs = ["func_8006D850"]
+
+[[replacement]]
+symbol = "func_8006D8A4"
+label = "USA pit wheel station 1"
+unit = "pit-wheels"
+status = "behavioral"
+source = "guest/pit_wheels.c"
+documentation = "docs/race-helpers-source.md"
+verification = "500 deterministic ROM-oracle updates"
+absorbs = ["func_8006DA30"]
+
+[[replacement]]
+symbol = "func_8006E26C"
+label = "USA pit wheel station 3"
+unit = "pit-wheels"
+status = "behavioral"
+source = "guest/pit_wheels.c"
+documentation = "docs/race-helpers-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006E450"
+label = "USA pit wheel station 4"
+unit = "pit-wheels"
+status = "behavioral"
+source = "guest/pit_wheels.c"
+documentation = "docs/race-helpers-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80070E48"
+label = "USA pit display start"
+unit = "pit-wheels"
+status = "behavioral"
+source = "guest/pit_wheels.c"
+documentation = "docs/race-helpers-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800389A4"
+label = "USA menu scene setup"
+unit = "menu-scene"
+status = "behavioral"
+source = "guest/menu_scene.c"
+documentation = "docs/race-helpers-source.md"
+verification = "64 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80006018"
+label = "USA graphics task submit"
+unit = "task-submit"
+status = "behavioral"
+source = "guest/task_submit.c"
+documentation = "docs/race-helpers-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800256C0"
+label = "USA player car sound reset"
+unit = "car-sounds"
+status = "behavioral"
+source = "guest/car_sounds.c"
+documentation = "docs/race-helpers-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800400EC"
+label = "USA name entry Done button"
+unit = "best-races"
+status = "behavioral"
+source = "guest/best_races.c"
+documentation = "docs/race-helpers-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800401F0"
+label = "USA best championship times"
+unit = "best-races"
+status = "behavioral"
+source = "guest/best_races.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80041538"
+label = "USA standings Done button"
+unit = "best-races"
+status = "behavioral"
+source = "guest/best_races.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80025834"
+label = "USA player car tire sounds"
+unit = "car-sounds"
+status = "behavioral"
+source = "guest/car_sounds.c"
+documentation = "docs/race-helpers-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8002A228"
+label = "USA lap completion"
+unit = "lap-times"
+status = "behavioral"
+source = "guest/lap_times.c"
+documentation = "docs/race-helpers-source.md"
+verification = "16,000 deterministic ROM-oracle updates"
+absorbs = ["func_8002A294"]
+
+[[replacement]]
+symbol = "func_800657CC"
+label = "USA car-to-car contact step"
+unit = "car-contact"
+status = "behavioral"
+source = "guest/car_contact.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003CD84"
+label = "USA menu screen setup"
+unit = "menu-setup"
+status = "behavioral"
+source = "guest/menu_setup.c"
+documentation = "docs/race-helpers-source.md"
+verification = "6,800 deterministic ROM-oracle updates"
+absorbs = ["func_8003DD40"]
+
+[[replacement]]
+symbol = "func_800152BC"
+label = "USA skid marks"
+unit = "skid-marks"
+status = "behavioral"
+source = "guest/skid_marks.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800165FC"
+label = "USA skid mark drawing"
+unit = "skid-marks"
+status = "behavioral"
+source = "guest/skid_marks.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8000F068"
+label = "USA smoke drawing"
+unit = "smoke"
+status = "behavioral"
+source = "guest/smoke.c"
+documentation = "docs/race-helpers-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800102D8"
+label = "USA sky"
+unit = "sky"
+status = "behavioral"
+source = "guest/sky.c"
+documentation = "docs/race-helpers-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80036854"
+label = "USA lens flare"
+unit = "sun-flare"
+status = "behavioral"
+source = "guest/sun_flare.c"
+documentation = "docs/race-helpers-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+absorbs = ["func_80036B80", "func_80036FC0", "func_8003735C", "func_80037510"]
+
+[[replacement]]
+symbol = "func_8004384C"
+label = "USA menu background"
+unit = "menu-flag"
+status = "behavioral"
+source = "guest/menu_flag.c"
+documentation = "docs/race-helpers-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_8004422C", "func_800448DC"]
+
+[[replacement]]
+symbol = "func_8004C070"
+label = "USA large font"
+unit = "large-font"
+status = "behavioral"
+source = "guest/large_font.c"
+documentation = "docs/race-helpers-source.md"
+verification = "5,000 deterministic ROM-oracle updates"
+absorbs = ["func_8004C0B4", "func_8004C868", "func_8004CB34"]
+
+[[replacement]]
+symbol = "func_80054FFC"
+label = "USA minimap"
+unit = "minimap"
+status = "behavioral"
+source = "guest/minimap.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80055718"]
+
+[[replacement]]
+symbol = "func_80059C2C"
+label = "USA finish banner"
+unit = "finish-banner"
+status = "behavioral"
+source = "guest/finish_banner.c"
+documentation = "docs/race-helpers-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+absorbs = ["func_8005A084"]
+
+[[replacement]]
+symbol = "func_800028D0"
+label = "USA game state machine"
+unit = "game-states"
+status = "behavioral"
+source = "guest/game_states.c"
+documentation = "docs/game-states-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "BootLoadInitialAssets"
+label = "USA main game thread"
+unit = "boot-loader"
+status = "behavioral"
+source = "guest/boot_loader.c"
+documentation = "docs/game-states-source.md"
+verification = "4,000 deterministic ROM-oracle boots"
+
+[[replacement]]
+symbol = "func_80066F84"
+label = "USA sound start"
+unit = "sound-effects"
+status = "behavioral"
+source = "guest/sound_effects.c"
+documentation = "docs/engine-audio.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800670BC"
+label = "USA delayed sound start"
+unit = "sound-effects"
+status = "behavioral"
+source = "guest/sound_effects.c"
+documentation = "docs/engine-audio.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_800670F0"]
+
+[[replacement]]
+symbol = "func_800671F8"
+label = "USA sound change"
+unit = "sound-effects"
+status = "behavioral"
+source = "guest/sound_effects.c"
+documentation = "docs/engine-audio.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800673A0"
+label = "USA sound stop"
+unit = "sound-effects"
+status = "behavioral"
+source = "guest/sound_effects.c"
+documentation = "docs/engine-audio.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80066EB4"
+label = "USA sound shutdown"
+unit = "sound-effects"
+status = "behavioral"
+source = "guest/sound_effects.c"
+documentation = "docs/engine-audio.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E998"
+label = "USA previous circuit"
+unit = "circuit-menu"
+status = "behavioral"
+source = "guest/circuit_menu.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EA34"
+label = "USA next circuit"
+unit = "circuit-menu"
+status = "behavioral"
+source = "guest/circuit_menu.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80044E2C"
+label = "USA circuit map picture"
+unit = "circuit-menu"
+status = "behavioral"
+source = "guest/circuit_menu.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80044FDC"]

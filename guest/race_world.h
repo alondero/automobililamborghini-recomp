@@ -78,10 +78,11 @@ typedef struct {
     u8 unknown_c4[4];
     s16 wheel_rate[WHEELS];
     f32 tire_grip[WHEELS];
-    u8 unknown_e0[4];
+    s16 field_e0;
+    u8 unknown_e2[2];
     f32 fall_speed;         /* vertical velocity, 0 with three or more wheels down */
     s16 suspension_travel[WHEELS];
-    u8 unknown_f0[8];
+    s16 field_f0[WHEELS];
     f32 suspension_push[WHEELS];
     u8 unknown_108[4];
 } Vehicle;
@@ -148,8 +149,12 @@ typedef struct {
     s16 sputter_delay;
     s16 sputter_phase;      /* odd phases fire, even phases cut out */
     f32 engine_pitch;       /* computer cars; read by the audio update */
-    u8 unknown_64[0x14];
-    s16 field_78, field_7a, field_7c;
+    s16 spin_surface[2];    /* rear tires; -1 when the tire does not spin */
+    f32 spin_amount[2];
+    s16 slide_surface[WHEELS];  /* -1 when the tire does not slide */
+    s16 tire_sound;         /* playing now, or -1 */
+    s16 tire_echo;
+    s16 tire_sound_delay;   /* updates until another sound can start */
     s16 impact_delay;       /* updates until the next wall impact sound */
     s16 field_80;
     s16 wrong_way_delay;
@@ -164,7 +169,8 @@ _Static_assert(__builtin_offsetof(Racer, pace_whole) == 0x44, "whole pace");
 _Static_assert(__builtin_offsetof(Racer, pace_grip) == 0x48, "pace grip");
 _Static_assert(__builtin_offsetof(Racer, fuel) == 0x58, "fuel");
 _Static_assert(__builtin_offsetof(Racer, engine_pitch) == 0x60, "engine pitch");
-_Static_assert(__builtin_offsetof(Racer, field_78) == 0x78, "field_78");
+_Static_assert(__builtin_offsetof(Racer, slide_surface) == 0x70, "slide surface");
+_Static_assert(__builtin_offsetof(Racer, tire_sound) == 0x78, "tire sound");
 _Static_assert(__builtin_offsetof(Racer, impact_delay) == 0x7e, "impact delay");
 
 /* Model part, stride 0x40, linked through next_part. A car's are its wheels. */
@@ -226,9 +232,19 @@ typedef struct {
 _Static_assert(sizeof(Waypoint) == 0x10, "Waypoint stride");
 #define waypoints ((Waypoint *)U32_AT(0x800bf1c8u))
 typedef struct {
-    u8 unknown_00[0x0c];
-    s16 field_0c;
-    u8 unknown_0e[2];
+    s16 x, y, z;
+    u8 unknown_06[6];
+    u8 color[3];            /* also lights the cars, docs/race-helpers-source.md */
+    u8 unknown_0f;
+} TrackVertex;
+_Static_assert(sizeof(TrackVertex) == 0x10, "TrackVertex stride");
+#define track_vertices ((TrackVertex *)U32_AT(0x800bf1c0u))
+/* One triangle of the collision surface. */
+typedef struct {
+    u16 vertex[3];
+    s16 neighbor[3];        /* across edges 0-1, 1-2 and 2-0; negative at a wall */
+    s16 track_row;          /* the vertices are relative to this row's origin */
+    s16 field_0e;           /* nonzero takes no skid marks */
 } Sector;
 _Static_assert(sizeof(Sector) == 0x10, "Sector stride");
 #define sectors ((Sector *)U32_AT(0x800bf1c4u))
@@ -367,21 +383,25 @@ static inline s32 to_unsigned(f32 value) {
     return truncated < 0 ? -1 : truncated;
 }
 
+/* The original bodies read only the low halfword of an s16 argument, and ROM
+ * callers need not extend it. Replaced entries therefore take s32 and narrow. */
+
 /* Ordered game services, named by the current recomp's symbol table. */
-f32 func_80010ED4(s16 channel);
-s16 func_80014100(s16 vehicle, s16 sector, f32 x, f32 z);
+f32 func_80010ED4(s32 channel);
+s32 func_80014100(s32 vehicle, s32 sector, f32 x, f32 z);
+s32 func_80014AC0(s32 a, s32 b, s32 c);  /* local_x, local_z is outside edge a-b */
 void func_80014390(void);   /* ground height under local_x, local_z into local_y */
 /* Allocates a scene object and its parts; the new index, or -1 when full. */
 s32 func_80011F70(u32 model, s32 flags, s32 channel, s32 category, u32 texture, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z);
-void func_80014D50(s16 vehicle, s16 object);
+void func_80014D50(s32 vehicle, s32 block);
 void func_800170C4(s32 vehicle);
 void func_8001EC1C(s16 vehicle);
 void func_8002AE94(s32 event, s32 crossed);
-void func_80037780(s16 vehicle);
-void func_80037BC0(s16 vehicle);
+void func_80037780(s32 vehicle);
+void func_80037BC0(s32 vehicle);
 f32 func_80037F5C(f32 along, f32 across); /* angle in degrees, 0..360 */
-s32 func_8005A7B0(s16 sector);
+s32 func_8005A7B0(s32 sector);
 void func_8005AC84(s32 vehicle);
 void func_80066F84(s32 sound, f32 volume, s32 pitch, s32 pan, s32 effect);
 void func_800671F8(s32 voice, s32 bank, f32 pitch, s32 volume, s32 priority);
@@ -396,5 +416,7 @@ void lambo_race_seam(s32 request);
 f32 lambo_race_camera_distance(f32 authored);
 f32 lambo_race_camera_height(f32 authored);
 s32 lambo_race_grid_slot(s32 entrant, s32 authored);
+s32 lambo_scene_row_residual(u32 row_address, u32 axis);
+s32 lambo_race_roster(void);    /* nonzero when the host filled the roster */
 
 #endif

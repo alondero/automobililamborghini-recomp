@@ -25,8 +25,8 @@ extern "C" void lambo_crash_register_code_ptrs(
 void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protected_sections);
 
 void register_overlays() {
-    // Hook regeneration reads the original ROM, which has none of the port's
-    // injected C hooks/instruction fixes. Mark these entries unhookable and
+    // A mod hook regenerates the function's body. Stubs and natives have none, and
+    // the ROM's would undo the port's reason for them. Mark these entries unhookable and
     // register them as base patches so ordinary replacements report a conflict.
     // Storage must live for the runtime's lifetime. No guest memory is changed.
     static std::vector<std::vector<FuncEntry>> patched_functions(ARRLEN(section_table));
@@ -44,6 +44,7 @@ void register_overlays() {
         // Zero size keeps the ROM body from being regenerated over the native.
         const FuncEntry native_overrides[] = {
             {func_8006A8B4, 0x80069cb4u, 0},
+            {func_8006A910, 0x80069d10u, 0},
         };
         base_functions[i].assign(sec.funcs, sec.funcs + sec.num_funcs);
         const auto add_entry = [&](FuncEntry entry) {

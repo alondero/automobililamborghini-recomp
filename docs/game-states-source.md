@@ -1,0 +1,95 @@
+# USA main loop and game state source
+
+Status: **Implemented**. The main game thread and the dispatcher it calls for each
+game update are guest C. They were the last two bodies that joined the game's loop
+to the port through generated hooks.
+
+| Source | Symbol | Runtime entry | Size | Purpose | Updates | Calls | Branches |
+|---|---|---|---:|---|---:|---:|---:|
+| [boot_loader.c](../guest/boot_loader.c) | `BootLoadInitialAssets` | `0x80000564` | `0x176C` | Starts the game, then runs the message loop | 4,000 | 630,849 | 130 |
+| [game_states.c](../guest/game_states.c) | `func_800028D0` | `0x80001CD0` | `0x828` | One game update: state, fade, end of the display list | 8,000 | 40,812 | 28 |
+
+The last three columns count oracle cases, compared service calls and reached branch
+outcomes. For the main loop a case is one boot and 24 turns of the loop. Every branch
+outcome of both bodies is reached. The method and its limits are in
+[race core source](race-core-source.md).
+
+## What the main thread does
+
+1. Starts the scheduler, the controller thread and their message queues.
+2. Sets the menu, race and option defaults, and the clocks.
+3. Looks for controllers and a Controller Pak, and chooses the first screen.
+4. Submits one empty frame.
+5. Repeats for ever: takes one scheduler message, then one controller message.
+
+| Message | Action |
+|---|---|
+| Retrace | Counts it. Starts a game update when the scheduler can take another frame. |
+| Frame completed | Steps the countdown and the race clocks, unless the game is paused. |
+| Reset button | Stops the sound and the rumble. |
+| Controllers read | Turns the pads into buttons, and asks for the next read. |
+
+A second frame may be started while one is still being drawn, but only when the last
+frame took two retraces or more.
+
+`func_800028D0` reads the state word at `0x800CE6AC`. The
+[race frame source](game-flow-source.md#place-in-the-top-level-dispatcher) describes
+states 7 and 8.
+
+## Host calls
+
+All of these run on the game thread. The natives are in
+[lambo_frame_seams.cpp](../src/lambo_frame_seams.cpp), and the two clock questions in
+[lambo_cheats_runtime.cpp](../src/lambo_cheats_runtime.cpp).
+
+| Call | Identity | When | Replaces a hook at |
+|---|---|---|---|
+| `lambo_mod_boot()` | `0x8F0000BC` | First, before the game sets anything | `0x80000564` |
+| `lambo_flow_seam(TASK_BEGIN)` | `0x8F000058` | A new frame has its task slot | `0x8000102C` |
+| `lambo_is_countdown_frozen()` | `0x8F0000C8` | Before each step of the countdown | `0x80001558` |
+| `lambo_is_race_clock_frozen()` | `0x8F0000CC` | Before each step of a race or lap clock | `0x800015DC`, `0x80001754` |
+| `lambo_pads_read()` | `0x8F0000C0` | The pads have been read and not used yet | `0x8000193C` |
+| `lambo_main_loop_wait()` | `0x8F0000C4` | Both queues have been polled | `0x80001CA4` |
+| `lambo_frame_begin()` | `0x8F0000B0` | Before the state word is read | `0x80001CD0`, `0x80001CD4`, `0x80001CD8` |
+| `lambo_car_card()` | `0x8F0000B4` | Before the two closing display list commands | `0x80002480` |
+| `lambo_frame_end()` | `0x8F0000B8` | The frame has been submitted | `0x800024E8` |
+
+`lambo_frame_begin()` runs these in order, and returns nonzero to skip the update:
+
+1. A pending reset. It skips the update.
+2. A developer warp.
+3. The wait before a race loads. State 7 replaces memory that queued menu frames
+   still use, so the update is skipped until they are drawn. The main loop keeps
+   receiving their completion messages. See [sky panorama](sky-panorama.md).
+4. Capture or restore of a save state.
+5. Replay, measurement traces and the mod frame event.
+
+[tests/test_frame_seams.cpp](../tests/test_frame_seams.cpp) checks this order, each
+early exit, and that the driving assists see the pads before a replay does.
+
+The main thread also calls the runtime's message and thread functions, through their
+`_recomp` register adapters at `0x8F0000D0` to `0x8F0000E0`.
+
+## A restored save state replaces the stack
+
+A save state holds all of guest RAM, including the stack of the thread that restores
+it. The state may come from another build of the port, whose functions have other
+stack frames. A value that a caller of `lambo_frame_begin()` kept on its stack would
+come back changed.
+
+So both outer functions keep no value across a call. The main loop returns from its
+message handler before it calls `func_800028D0()`. The parity tests fill the stack
+with garbage at that point in some of the cases.
+
+## Original behavior kept on purpose
+
+- When every pad may drive the menus, the original asks only for the first port's
+  "stick acts as buttons" setting, and applies the answer to all four pads.
+- The loop counters stay in their fixed globals. Other functions read them.
+- A frozen clock still runs its rollover, warning and zero checks. The old hooks put
+  the previous value back at the same place.
+
+## Limits
+
+The oracle supplies the messages, the pads and the Controller Pak. It does not test
+timing between threads, scheduling or a real reset button.

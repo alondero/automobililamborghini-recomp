@@ -9,8 +9,8 @@
 // The warp performs exactly those menu-side stores and the same state write -- the
 // ROM's own finalizer does everything else, so nothing about the race is invented.
 //
-// Trigger paths (both consumed on the game thread by lambo_warp_tick, hooked at the
-// entry of the top-level state dispatcher func_800028D0, runtime 0x80001CD0):
+// Trigger paths (both consumed on the game thread by lambo_warp_tick, called at the
+// start of the top-level state dispatcher, guest/game_states.c):
 //   - Ctrl+Shift+1..6 (SDL keyboard, published from input_sample in main.cpp): warp to that
 //     circuit as a 1-player single race with the current defaults below.
 //   - LAMBO_WARP=circuit[:laps[:car[:players]]] (env, circuit 1-6): one-shot boot
@@ -33,8 +33,8 @@
 #include "lambo_vehicle.h"
 
 // Audio quiesce pair the ROM runs before every state->7 write (menu RACE action,
-// pause-restart, championship next-race). Recompiled bodies; safe to call from a
-// func_800028D0 entry hook (that function is argument-free and both callees keep
+// pause-restart, championship next-race). Recompiled bodies; safe to call at
+// the start of func_800028D0 (that function is argument-free and both callees keep
 // the guest stack balanced).
 void func_800676B4(uint8_t* rdram, recomp_context* ctx);
 void func_80008ECC(uint8_t* rdram, recomp_context* ctx);
@@ -183,8 +183,8 @@ static int warpable(int state) {
     return state >= 3 && state <= 8 && state != 7;
 }
 
-// Per-frame tick, injected at the entry of func_800028D0 (see the [[patches.hook]]
-// block carried by scripts/gen_syms_toml.py). Runs on the game thread.
+// Per-frame tick, called by lambo_frame_begin (src/lambo_frame_seams.cpp) on the game
+// thread.
 extern void lambo_slip_rumble_reset(void);
 
 void lambo_warp_tick(uint8_t* rdram, recomp_context* ctx) {

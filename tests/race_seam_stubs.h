@@ -27,5 +27,21 @@ void lambo_field_count(uint8_t* rdram) {
 }
 void lambo_track_patch_on_track_loaded(uint8_t* rdram) { parity::record("track patch", rdram, {}); }
 void lambo_wdc_on_track_loaded(uint8_t* rdram) { parity::record("track collision", rdram, {}); }
+int lambo_field_roster(uint8_t* rdram) {
+    parity::record("field roster", rdram, {});
+    return parity::reply(8) == 0;
+}
+void lambo_mod_scene_reset(uint8_t* rdram, recomp_context*) { parity::record("scene reset", rdram, {}); }
+void lambo_flare_ws_aspect_stretch(uint8_t* rdram) { parity::record("flare begin", rdram, {}); }
+void lambo_flare_ws_aspect_reset(uint8_t* rdram) { parity::record("flare end", rdram, {}); }
+void lambo_sky_panorama_start(uint8_t* rdram) { parity::record("sky begin", rdram, {}); }
+void lambo_sky_extend_panorama(uint8_t* rdram) { parity::record("sky end", rdram, {}); }
+// Queries of the minimap and the large font, whose tests answer them directly.
+uint32_t lambo_wdc_map_percent(uint8_t*) { std::abort(); }
+uint32_t lambo_field_digit_texture(uint8_t*, int, uint32_t) { std::abort(); }
+unsigned lambo_rain_active(uint8_t* rdram) {
+    parity::record("rain", rdram, {});
+    return parity::get_half(rdram, 0x800a2fb8) == 77 ? 2 : 0;
+}
 void lambo_rain_invalidate(void) { parity::calls.push_back({"rain invalidate", 0, {}}); }
 }

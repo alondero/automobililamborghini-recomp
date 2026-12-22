@@ -70,17 +70,17 @@ were not visually checked in this session.
 | LAP label+values block | `func_80058464` (0x80057864) | `0x8004FFA0`, (vals, x=0x28, y=0x13); draws label at x+2, values at x−0x10/x/x+0x10 | left |
 | TIME label+value | `func_8004CCB4` pair at `0x800503E8`/`0x80050414` (x=0xA0) | centered — needs no pinning |
 | Speedo NEEDLE | geometry built INSIDE `func_80056318`: one `G_MTX LOAD\|MODELVIEW` (word0 `0x01020040`) + rotation MULs + static DL; pivot trans ≈ (1000, −690) model units | right (via matrix nudge, see below) |
-| Minimap track outline | 3D geometry via the RACE PERSPECTIVE projection, emitted by the frame-builder tail (splat `func_8004384C` flow): camera-space `translate(-2.05, -2.4, 0)` built by the `func_80075278` jal at `0x80043C88`, then static-Mtx/tilt MULs, then polyline emitter `func_80045BDC` (runtime 0x80044FDC). The menu track maps use a different routine — `func_80044E2C` (runtime 0x8004422C, x·5−800 ortho translate), 14 call sites, all menus. | left (issue #41: hook rewrites the translate x by −1.09 camera units, verified live; env `LAMBO_WS_MINIMAP_OUTLINE_DX` overrides) |
-| Minimap car dots + P1 label + player arrow | `func_80054FFC` (0x800543FC), jal `0x80050588`; a2/a3 = cos/sin of CAR HEADING (arrow rotation); dots are 2×2 texrects, arrow is 2 quads via pool `G_MTX LOAD`s whose translate is `((x−158)·10, (119−y)·10)` — exactly 10 units per game px | left (issue #41: LEFT bracket for the rects, −533-unit matrix shift for the arrow) |
+| Minimap track outline and its shadow | `func_80054FFC` ([guest/minimap.c](../guest/minimap.c)), jal `0x80050588`; two textured quads. a2/a3 = cos/sin of the CAR HEADING, which turns the map. Each quad has a pool `G_MTX LOAD` whose translate is `((x−158)·10, (119−y)·10)`, exactly 10 units per game px | left (issue #41: −533-unit matrix shift at 16:9) |
+| Minimap car squares and player numbers | the same function; texrects | left (issue #41: LEFT bracket) |
 | Top translucent bar | static DL `0x80167170` (one 296×6 texrect, teal prim color) via projection MTX at `0x800A2C40` | centered |
-| Sun lens flare | `func_80036854` (race path, BEFORE the HUD): chain of 10 translucent "ghost" texrects (alphas 0x82–0xDD, pastel prim tints) traced from the sun's projected screen pos; loop ≈ `0x800361C0`..`0x80036A58` | tracks the sun (issue #40: `gEXSetRectAspect(STRETCH)` bracket at `0x800361BC`/`0x80036A60` → `invRatioScale=1.0`, un-squished + full-width scissor; natives in `src/lambo_flare_widescreen.c`; no-op at 4:3) |
+| Sun lens flare | `func_80036854` (race path, BEFORE the HUD): chain of 10 translucent "ghost" texrects (alphas 0x82–0xDD, pastel prim tints) traced from the sun's projected screen pos; loop ≈ `0x800361C0`..`0x80036A58` | tracks the sun (issue #40: `gEXSetRectAspect(STRETCH)` bracket, the `FLARE_BEGIN` and `FLARE_END` requests of [guest/sun_flare.c](../guest/sun_flare.c) → `invRatioScale=1.0`, un-squished + full-width scissor; natives in `src/lambo_flare_widescreen.c`; no-op at 4:3) |
 
 Traps discovered the hard way:
 - `func_800717E0` (0x80070BE0) is a DIAL ORCHESTRATOR for an **alternate dial style /
   other modes** — it does NOT run in a normal 1P race (the 1P path branches around it
   right after the needle/minimap call at `0x80050588`).
 - `func_80054FFC` looks speed-driven (cos/sin floats) but is the MINIMAP overlay, not
-  the needle. Pinning it detaches dots/arrow from the track outline.
+  the needle. Its two quads and its texrects need separate shifts; the bracket does both.
 - `func_80058C48(a0=1..5, 160, 112)` correlates with gear but is a centered element
   (draws in menus/other screens too) — not the needle.
 - 2P split is TOP/BOTTOM: sections at `0x80050CE8`/`0x80050D00` (y=0x10) and
@@ -137,18 +137,19 @@ Details verified live:
   one rect-align bracket per side covers a whole multi-glyph cluster — left cluster
   PREVIOUS (draws `0x8004FFF8`..`0x800501D8`), right cluster RECORD+BEST-LAP (draws
   `0x800501F4`..`0x80050274`). The reset's matrix walker finds no `G_MTX LOAD` here.
-- **2P minimap** (#56) is pinned LEFT per half. Unlike 1P — where the track outline is
-  3D geometry through the race perspective projection (center-anchored under Expand) and
-  needs a separate camera-space shift — the *2P* minimap is drawn ENTIRELY as 2D texrects
-  by the overlay `func_80054FFC` (dots + P1 + player arrow + the track outline). Verified
-  live: the whole composite moves together under a single LEFT rect-align bracket, and the
-  1P 3D outline builder (`func_8004384C` @ `0x80043F4C`) never fires in 2P (its output is
-  the dead merge sibling `func_800448DC` — nothing calls it). So each half's overlay call
-  gets the same LEFT bracket as the 1P minimap (`lambo_ws_minimap_pin_2p` = `pin_left`,
-  then `lambo_ws_minimap_reset` for the arrow's LOAD matrix): top `0x80050DB4`, bottom
-  `0x80050FF8`. No 3D hook or camera-unit calibration, and no aspect scaling — RT64's
-  `hr_option` gives the rect pins the right edge travel at every aspect (verified 4:3
-  no-op, 16:9 Clamp16x9, 21:9 Full).
+- **2P minimap** (#56) is pinned LEFT per half, the same way as in 1P. In every mode
+  the whole map is drawn by `func_80054FFC`: squares and numbers as texrects, the outline
+  and its shadow as two quads. Each half's call gets a LEFT bracket
+  (`lambo_ws_minimap_pin_2p` = `pin_left`, then `lambo_ws_minimap_reset` for the LOAD
+  matrices): top `0x80050DB4`, bottom `0x80050FF8`. RT64's `hr_option` gives the rect pins
+  the right edge travel at every aspect (verified 4:3 no-op, 16:9 Clamp16x9, 21:9 Full).
+
+Earlier versions of this page said that the 1P outline was 3D geometry from
+`func_8004384C`, and a hook there moved it. That function draws the waving flag behind
+the menus ([guest/menu_flag.c](../guest/menu_flag.c)). Its only caller is the menu screen
+function `func_80038D6C`, and no other reference to it exists in the ROM. The hook could
+only move the flag for up to three frames after a race in widescreen. It is removed, with
+its `LAMBO_WS_MINIMAP_OUTLINE_DX` setting.
 
 ### 3P/4P split-screen widescreen (quadrant views)
 
@@ -212,22 +213,12 @@ the `lambo_ws_quad_*` natives):
   `-1280`): an element at game-x 80/240 sits exactly on its quarter's centre at any aspect and
   `hr_option`.
 
-## Injection mechanism (no MIPS patch pipeline needed)
+## Where the requests come from
 
-The 2D dispatcher no longer uses this mechanism; its requests are ordinary calls in guest
-source. The rules below still apply to the remaining hooks in other functions.
-
-`[[patches.hook]]` in `lamborghini.us.toml` (`func`, `before_vram`, `text`) injects raw
-C text before the instruction at `before_vram` when N64Recomp emits the function
-(vendored N64Recomp `recompilation.cpp:129`). The text runs in the recompiled function
-scope (`rdram`, `ctx` available; implicit declaration links against natives).
-Rules:
-- `before_vram` must not be a branch delay slot.
-- Place hooks BEFORE the game's cursor-allocation block for the following command
-  (the alloc pattern is ~5 instructions: `lw` cursor / `addiu +8` / `sw` / `sw` to
-  stack), or your injected commands land after the game's next command.
-- Regenerating RecompiledFuncs: `N64Recomp.exe lamborghini.us.toml` from repo root,
-  then delete `build/**/libRecompiledFuncs.a` before rebuilding.
+The 2D dispatcher and the other drawing functions are guest source. They ask for each
+bracket with an ordinary call, and the natives write the commands at the display list
+cursor. No generated ROM code is changed. See [2D dispatcher source](hud-dispatch-source.md)
+and [race helpers](race-helpers-source.md).
 
 ## RT64 extended-GBI facts (verified against lib/rt64 source + live)
 
@@ -395,8 +386,8 @@ removed. Captures and RAM/texture dumps remain outside source control.
 
 ### Producer ownership and microcode gate
 
-`lambo_graphics_task_prepare` runs on the guest game thread at 0x80005728,
-before `osSendMesg` publishes a completed graphics task. The same hook then
+`lambo_graphics_task_prepare` runs on the guest game thread from `guest/task_submit.c`,
+before `osSendMesg` publishes a completed graphics task. The same call then
 copies sunlight diagnostic records, so snapshots include these corrections.
 Both RT64 and `LAMBO_HEADLESS=1` receive the same corrected HUD/fog commands.
 The dial no longer depends on a paired widescreen bracket. Neither renderer's

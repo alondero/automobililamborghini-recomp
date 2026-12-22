@@ -176,8 +176,7 @@ size_t glyph_count(const CardText& text) {
 
 } // namespace
 
-// USA ROM func_800028D0 before 0x80002480: every state's frame reaches this
-// join just before the end-of-frame FULLSYNC/ENDDL, so the card draws over
+// Called by guest/game_states.c for every state's frame, just before the end-of-frame FULLSYNC/ENDDL, so the card draws over
 // the finished car-select screen and the stock frame is otherwise unchanged.
 extern "C" void lambo_car_card_draw(uint8_t* rdram) {
     if (!lambo::config::car_select_info()) return;

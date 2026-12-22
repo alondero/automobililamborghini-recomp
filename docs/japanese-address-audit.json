@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "dda4aa0fe1af7b3ad0fe52da23e062048dd8bc9a0f37eb3cfb35f560c76216e0",
+  "input_sha256": "9f8f92b7f2e892da31cca2ed696715892e05bb56f86f7c28a49e03352b6a9f2f",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -221,6 +221,14 @@
     },
     {
       "usa": "0x80069CB4",
+      "uses": {
+        "src/register_overlays.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80069D10",
       "uses": {
         "src/register_overlays.cpp": 1
       },
@@ -542,6 +550,7 @@
     {
       "usa": "0x80098270",
       "uses": {
+        "src/lambo_frame_seams.cpp": 1,
         "src/lambo_reset.c": 1
       },
       "status": "candidate",
@@ -1492,6 +1501,7 @@
       "uses": {
         "src/lambo_camera.cpp": 2,
         "src/lambo_driving_assists_runtime.cpp": 1,
+        "src/lambo_frame_seams.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_mod_gameplay.cpp": 1,
         "src/lambo_rain_runtime.cpp": 5,

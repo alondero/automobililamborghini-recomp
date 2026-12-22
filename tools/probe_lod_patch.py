@@ -14,6 +14,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 ROM = REPO / "Automobili Lamborghini (USA).z64"
 
+# HISTORICAL, DO NOT APPLY. Issue #4 took this branch for a geometry LOD test. It is the
+# height check between two cars, so removing it makes cars on a bridge hit cars below.
+# The port no longer carries the patch; tests/test_car_height_contact.cpp guards that.
+#
 # Issue #4 candidate — bc1f +0xDC at runtime 0x8005FA3C (rom offset 0x6063c).
 # Layout at runtime 0x8005FA34 (big-endian):
 #   0x8005FA34  0x4608003C  c.lt.s f0, f8   (sets CC0 — keep)

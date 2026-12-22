@@ -1,4 +1,5 @@
-// Host side of the scene builder's guest calls (guest/scene_builder.c).
+// Host side of the guest calls of the scene builder (guest/scene_builder.c), the
+// skid marks and the smoke (guest/skid_marks.c, guest/smoke.c).
 // Arguments arrive in a0..a3; word results are sign-extended in v0, as the
 // VR4300's 64-bit registers hold them. Contracts: docs/scene-builder-source.md.
 #include "lambo_guest_calls.h"
@@ -33,6 +34,15 @@ extern "C" void lambo_scene_begin(uint8_t* rdram, recomp_context*) {
 
 extern "C" void lambo_scene_end(uint8_t* rdram, recomp_context*) {
     lambo_rt_probe_emitter_end(rdram, kSceneEmitter);
+}
+
+// The emitter's USA entry address in a0.
+extern "C" void lambo_emitter_begin(uint8_t* rdram, recomp_context* ctx) {
+    lambo_rt_probe_emitter_begin(rdram, arg(ctx->r4));
+}
+
+extern "C" void lambo_emitter_end(uint8_t* rdram, recomp_context* ctx) {
+    lambo_rt_probe_emitter_end(rdram, arg(ctx->r4));
 }
 
 extern "C" void lambo_scene_object_begin(uint8_t* rdram, recomp_context* ctx) {

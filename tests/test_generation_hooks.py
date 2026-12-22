@@ -18,16 +18,16 @@ class GenerationHooksTests(unittest.TestCase):
             and any(isinstance(target, ast.Name) and target.id == "PATCH_BLOCKS"
                     for target in node.targets)
         )
-        base = tomllib.loads(blocks)["patches"]
+        base = tomllib.loads(blocks).get("patches", {})
         checked = tomllib.loads(
             (ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))["patches"]
         # The generator emits PATCH_BLOCKS verbatim, then appends the
         # ROM-derived race-field tables; the base hooks/instructions must stay
         # the exact prefix of the checked-in arrays.
-        for kind, entries in base.items():
+        for kind in ("hook", "instruction"):
             with self.subTest(kind=kind):
-                self.assertGreaterEqual(len(checked[kind]), len(entries))
-                self.assertEqual(checked[kind][:len(entries)], entries)
+                entries = base.get(kind, [])
+                self.assertEqual(checked.get(kind, [])[:len(entries)], entries)
 
 
 if __name__ == "__main__":

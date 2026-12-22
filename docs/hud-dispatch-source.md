@@ -141,11 +141,10 @@ guards for unpaired resets. The oracle freezes all 69 former hook addresses,
 and the parity harness compares the ordered requests and the resulting command
 bytes at 4:3, 16:9 and 21:9.
 
-The 1P minimap track outline is still a generated hook in `func_8004384C`
-(`lambo_ws_minimap_outline_x`). It reads the frame counter that
-`MINIMAP_PIN` sets. The frame
-builder is guest source as well and sends its own requests; see
-[game-flow-source.md](game-flow-source.md).
+No generated hook moves HUD geometry. `func_8004384C` used to carry one, meant
+for the minimap outline. That function draws the menu background, so the hook is
+gone; see [HUD.md](HUD.md). The frame builder is guest source as well and sends
+its own requests; see [game-flow-source.md](game-flow-source.md).
 
 ### `lambo_hud_blue_bar_removed()`, `0x8F000054`
 
@@ -167,9 +166,8 @@ keep the retail single character.
 
 ### Other overlays
 
-The car select info card is drawn from a generated hook in the top-level state
-dispatcher `func_800028D0` at `0x80002480`. That hook is outside this function
-and is unchanged. No other overlay hooks this function.
+The car select info card is drawn by a call in the [state dispatcher](game-states-source.md),
+outside this function. No other overlay hooks this function.
 
 No host input sampling, file I/O, renderer policy or mutable host gameplay
 state is owned by this function.

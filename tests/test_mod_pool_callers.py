@@ -12,6 +12,8 @@ import struct
 import tomllib
 import unittest
 
+from scripts.gen_mod_pool_trace import COMPANIONS, REPLACED_CALLERS, SITES, UNTRACED_CALLS
+
 ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / "Automobili Lamborghini (USA).z64"
 CALLERS = {0x800062D8: "boot_pad_apply_calibration",
@@ -58,6 +60,27 @@ class PoolResetCallersTests(unittest.TestCase):
         for pc, name in CALLERS.items():
             function = functions[name]
             self.assertTrue(function["vram"] <= pc < function["vram"] + function["size"])
+
+    def test_trace_covers_or_lists_every_call_of_a_replaced_caller(self):
+        rom, functions, _ = evidence()
+        for name, places in REPLACED_CALLERS.items():
+            sites = {pc for pc, target in calls(rom, 0x80000400, 0x80000400 + 0x86690)
+                     if target == functions[name]["vram"]}
+            self.assertEqual(sites, set(places) | UNTRACED_CALLS.get(name, set()))
+            for pc, owner in places.items():
+                function = functions[owner]
+                self.assertTrue(function["vram"] <= pc < function["vram"] + function["size"])
+
+    def test_trace_companion_runs_only_with_its_reset(self):
+        rom, functions, _ = evidence()
+        for name, places in COMPANIONS.items():
+            function = functions[name]
+            reset, = [pc for pc, owner in SITES.items() if owner == name]
+            for entry, companion in places.items():
+                self.assertEqual(functions[companion]["vram"], entry)
+                site, = {pc for pc, target in calls(rom, 0x80000400, 0x80000400 + 0x86690) if target == entry}
+                self.assertEqual(site, reset + 8)
+                self.assertTrue(function["vram"] <= site < function["vram"] + function["size"])
 
     def test_dispatch_states_and_direct_paths_exclude_the_race_updater(self):
         rom, functions, disabled = evidence()

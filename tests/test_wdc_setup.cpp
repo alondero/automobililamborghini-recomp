@@ -20,7 +20,7 @@
 
 extern "C" int32_t lambo_wdc_row_residual(uint8_t*, uint32_t, unsigned);
 extern "C" int lambo_wdc_near_row(uint8_t*);
-extern "C" double lambo_wdc_map_factor(uint8_t*);
+extern "C" uint32_t lambo_wdc_map_percent(uint8_t*);
 extern "C" void func_8004CCB4(uint8_t*, recomp_context*) {}
 volatile int g_log_threshold = -1;
 void lambo_log_write(LamboLogLevel, const char*, const char*, ...) {}
@@ -518,8 +518,8 @@ int main(int argc, char** argv) {
             }
         }
         MEM_W(0, static_cast<int32_t>(0x80098238u)) = published_context;
-        check(lambo_wdc_map_factor(live.data()) == course.map_percent / 100.0, "live dots follow the WDC outline scale");
-        check(lambo_wdc_map_factor(stock.data()) == 1.0, "stock dots retain their native scale");
+        check(lambo_wdc_map_percent(live.data()) == course.map_percent, "live dots follow the WDC outline scale");
+        check(lambo_wdc_map_percent(stock.data()) == 100, "stock dots retain their native scale");
         // Native angular culling occasionally rejects pavement under the camera
         // while crossing a row boundary. Check the cyclic neighborhood at row 0.
         auto set_row = [&](uint32_t address, int16_t row) {

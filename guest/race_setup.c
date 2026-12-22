@@ -349,10 +349,10 @@ static void reset_racers(void) {
         racer->place = -1;
         racer->pit_view = 0;
         racer->in_tunnel = 0;
-        racer->field_78 = -1;
-        racer->field_7a = 0;
+        racer->tire_sound = -1;
+        racer->tire_echo = 0;
         racer->impact_delay = 0;
-        racer->field_7c = 0;
+        racer->tire_sound_delay = 0;
         racer->pace = 100.0f;
         racer->pace_target = 100.0f;
         racer->pace_whole = race_mode != MODE_DEMO ? 65 : 100;

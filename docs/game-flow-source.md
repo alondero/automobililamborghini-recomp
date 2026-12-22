@@ -47,21 +47,18 @@ oracle is the behavioral check, not the decompiler output.
 
 So the loader always completes before the first race frame, the state word is 8
 whenever this body runs from its static caller, and a transition stored here
-takes effect on the next dispatch. The loader and the dispatcher stay original
-code. The race clock blocks in `BootLoadInitialAssets` also stay there; this
-replacement does not move timer ownership.
+takes effect on the next dispatch. The dispatcher and the main loop, which owns the
+race clocks, are [guest source](game-states-source.md) too.
 
 ### Host interception
 
 Every host control that can change the state word runs in `func_800028D0`
 before the table read, not in this body:
 
-| Address | Host action |
+| Call | Host action |
 |---|---|
-| `0x80001CD0` | Reset, then developer warp, then the state-7 wait for queued graphics tasks. Reset and the wait can skip the whole dispatch. |
-| `0x80001CD4` | Save-state capture or restore. |
-| `0x80001CD8` | Replay input, measurement traces and the mod frame event. |
-| `0x800024E8` | End of dispatch, after this function returned. |
+| `lambo_frame_begin()` | Reset, then developer warp, then the state-7 wait for queued graphics tasks. Reset and the wait can skip the whole dispatch. Then save-state capture or restore, replay input, measurement traces and the mod frame event. |
+| `lambo_frame_end()` | End of dispatch, after this function returned. |
 
 A warp, reset or restore therefore never lands in the middle of a race frame.
 The function keeps no state outside guest RAM, so a restored snapshot
@@ -166,7 +163,7 @@ oracle runs synchronously and does not test them:
 - Reuse of a task slot while the renderer still reads it. The original
   scheduler's completion messages own that rule.
 - State 7 replacing asset memory that a queued task still uses. The host wait
-  at `0x80001CD0` owns that rule; see [sky panorama](sky-panorama.md).
+  in `lambo_frame_begin()` owns that rule; see [sky panorama](sky-panorama.md).
 - Sound requests (`func_80066F84`, `func_800671F8`, `func_80067328`,
   `func_800673A0`, `func_800676B4`) hand work to the audio side. The oracle
   checks their order and arguments, not playback.
@@ -315,25 +312,8 @@ controller run was made for this change.
 
 ## Follow-on: menu setup `func_8003CD84`
 
-Boundary assessed, migration deferred. This function fills the menu item tables
-when a setup or results screen opens. Its four reverse-track gates belong to
-the [cheats](cheats.md).
-
-| Item | Evidence |
-|---|---|
-| Range | Runtime `0x8003C184..0x8003DA80`, size `0x18FC`. One `0x60`-byte frame and one return, at `0x8003DA78`. |
-| Branches | 98 static branches, all inside. One 31-entry jump table at `0x8008E268`, all inside. |
-| Callers | Seven direct calls, from `func_80038BD8`, `func_80038C88`, `func_80038CD4`, `func_80038D20`, `func_80038D6C` (now `guest/menu_screens.c`), the menu input handler (now `guest/menu_input.c`) and `func_8004DCC0`. |
-| Callees | Four direct calls to `func_80011710`, `func_80013328` (twice) and `func_80054BCC`. |
-| Overlap | `func_8003DD40` covers its last `0x940` bytes. That address has no direct caller, no stored pointer and no prologue. It is an old split inside this body and would be absorbed by a replacement. |
-| Hooks to replace | Four reverse gates, the player-name seed at `0x8003CE68`, the bounded place lookup at `0x8003CFC0`, and 28 table relocations. |
-
-The boundary is clean enough for a complete replacement. It is a separate
-change for three reasons. It runs in menu and results states, not in the race
-frame. Its call to `func_80011710` resets the pool that
-[mod extensions](mod-api.md) depend on. Its oracle needs fixtures for 31
-screens. Two small calls would replace the hooks: a reverse-access query and a
-player-name seed. The four gates stay as generated hooks until then.
+This function is guest source now, in [menu_setup.c](../guest/menu_setup.c). Its
+evidence is with the [race helpers](race-helpers-source.md).
 
 ## Regions
 

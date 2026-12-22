@@ -3,7 +3,7 @@
 # stubs and ignored carry the USA lists across by matched name, except USA-only
 # guest-source replacements: JP retains its original bodies and layouts.
 # Gameplay and platform hooks are not carried yet. Evidence: docs/japanese-rom.md.
-# Derived from USA inputs with SHA-1 ee8e50b9ccc472e7374a79c672d4b299461a4e05.
+# Derived from USA inputs with SHA-1 8d56863a0d6e762abad821d43c81cd6200021f75.
 #
 # Run from the repository root:
 #   ./build/lib/N64ModernRuntime/librecomp/N64Recomp/N64Recomp lamborghini.jp.toml
@@ -16,29 +16,19 @@ rom_file_path = "Super Speed Race 64 (Japan).z64"
 
 [patches]
 stubs = [
-    "func_80010EDC",
-    "func_80011370",
     "func_80013EC0",
-    "func_80014150",
-    "func_800377A8",
-    "func_80037898",
     "func_8003FC68",
-    "func_8004422C",
     "func_80047AD8",
     "func_80048424",
     "func_8004A3D8",
-    "func_8004C0B4",
-    "func_8004CB34",
     "func_8004CF08",
     "func_8004D1E8",
-    "func_80055718",
     "func_800577B8",
     "func_80057864",
     "func_80057930",
     "func_80057A14",
     "func_80057B70",
     "func_80058048",
-    "func_80058964",
     "func_8005E924",
     "func_8005ECD0",
     "func_800601E4",
@@ -147,4 +137,21 @@ ignored = [
     "func_8007AC78",
     "func_8007AB10",
     "func_80035C54",
+    "func_800377A8",
+    "func_80037898",
+    "func_80037DA4",
+    "func_80010EDC",
+    "func_80011370",
+    "func_80014150",
+    "func_80058964",
+    "func_8006D850",
+    "func_8006DA30",
+    "func_8004422C",
+    "func_800448DC",
+    "func_8004C0B4",
+    "func_8004C868",
+    "func_8004CB34",
+    "func_80055718",
+    "func_800670F0",
+    "func_80044FDC",
 ]

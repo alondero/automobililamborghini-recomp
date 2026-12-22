@@ -2,8 +2,9 @@
 
 The scanner follows literal LUI bases through indexed ADDU operations. It only
 rewrites direct references (large signed displacements), never accesses through
-an already materialized pointer. Instruction hooks replace those references;
-all other instructions, including delay slots, retain their native semantics.
+an already materialized pointer. Guest source owns every such reference of the USA
+game now, so the shipped config needs no block from here. The ROM oracles of the
+parity tests still relocate the original bodies with it.
 """
 import hashlib
 import struct
@@ -72,47 +73,12 @@ def references(rom, functions):
     return found
 
 def patch_blocks(rom, functions):
+    """Config text that redirects the references of the given bodies, if any."""
+    found = references(rom, functions)
+    if not found:
+        return ''
     result = ['\n# Expanded race-field table references (scripts/race_field_patches.py).']
-    for name, pc, word, text in references(rom, functions):
+    for name, pc, word, text in found:
         result.append(f'\n[[patches.instruction]]\nfunc = "{name}"\nvram = {pc:#x}\nvalue = 0\n'
                       f'\n[[patches.hook]]\nfunc = "{name}"\nbefore_vram = {pc:#x}\ntext = "{text}"\n')
-    def hook(name, pc, text):
-        result.append(f'\n[[patches.hook]]\nfunc = "{name}"\nbefore_vram = {pc:#x}\ntext = "{{ {text} }}"\n')
-    # The nine-entry limit of the AI pace tables is owned by guest/pace_control.c.
-    # The minimap uses zero-based entrants via a second-record AI alias and
-    # eight-entry RGB palettes. Repeat the palette without reading its neighbours.
-    hook('func_80054FFC', 0x800553AC, 'ctx->r24 &= 7;')
-    # Large text only has authored digits 1-6. Extend measurement and emission
-    # to 0-9, supplying the missing textures from the game's complete small font.
-    for pc, mask, value in ((0x8004B664, 0xFC000000, 0x04000000),
-                            (0x8004B674, 0xFFFF, 10),
-                            (0x8004BCE0, 0xFFFF, 0x30),
-                            (0x8004C098, 0xFFFF, 0x3A)):
-        word = struct.unpack_from('>I', rom, pc - 0x80000000 + 0xC00)[0]
-        # blez t9 -> bltz t9 (REGIMM, rt=0).
-        patched = (word & ~mask) | value
-        result.append(f'\n[[patches.instruction]]\nfunc = "func_8004C070"\nvram = {pc:#x}\nvalue = {patched:#x}\n')
-    hook('func_8004C070', 0x8004BDB4,
-         'extern unsigned int lambo_field_digit_texture(uint8_t*, int, unsigned int); ctx->r15 = (gpr)(int32_t)lambo_field_digit_texture(rdram, MEM_HU(0x86, ctx->r29) - 48, (unsigned int)ctx->r15);')
-    for pc, immediate in ((0x80010B34, 64), (0x80010BBC, 64), (0x80010BD4, 63 * 0x10C + 6),
-                          (0x80010BEC, 128), (0x80010C70, 128), (0x80010C88, 127 * 64 + 6),
-                          (0x80010C94, 32), (0x80010CFC, 32), (0x80010D14, 31 * 8 + 4)):
-        word = struct.unpack_from('>I', rom, pc - 0x80000000 + 0xC00)[0]
-        result.append(f'\n[[patches.instruction]]\nfunc = "func_80011710"\nvram = {pc:#x}\nvalue = {(word & 0xffff0000) | immediate:#x}\n')
-    # Expanded vehicle dispatch is owned by guest/vehicle_update.c.
-    for name, pc, obj in [('func_8002807C', 0x8002751C, 'MEM_H(0, (gpr)(int32_t)0x80098398)'),
-                          ('func_800657CC', 0x80064C28, 'MEM_H(0x46, ctx->r29)'),
-                          ('func_800657CC', 0x80065A14, 'MEM_H(0x46, ctx->r29)')]:
-        hook(name, pc, f'extern int lambo_field_car(uint8_t*, int); if (lambo_field_car(rdram, {obj})) ctx->r1 = 1;')
-    # The result tables of func_80038D6C are owned by guest/menu_screens.c.
-    # The pause-menu restart marker is sent by guest/game_flow.c.
-    # The setup and grid seams of boot_pad_apply_calibration, and its three
-    # 17-entry loop bounds, are owned by guest/race_setup.c.
-    hook('func_8000637C', 0x8000577C, 'extern int lambo_field_roster(uint8_t*); if (lambo_field_roster(rdram)) return;')
-    for name, pc, rank, count in [('func_800583B8', 0x80057830, 'MEM_H(0x1A, ctx->r29)', 1)]:
-        hook(name, pc, f'extern void lambo_field_rank_text(uint8_t*, int, int); lambo_field_rank_text(rdram, {rank}, {count});')
-    # The finish-sequence place text of func_80050860 is owned by guest/hud_dispatch.c.
-    result.append('\n[[patches.instruction]]\nfunc = "func_8003CD84"\nvram = 0x8003CFC0\nvalue = 0\n')
-    hook('func_8003CD84', 0x8003CFC0,
-         'int place = MEM_H(0, (gpr)(int32_t)0x800986D8); ctx->r15 = place >= 1 && place <= 6 ? MEM_H(place * 2, (gpr)(int32_t)0x801EA164) : 0;')
     return '\n'.join(result)

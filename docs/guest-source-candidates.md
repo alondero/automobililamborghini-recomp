@@ -66,8 +66,9 @@ pointer. Guest source owns descriptor access, availability decisions and cursor
 writes. Keep both original callable entries and runtime mod patch metadata.
 Do not broaden the cheat into saved progression or reverse-track access.
 
-[The current extractor](../tests/extract_cheat_funcs.py) retains both complete
-generated functions with their injected hooks.
+At the time of the audit, a test extractor retained both complete generated
+functions with their injected hooks. [Today's extractor](../tests/extract_rom_funcs.py)
+copies unmodified ROM functions.
 [The tests](../tests/test_cheats.cpp) cover four selected players, both
 directions, all 24 cursors with the cheat, locked-category skipping, toggling,
 and unchanged availability/progress. They use synthetic descriptor categories;

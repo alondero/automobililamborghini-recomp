@@ -700,9 +700,9 @@ extern "C" int32_t lambo_wdc_row_residual(uint8_t* rdram, uint32_t segment, unsi
     return static_cast<int32_t>(word(rdram, geometry_metadata + 8 + (offset / 64) * 8 + axis * 4));
 }
 
-extern "C" double lambo_wdc_map_factor(uint8_t* rdram) {
+extern "C" uint32_t lambo_wdc_map_percent(uint8_t* rdram) {
     using namespace lambo::wdc;
-    return imported_geometry(rdram) ? word(rdram, geometry_metadata + 4) / 100.0 : 1.0;
+    return imported_geometry(rdram) ? word(rdram, geometry_metadata + 4) : 100;
 }
 
 extern "C" void lambo_wdc_select_course(int course, int mode) {
@@ -727,10 +727,14 @@ extern "C" void lambo_wdc_scroll(uint8_t* rdram, int step) {
     const int current = selection ? stock_count - 1 + selection : cursor;
     const int next = (current + step + count) % count;
     selection = next >= stock_count ? next - stock_count + 1 : 0;
-    // The retail arrow takes its usual step after this entry hook.
+    // The caller, guest/circuit_menu.c, takes its usual step next.
     cursor = ((selection ? 0 : next) - step + stock_count) % stock_count;
     LAMBO_LOG_DEBUG("wdc", "circuit arrow %d selected %s\n", step,
         selection ? (*catalog)[selection - 1].title.data() : "stock circuit");
+}
+
+extern "C" void lambo_course_step(uint8_t* rdram, recomp_context* ctx) {
+    lambo_wdc_scroll(rdram, static_cast<int32_t>(ctx->r4));
 }
 
 extern "C" void lambo_wdc_draw_name(uint8_t* rdram, recomp_context* ctx) {

@@ -3,10 +3,8 @@
 // Under `ar_option: Expand` RT64 renders untagged 2D centered in the 4:3 region, so the
 // race HUD's edge-anchored elements (LAP block left; RANK block + speedometer right)
 // float inboard of the widescreen edges. Peer ports (MM64 ui_patches.c, SK2
-// race_hud_widescreen.c) bracket each element's draw with gEXSetRectAlign; this repo has
-// no MIPS patch pipeline, so the brackets are injected as N64Recomp [[patches.hook]]
-// text (lamborghini.us.toml) around the three 1P-race draw calls in the 2D dispatcher
-// func_80050860, calling the natives below.
+// race_hud_widescreen.c) bracket each element's draw with gEXSetRectAlign. Here the 2D
+// dispatcher, guest/hud_dispatch.c, asks for the brackets through src/lambo_hud.cpp.
 //
 // The game's DL write cursor: 0x800A39CC (every 2D helper stores a command and advances
 // it by 8; verified in the recompiled emitters). Origins pin against RT64's widened
@@ -32,7 +30,7 @@ extern uint32_t lambo_ws_get_hud_rect_aspect_bits(void);
 
 // How far the rect pins travel at the LIVE effective HUD aspect, normalized so 16:9 == 1
 // (see lambo_hud_widescreen.h). Each geometry element's measured-16:9 shift is
-// multiplied by this, so needle/arrow/outline track the rect pins at ANY Expand aspect and
+// multiplied by this, so needle and minimap outline track the rect pins at ANY Expand aspect and
 // hr_option. 0 when the rects don't travel (4:3 / non-Expand / Original) degenerates the
 // shifts to no-ops.
 static float lambo_ws_get_hud_shift_scale(void) {
@@ -43,15 +41,11 @@ static float lambo_ws_get_hud_shift_scale(void) {
 
 static gpr lambo_ws_bracket_start;
 
-// Pin/reset hooks sit on recompiled branch labels (the instruction after each bracketed
-// jal), and N64Recomp runs label hook text on EVERY incoming path — including game paths
-// that branch over the jal (e.g. the pit-stop screen hides the dial/RANK/LAP draws by
-// jumping straight to the post-jal label). An unpaired reset would pop a scissor that was
-// never pushed and run the matrix walker over a stale [bracket_start, cursor) range,
-// shifting arbitrary scene matrices (pit-stop flicker; cold-start value 0 even
-// walks out of RDRAM and crashes). The flag models the pairing: pins arm, resets disarm,
-// label-landing-only paths leave it untouched. Quad-text section uses a similar flag for
-// the same merge-label trap.
+// The dispatcher sends a reset on paths that skipped the matching pin, as the original
+// branches do (the pit-stop screen hides the dial, RANK and LAP draws). An unpaired reset
+// would pop a scissor that was never pushed and run the matrix walker over a stale
+// [bracket_start, cursor) range, shifting arbitrary scene matrices. Pins arm this flag and
+// resets disarm it. The quad-text section has a flag of its own.
 static int s_bracket_open;
 
 static void bracket_arm(uint8_t* rdram) {
@@ -121,13 +115,13 @@ void lambo_ws_pin_right(uint8_t* rdram) {
     pin(rdram, G_EX_ORIGIN_RIGHT, -SCREEN_WIDTH_QP);
 }
 
-// HUD geometry (needle, minimap arrow) renders through the game's 2D ortho section,
+// HUD geometry (needle, minimap outline) renders through the game's 2D ortho section,
 // which RT64 places on the 4:3-centered path (screenScale.x = 320/wideWidth when the
 // draw's scissor∩viewport does not cover the widened framebuffer, see
 // rt64_framebuffer_renderer.cpp:1493) — rect-align moves only texrects, so geometry
 // that must track a pinned rect element is moved in GAME space instead: each bracket
 // records the DL cursor and the reset walks the commands emitted in between, adding a
-// translation to any LOAD matrix found. Both the needle and the minimap arrow build
+// translation to any LOAD matrix found. Both the needle and the minimap outline build
 // their matrices at 10 units per game pixel (the ortho convention of func_80075278),
 // and a pinned rect travels (wideWidth - height*4/3)/2 screen px = 160/3 game px at
 // the shipped 16:9 Clamp16x9 defaults, so the magnitude is ~533 units either way.
@@ -138,7 +132,7 @@ void lambo_ws_pin_right(uint8_t* rdram) {
 // Needle: calibrated live against the RIGHT-pinned dial at 16:9 (2026-07-05: 530
 // centers it on the dial hub — matching the analytic 533 to measurement precision).
 #define LAMBO_WS_NEEDLE_DX 530.0f
-#define LAMBO_WS_MINIMAP_ARROW_DX (-1600.0f / 3.0f) /* -53.33 game px * 10 units/px */
+#define LAMBO_WS_MINIMAP_OUTLINE_DX (-1600.0f / 3.0f) /* -53.33 game px * 10 units/px */
 
 static void patch_load_mtx_dx(uint8_t* rdram, gpr start, gpr end, float dx_units) {
     float scale = lambo_ws_get_hud_shift_scale();
@@ -173,28 +167,11 @@ void lambo_ws_pin_reset(uint8_t* rdram) {
     emit_rect_align(rdram, G_EX_ORIGIN_NONE, 0);
 }
 
-// Minimap composite: the 1P dispatcher's jal to the overlay func_80054FFC
-// (car dots + P1 label texrects, player arrow = two quads via pool LOAD matrices) is
-// bracketed LEFT; the reset shifts the arrow matrices in game space to match. The
-// track OUTLINE is separate: 3D geometry drawn by the per-frame builder func_8004384C
-// through the race PERSPECTIVE projection (center-anchored under RT64 Expand's FOV
-// widening), placed by a camera-space translate(-2.05, -2.4, 0) built at 0x80043C88 —
-// a hook there rewrites the x argument in flight. Camera units -> screen px depends
-// on that projection; -1.09 verified live 2026-07-05 (1600x900 Expand+Clamp16x9,
-// arcade race: dots and P1 sit on the outline) — the 16:9 magnitude, scaled by
-// lambo_ws_get_hud_shift_scale() for other aspects. Env
-// LAMBO_WS_MINIMAP_OUTLINE_DX (float, camera units, negative = further left) sets the
-// 16:9 base for recalibration; it is scaled the same way.
-#define LAMBO_WS_MINIMAP_OUTLINE_DX -1.09f
-
-// The frame builder also runs in modes whose dots are not pinned yet (2P split;
-// demo race has no HUD). Key the outline shift off the 1P bracket actually running:
-// the builder draws before the dispatcher each frame, so it sees the previous frame's
-// flag (one unshifted frame on race entry, decays within 3 frames after exit).
-static int lambo_ws_minimap_1p_frames;
-
+// Minimap: guest/hud_dispatch.c brackets the call to func_80054FFC (guest/minimap.c).
+// The car squares and player numbers are texrects, pinned LEFT here. The outline and
+// its shadow are two quads placed by pool LOAD matrices; the reset shifts those
+// matrices in game space to match.
 void lambo_ws_minimap_pin(uint8_t* rdram) {
-    lambo_ws_minimap_1p_frames = 3;
     lambo_ws_pin_left(rdram);
 }
 
@@ -204,40 +181,14 @@ void lambo_ws_minimap_reset(uint8_t* rdram) {
     }
     patch_load_mtx_dx(rdram, lambo_ws_bracket_start,
                       MEM_W(0, (gpr)(int32_t)LAMBO_DL_CURSOR),
-                      LAMBO_WS_MINIMAP_ARROW_DX);
+                      LAMBO_WS_MINIMAP_OUTLINE_DX);
     emit_cmd(rdram,
              PARAM(RT64_EXTENDED_OPCODE, 8, 24) | PARAM(G_EX_POPSCISSOR_V1, 24, 0),
              0);
     emit_rect_align(rdram, G_EX_ORIGIN_NONE, 0);
 }
 
-uint32_t lambo_ws_minimap_outline_x(uint32_t x_bits) {
-    if (lambo_ws_minimap_1p_frames <= 0) {
-        return x_bits;
-    }
-    float scale = lambo_ws_get_hud_shift_scale();
-    if (scale <= 0.0f) {
-        return x_bits; /* 4:3 / non-Expand output: leave the outline where the game drew it */
-    }
-    lambo_ws_minimap_1p_frames--;
-    // Launch-only tuning, sampled on first use by the game producer.
-    static int dx_loaded = 0;
-    static float outline_dx = LAMBO_WS_MINIMAP_OUTLINE_DX;
-    if (!dx_loaded) {
-        const char* env = getenv("LAMBO_WS_MINIMAP_OUTLINE_DX");
-        if (env != NULL) outline_dx = (float)atof(env);
-        dx_loaded = 1;
-    }
-    float dx = outline_dx * scale;
-    union { uint32_t u; float f; } x;
-    x.u = x_bits;
-    x.f += dx;
-    return x.u;
-}
-
-// 2P split minimap: the whole composite (dots + arrow + track outline) is
-// 2D here, so one LEFT bracket per half pins it -- no 3D outline shift like 1P (see
-// docs/HUD.md). Distinct from lambo_ws_minimap_pin only to skip the 1P outline frame-gate.
+// 2P split minimap: one LEFT bracket per half, the same as 1P (see docs/HUD.md).
 void lambo_ws_minimap_pin_2p(uint8_t* rdram) {
     lambo_ws_pin_left(rdram);
 }
@@ -251,13 +202,12 @@ void lambo_ws_minimap_pin_2p(uint8_t* rdram) {
 // (RT64's computeOrigin is generic: origin/0x400 of the output width) with the matching
 // quarter-pixel rebase, mirroring how pin_right rebases by -SCREEN_WIDTH_QP.
 //
-// The section's control flow merges at branch labels, and hook text at a label runs on
-// EVERY incoming path (N64Recomp emits the label before the hook text), so per-element
-// pin/reset scissor pairs cannot stay balanced across the 4P-only branches. Instead ONE
-// full-width scissor spans the whole section — pushed at entry, popped at the common
-// exit label L_80052C00 — and the hooks in between only switch the sticky rect-align
-// state, which is idempotent and safe at merge labels. The pop is flag-guarded because
-// L_80052C00 is shared with the 1P/2P dispatcher paths.
+// The section's paths merge, and a merged path sends its requests whether or not the
+// element was drawn, so per-element pin/reset scissor pairs cannot stay balanced across
+// the 4P-only branches. Instead ONE full-width scissor spans the whole section — pushed
+// at entry, popped at the common exit — and the requests in between only switch the sticky
+// rect-align state, which is idempotent. The pop is flag-guarded because the 1P/2P paths
+// share that exit.
 
 #define G_EX_ORIGIN_QUARTER_LEFT (G_EX_ORIGIN_CENTER / 2)
 #define G_EX_ORIGIN_QUARTER_RIGHT ((G_EX_ORIGIN_CENTER + G_EX_ORIGIN_RIGHT) / 2)
@@ -328,7 +278,7 @@ void lambo_ws_quad_panel_bg_stretch(uint8_t* rdram) {
 
 void lambo_ws_quad_panel_bg_reset(uint8_t* rdram) {
     if (!s_quad_panel_bg_open) {
-        return; /* merge-label hook: paths that skipped the stretch */
+        return; /* a path that skipped the stretch */
     }
     s_quad_panel_bg_open = 0;
     emit_cmd(rdram,
@@ -338,7 +288,7 @@ void lambo_ws_quad_panel_bg_reset(uint8_t* rdram) {
 }
 
 // 3P map panel: the minimap overlay func_80054FFC composite is centred at (240,180) =
-// the 4th quadrant's 4:3 centre, so its rects pin to the 75% origin; the player arrow
+// the 4th quadrant's 4:3 centre, so its rects pin to the 75% origin; the outline
 // is geometry (pool LOAD matrices, as in 1P/2P), shifted in game space by the walker.
 // A 75%-origin rect travels half as far as an edge pin: 160/3 / 2 game px * 10 units/px
 // at 16:9, rightward, scaled for other aspects like every other geometry shift.
