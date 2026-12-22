@@ -37,12 +37,12 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 ## Verification
 
-Run the smallest relevant test. For documentation changes, run:
+Run the smallest relevant test while working. Before every push, run the same
+gate as CI (about 30 seconds, no ROM or build needed):
 
 ~~~text
-python tools/check_docs.py
-python -m unittest discover tests
-python tools/check_branch.py --base origin/main --worktree
+python -m pip install -r tools/requirements.txt
+python tools/verify.py
 ~~~
 
 Do not claim a build, game run, visual check, or reference-project playthrough

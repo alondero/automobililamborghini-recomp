@@ -6,8 +6,10 @@ checks that the blocking calls live in the phases that run without it, so moving
 SDL_PollEvent or the audio pump back into update_frontend() fails here.
 """
 
-import sys
+import unittest
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 try:  # unittest discovery imports this as tests.test_frame_pump_wiring
     from tests.test_quit_path import function_body, require
@@ -17,9 +19,13 @@ except ImportError:  # ctest runs it as a script from tests/
     from source_text import strip_non_code
 
 
-def main() -> None:
-    root = Path(sys.argv[1]).resolve()
-    source = (root / "src" / "main.cpp").read_text(encoding="utf-8")
+class FramePumpWiringTests(unittest.TestCase):
+    def test_blocking_work_stays_outside_the_frontend_mutex(self):
+        check_wiring()
+
+
+def check_wiring() -> None:
+    source = (ROOT / "src" / "main.cpp").read_text(encoding="utf-8")
 
     stub = function_body(source, "static void update_gfx_stub(void*")
     require("lambo::frame_pump::run(lambo::ui::frontend_mutex()" in stub,
@@ -46,4 +52,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

@@ -34,19 +34,25 @@ equivalence and with `--benchmark` for isolated block-load timing.
 
 Run from the repository root.
 
-~~~powershell
-python tools/check_docs.py
-python tools/check_branch.py --base origin/main --worktree
+~~~text
+python -m pip install -r tools/requirements.txt
+python tools/verify.py
 ~~~
 
-The zero-ROM Python host suite runs with:
+This is the pull request host gate. It runs the whitespace, documentation, lint
+and Python host checks at the same time, without a ROM, generated game code, a
+graphics backend or a native build. CI runs the same command with `--ci`.
 
-~~~powershell
-python -m unittest discover tests
+The Python tests run one process per module. Tests that could not run are listed
+under `Not run` with what they need. A skipped test is not a passed test. To run
+only that suite, use `python tools/run_host_tests.py`. For one module, use:
+
+~~~text
+python -m unittest tests.test_check_docs -v
 ~~~
 
-This exercises the Python tests under `tests/` without a ROM, generated game
-code, a graphics backend, or a native build.
+Put new Python tests in `tests/`. Register native tests in `CMakeLists.txt`.
+`tests/test_suite_wiring.py` fails when nothing runs a test file.
 
 The decompilation progress report is regenerated and checked with:
 
@@ -69,28 +75,23 @@ checks its changes rather than rechecking every historical file.
 
 ## Continuous integration
 
-The Host checks workflow runs on every push and pull request. It installs NumPy,
-initializes the pinned RT64, Plume, RT64 shader compiler, xxHash and RecompFrontend
-checkouts, fetches the pinned Android SDL source, checks the complete branch
-diff, then runs:
+The Host checks workflow runs on every push and pull request. It installs
+`tools/requirements.txt`, initializes the pinned RT64, Plume, RT64 shader
+compiler, xxHash and RecompFrontend checkouts, fetches the pinned Android SDL
+source, then runs `python tools/verify.py --ci`.
 
-~~~text
-python tools/run_host_tests.py --require tests.test_patch_composability --require tests.test_rt64_tmem_copy --require tests.test_rt_shadow_capture --require tests.test_vulkan_descriptor_pool --require tests.test_vulkan_mapped_memory --require tests.test_vulkan_texture_readback --require tests.test_vulkan_clear_bounds --require tests.test_vulkan_shader_nonuniform --require tests.test_android_swapchain_format --require tests.test_android_sdl_surface --require tests.test_vulkan_swapchain --require tests.test_d3d12_swapchain_hdr --require tests.test_hdr_output_curve --require tests.test_android_presentation_lifecycle --require tests.test_android_activity_lifecycle
-~~~
-
-Skipping a test in a required module, or failing to discover the module,
-fails the job. ROM-dependent tests may still skip: public pull requests do not
-receive the private ROM. The required TMEM copy fixture uses RT64's nested
-xxHash checkout to compare all supported texture-hash versions. To run the
-SDL tests locally, fetch SDL first:
-`python -c "from scripts.build_android import fetch_dependency; fetch_dependency('SDL')"`. Locally,
-`--require-all` requires every Python test, including ROM checks, to execute.
+With `--ci`, a test may skip only for want of a ROM or the Android NDK. Any other
+skip fails the job, so a missing compiler, JDK or submodule cannot hide a
+regression. Public pull requests do not receive the private ROM. To run the SDL
+tests locally, fetch SDL first:
+`python -c "from scripts.build_android import fetch_dependency; fetch_dependency('SDL')"`.
 
 Native host checks configure the port without ROM-derived output, build
 `lambo_host_tests`, and run CTest. They also compile and run the production mod
 menu fixture with Clang and libc++, the standard library used by Android. This
 catches incomplete container-element declarations that GCC accepts. It does
-not replace an Android cross-build or device check.
+not replace an Android cross-build or device check. A small Windows job builds
+and runs the Win32 crash handler test, which other platforms can only skip.
 
 Desktop release jobs build `lambo_host_tests`, run CTest, and run the headless
 runtime acceptance suite before packaging. These jobs have the private ROM and
@@ -121,8 +122,8 @@ open a pull request from it. Do not switch the workflow to
 and it would run fork code beside the ROM token.
 
 The Linux job fetches only the USA ROM through `ROM_ASSETS_REPO` and
-`ROM_ASSETS_PAT`, builds through `build.sh`, runs CTest and the headless
-runtime acceptance suite, deletes the ROM before packaging, and fails if the
+`ROM_ASSETS_PAT`, builds through `build.sh`, runs CTest, the headless
+runtime acceptance suite and the ROM-backed Python tests, deletes the ROM before packaging, and fails if the
 raw ROM name appears in the archive. A successful run updates one PR comment
 with a nightly.link download for the seven-day validation artifact. The
 artifact is a convenience build, not a release and not a ROM distribution;

@@ -10,8 +10,10 @@ statements inside a guard's scope while rejecting unguarded or unbraced accesses
 """
 
 import re
-import sys
+import unittest
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 try:  # unittest discovery imports this as tests.test_graphics_snapshot_locking
     from tests.test_quit_path import require
@@ -61,9 +63,13 @@ def unlocked_accesses(source: str) -> list[int]:
     return unlocked
 
 
-def main() -> None:
-    root = Path(sys.argv[1]).resolve()
-    source = (root / "src" / "lambo_config.cpp").read_text(encoding="utf-8")
+class GraphicsSnapshotLockingTests(unittest.TestCase):
+    def test_snapshot_is_only_used_under_its_lock(self):
+        check_snapshot_locking()
+
+
+def check_snapshot_locking() -> None:
+    source = (ROOT / "src" / "lambo_config.cpp").read_text(encoding="utf-8")
 
     require(len(DEFINITION.findall(strip_non_code(source))) == 1,
             "lambo_config.cpp must define the graphics snapshot exactly once")
@@ -94,4 +100,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

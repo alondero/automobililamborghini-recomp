@@ -10,12 +10,12 @@ swap maps each index to a garbled RGBA5551 value; the resulting noise still carr
 the image's index structure, so it reads as a diagonal "shear". These tests pin the
 correct swapped read, and drive main() end-to-end to confirm the emitted PNG colours.
 
-Run: python tools/test_decode_dump.py   (stdlib unittest, no deps)
+Run: python -m unittest tests.test_decode_dump   (no packages needed)
 """
 
 import unittest
 
-import decode_dump as dd
+from tools import decode_dump as dd
 
 
 def to_physical(logical: bytes) -> bytes:

@@ -1,45 +1,53 @@
-"""A green unittest run must not hide a skipped required regression."""
+"""A green host run must not hide a skipped, missing or crashed regression."""
 import contextlib
 import io
+import subprocess
 import unittest
-from tools.run_host_tests import run
+from unittest import mock
+
+from tools import run_host_tests
+from tools.run_host_tests import problems, run_suite
 
 
 class RequiredChecksTests(unittest.TestCase):
-    def run_case(self, required=(), require_all=False):
+    def report(self, reason="missing optional fixture"):
         class OptionalFixture(unittest.TestCase):
-            @unittest.skip("missing optional fixture")
-            def runTest(self):
+            @unittest.skip(reason)
+            def test_check(self):
                 pass
-        case = OptionalFixture()
-        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
-            return run(unittest.TestSuite([case]), required=required, require_all=require_all)
+        with contextlib.redirect_stderr(io.StringIO()):
+            return run_suite(unittest.TestSuite([OptionalFixture("test_check")]))
 
     def test_optional_skip_is_allowed(self):
-        self.assertEqual(self.run_case(), 0)
+        self.assertEqual(problems([self.report()]), [])
 
     def test_missing_required_module_fails(self):
-        self.assertEqual(self.run_case(required=("other.module",)), 1)
+        self.assertEqual(problems([self.report()], required=("other.module",)),
+                         ["Required host checks not discovered: other.module"])
 
     def test_empty_suite_fails(self):
-        with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(run(unittest.TestSuite()), 1)
-
-    def test_required_module_skip_fails(self):
-        self.assertEqual(self.run_case(required=(__name__,)), 1)
+        self.assertEqual(problems([]), ["No tests discovered"])
 
     def test_strict_suite_skip_fails(self):
-        self.assertEqual(self.run_case(require_all=True), 1)
+        self.assertEqual(len(problems([self.report()], require_all=True)), 1)
 
     def test_required_skip_report_names_the_check_and_reason(self):
-        class RequiredFixture(unittest.TestCase):
-            @unittest.skip("needs the Japanese dump")
-            def test_required_check(self):
-                pass
-        report = io.StringIO()
-        with contextlib.redirect_stderr(report), contextlib.redirect_stdout(io.StringIO()):
-            status = run(unittest.TestSuite([RequiredFixture("test_required_check")]),
-                         required=(__name__,))
-        self.assertEqual(status, 1)
-        self.assertIn("test_required_check", report.getvalue())
-        self.assertIn("needs the Japanese dump", report.getvalue())
+        found, = problems([self.report("needs the Japanese dump")], required=(__name__,))
+        self.assertIn("test_check", found)
+        self.assertIn("needs the Japanese dump", found)
+
+    def test_only_skips_with_an_allowed_reason_pass(self):
+        self.assertEqual(problems([self.report("USA ROM not present")], allow_skip="ROM"), [])
+        found, = problems([self.report("g++ needed for fixture")], allow_skip="ROM")
+        self.assertIn("g++ needed for fixture", found)
+
+    def test_module_that_dies_without_a_report_fails(self):
+        dead = subprocess.CompletedProcess([], -11, stdout=b"Segmentation fault")
+        with mock.patch.object(run_host_tests.subprocess, "run", return_value=dead):
+            report = run_host_tests.run_module("tests.test_anything")
+        self.assertFalse(report["passed"])
+        self.assertIn("Segmentation fault", report["output"])
+
+
+if __name__ == "__main__":
+    unittest.main()
