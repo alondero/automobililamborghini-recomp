@@ -179,6 +179,11 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     lambo_race_core_parity(BootLoadInitialAssets boot_loader)
     lambo_race_core_parity("func_80066F84;func_800670BC;func_800671F8;func_800673A0;func_80066EB4" sound_effects)
     lambo_race_core_parity("func_8003E998;func_8003EA34;func_80044E2C" circuit_menu)
+    lambo_race_core_parity(func_80068390 unpack)
+    lambo_race_core_parity(func_80056318 rev_counter)
+    lambo_race_core_parity(func_80060DE4 contact_solver)
+    lambo_race_core_parity(func_80071A10 pit_crew)
+    lambo_race_core_parity(func_80045BDC cloth)
     lambo_race_core_parity("func_800400EC;func_800401F0;func_80041538" best_races
         SOURCES src/lambo_menu_seams.cpp)
     set(HUD_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/hud-reference")

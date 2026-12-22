@@ -40,7 +40,7 @@ void func_80076338(u32 matrix, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at
 void func_800767F0(u32 matrix, u32 directions, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y,
                    f32 at_z, f32 up_x, f32 up_y, f32 up_z);
 /* A flag of `columns` by `rows` pieces. */
-void func_80045BDC(u32 points, u32 texture, s32 columns, s32 rows, s32 piece_width, s32 piece_height,
+void func_80045BDC(u32 texture, u32 palette, s32 columns, s32 rows, s32 piece_width, s32 piece_height,
                    s32 width, s32 height, s32 step_x, s32 step_y, s32 kind);
 
 static void set_segment(u32 segment, u32 address) {

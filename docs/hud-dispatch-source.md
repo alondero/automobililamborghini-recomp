@@ -56,7 +56,7 @@ the call sites and existing project documents show.
 | `func_800717E0` | 5 | player index. Alternate dial. |
 | `func_80066F84` | 5 | sound, volume, pitch, pan, zero. |
 | `func_80059C2C` | 4 | player index, flag, float scale, x, y. |
-| `func_80056318` | 3 | player index, x, y, three floats, halfword. Speedometer dial. |
+| `func_80056318` | 3 | player index, x, y, speed, engine speed, shift speed, gear. [Rev counter](race-helpers-source.md). |
 | `func_80058614` | 2 | racer, x, y. Two-player speed text. |
 | `func_80058770` | 2 | racer, x, y. Two-player place text. |
 | `func_80059564` | 1 | value, x, y, value, float. |

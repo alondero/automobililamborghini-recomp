@@ -1,3 +1,4 @@
+#include "car_bodies.h"
 #include "object_lists.h"
 
 /* Recovered USA car-to-car contact step, func_800657CC, runtime 0x80064BCC..
@@ -6,48 +7,6 @@
  * contacts, plays one crash sound and copies the results back.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-/* Vectors here are in z, x, y order; y is always 0. */
-typedef struct {
-    f32 z, x, y;
-} Flat;
-typedef struct {
-    u8 unknown_00[0x0c];
-    Flat position;
-    Flat velocity;
-    Flat push;              /* velocity change from the contacts */
-    f32 heading;            /* radians */
-    f32 yaw;                /* turn for the next update, radians */
-    Flat corner[WHEELS];    /* the wheels, last one first */
-    u8 unknown_68[0x30];
-    f32 field_98, field_9c, field_a0;
-    s32 turned;             /* nonzero keeps the yaw of the last contact */
-    f32 mass;
-    u8 unknown_ac[0x10];
-    s32 field_bc;
-    s32 forwards;
-    u8 unknown_c4[0x0c];
-    f32 field_d0;
-    u8 unknown_d4[0x0c];
-} Body;
-_Static_assert(sizeof(Body) == 0xe0, "Body stride");
-_Static_assert(__builtin_offsetof(Body, heading) == 0x30, "heading");
-_Static_assert(__builtin_offsetof(Body, field_98) == 0x98, "field_98");
-_Static_assert(__builtin_offsetof(Body, turned) == 0xa4, "turned");
-_Static_assert(__builtin_offsetof(Body, field_bc) == 0xbc, "field_bc");
-_Static_assert(__builtin_offsetof(Body, field_d0) == 0xd0, "field_d0");
-#define bodies ((Body *)0x800ce830u)
-#define BODIES 16
-
-typedef struct {
-    s32 owner;
-    u8 unknown_04[4];
-    s32 kind;
-    u8 unknown_0c[0x10];
-} Contact;
-_Static_assert(sizeof(Contact) == 0x1c, "Contact stride");
-#define contacts ((Contact *)0x800cf648u)
-#define contact_count S32_AT(0x800cf8d8u)
-#define nearest_body S32_AT(0x800cf8e0u)
 #define crash_delay S32_AT(0x8008c190u)
 #define CRASH_DELAY 4
 #define SOUND_CRASH 6
@@ -72,13 +31,8 @@ _Static_assert(sizeof(Contact) == 0x1c, "Contact stride");
 #define YAW_CAPPED F32_AT(0x8008e900u)      /* 0.1308997 */
 #define YAW_SCALE F64_AT(0x8008e908u)       /* 0.33333333 */
 
-f32 func_80064FA8(f32 x, f32 z);            /* angle of a direction, radians */
-f32 func_80064F64(f32 value);               /* absolute value */
 f32 func_80065678(f32 size, f32 sign);      /* copies a sign */
-Flat func_80063DF8(Flat from, Flat to);     /* to - from */
-f32 func_8006424C(Flat vector);             /* length */
 void func_8005E660(void);                   /* find and resolve contacts */
-void func_8005FABC(s32 owner, s32 count, s32 mode, s32 *result);
 void func_80066F84(s32 id, f32 pitch, s32 volume, s32 pan, s32 echo);
 
 #define body (&bodies[counter])
@@ -118,7 +72,7 @@ static void enter_car(s32 object) {
     body->field_98 = 0.0f;
     body->field_9c = 0.0f;
     body->field_a0 = 0.0f;
-    body->field_d0 = 300.0f;
+    body->radius = 300.0f;
 }
 
 /* Louder near the last body entered, which is the first car spawned: player
@@ -189,10 +143,10 @@ void func_800657CC(void) {
     for (s32 i = 0; i < contact_count; ++i) {
         if (contacts[i].kind >= 3) {
             s32 unused;
-            func_8005FABC(contacts[i].owner, contact_count, 0, &unused);
-            crash_sound(nearest_body);
+            func_8005FABC(contacts[i].first, contact_count, 0, &unused);
+            crash_sound(group[0]);
         } else if (contacts[i].kind != 0) {
-            crash_sound(contacts[i].owner);
+            crash_sound(contacts[i].first);
         }
     }
     if (crash_delay != 0) --crash_delay;

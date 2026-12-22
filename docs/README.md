@@ -98,7 +98,7 @@ status line before relying on a historical measurement.
 | [Object spawner source](object-spawn-source.md) | Complete USA object spawner replacement, and the brake part function it used to hide. |
 | [Vehicle movement source](vehicle-motion-source.md) | Complete USA vehicle movement, suspension and ground contact replacement. |
 | [Pace control source](pace-control-source.md) | Complete USA catch-up pace replacement for players and computer cars. |
-| [Race helper source](race-helpers-source.md) | Smaller USA race and menu functions: object pools, brake part, shadows, car pose, ground queries, readouts, pit stations, task submit and best times. |
+| [Race helper source](race-helpers-source.md) | USA race and menu functions: contact solver, rev counter, pit crew, cloth, asset unpacker, object pools, brake part, shadows, car pose, ground queries, readouts, pit stations, task submit and best times. |
 | [Waypoint progress source](route-progress-source.md) | Complete USA waypoint, wrong-way, tunnel and lap percentage replacement. |
 | [Menu screens source](menu-screens-source.md) | Complete USA menu, records, results and standings screen replacement. |
 | [Cheats](cheats.md) | Live cheat toggles, reference review, native seams and tests. |

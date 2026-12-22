@@ -14,13 +14,13 @@ regeneration. The race also needs two completed entry/return pairs on the 2D
 dispatcher `func_80050860` and on the race frame `func_800030F8` that owns the
 other race calls. The vehicle physics body `func_8001EC1C` must complete twelve
 pairs without nesting, each entered with a valid vehicle index. Separate packages attempt ordinary replacements of
-each of the 73 guest-source functions covered here and must be rejected as base-recomp
+each of the 78 guest-source functions covered here and must be rejected as base-recomp
 conflicts. The hook case also requires completed entry and return pairs on
 all nine [race core](../../../docs/race-core-source.md) functions, after one race
 setup. The race warp skips the menus, so a second run of the same package boots
 normally and requires two completed pairs on the menu screens `func_80038D6C`.
 The race also needs the [race helpers](../../../docs/race-helpers-source.md): no
-entry without its return, and seventeen of them reached by the third 2D layer. A failure names the hook index. At
+entry without its return, and twenty of them reached by the third 2D layer. A failure names the hook index. At
 that point one game update `func_800028D0` must be open and the earlier ones
 completed, and the main thread `BootLoadInitialAssets` must have been entered once.
 Packages are built and run a few at a time, each in its own profile.

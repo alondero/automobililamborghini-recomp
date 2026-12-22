@@ -531,6 +531,36 @@ BODIES |= {
         "sha256": "19255eeab19462dc84479933e6d5eacb1f8833740feffa04ce844ffb9490efe5",
         "callees": ["func_800383A8", "func_800401F0", "func_80050274"],
     },
+    "func_80068390": {
+        "vram": 0x80067790, "size": 0x1380, "relocations": 0,
+        "sha256": "50589dd19556b9febe337cf73d6b920af1fb31b41d28bb07c8f5ded7f38488c6",
+        "callees": ["func_80008E08"],
+    },
+    "func_80056318": {
+        "vram": 0x80055718, "size": 0x20A0, "relocations": 0,
+        "sha256": "bfafe37d30b2fc4786768e9efa3ebf712c1113abc23d611f8e2f961dd102cda5",
+        "callees": ["func_8004D468", "func_8004DB08", "func_80075278", "func_80076024"],
+    },
+    "func_80060DE4": {
+        "vram": 0x800601E4, "size": 0x1A70, "relocations": 0,
+        "sha256": "87eb3604c6b5457ee18719693841c942254867a446138d3025ad97d20587dc74",
+        "callees": ["func_8005EBF4", "func_8005ED04", "func_8005EEA0", "func_8005FABC", "func_80062854",
+                    "func_80062B04", "func_80062C34", "func_80062CFC", "func_80062E9C",
+                    "func_800632C8", "func_800636F4", "func_80063810", "func_80063950",
+                    "func_80063A60", "func_80063AE8", "func_80063D58", "func_80063DF8",
+                    "func_80063F3C", "func_8006406C", "func_80064104", "func_80064184",
+                    "func_8006424C", "func_80064294", "func_80064F64", "func_80064FA8"],
+    },
+    "func_80071A10": {
+        "vram": 0x80070E10, "size": 0x14E8, "relocations": 0,
+        "sha256": "e8f7de70195670a9ec31fffc229205333c83a4918677d92adcd65278425b2133",
+        "callees": ["func_80066F84", "func_800673A0", "func_80072EF8", "func_80073A34", "func_80075278", "func_80076024"],
+    },
+    "func_80045BDC": {
+        "vram": 0x80044FDC, "size": 0x2AFC, "relocations": 0,
+        "sha256": "7dcd548583bd76a34c7422c30cdec3aae8d2e9c8ae10489359362b101f215e3f",
+        "callees": ["func_80075720", "func_80075730"],
+    },
 }
 
 BRANCH = re.compile(r"^(    // 0x(8[0-9A-F]{7}): b[a-z0-9]+ .*\n)    if \((.*)\) \{$", re.MULTILINE)

@@ -8,7 +8,7 @@ __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
 extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void), func_80042270(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[73], returns[73];
+static unsigned entries[78], returns[78];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -80,15 +80,20 @@ HOOK(func_80066EB4, 67)
 HOOK(func_8003E998, 68)
 HOOK(func_8003EA34, 69)
 HOOK(func_80044E2C, 70)
+HOOK(func_80068390, 71)
+HOOK(func_80056318, 72)
+HOOK(func_80060DE4, 73)
+HOOK(func_80071A10, 74)
+HOOK(func_80045BDC, 75)
 /* These two are still running when the report is made inside a game update. The
  * main thread's body never returns. */
-#define GAME_UPDATE 71
-#define MAIN_THREAD 72
+#define GAME_UPDATE 76
+#define MAIN_THREAD 77
 HOOK(func_800028D0, GAME_UPDATE)
 HOOK(BootLoadInitialAssets, MAIN_THREAD)
 /* The speed and gear text (37, 38) belong to the two-player layout, and the tire
  * sounds of 46 to the pause menu. */
-static const u8 always_reached[] = {20, 24, 31, 28, 29, 30, 32, 33, 34, 45, 50, 52, 54, 57, 61, 63, 65};
+static const u8 always_reached[] = {20, 24, 31, 28, 29, 30, 32, 33, 34, 45, 50, 52, 54, 57, 61, 63, 65, 71, 72, 73};
 static void report_unfinished(unsigned index) {
     char message[] = "[guest-source-smoke] FAILED at hook 00";
     message[sizeof(message) - 3] += index / 10;

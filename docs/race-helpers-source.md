@@ -1,7 +1,7 @@
 # USA race helper source replacements
 
-Status: **Implemented**. Forty-six smaller USA functions are guest C, in
-twenty-three source files. The race core calls most of them. The shared oracle method,
+Status: **Implemented**. Fifty-one USA functions are guest C, in
+twenty-eight source files. The race core calls most of them. The shared oracle method,
 record layouts and limits are in [race core source](race-core-source.md).
 
 | Source | Symbol | Runtime entry | Size | Purpose | Updates | Calls | Branches |
@@ -52,6 +52,11 @@ record layouts and limits are in [race core source](race-core-source.md).
 | [circuit_menu.c](../guest/circuit_menu.c) | `func_8003E998` | `0x8003DD98` | `0x94` | Left arrow of the circuit selector | 4,000 | 4,000 | 6 |
 |  | `func_8003EA34` | `0x8003DE34` | `0x94` | Right arrow | 4,000 | 4,000 | 6 |
 |  | `func_80044E2C` | `0x8004422C` | `0x6B0` | Draws the map of a circuit | 4,000 | 20,000 | 2 |
+| [unpack.c](../guest/unpack.c) | `func_80068390` | `0x80067790` | `0x1380` | Unpacks a packed asset from ROM to RAM | 2,000 | 4,750 | 170 |
+| [rev_counter.c](../guest/rev_counter.c) | `func_80056318` | `0x80055718` | `0x20A0` | Draws the rev counter with its speed, gear and shift light | 4,000 | 20,000 | 18 |
+| [contact_solver.c](../guest/contact_solver.c) | `func_80060DE4` | `0x800601E4` | `0x1A70` | Gives touching cars new velocities and moves them apart | 4,000 | 247,679 | 106 |
+| [pit_crew.c](../guest/pit_crew.c) | `func_80071A10` | `0x80070E10` | `0x14E8` | Moves and draws one jointed figure or tool in the pits | 24,000 | 190,076 | 173 |
+| [cloth.c](../guest/cloth.c) | `func_80045BDC` | `0x80044FDC` | `0x2AFC` | Moves and draws the waving cloth of the menus and the tracks | 2,000 | 755,328 | 117 |
 
 The last three columns count oracle updates, compared service calls and reached
 branch outcomes. Every branch outcome is reached except the ones that cannot happen,
@@ -60,7 +65,34 @@ which the tests name. The helpers before the drawing functions have nine. Seven 
 `func_8003CD84`, for an empty field inside a loop over that field. The drawing
 functions have 35: 17 in the lens flare, eight in the large font (the division by an
 empty string's length), eight in the menu flag (checks of a constant division), and one
-each in the skid marks and the smoke. All run on the game thread.
+each in the skid marks and the smoke. The last five rows
+have 72. In the cloth, 63 need a cloth without knots, a normal of 2^31 or more, or a normal that
+points away from the viewer. Six need a bit of the unpacker's offset to be clear when it
+is always set. Two belong to an empty group of cars that still moves, and one to a
+negative tick. All run on the game thread.
+
+## The five largest bodies
+
+These were the largest USA functions that were still recompiled ROM code. They had no
+hook, so the port's behavior does not change.
+
+- **Unpacker.** The format matches the one of the DOS packer DIET, including its
+  `9D 89 "dlz"` mark and 17-byte header. The third argument is a limit on the output
+  bytes; 0 or less means none. The result is the number of bytes written. The parity
+  test also unpacks the 18 marked files in the ROM.
+- **Rev counter.** The needle turns 0.0225 degrees for each rev/min and starts at
+  -45. The shift light fades in from 100 rev/min below the shift speed.
+- **Contact solver.** A contact is between two cars (kind 2), in a group of touching
+  cars (kind 4), or in a group with one car that also has a contact of its own
+  (kind 5). A group gets its velocities from one system of linear equations. Records are in
+  [car_bodies.h](../guest/car_bodies.h).
+- **Pit crew.** One actor has key frames with flags for loops, waits, sounds and
+  hidden parts. Each joint has a place, a turn and a pose matrix.
+- **Cloth.** Two round waves and one flat wave move a grid of knots. The edge at
+  the pole keeps a quarter of the movement.
+
+What a wall does to a group of kind 5 is not verified. The contact table only shows
+that the extra contact names the same car twice.
 
 ## Hooks removed
 
@@ -147,6 +179,13 @@ race map's outline, but this function only draws the menu background. See
 - Side by side, the finishing place of both players slides with player 1's clock.
 - `func_8004C070` divides by the length of its text, and stops on an empty one. The
   replacement draws nothing instead.
+- `func_80060DE4` takes the second car's x speed from the first car's z speed when it
+  tests whether two turning cars approach each other.
+- For a group, the same function compares its step with 150 where a limit looks
+  intended. The step is then either 0 or 150.
+- `func_80045BDC` turns back the first round wave when the second one reaches the end
+  of its path.
+- The same function turns every negative part of a normal into 255.
 - `func_8003CD84` ranks the standings by taking 300 points from each racer it has
   placed, then gives them all back.
 
@@ -164,13 +203,13 @@ through the table.
 `func_8003CD84` selects its screen with a table of 31 addresses at `0x8008E268`.
 All of them are inside the function.
 
-Twenty-seven older split symbols inside these ranges have no direct caller. The
+Thirty-five older split symbols inside these ranges have no direct caller. The
 registry records them as absorbed.
 
 ## Verification
 
 ~~~text
-ctest --test-dir build -R "game_states|boot_loader|sound_effects|circuit_menu|frame_seams|car_height_contact|object_lists|car_effects|car_pose|field_roster|track_ground|race_readouts|pit_wheels|menu_scene|task_submit|car_sounds|lap_times|best_races|car_contact|menu_setup|skid_marks|smoke|sky|sun_flare|menu_flag|large_font|minimap|finish_banner|race_seams|menu_seams|player_records|race_field|cheats" --output-on-failure
+ctest --test-dir build -R "game_states|boot_loader|sound_effects|circuit_menu|unpack|rev_counter|contact_solver|pit_crew|cloth|frame_seams|car_height_contact|object_lists|car_effects|car_pose|field_roster|track_ground|race_readouts|pit_wheels|menu_scene|task_submit|car_sounds|lap_times|best_races|car_contact|menu_setup|skid_marks|smoke|sky|sun_flare|menu_flag|large_font|minimap|finish_banner|race_seams|menu_seams|player_records|race_field|cheats" --output-on-failure
 python -m unittest tests.test_race_core_evidence tests.test_race_field_patches
 ~~~
 
@@ -192,3 +231,21 @@ two of a one-player race and one of a two-player race on circuit 1. The minimap,
 LAP and RANK blocks, sky and car shadow were in place. The engine sound trace showed
 player and nearby cars, but nobody listened to it. Android, Miyoo, three and four
 players and a physical controller were not checked.
+
+A Linux (GCC) build checked the five largest bodies, all headless:
+
+- The six time trials, the harness smoke, the options walk and the pool callers passed.
+  The route from the menu into a race needs a renderer and was not run there.
+- Fields of 2, 6 and 16 cars passed. The championship passed for player places 1, 10, 12
+  and 16.
+- The build before and after the change drew the same 32 frames in replays of circuits
+  1, 2, 4 and 6. A 16-car race had the same cars, racers and car bodies. A pit stop
+  that a debugger forced had the same 33 frames.
+- `tools/check_guest_source_mods.py` passed all 80 cases.
+
+The championship check loads a save state while the game still starts, and that
+sometimes crashes the original loader thread. It crashed in 10 of 16 loads before the
+change and in 7 of 16 after it. Two runs after the change also passed their limit of
+50 seconds, and one before it was still running after 66 seconds. A normal run takes
+under 30 seconds. The cause is not known. See the limits in
+[lambo_savestate.c](../src/lambo_savestate.c).
