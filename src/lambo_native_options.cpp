@@ -54,6 +54,13 @@ uint32_t wrap(uint32_t current, int direction, uint32_t count) {
     return (current + (direction < 0 ? count - 1 : 1)) % count;
 }
 
+// The guest indexes its text by these enums' values.
+static_assert(int(WindowMode::OptionCount) == WINDOW_MODE_CHOICES);
+static_assert(int(HUDRatioMode::OptionCount) == HUD_POSITION_CHOICES);
+static_assert(int(Resolution::OptionCount) == RESOLUTION_CHOICES);
+static_assert(int(Antialiasing::OptionCount) == ANTIALIASING_CHOICES);
+static_assert(int(RefreshRate::OptionCount) == FRAME_RATE_CHOICES);
+
 template <typename Enum>
 Enum wrap(Enum current, int direction, Enum count) {
     return Enum(wrap(uint32_t(current), direction, uint32_t(count)));
@@ -136,7 +143,7 @@ bool available(uint32_t option) {
     case OPTION_HDR: return has_window();
     // Auto already renders at the window's size.
     case OPTION_SUPERSAMPLING: return port::current_graphics().res_option != Resolution::Auto;
-    case OPTION_ANTIALIASING: return supports(Antialiasing::MSAA2X);
+    case OPTION_ANTIALIASING: return supported_antialiasing.load(std::memory_order_acquire) != 0;
     case OPTION_FRAME_LIMIT: return port::current_graphics().rr_option == RefreshRate::Manual;
     // The game keeps its own distances while track detail is Original.
     case OPTION_DRAW_DISTANCE: return port::no_lod();
@@ -145,11 +152,13 @@ bool available(uint32_t option) {
 }
 
 void step(uint32_t option, int32_t direction) {
-    if (!available(option) || direction == 0) return;
+    if (direction == 0) return;
     // Setters and snapshot edits share this lock with the overlay and F11, so
     // two edits cannot lose each other. No overlay state is touched here: the
     // settings revision makes an open page read the new value.
     std::lock_guard lock(lambo::ui::frontend_mutex());
+    // Under the lock: an edit that was ahead of this one can disable the row.
+    if (!available(option)) return;
     switch (option) {
     case OPTION_WINDOW_MODE:
         edit_graphics([&](auto& g) { g.wm_option = wrap(g.wm_option, direction, WindowMode::OptionCount); });

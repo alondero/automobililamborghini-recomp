@@ -43,6 +43,11 @@ enum native_option {
 /* Choices per list. The entry after the last named one is CUSTOM where a
  * hand-edited value can match no name. */
 enum native_option_choices {
+    WINDOW_MODE_CHOICES = 2,
+    HUD_POSITION_CHOICES = 3,
+    RESOLUTION_CHOICES = 3,
+    ANTIALIASING_CHOICES = 4,
+    FRAME_RATE_CHOICES = 3,
     WINDOW_SIZE_CUSTOM = 11,
     TRACK_DETAIL_CUSTOM = 3,
     DRAW_DISTANCE_CUSTOM = 4

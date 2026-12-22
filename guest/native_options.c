@@ -31,9 +31,11 @@ typedef struct {
     MenuS16 option, style;
     const char *const *choices;
 } Row;
+/* The most rows that fit above DONE. It also sizes the scratch below. */
+enum { PAGE_ROWS = 5, PAGE_ITEMS = 1 + PAGE_ROWS * 4 + 1 };
 typedef struct {
     const char *title;
-    Row rows[5];
+    Row rows[PAGE_ROWS];
 } Page;
 
 static const char *const off_on[] = {"OFF", "ON"};
@@ -42,8 +44,6 @@ static const char *const window_modes[] = {"WINDOWED", "FULLSCREEN"};
 #define SIZE_TEXT(width, height) #width "X" #height,
 static const char *const window_sizes[] = {LAMBO_WINDOW_SIZES(SIZE_TEXT) "CUSTOM"};
 #undef SIZE_TEXT
-_Static_assert(sizeof(window_sizes) / sizeof(window_sizes[0]) == WINDOW_SIZE_CUSTOM + 1,
-               "window size list");
 static const char *const aspect_ratios[] = {"ORIGINAL", "EXPAND"};
 static const char *const hud_positions[] = {"ORIGINAL", "16:9", "EXPAND"};
 static const char *const resolutions[] = {"ORIGINAL", "ORIGINAL 2X", "AUTO"};
@@ -52,6 +52,19 @@ static const char *const antialiasing[] = {"OFF", "2X", "4X", "8X"};
 static const char *const frame_rates[] = {"ORIGINAL", "DISPLAY", "MANUAL"};
 static const char *const track_details[] = {"ORIGINAL", "ENHANCED", "MAXIMUM", "CUSTOM"};
 static const char *const draw_distances[] = {"ORIGINAL", "FAR", "VERY FAR", "UNLIMITED", "CUSTOM"};
+
+/* Values index these lists directly. The host checks the same counts against
+ * the enums it returns, so a new enum value fails the build. */
+#define CHECK_CHOICES(list, count) \
+    _Static_assert(sizeof(list) / sizeof((list)[0]) == (count), #list " length")
+CHECK_CHOICES(window_modes, WINDOW_MODE_CHOICES);
+CHECK_CHOICES(window_sizes, WINDOW_SIZE_CUSTOM + 1);
+CHECK_CHOICES(hud_positions, HUD_POSITION_CHOICES);
+CHECK_CHOICES(resolutions, RESOLUTION_CHOICES);
+CHECK_CHOICES(antialiasing, ANTIALIASING_CHOICES);
+CHECK_CHOICES(frame_rates, FRAME_RATE_CHOICES);
+CHECK_CHOICES(track_details, TRACK_DETAIL_CUSTOM + 1);
+CHECK_CHOICES(draw_distances, DRAW_DISTANCE_CUSTOM + 1);
 
 static const Page pages[NATIVE_SCREEN_COUNT] = {
     {"[[[[DISPLAY[[[[", {
@@ -85,13 +98,13 @@ static const Page pages[NATIVE_SCREEN_COUNT] = {
         {"MENU STICK", OPTION_MENU_STICK, ROW_NUMBER, 0}}},
 };
 
-/* Scratch for one screen: DONE, five rows of up to four items, a terminator.
+/* Scratch for one screen: DONE, each row's two to four items, a terminator.
  * Kept in .data because the patch image must have no .bss. */
 #define SCRATCH __attribute__((section(".data")))
-static SCRATCH MenuItem items[22];
-static SCRATCH MenuS16 item_options[22];
-static SCRATCH const char *texts[12];
-static SCRATCH char numbers[5][8];
+static SCRATCH MenuItem items[PAGE_ITEMS];
+static SCRATCH MenuS16 item_options[PAGE_ITEMS];
+static SCRATCH const char *texts[PAGE_ROWS * 2];
+static SCRATCH char numbers[PAGE_ROWS][8];
 static SCRATCH MenuS16 item_count, text_count, word_borrowed;
 static SCRATCH const char *spare_word;
 
@@ -190,7 +203,7 @@ static void build_options(void) {
 
 static MenuS32 count_rows(const Page *page) {
     MenuS32 rows = 0;
-    while (rows < 5 && page->rows[rows].label) ++rows;
+    while (rows < PAGE_ROWS && page->rows[rows].label) ++rows;
     return rows;
 }
 
@@ -277,9 +290,9 @@ MenuS32 native_options_frame(void) {
     MenuS32 screen = menu_state.screen;
     if (!native_options_screen(screen)) return 0;
     const Page *page = &pages[screen - NATIVE_SCREEN_FIRST];
-    /* Five rows reach the logo, so leave it out as the ROM's CAR and
+    /* A full page reaches the logo, so leave it out as the ROM's CAR and
      * CHAMPIONSHIP screens do for their tall panels. */
-    if (count_rows(page) < 5)
+    if (count_rows(page) < PAGE_ROWS)
         func_800454DC(menu_options_logo, 36, 20, 64, 16, 256, 48, 256);
     const char *title = menu_words[WORD_TITLES + screen];
     menu_words[WORD_TITLES + screen] = page->title;

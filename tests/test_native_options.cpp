@@ -6,6 +6,7 @@
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include "json/json.hpp"
 #include "lambo_config.h"
@@ -133,6 +134,30 @@ int main() {
         options::step(id, 1);
         require(options::value(id) == before && applied == count, "an unavailable row changed");
     }
+
+    // The row stays usable without 2x, and a step skips the missing level.
+    options::set_supported_antialiasing(1u << uint32_t(Antialiasing::MSAA4X));
+    require(options::available(OPTION_ANTIALIASING), "4x without 2x is still a choice");
+    while (options::value(OPTION_ANTIALIASING) != 0) options::step(OPTION_ANTIALIASING, 1);
+    options::step(OPTION_ANTIALIASING, 1);
+    require(options::value(OPTION_ANTIALIASING) == int(Antialiasing::MSAA4X), "step skips unsupported 2x");
+
+    // The overlay holds the lock while it makes a row unavailable. A step that
+    // was already waiting must see that, not the state from before it waited.
+    options::step(OPTION_RESOLUTION, 1);
+    require(options::available(OPTION_SUPERSAMPLING), "supersampling before the race");
+    const int sampled = options::value(OPTION_SUPERSAMPLING);
+    {
+        std::unique_lock overlay(lambo::ui::frontend_mutex());
+        std::thread game([] { options::step(OPTION_SUPERSAMPLING, 1); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        auto graphics = port::current_graphics();
+        graphics.res_option = Resolution::Auto;
+        port::apply_graphics(graphics);
+        overlay.unlock();
+        game.join();
+    }
+    require(options::value(OPTION_SUPERSAMPLING) == sampled, "a waiting step changed an unavailable row");
 
     // Guest ABI: negative values are sign-extended and a1 is signed.
     port::set_camera_fov_add(-20);
