@@ -31,6 +31,7 @@
 
 #include "gfx_window_manager_api.h"
 #include "handheld_menu.h"
+#include "vi_gamma.h"
 #include "savestate.h"
 #include "port.h"
 
@@ -59,6 +60,7 @@ extern struct GfxDimensions gfx_current_dimensions;
 
 extern uint32_t *gfx_soft_get_framebuffer(int *w, int *h);
 extern const uint32_t *gfx_soft_display(const uint32_t *fb, int w, int h);
+extern const uint8_t *gfx_soft_gamma_lut(void);
 extern void port_request_exit(void);
 extern void controller_handheld_key(int sym, int down);
 
@@ -548,6 +550,7 @@ static SDL_Surface *sStageSurf SAVESTATE_EXCLUDE; /* sStage32 as a surface: the 
  * taken the frame -- its doubling runs under the lock, so taken is done. The notice is then drawn on the screen,
  * turned, instead of on the copy (miyoo_menu_overlay_turned: the same pixels). */
 static const uint32_t *sPresSrc SAVESTATE_EXCLUDE; /* the frame to double: the renderer's, or NULL = sStage32 */
+static const uint8_t *sPresLut SAVESTATE_EXCLUDE;  /* sPresSrc is still linear: the VI's gamma, a row at a time as it is doubled */
 static int sPresCopy SAVESTATE_EXCLUDE = -1;
 extern void miyoo_menu_overlay_turned(SDL_Surface *screen, int rot);
 void gfx_miyoo_present_fence(void) {
@@ -697,7 +700,10 @@ static void blit_stage_to_screen(void) {
         sScreen->w == SCREEN_W && sScreen->h == SCREEN_H) {
         for (int y = 0; y < sh; y++) {
             const int oy = rot ? SCREEN_H - 2 - y * 2 : y * 2;
-            row_x2_32((uint32_t *)(pix + oy * pitch), (uint32_t *)(pix + (oy + 1) * pitch), stage + y * sw, sw, rot);
+            const uint32_t *src = stage + y * sw;
+            uint32_t row[BASE_W];
+            if (sPresSrc && sPresLut) { vi_gamma_apply(row, src, (size_t)sw, sPresLut); src = row; }
+            row_x2_32((uint32_t *)(pix + oy * pitch), (uint32_t *)(pix + (oy + 1) * pitch), src, sw, rot);
         }
         if (sPresSrc) miyoo_menu_overlay_turned(sScreen, rot); /* the notice, on the screen (the frame is the renderer's) */
     } else if (f->BitsPerPixel == 32 && f->Rshift == 16 && f->Gshift == 8 && f->Bshift == 0 &&
@@ -795,8 +801,10 @@ static void present(void) {
         }
         SDL_mutexP(sPresentLock);
         while (sPresentPending) SDL_CondWait(sPresentCond, sPresentLock);
-        fb = (uint32_t *) gfx_soft_display(fb, fw, fh); /* after the wait: the present thread may read the last copy */
-        if (!sPresCopy && fw == BASE_W && rw == BASE_W && rh == BASE_H) {
+        const bool direct = !sPresCopy && fw == BASE_W && rw == BASE_W && rh == BASE_H;
+        sPresLut = direct && !pw64_fill_on() ? gfx_soft_gamma_lut() : NULL; /* the exact 2x: corrected by the present thread */
+        if (!sPresLut) fb = (uint32_t *) gfx_soft_display(fb, fw, fh); /* after the wait: the present thread may read the last copy */
+        if (direct) {
             sPresSrc = fb; /* doubled from where the renderer drew it (see sPresSrc) */
         } else {
             sPresSrc = NULL;

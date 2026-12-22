@@ -1,4 +1,4 @@
-/* gfx_frameq.h: the frame queue (included by gfx_soft.c). The 3D phase's draws are recorded, each with the state
+/* gfx_frameq.h: the frame queue (included by gfx_soft.c). Triangle draws are recorded, each with the state
  * raster_tri reads (RastState), and drawn by both cores at once, each core its own rows.
  *
  * The rows are cut into strips of FQ_STRIP. A thread that owns a band of strips runs the whole queue over it, every
@@ -233,7 +233,7 @@ static void fq_drain(void) {
  * target ready (target_ready). */
 static bool fq_record(const SoftVtx *v, size_t ntris) {
     if (sFqOn < 0) { const char *e = getenv("LAMBO_FRAMEQ"); sFqOn = !(e && e[0] == '0'); }
-    if (!sFqOn || !sPhase3D || !sUnified || sSkyPass || sPickX >= 0 || gfx_trace_frames > 0 || sGrain.id != 0 ||
+    if (!sFqOn || !sUnified || sSkyPass || sPickX >= 0 || gfx_trace_frames > 0 || sGrain.id != 0 ||
         gfx_soft_census_on > 0 || !miyoo_worker_ready() || ntris == 0 || ntris > FQ_TRIS || (sH + FQ_STRIP - 1) / FQ_STRIP > FQ_BANDS - 1) {
         fq_drain();
         return false;
@@ -241,9 +241,10 @@ static bool fq_record(const SoftVtx *v, size_t ntris) {
     if (sFqN == FQ_BATCHES || sFqTris + (int)ntris > FQ_TRIS) fq_drain();
     const bool writes_depth = sDepthTest && sDepthMask;
     const bool textured = sCurShader && (sCurShader->cc.used_textures[0] || sCurShader->cc.used_textures[1]);
-    const SoftTex *const tex = &sTex[sBoundTex[0]];
+    SoftTex *const tex = &sTex[sBoundTex[0]];
+    if (textured) tex_pad(tex);
     const AlphaRows *const arows = textured && tex->valid && sUseAlpha ? alpha_rows(sBoundTex[0], tex) : NULL; /* (may drain) */
-    const bool bg = gfx_soft_defer && !sUseAlpha && !sDepthTest && !sDepthMask && sDefRest == 0 && !gfx_soft_depth_written &&
+    const bool bg = gfx_soft_defer && sPhase3D && !sUseAlpha && !sDepthTest && !sDepthMask && sDefRest == 0 && !gfx_soft_depth_written &&
                     sFqBgs < DEF_MAX && def_buffers();
     FqBatch *const q = &sFq[sFqN];
     rs_save(&q->st);

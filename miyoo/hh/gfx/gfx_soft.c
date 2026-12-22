@@ -70,6 +70,9 @@ typedef struct {
     uint8_t nlev;       /* mip levels built at upload (GoldenEye): lev[0] = px, each half the last */
     uint16_t mw, mh;    /* lev[0]'s size: w x h, or the 2^n part of a 2^n + 1 LOD texture */
     const void *lev[7];
+    const void *pad;    /* a clamped texture's power-of-two copy, pw x ph (tex_pad); NULL: none */
+    uint16_t pw, ph;
+    bool pad_done;      /* tex_pad has looked at these texels */
 } SoftTex;
 static uint32_t sTexGen[MAX_TEXTURES] SAVESTATE_EXCLUDE; /* bumped whenever a texture's texels are (re)written: box row cache key */
 
@@ -326,6 +329,7 @@ static void gfx_soft_upload_texture(const uint8_t *buf, int width, int height, u
     }
     sTex[id].px = dst; sTex[id].is16 = is16; sTex[id].w = width; sTex[id].h = height; sTex[id].valid = true;
     sTex[id].nlev = 1; sTex[id].lev[0] = dst;
+    sTex[id].pad = NULL; sTex[id].pad_done = false;
     build_mips(&sTex[id]);
     sTexGen[id]++; /* box row cache key */
     { /* LAMBO_TEXDUMP=<dir>: every upload as RGB PPM + alpha PGM (debug). */
@@ -344,6 +348,36 @@ static void gfx_soft_upload_texture(const uint8_t *buf, int width, int height, u
     }
     PROF_END(PROF_TEX);
 }
+
+/* LAMBO_TEXPAD: the fast span loops read a texel at c & (size - 1) and so take power-of-two sizes only, but this game's
+ * tiles are 31x32, 17x17 and the like, clamped on the odd axis. Such a texture gets a copy with its last column (row)
+ * repeated up to the next power of two. Clamped to that size instead, a coordinate past the edge reads the same texel:
+ * the picture is unchanged (raster_tri_body keeps the real size for the texture scale). Made at the first draw, on the
+ * game thread. LAMBO_TEXPAD=0: off. */
+#define TEXPAD_MAX 64
+static int sTexPad SAVESTATE_EXCLUDE = -1;
+static void __attribute__((noinline)) tex_pad_make(SoftTex *t) {
+    int pw = 1, ph = 1;
+    if (sTexPad < 0) { const char *e = getenv("LAMBO_TEXPAD"); sTexPad = !(e && e[0] == '0'); }
+    if (!sTexPad || !t->px) return;
+    if (t->is16 || t->nlev > 1 || t->w > TEXPAD_MAX || t->h > TEXPAD_MAX) { t->pad_done = true; return; }
+    while (pw < t->w) pw <<= 1;
+    while (ph < t->h) ph <<= 1;
+    if (pw == t->w && ph == t->h) { t->pad_done = true; return; }
+    if ((pw != t->w && t->wrap_s != WRAP_CLAMP) || (ph != t->h && t->wrap_t != WRAP_CLAMP)) return; /* (may change) */
+    t->pad_done = true;
+    const size_t bytes = ((size_t)pw * ph * 4 + 15u) & ~(size_t)15;
+    if (sArenaUsed + bytes > TEXARENA_SZ) return;
+    uint32_t *const d = (uint32_t *)&sTexArena[sArenaUsed];
+    sArenaUsed += bytes;
+    for (int y = 0; y < ph; y++) {
+        const uint32_t *const row = (const uint32_t *)t->px + (y < t->h ? y : t->h - 1) * t->w;
+        memcpy(d + y * pw, row, (size_t)t->w * 4);
+        for (int x = t->w; x < pw; x++) d[y * pw + x] = row[t->w - 1];
+    }
+    t->pad = d; t->pw = (uint16_t)pw; t->ph = (uint16_t)ph;
+}
+static inline void tex_pad(SoftTex *t) { if (t->valid && !t->pad_done) tex_pad_make(t); }
 
 static void gfx_soft_set_sampler_parameters(int tile, bool linear, uint32_t cms, uint32_t cmt) {
     (void)linear;
@@ -1827,6 +1861,7 @@ enum { DEF_OP_NONE, DEF_OP_MARK, DEF_OP_COVER, DEF_OP_DIRECT, DEF_OP_RESOLVE };
 static int sDefOp SAVESTATE_EXCLUDE;
 static uint8_t sDefId SAVESTATE_EXCLUDE;        /* DEF_OP_MARK / DEF_OP_RESOLVE: the batch's id */
 static bool def_row(int y, int xs, int xe); /* true: draw nothing on this row */
+static uint8_t *sPend SAVESTATE_EXCLUDE;        /* per pixel of the deferring target: pending batch + 1, 0 = none */
 /* LAMBO_TJFILL (see tj_fill): the pixels of the draws that may leave one unwritten or write it without depth, marked a
  * byte a pixel (sTjMask) by tj_mark_batch -- each triangle's rows by the pixel-centre rule, computed there, nothing in
  * the span loops; sTjRow: the rows to clear. */
@@ -1861,6 +1896,7 @@ typedef struct {
     int32_t kdq_r, kdq_g, kdq_b, kdq_a;
     bool pshade;                                  /* colours are c/w: perspective-correct per span */
     float32x4_t dp, dc, dk;                       /* LAMBO_SPANVEC: { uwdx, vwdx, swdx, zdx }, { cbdx, cgdx, crdx, cadx }, K's */
+    const uint8_t *pend; uint8_t pend_id;         /* DEF_OP_RESOLVE: the marks and the batch's id (span skip) */
     int zsk;                                      /* LAMBO_ZSKIP: tests left this triangle (see hot_row_lean_body); 0: none */
 } HotTri;
 static int sHotRow SAVESTATE_EXCLUDE = -1;
@@ -2779,6 +2815,16 @@ static int sLeanAsm SAVESTATE_EXCLUDE = -1; /* default (and LAMBO_LEANASM=0): LE
  * alone without a depth test, draws no span here: BUILDLOG 2026-10-07.) */
 static int sSpanVec SAVESTATE_EXCLUDE = -1; /* LAMBO_SPANVEC */
 static int sZSkip SAVESTATE_EXCLUDE = -1;   /* LAMBO_ZSKIP */
+/* one of the n (<= 16) marks from p on is id? */
+static inline __attribute__((always_inline)) bool lean_pend_any(const uint8_t *p, int n, uint8_t id) {
+    if (n >= 8) {
+        const uint8x8_t v = vdup_n_u8(id);
+        const uint8x8_t m = vorr_u8(vceq_u8(vld1_u8(p), v), vceq_u8(vld1_u8(p + n - 8), v));
+        return vget_lane_u64(vreinterpret_u64_u8(m), 0) != 0;
+    }
+    for (int i = 0; i < n; i++) if (p[i] == id) return true;
+    return false;
+}
 static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri *h, const int kind, const bool nl, const int PV,
                                                                     int idx, int x, int xe,
                                                                     float zf, float cr, float cg, float cb, float ca,
@@ -2814,6 +2860,9 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
     float32x4_t P = { uw, vw, sw, zf }, C = { cb, cg, cr, ca }, K = { ckb, ckg, ckr, cka };
     float32x2_t uvn = vdup_n_f32(0.0f);
     float32x4_t cn = vdupq_n_f32(0.0f), kn = cn;
+    /* a draw without a depth test: a row of the farthest depth, never written (dmask false), passes every test */
+    static uint16_t kFarZ[PERSP_SPAN] = { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
+                                          0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF };
     bool rw_stale = false; /* LAMBO_ZSKIP: rw is the skipped spans' end 1/w, not computed yet */
     while (x < xe) {
         int span = xe - x;
@@ -2830,6 +2879,22 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
         int32_t zq = vget_lane_s32(vcvt_s32_f32(vmul_n_f32(vmin_f32(vmax_f32(vdup_n_f32(zf), vdup_n_f32(-1.0f)),
                                                                      vdup_n_f32(2.0f)), 65535.0f * 256.0f)), 0);
         if (span_z_out(zf)) zq = span_zq_far(zf, h->zdx, span, h->zdq); /* LAMBO_NEARW (span_zq_far) */
+        if (h->pend && !lean_pend_any(h->pend + idx, span, h->pend_id)) { /* a deferred background's span, all covered */
+            idx += span;
+            if (PV) { P = Pn; C = Cn; K = Kn; }
+            else {
+                zf += h->zdx * fspan;
+                cr += h->crdx * fspan; cg += h->cgdx * fspan; cb += h->cbdx * fspan; ca += h->cadx * fspan;
+                if (vk) { ckr += h->ckrdx * fspan; ckg += h->ckgdx * fspan; ckb += h->ckbdx * fspan; cka += h->ckadx * fspan; }
+                uw += h->uwdx * fspan;
+                vw += h->vwdx * fspan;
+                sw = sw + h->swdx * fspan;
+            }
+            rw_stale = h->persp;
+            first = true;
+            x += span;
+            continue;
+        }
         if (h->zsk > 0) { /* LAMBO_ZSKIP (above): h->zsk > 0 only for depth-tested rows */
             const int64_t zl = (int64_t)zq + (int64_t)(span - 1) * h->zdq;
             const uint16_t *const zp = h->zb + idx;
@@ -2895,6 +2960,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
         } else {
             u_a = uw; v_a = vw; du = h->uwdx; dv = h->vwdx;
         }
+        uint16_t *const zrow = h->ztest ? h->zb + idx : kFarZ;
         const void *texpx = h->texpx, *texpx2 = NULL;
         int tw = h->tw, th = h->th, tmask_u = h->tmask_u, tmask_v = h->tmask_v, tw2 = 1;
         float su = h->su, sv = h->sv;
@@ -3016,7 +3082,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             const int mu = tmask_u, mv = tmask_v;
             const int32_t zdq = h->zdq;
             uint32_t *const fe = h->fbuf + idx + span;
-            uint16_t *const ze = h->zb + idx + span;
+            uint16_t *const ze = zrow + span;
             const uint32_t *const p32 = (const uint32_t *)texpx, *const p32b = (const uint32_t *)texpx2;
             /* LAMBO_TBILPAIR (a level L at least 2 wide), LAMBO_BILPAIR: LEAN_TBIL32P, LEAN_BIL32P */
             const bool tpair = h->tbilpair && mu > 0, bpair = h->bilpair; (void)tpair; (void)bpair;
@@ -3114,7 +3180,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
              * fetch, lerp, combine, alpha source, reject, blend and z, as the power-of-two rows above) */
             const int32_t zdq = h->zdq;
             uint32_t *const fe = h->fbuf + idx + span;
-            uint16_t *const ze = h->zb + idx + span;
+            uint16_t *const ze = zrow + span;
             const uint32_t *const p32 = (const uint32_t *)texpx;
             const int zbias = h->zbias, amin = h->amin; const bool dmask = h->dmask;
             const int fsrc = !h->a_tex ? 0 : !h->a_in ? 1 : 2;
@@ -3136,7 +3202,7 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             TbqS sp;
             sp.texpx = texpx; sp.texpx2 = texpx2; sp.mu = tmask_u; sp.mv = tmask_v; sp.mfrac = mfrac; sp.bil = use_bilin;
             sp.kind = blend ? 2 : vk && h->alpha ? 3 : vk ? 1 : 0; sp.span = span;
-            sp.fe = h->fbuf + idx + span; sp.ze = h->zb + idx + span;
+            sp.fe = h->fbuf + idx + span; sp.ze = zrow + span;
             vst1q_s32(sp.uvz, (int32x4_t){ uf, vf, zq, 0 }); vst1q_s32(sp.duvz, (int32x4_t){ duf, dvf, h->zdq, 0 });
             vst1q_s32(sp.acc, acc); vst1q_s32(sp.dacc, dacc);
             if (vk) { vst1q_s32(sp.kacc, kacc); vst1q_s32(sp.dkacc, dkacc); }
@@ -3145,30 +3211,30 @@ static inline __attribute__((always_inline)) void hot_row_lean_body(const HotTri
             const CmTex ct = { texpx, tw, th, ws, wt, tmask_u, tmask_v, h->t16 };
             if (blend) {
                 if (use_bilin)
-                    cm_bilin_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
+                    cm_bilin_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
                                              acc, dacc, h->a_tex, h->a_in, h->amin);
                 else
-                    cm_mip_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
+                    cm_mip_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
                                            mtri, texpx2, tw2, mfrac, acc, dacc, h->a_tex, h->a_in, h->amin, (nl && h->tbil) && mtri);
             } else if (vk) {
                 if (h->alpha) {
                     if (use_bilin)
-                        vk_bilin_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
+                        vk_bilin_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
                                                  h->ztest, h->texa, &ct, acc, dacc, kacc, dkacc, h->a_tex, h->amin);
                     else
-                        vk_mip_blend_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
+                        vk_mip_blend_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask,
                                                h->ztest, h->texa, &ct, mtri, texpx2, tw2, mfrac, acc, dacc, kacc, dkacc,
                                                h->a_tex, h->amin, (nl && h->tbil) && mtri);
                 } else if (use_bilin)
-                    vk_bilin_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
+                    vk_bilin_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
                                        h->texa, &ct, acc, dacc, kacc, dkacc);
                 else
-                    vk_mip_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
+                    vk_mip_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, h->ztest,
                                      h->texa, &ct, mtri, texpx2, tw2, mfrac, acc, dacc, kacc, dkacc, (nl && h->tbil) && mtri);
             } else if (use_bilin)
-                cm_bilin_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct, acc, dacc);
+                cm_bilin_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct, acc, dacc);
             else
-                cm_mip_span_neon(h->fbuf + idx, h->zb + idx, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
+                cm_mip_span_neon(h->fbuf + idx, zrow, span, uf, vf, duf, dvf, zq, h->zdq, h->zbias, h->dmask, &ct,
                                  mtri, texpx2, tw2, mfrac, acc, dacc, (nl && h->tbil) && mtri);
         }
         idx += span;
@@ -3889,7 +3955,11 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         if (y0 >= maxy) return 0;
     }
 
-    int tmask_u = tex ? pow2mask(tex->w) : -1, tmask_v = tex ? pow2mask(tex->h) : -1; /* per span with mips */
+    /* the padded copy (tex_pad), if this draw clamps the padded axes */
+    const bool pad = tex && tex->pad && (tex->pw == tex->w || tex->wrap_s == WRAP_CLAMP) &&
+                     (tex->ph == tex->h || tex->wrap_t == WRAP_CLAMP);
+    int tw = !tex ? 0 : pad ? tex->pw : tex->w, th = !tex ? 0 : pad ? tex->ph : tex->h; /* per span with mips */
+    int tmask_u = tex ? pow2mask(tw) : -1, tmask_v = tex ? pow2mask(th) : -1;
     const bool tex_edge = sUseAlpha && rs->shader && rs->shader->cc.opt_texture_edge;
     const bool ztest = use_z && rs->depth_test;
     /* Magnified-only bilinear (device round 12, fixed round 13): the 4-tap
@@ -3929,7 +3999,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const bool rgb_tex = tex && rs->shader && rs->shader->rgb_tex, rgb_in = !rs->shader || rs->shader->rgb_in || rs->force_in;
     const bool a_tex = tex && rs->shader && rs->shader->a_tex, a_in = !rs->shader || rs->shader->a_in || rs->force_in;
     const bool rgb_texa = rs->shader && rs->shader->rgb_texa;
-    const void *texpx = tex ? tex->px : NULL; const bool t16 = tex && tex->is16;
+    const void *texpx = !tex ? NULL : pad ? tex->pad : tex->px; const bool t16 = tex && tex->is16;
     /* Flat shade (one vertex colour) skips the per-pixel colour stepping. */
     const bool flat = v0->r == v1->r && v1->r == v2->r && v0->g == v1->g && v1->g == v2->g &&
                       v0->b == v1->b && v1->b == v2->b && v0->a == v1->a && v1->a == v2->a;
@@ -3992,7 +4062,6 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const int zbias = rs->zdecal ? gfx_soft_decal_bias() : 0; const bool dmask = rs->depth_mask, texadd = rs->tex_add;
     const bool texlerp = rs->tex_lerp; const int lkr = rs->lerp_r, lkg = rs->lerp_g, lkb = rs->lerp_b;
     const bool cm_mod = rgb_tex && rgb_in && !texlerp && !texadd && !rgb_texa; /* texture x shade: see SPAN_LOOP_CM */
-    int tw = tex ? tex->w : 0, th = tex ? tex->h : 0; /* per span with mips */
     const int ws = tex ? tex->wrap_s : 0, wt = tex ? tex->wrap_t : 0;
     /* Mipmaps (see build_mips): perspective 3D, opaque or blended (the file select's
      * folders and crests blend); tagged HUD and menus keep the full image. The level is
@@ -4027,7 +4096,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const void *const px_l0 = texpx;
     const int tw_l0 = mip ? tex->mw : tw, th_l0 = mip ? tex->mh : th;
     const int tmu_l0 = mip ? pow2mask(tex->mw) : tmask_u, tmv_l0 = mip ? pow2mask(tex->mh) : tmask_v;
-    float su = (float)tw, sv = (float)th; /* texels per unit u/v at this span's level: the full image's, halved per level */
+    float su = tex ? (float)tex->w : 0.0f, sv = tex ? (float)tex->h : 0.0f; /* texels per unit u/v at this span's level: the full image's, halved per level */
     const bool bilin_l0 = use_bilin;
     const bool tbil = nlod && bilin_l0; /* LAMBO_MIPLOD: a two-level span filters both levels (tribil_texel) */
     if (sLodFast < 0) { const char *e = getenv("LAMBO_LODFAST"); sLodFast = !(e && e[0] == '0'); }
@@ -4070,21 +4139,21 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const bool hotvk = sHotRow && vk && (!sUseAlpha || (sVkaNeon && !cvg_nb)) && rgb_tex && sVkNeon && sMipNeon && !gtex;
     /* LAMBO_LEANNOZ (2026-10-01): hot_row's case without the depth test -- raster_tri's spans called
      * cm_bilin_span_neon_noz, or the scalar loops for the nearest and two-level mip texels -- through the lean rows,
-     * when both axes repeat on a power of two (every span then takes their inline loops: no fallback needed) */
+     * and the clamped or odd-sized textures' spans through the span functions over a row of the farthest depth (kFarZ) */
     if (sLeanNoz < 0) { const char *e = getenv("LAMBO_LEANNOZ"); sLeanNoz = !(e && e[0] == '0'); }
     const bool hotnoz = sLeanNoz && sLeanRow && sHotRow && tex && !ztest && cm_mod && !vk && !sUseAlpha && !rs->ui_mode &&
-                        sCmNeon && sMipNeon && !gtex && ws == WRAP_REPEAT && wt == WRAP_REPEAT && tmu_l0 >= 0 && tmv_l0 >= 0;
+                        sCmNeon && sMipNeon && !gtex;
     /* LAMBO_LEANBLEND (2026-10-01): the blended texture x shade rows (explosions and smoke, cut-outs at a distance) --
      * raster_tri's spans called the span skip and cm_bilin_blend_span_neon / cm_mip_blend_span_neon a span */
     if (sLeanBlend < 0) { const char *e = getenv("LAMBO_LEANBLEND"); sLeanBlend = !(e && e[0] == '0'); }
     if (sLeanNp2 < 0) { const char *e = getenv("LAMBO_LEANNP2"); sLeanNp2 = !(e && e[0] == '0'); }
     if (sLeanAsm < 0) { const char *e = getenv("LAMBO_LEANASM"); sLeanAsm = e && e[0] == '1'; } /* default off (t6 Bench) */
     if (sCmbNeon < 0) { const char *e = getenv("LAMBO_CMBNEON"); sCmbNeon = !(e && e[0] == '0'); }
-    const bool hotblend = sLeanBlend && sLeanRow && sHotRow && tex && ztest && cm_mod && !vk && sUseAlpha && !cvg_nb &&
+    const bool hotblend = sLeanBlend && sLeanRow && sHotRow && tex && cm_mod && !vk && sUseAlpha && !cvg_nb &&
                           !rs->ui_mode && sCmNeon && sMipNeon && sCmbNeon && !gtex;
     HotTri ht;
     if (hotrow || hotvk || hotnoz || hotblend) {
-        ht.fbuf = fbuf; ht.zb = zb; ht.zbias = zbias; ht.dmask = dmask; ht.persp = persp; ht.mip = mip; ht.t16 = t16;
+        ht.fbuf = fbuf; ht.zb = zb; ht.zbias = zbias; ht.dmask = dmask && ztest; ht.persp = persp; ht.mip = mip; ht.t16 = t16;
         ht.bilin_l0 = bilin_l0; ht.tbil = tbil; ht.nlod = nlod; ht.lodfast = lodfast;
         if (sTbilPair < 0) { const char *e = getenv("LAMBO_TBILPAIR"); sTbilPair = !(e && e[0] == '0'); }
         if (sBilPair < 0) { const char *e = getenv("LAMBO_BILPAIR"); sBilPair = !(e && e[0] == '0'); }
@@ -4107,6 +4176,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
         if (sZSkip < 0) { const char *e = getenv("LAMBO_ZSKIP"); sZSkip = !(e && e[0] == '0'); }
         ht.dp = (float32x4_t){ uwdx, vwdx, swdx, zdx }; ht.dc = (float32x4_t){ cbdx, cgdx, crdx, cadx };
         ht.dk = (float32x4_t){ ckbdx, ckgdx, ckrdx, ckadx };
+        ht.pend = rs->def_op == DEF_OP_RESOLVE ? sPend : NULL; ht.pend_id = rs->def_id;
         ht.zsk = sZSkip > 0 && ztest ? 4 : 0; /* LAMBO_ZSKIP: depth-tested rows only */
     }
 #endif
@@ -4800,6 +4870,7 @@ static void rs_load(const RastState *r) {
 /* the globals' state as the state this thread draws with */
 static void rs_now(void) {
     rs_save(&sRsNow);
+    if (!sTexOverride) tex_pad(&sTex[sBoundTex[0]]);
     sRsNow.tex = sTexOverride ? sTexOverride : &sTex[sBoundTex[0]]; sRsNow.tex_id = sBoundTex[0];
     sRsNow.fb = sFB; sRsNow.zb = sZB; sRsNow.w = sW; sRsNow.h = sH;
     sRsNow.def_op = sDefOp; sRsNow.def_id = sDefId;
@@ -4817,7 +4888,6 @@ static int sDefN SAVESTATE_EXCLUDE, sDefVtxN SAVESTATE_EXCLUDE;
 static size_t sDefTexN SAVESTATE_EXCLUDE;
 static SoftVtx sDefVtx[DEF_VTX] SAVESTATE_EXCLUDE;
 static uint8_t *sDefTex SAVESTATE_EXCLUDE;      /* DEF_TEXB bytes */
-static uint8_t *sPend SAVESTATE_EXCLUDE;        /* per pixel of the deferring target: pending batch + 1, 0 = none */
 static uint8_t *sPendRow SAVESTATE_EXCLUDE;     /* per row: bit k = maybe pending for batch k */
 static uint8_t *sCovRow SAVESTATE_EXCLUDE;      /* per row: 1 = a cover or a second batch's mark touched it */
 bool gfx_soft_depth_written SAVESTATE_EXCLUDE;  /* a depth-writing batch drew since the frame's depth clear */
@@ -5062,6 +5132,7 @@ static bool def_buffers(void) {
 /* A copy of texture t (its image and every mip level) in sDefTex; false = no room. */
 static bool def_copy_tex(const SoftTex *t, SoftTex *out) {
     *out = *t;
+    out->pad = NULL; out->pad_done = true;
     if (!t->valid || !t->px) return true;
     const size_t bpp = t->is16 ? 2u : 4u;
     const void *src[8]; size_t bytes[8]; int n = 0;
@@ -5794,6 +5865,13 @@ uint32_t *gfx_soft_get_framebuffer(int *w, int *h) { PEND_FLUSH(); fq_drain(); i
  * VI's gamma on (gfx_vi_gamma, set at each retrace). The frame buffer itself stays linear: the game's colour
  * image is loaded from and stored to it. */
 int gfx_vi_gamma SAVESTATE_EXCLUDE;
+/* the table for a caller that corrects the picture itself (gfx_sdl12.c's present thread); NULL: gamma off */
+const uint8_t *gfx_soft_gamma_lut(void) {
+    static uint8_t lut[256] SAVESTATE_EXCLUDE;
+    if (!gfx_vi_gamma) return NULL;
+    if (lut[255] == 0) vi_gamma_build(lut);
+    return lut;
+}
 const uint32_t *gfx_soft_display(const uint32_t *fb, int w, int h) {
     static uint32_t *out SAVESTATE_EXCLUDE;
     static size_t cap SAVESTATE_EXCLUDE;
@@ -5841,6 +5919,17 @@ void gfx_soft_cimg_load(uint32_t addr, int width) {
         uint32_t *d = sNatFB + (size_t)y * sNatW;
         const uint32_t row = addr + (uint32_t)(y * width) * 2;
         int x = 0;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+        if ((row & 3) == 0)
+            for (; x + 8 <= w; x += 8) { /* the loop below, eight pixels at a time */
+                const uint16x8_t v = vrev32q_u16(vld1q_u16((const uint16_t *)hh_xa(row + 2 * x)));
+                uint8x8x4_t c;
+                c.val[2] = vshrn_n_u16(v, 8); c.val[1] = vshrn_n_u16(v, 3); c.val[0] = vmovn_u16(vshlq_n_u16(v, 2));
+                for (int k = 0; k < 3; k++) c.val[k] = vsri_n_u8(c.val[k], c.val[k], 5);
+                c.val[3] = vdup_n_u8(0xFF);
+                vst4_u8((uint8_t *)(d + x), c);
+            }
+#endif
         if (((row) & 3) == 0) {
             const uint32_t *wp = (const uint32_t *)hh_xa(row);
             for (; x + 1 < w; x += 2) {
@@ -5878,7 +5967,18 @@ void gfx_soft_cimg_store(uint32_t addr, int width) {
     for (int y = 0; y < sNatH; y++) {
         const uint32_t *sp = sNatFB + (size_t)y * sNatW;
         const uint32_t row = addr + (uint32_t)(y * width) * 2;
-        for (int x = 0; x < w; x++) {
+        int x = 0;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+        if ((row & 3) == 0)
+            for (; x + 8 <= w; x += 8) {
+                const uint8x8x4_t c = vld4_u8((const uint8_t *)(sp + x));
+                uint16x8_t v = vshll_n_u8(c.val[2], 8);
+                v = vsriq_n_u16(v, vshll_n_u8(c.val[1], 8), 5);
+                v = vsriq_n_u16(v, vshll_n_u8(c.val[0], 8), 10);
+                vst1q_u16((uint16_t *)hh_xa(row + 2 * x), vrev32q_u16(vorrq_u16(v, vdupq_n_u16(1))));
+            }
+#endif
+        for (; x < w; x++) {
             const uint32_t c = sp[x];
             hh_wr16(row + 2 * x, (uint16_t)(((c >> 19) & 31) << 11 | ((c >> 11) & 31) << 6 | ((c >> 3) & 31) << 1 | 1));
         }
@@ -6485,6 +6585,7 @@ bool gfx_soft_blend_textures(uint32_t dst, uint32_t id0, uint32_t id1, int W, in
     if (!t0->valid || !t1->valid || W <= 0 || H <= 0 || W * H > 256 * 256) return false;
     uint32_t *out;
     sTexGen[dst]++; /* rewritten, possibly in place: box row cache key */
+    sTex[dst].pad = NULL; sTex[dst].pad_done = true; /* no copy of texels that change every frame */
     if (sTex[dst].valid && !sTex[dst].is16 && sTex[dst].w == W && sTex[dst].h == H) {
         out = (uint32_t *)sTex[dst].px;
     } else {
