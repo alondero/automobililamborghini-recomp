@@ -23,7 +23,7 @@ hand-rolling the launch + taskkill dance.
 
 ```python
 import sys
-sys.path.insert(0, r'F:\src\automobililamborghini-recomp\tools\emu_instrumentation')
+sys.path.insert(0, 'tools/emu_instrumentation')  # run from the repository root
 from ares_session import ares_session
 
 with ares_session(port=9150) as c:
