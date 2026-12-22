@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "fb87dc6a25128cacfb34f6cc4233d37c87d69dbc404cd29c8fbc965a3f0e24c1",
+  "input_sha256": "dda4aa0fe1af7b3ad0fe52da23e062048dd8bc9a0f37eb3cfb35f560c76216e0",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -34,7 +34,7 @@
         "src/lambo_wdc_scene_lists.h": 1,
         "src/lambo_wdc_track.cpp": 4,
         "src/libultra_stubs.c": 2,
-        "src/stub_renderer.cpp": 5
+        "src/stub_renderer.cpp": 6
       },
       "status": "candidate",
       "candidates": [
@@ -165,8 +165,7 @@
     {
       "usa": "0x800024F8",
       "uses": {
-        "src/main.cpp": 1,
-        "src/register_overlays.cpp": 1
+        "src/main.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -188,27 +187,10 @@
       "candidates": []
     },
     {
-      "usa": "0x80005A24",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x80008558",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
       "usa": "0x80009AC0",
       "uses": {
         "src/lambo_rt_shadows.cpp": 1,
-        "src/lambo_scene_seams.cpp": 1,
-        "src/register_overlays.cpp": 1
+        "src/lambo_scene_seams.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -230,14 +212,6 @@
       "candidates": []
     },
     {
-      "usa": "0x80011370",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
       "usa": "0x800159FC",
       "uses": {
         "src/lambo_rt_shadows.cpp": 1
@@ -246,135 +220,7 @@
       "candidates": []
     },
     {
-      "usa": "0x800164C4",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x80019120",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8001E01C",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8002562C",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x80027650",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8002A294",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8002C77C",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x80031850",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8003816C",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8003E80C",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8003E96C",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x80041670",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x80041BD4",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8004FC60",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8005A084",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
       "usa": "0x80069CB4",
-      "uses": {
-        "src/register_overlays.cpp": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x8006A870",
       "uses": {
         "src/register_overlays.cpp": 1
       },
@@ -796,7 +642,7 @@
       "usa": "0x80098560",
       "uses": {
         "src/lambo_harness_report.cpp": 1,
-        "src/stub_renderer.cpp": 1
+        "src/stub_renderer.cpp": 2
       },
       "status": "candidate",
       "candidates": [

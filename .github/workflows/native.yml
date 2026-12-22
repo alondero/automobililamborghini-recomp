@@ -20,6 +20,25 @@ jobs:
           python-version: "3.13"
       - run: python tools/check_expected_submodule_pins.py
 
+  windows-crash:
+    # The crash handler is Win32-only, so the Linux job can only skip its test.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the runtime headers
+        shell: bash
+        run: |
+          git submodule update --init --depth 1 lib/N64ModernRuntime
+          git -C lib/N64ModernRuntime submodule update --init --depth 1 N64Recomp
+      - name: Build and run the crash handler test
+        shell: bash
+        run: |
+          runtime=lib/N64ModernRuntime
+          g++ -std=c++20 -Isrc -I$runtime/ultramodern/include -I$runtime/librecomp/include \
+            -I$runtime/N64Recomp/include tests/test_crash_whitelist.cpp src/lambo_crash.cpp src/lambo_log.cpp \
+            -static -ldbghelp -o test_crash_whitelist.exe
+          ./test_crash_whitelist.exe
+
   native:
     runs-on: ubuntu-latest
     steps:

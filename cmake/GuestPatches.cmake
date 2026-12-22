@@ -16,24 +16,15 @@ if(ANDROID)
 else()
     set(LAMBO_GUEST_RECOMPILER "$<TARGET_FILE:N64RecompCLI>")
 endif()
+# Every guest C file is part of the patch; a new one needs no edit here.
+file(GLOB LAMBO_GUEST_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/guest/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/guest/*.h")
 add_custom_command(
     OUTPUT "${LAMBO_GUEST_DIR}/guest_patches.c" "${LAMBO_GUEST_DIR}/guest_patch_data.inc"
         "${LAMBO_GUEST_DIR}/recomp_overlays.inl" "${LAMBO_GUEST_DIR}/funcs.h"
     COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_guest_patches.py"
         --output "${LAMBO_GUEST_DIR}" --recompiler "${LAMBO_GUEST_RECOMPILER}" ${LAMBO_GUEST_TOOL_ARGS}
-    DEPENDS scripts/build_guest_patches.py guest/pit_stop.c guest/pit_stop.h guest/vehicle_select.c
-        guest/menu_input.c guest/menu_input.h guest/menu_items.c
-        guest/native_options.c guest/native_options.h guest/option_ids.h
-        guest/vehicle_update.c guest/vehicle_update.h
-        guest/race_ai.c guest/race_ai.h
-        guest/scene_builder.c guest/scene_builder.h
-        guest/hud_dispatch.c guest/hud_dispatch.h guest/hud_anchor.h
-        guest/game_flow.c guest/game_flow.h guest/flow_seam.h
-        guest/vehicle_physics.c guest/vehicle_physics.h
-        guest/race_world.h guest/race_seam.h guest/race_camera.c guest/race_setup.c
-        guest/wall_collision.c guest/engine_update.c guest/track_triggers.c
-        guest/object_spawn.c guest/vehicle_motion.c guest/pace_control.c
-        guest/route_progress.c guest/menu_screens.c
+    DEPENDS scripts/build_guest_patches.py ${LAMBO_GUEST_SOURCES}
         guest/patches.ld guest/symbols.ld lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
     VERBATIM)
 add_library(GuestPatches STATIC "${LAMBO_GUEST_DIR}/guest_patches.c")
@@ -133,7 +124,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
             DEPENDS tests/build_race_core_reference.py scripts/race_field_patches.py
                 "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
             VERBATIM)
-        set(target "lambo_${test}_parity_tests")
+        set(target lambo_${test}_parity_tests)
         add_executable(${target} "tests/test_${test}_parity.cpp" "${reference}/reference.c" ${CORE_SOURCES})
         target_include_directories(${target} PRIVATE src "${LAMBO_GUEST_DIR}" "${reference}"
             "${N64MR}/N64Recomp/include")

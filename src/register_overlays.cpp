@@ -14,6 +14,7 @@
 #include <vector>
 #include "lambo_mod_patch_guards.inc"
 #include "lambo_guest_calls.h"
+#include "lambo_guest_replacements.inc"
 
 #ifndef ARRLEN
 #define ARRLEN(x) (sizeof(x) / sizeof((x)[0]))
@@ -36,30 +37,8 @@ void register_overlays() {
         // The ROM generator omits source replacements. Keep their original
         // entry addresses in the base table for indirect calls and mod lookup.
         // Nonzero size lets the runtime redirect hooks to our compiled patch
-        // bytes instead of regenerating the unmodified ROM handler.
-        const FuncEntry replacements[] = {
-            {func_8006B470, 0x8006a870u, 0x1604},
-            {func_8003F40C, 0x8003e80cu, 0x158},
-            {func_8003F56C, 0x8003e96cu, 0x158},
-            {func_800427D4, 0x80041bd4u, 0x1078},
-            {func_80019D20, 0x80019120u, 0x4efc},
-            {func_8002D37C, 0x8002c77cu, 0x45dc},
-            {func_8000A6C0, 0x80009ac0u, 0x49a8},
-            {func_80050860, 0x8004fc60u, 0x3dec},
-            {func_800030F8, 0x800024f8u, 0x2f20},
-            {func_8001EC1C, 0x8001e01cu, 0x6aa4},
-            {func_80042270, 0x80041670u, 0x564},
-            {func_80032450, 0x80031850u, 0x4404},
-            {boot_pad_apply_calibration, 0x80005a24u, 0x27e4},
-            {func_8005AC84, 0x8005a084u, 0x39dc},
-            {func_8002622C, 0x8002562cu, 0x1e50},
-            {func_8002AE94, 0x8002a294u, 0x24e8},
-            {func_80011F70, 0x80011370u, 0xf0c},
-            {func_800170C4, 0x800164c4u, 0x2c58},
-            {func_80009158, 0x80008558u, 0x13c8},
-            {func_80028250, 0x80027650u, 0x1b7c},
-            {func_80038D6C, 0x8003816cu, 0x4018},
-        };
+        // bytes instead of regenerating the unmodified ROM handler. The table
+        // is generated from decompilation.toml.
         // Native services that guest source calls. Regenerating a hooked guest
         // body resolves its calls through this table, so each needs an entry.
         // Zero size keeps the ROM body from being regenerated over the native.
@@ -73,7 +52,7 @@ void register_overlays() {
             base_functions[i].push_back(entry);
             return true;
         };
-        for (const auto& replacement : replacements) add_entry(replacement);
+        for (const auto& replacement : guest_replacements) add_entry(replacement);
         for (const auto& native : native_overrides) {
             // Ordinary mod replacements of a native report a conflict.
             if (add_entry(native)) patched_functions[i].push_back(base_functions[i].back());

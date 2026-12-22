@@ -483,6 +483,17 @@ if(BUILD_TESTING)
     target_link_libraries(lambo_controller_pak_storage_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_controller_pak_batched_storage COMMAND lambo_controller_pak_storage_tests)
 
+    add_executable(lambo_pak_storage_property_tests
+        tests/test_pak_storage_properties.cpp
+        src/lambo_pak_storage.cpp
+        src/lambo_pak_io.c
+        src/lambo_log.cpp
+    )
+    target_include_directories(lambo_pak_storage_property_tests PRIVATE src)
+    target_compile_definitions(lambo_pak_storage_property_tests PRIVATE LAMBO_PAK_STORAGE_TESTING=1)
+    target_link_libraries(lambo_pak_storage_property_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_pak_storage_properties COMMAND lambo_pak_storage_property_tests)
+
     add_executable(lambo_crash_symbols_tests
         tests/test_crash_symbols.cpp
         src/lambo_crash.cpp
@@ -501,6 +512,23 @@ if(BUILD_TESTING)
     add_test(NAME lambo_crash_symbols
         COMMAND lambo_crash_symbols_tests
             ${CMAKE_CURRENT_SOURCE_DIR}/lamborghini.syms.toml)
+
+    add_executable(lambo_gpu_advisory_tests
+        tests/test_gpu_advisory.cpp
+        src/lambo_gpu_advisory.cpp
+    )
+    add_test(NAME lambo_gpu_advisory COMMAND lambo_gpu_advisory_tests)
+
+    # Win32-only exception handler. Other platforms report it as skipped.
+    add_executable(lambo_crash_whitelist_tests tests/test_crash_whitelist.cpp)
+    if(WIN32)
+        target_sources(lambo_crash_whitelist_tests PRIVATE src/lambo_crash.cpp src/lambo_log.cpp)
+        target_include_directories(lambo_crash_whitelist_tests PRIVATE
+            ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include ${N64MR}/ultramodern/include)
+        target_link_libraries(lambo_crash_whitelist_tests PRIVATE dbghelp)
+    endif()
+    add_test(NAME lambo_crash_whitelist COMMAND lambo_crash_whitelist_tests)
+    set_tests_properties(lambo_crash_whitelist PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(lambo_startup_tests
         tests/test_startup.cpp
@@ -689,21 +717,18 @@ if(BUILD_TESTING)
     add_test(NAME lambo_car_card_rom
         COMMAND ${LAMBO_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_car_card_rom.py)
     add_test(NAME lambo_frontend_assets
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_frontend_assets.py ${CMAKE_CURRENT_SOURCE_DIR})
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_frontend_assets.py)
     add_test(NAME lambo_quit_path
         COMMAND ${LAMBO_PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_quit_path.py
-            ${CMAKE_CURRENT_SOURCE_DIR}
     )
     add_test(NAME lambo_frontend_frame_pump_wiring
         COMMAND ${LAMBO_PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_frame_pump_wiring.py
-            ${CMAKE_CURRENT_SOURCE_DIR}
     )
     add_test(NAME lambo_config_graphics_snapshot_locking
         COMMAND ${LAMBO_PYTHON_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_graphics_snapshot_locking.py
-            ${CMAKE_CURRENT_SOURCE_DIR}
     )
     add_test(NAME lambo_game_scenario_runner
         COMMAND ${LAMBO_PYTHON_EXECUTABLE}
@@ -877,10 +902,10 @@ endif()
 
 if(BUILD_TESTING)
     # Each audio test links the real sink against its own SDL fakes.
-    function(lambo_add_audio_test stem test_name)
+    function(lambo_add_audio_test stem source test_name)
         set(target lambo_audio_${stem}_tests)
         add_executable(${target}
-            tests/test_audio_${stem}.cpp
+            ${source}
             src/lambo_audio.cpp
             src/lambo_engine_audio.cpp
             src/lambo_log.cpp
@@ -901,8 +926,8 @@ if(BUILD_TESTING)
         target_link_libraries(${target} PRIVATE Threads::Threads)
         add_test(NAME ${test_name} COMMAND ${target})
     endfunction()
-    lambo_add_audio_test(recovery lambo_audio_recovers_from_device_failures)
-    lambo_add_audio_test(locking lambo_audio_lock_scopes)
+    lambo_add_audio_test(recovery tests/test_audio_recovery.cpp lambo_audio_recovers_from_device_failures)
+    lambo_add_audio_test(locking tests/test_audio_locking.cpp lambo_audio_lock_scopes)
 
     add_executable(lambo_frame_pump_tests tests/test_frame_pump.cpp)
     target_include_directories(lambo_frame_pump_tests PRIVATE
@@ -1103,7 +1128,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             ${CMAKE_CURRENT_SOURCE_DIR}/lamborghini.syms.toml ${LAMBO_MOD_GUARDS}
         DEPENDS scripts/gen_mod_patch_guards.py lamborghini.us.toml lamborghini.syms.toml
         VERBATIM)
-    target_sources(lamborghini_modern PRIVATE ${LAMBO_MOD_GUARDS})
+    set(LAMBO_GUEST_REPLACEMENTS ${CMAKE_CURRENT_BINARY_DIR}/generated/lambo_guest_replacements.inc)
+    add_custom_command(OUTPUT ${LAMBO_GUEST_REPLACEMENTS}
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/guest_replacements.py
+            ${LAMBO_GUEST_REPLACEMENTS}
+        DEPENDS scripts/guest_replacements.py decompilation.toml lamborghini.syms.toml
+        VERBATIM)
+    target_sources(lamborghini_modern PRIVATE ${LAMBO_MOD_GUARDS} ${LAMBO_GUEST_REPLACEMENTS})
     target_include_directories(lamborghini_modern PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
     target_compile_definitions(lamborghini_modern PRIVATE

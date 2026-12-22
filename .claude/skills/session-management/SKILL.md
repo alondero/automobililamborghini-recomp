@@ -8,7 +8,7 @@ End-of-session workflow: summarize changes, validate, and prepare the hand-off.
 
 ## Workflow
 1.  **Summarize changes:** `git diff --stat HEAD` to identify modified files.
-2.  **Validate:** run the tests and record the result.
+2.  **Validate:** run `python tools/verify.py` and record the result, including what it lists as not run.
 3.  **Context review:** read the current `nextsessionprompt.md` (backlog lives in GitHub issues).
 4.  **User input:** ask "What should the next session start with, and any blockers to capture?"
 5.  **Update docs:**

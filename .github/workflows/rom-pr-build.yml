@@ -67,6 +67,22 @@ jobs:
           ctest --test-dir build --output-on-failure --no-tests=error
           python tools/run_runtime_acceptance.py --headless
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run the ROM-backed host tests
+        # The public host job must skip these. Only checks that need another
+        # cartridge or the Android NDK may skip here.
+        run: |
+          python -m pip install -r tools/requirements.txt
+          python -c "from scripts.build_android import fetch_dependency; fetch_dependency('SDL')"
+          python tools/run_host_tests.py --allow-skip 'Japan|both verified cartridges|WDC|NDK'
+
+      - name: Capture the options menu
+        id: feature_evidence
+        run: python tools/show_feature.py options-menu
+
       - name: Remove ROM before packaging
         if: always()
         run: rm -f "$ROM_FILENAME"
@@ -88,6 +104,15 @@ jobs:
             echo "::error::Packaging aborted — raw ROM entered the validation artifact."
             exit 1
           fi
+
+      - name: Upload feature evidence
+        if: always() && steps.feature_evidence.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feature-evidence
+          path: artifacts/features/**/evidence.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload validation artifact
         uses: actions/upload-artifact@v4

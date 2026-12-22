@@ -11,7 +11,7 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[1]
 IGNORED_MARKDOWN_PARTS = {
     ".git",
-    ".claude",
+    "worktrees",
     ".venv",
     "build",
     "build-android",
@@ -153,7 +153,8 @@ def check_scripts(errors: list[str]) -> None:
         for line_number, line in enumerate(text.splitlines(), 1):
             for match in SCRIPT_REFERENCE.finditer(line):
                 target = next(group for group in match.groups() if group)
-                if not (ROOT / target).is_file():
+                # A skill names its own scripts relative to itself.
+                if not (ROOT / target).is_file() and not (path.parent / target).is_file():
                     report(errors, path, line_number, f"missing referenced script: {target}")
 
 

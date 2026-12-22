@@ -33,16 +33,14 @@ def build(output, recompiler, clang="clang", linker="ld.lld", distro=None, zig=N
     # Zig's target features override Clang's -m flags, including odd FPR use.
     cpu = "mips2+noabicalls+nooddspreg" if zig else "mips2"
     objects = []
-    for source in ("pit_stop", "vehicle_select", "menu_input", "menu_items", "native_options", "vehicle_update", "race_ai", "scene_builder", "hud_dispatch", "game_flow", "vehicle_physics",
-                   "engine_update", "track_triggers", "wall_collision", "race_camera", "race_setup",
-                   "object_spawn", "pace_control", "route_progress", "vehicle_motion", "menu_screens"):
-        obj = output / f"{source}.o"
+    for source in sorted((ROOT / "guest").glob("*.c")):
+        obj = output / f"{source.stem}.o"
         objects.append(path(obj))
         run_tool(clang, ["-target", "mips-freestanding" if zig else "mips", f"-mcpu={cpu}", "-mabi=32", "-O2", "-G0",
         "-mno-abicalls", "-mno-odd-spreg", "-mno-check-zero-division", "-fno-pic",
         "-ffreestanding", "-fno-builtin", "-fno-strict-aliasing", "-ffp-contract=off",
         "-fno-jump-tables", "-Wall", "-Wextra", "-Werror", "-c",
-        path(ROOT / f"guest/{source}.c"), "-o", path(obj)])
+        path(source), "-o", path(obj)])
     run_tool(linker, ["-nostdlib", "-T", path(ROOT / "guest/patches.ld"),
         "-T", path(ROOT / "guest/symbols.ld"), "--emit-relocs",
         "--unresolved-symbols=ignore-all", "-e", "0", *objects, "-o", path(elf)])

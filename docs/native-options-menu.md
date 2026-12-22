@@ -129,10 +129,12 @@ row to a page. A page holds five rows.
 
 ~~~text
 ctest --test-dir build -R "lambo_(menu_items_parity|menu_input_parity|native_options)"
-python tools/run_game_scenario.py scenarios/native-options-walk.json
+python tools/show_feature.py options-menu
 ~~~
 
 The scenario opens every port screen from a replay without a window, changes
-settings and checks the logged results. It does not check the picture.
+settings and checks the logged results. It fails if a screen was never drawn, and
+saves one frame of each as `evidence.png` for review. The frames come from the
+software reference renderer, not RT64. Nothing compares them automatically.
 
 The Japanese ROM and the Miyoo build keep their original menus.

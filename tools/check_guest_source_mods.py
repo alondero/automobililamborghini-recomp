@@ -5,7 +5,11 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from guest_replacements import mod_fixture_symbols  # noqa: E402
 
 PASS = "[guest-source-smoke] original calls, entry/return hooks and setting helper passed"
 RACE_PASS = "[guest-source-smoke] active race updater entry/return passed"
@@ -30,7 +34,7 @@ def main():
         parser.error("Use an executable without portable.txt to keep the test profile isolated")
     args.output.mkdir(parents=True, exist_ok=True)
     failed = False
-    for variant in ["hooks", "menus", "func_8003F40C", "func_8003F56C", "func_800427D4", "func_80019D20", "func_8002D37C", "func_8000A6C0", "func_80050860", "func_800030F8", "func_8001EC1C", "func_80042270", "func_80032450", "boot_pad_apply_calibration", "func_8005AC84", "func_8002622C", "func_8002AE94", "func_80011F70", "func_800170C4", "func_80009158", "func_80028250", "func_80038D6C"]:
+    for variant in ["hooks", "menus", *mod_fixture_symbols()]:
         with tempfile.TemporaryDirectory(prefix="lambo-guest-source-") as directory:
             root = Path(directory)
             profile = root / "LamborghiniRecomp"

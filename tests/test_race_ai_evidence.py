@@ -43,8 +43,6 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertIn("void lambo_ai_maneuver_cap_query(uint8_t*, recomp_context*);", calls)
         patches = (ROOT / "src/lambo_guest_patches.cpp").read_text(encoding="utf-8")
         self.assertIn("{0x8f000014, lambo_ai_maneuver_cap_query}", patches)
-        build = (ROOT / "scripts/build_guest_patches.py").read_text(encoding="utf-8")
-        self.assertIn('"race_ai"', build)
 
 
 @unittest.skipUnless(ROM.exists(), "USA ROM not present")

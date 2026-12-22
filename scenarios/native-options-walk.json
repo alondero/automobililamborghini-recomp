@@ -9,7 +9,13 @@
     "start_delay": 0,
     "exit_on_end": true
   },
+  "capture": {
+    "path": "options.bmp",
+    "state": 6,
+    "menu_screens": [32, 33, 34, 35, 36]
+  },
   "expect": {
+    "capture": true,
     "max_state_at_least": 6,
     "replay_complete": true,
     "min_swaps": 600,

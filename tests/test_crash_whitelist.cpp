@@ -4,13 +4,8 @@
 // through recompiled frames), while a genuine CPU fault in recompiled code must
 // still produce the crash banner and exit(1).
 //
-// Windows-only (the VEH is Win32-only). Compile and run from the repo root with
-// the host compiler -- no ROM build needed:
-//   g++ -O0 -Ilib/N64ModernRuntime/ultramodern/include \
-//       -Ilib/N64ModernRuntime/librecomp/include \
-//       -Ilib/N64ModernRuntime/N64Recomp/include \
-//       tests/test_crash_whitelist.cpp src/lambo_crash.cpp \
-//       -o test_crash_whitelist && ./test_crash_whitelist
+// Windows-only (the VEH is Win32-only). CTest runs it as lambo_crash_whitelist;
+// the windows-crash job in .github/workflows/native.yml runs it on every push.
 //
 // The handler _Exit(1)s on a (perceived) crash, so each scenario runs in a
 // child process: the no-arg driver spawns itself with a mode argument and
@@ -20,7 +15,7 @@
 #include <cstdio>
 int main(void) {
     std::fprintf(stderr, "SKIP: Win32-only test (VEH whitelist)\n");
-    return 0;
+    return 77;  // CTest SKIP_RETURN_CODE
 }
 #else
 

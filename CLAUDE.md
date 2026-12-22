@@ -28,21 +28,17 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
   renderer behavior in a reviewable patch and compare it with upstream.
 - Player documentation uses short sentences and avoids internal terms unless
   they are needed to solve a player problem.
-- Some checked-in files mix CRLF and LF line endings; `src/lambo_config.h` is
-  one. After editing such a file, confirm the rest of it was not rewritten by
-  running `git diff --ignore-all-space --stat <file>` and expecting only your
-  own lines to differ.
 - AI tools may help draft code and reasoning. The source, tests, and reviewed
   pull request are the project record.
 
 ## Verification
 
-Run the smallest relevant test. For documentation changes, run:
+Run the smallest relevant test while working. Before every push, run the same
+gate as CI (about 30 seconds, no ROM or build needed):
 
 ~~~text
-python tools/check_docs.py
-python -m unittest discover tests
-python tools/check_branch.py --base origin/main --worktree
+python -m pip install -r tools/requirements.txt
+python tools/verify.py
 ~~~
 
 Do not claim a build, game run, visual check, or reference-project playthrough

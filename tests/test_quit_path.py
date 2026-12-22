@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 
-import sys
+import unittest
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 try:  # unittest discovery imports this as tests.test_quit_path
     from tests.source_text import function_body, strip_non_code
@@ -14,9 +16,13 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def main() -> None:
-    root = Path(sys.argv[1]).resolve()
-    source = (root / "src" / "main.cpp").read_text(encoding="utf-8")
+class QuitPathTests(unittest.TestCase):
+    def test_window_close_uses_the_immediate_exit(self):
+        check_quit_path()
+
+
+def check_quit_path() -> None:
+    source = (ROOT / "src" / "main.cpp").read_text(encoding="utf-8")
     exit_body = function_body(source, "static void application_exit_success()")
 
     # This function runs on librecomp's primary thread while RT64 can still invoke
@@ -38,7 +44,7 @@ def main() -> None:
 
     # Port-owned header/launcher callbacks must preserve patch 0017's shutdown
     # contract. Direct runtime quit bypasses the pump and tears down live threads.
-    frontend = (root / "src" / "ui" / "lambo_frontend.cpp").read_text(encoding="utf-8")
+    frontend = (ROOT / "src" / "ui" / "lambo_frontend.cpp").read_text(encoding="utf-8")
     require("ultramodern::quit(" not in strip_non_code(frontend),
             "frontend quit actions must post SDL_QUIT instead of tearing down the runtime")
     header = function_body(frontend, "void create_settings_header()")
@@ -47,4 +53,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

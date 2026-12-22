@@ -21,14 +21,14 @@ percent) with the PC port's own `[state] vi=N state=M` log. If they don't, your 
 counting is wrong, not the game.
 
 Usage:
-  "C:/Users/alond/AppData/Local/Programs/Python/Python313/python.exe" \
-    tools/emu_instrumentation/measure_ares_state_dwell.py [--port 9160] [--target-state 8] [--max-vi 8000]
+  python tools/emu_instrumentation/measure_ares_state_dwell.py [--port 9160] [--target-state 8] [--max-vi 8000]
 """
 import sys
 import time
 import argparse
+from pathlib import Path
 
-sys.path.insert(0, r'F:\src\automobililamborghini-recomp\tools\emu_instrumentation')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ares_session import ares_session
 
 STATE = 0x800CE6AC       # title/attract state-machine variable (halfword, big-endian)

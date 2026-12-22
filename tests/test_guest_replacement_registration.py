@@ -8,6 +8,8 @@ import re
 import tomllib
 import unittest
 
+from scripts import guest_replacements
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -19,17 +21,25 @@ class GuestReplacementRegistrationTests(unittest.TestCase):
         symbols = tomllib.loads((ROOT / "lamborghini.syms.toml").read_text(encoding="utf-8"))
         cls.layout = {f["name"]: (f["vram"], f["size"])
                       for section in symbols["section"] for f in section["functions"]}
-        source = (ROOT / "src/register_overlays.cpp").read_text(encoding="utf-8")
-        block = source[source.index("const FuncEntry replacements[] = {"):]
-        block = block[:block.index("};")]
-        cls.registered = {name: (int(vram, 16), int(size, 16)) for name, vram, size in
-                          re.findall(r"\{(\w+), (0x[0-9a-fA-F]+)u, (0x[0-9a-fA-F]+)\}", block)}
+        cls.entries = guest_replacements.table_entries(cls.replaced, symbols)
+        cls.registered = {name: (vram, size) for name, vram, size in cls.entries}
 
-    def test_base_table_lists_each_replacement_at_its_entry_and_size(self):
-        self.assertEqual(set(self.registered), set(self.replaced))
+    def test_generated_table_declares_and_lists_each_replacement(self):
+        text = guest_replacements.render(self.entries)
         for name in self.replaced:
+            vram, size = self.layout[name]
             with self.subTest(name=name):
-                self.assertEqual(self.registered[name], self.layout[name])
+                self.assertIn(f"void {name}(uint8_t*, recomp_context*);", text)
+                self.assertIn(f"{{{name}, 0x{vram:08x}u, 0x{size:x}}},", text)
+
+    def test_replacement_without_a_symbol_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "func_80000001"):
+            guest_replacements.table_entries(["func_80000001"], {"section": []})
+
+    def test_registration_uses_the_generated_table(self):
+        source = (ROOT / "src/register_overlays.cpp").read_text(encoding="utf-8")
+        self.assertIn('#include "lambo_guest_replacements.inc"', source)
+        self.assertIn(": guest_replacements) add_entry(", source)
 
     def test_every_service_called_by_guest_source_has_a_base_entry(self):
         # When a mod hooks a replacement, the runtime regenerates the compiled
@@ -54,24 +64,9 @@ class GuestReplacementRegistrationTests(unittest.TestCase):
         available = (set(self.layout) - ignored) | set(self.registered) | set(native)
         self.assertEqual(called - available, set())
 
-    def test_each_replacement_is_declared_for_the_registration_unit(self):
-        calls = (ROOT / "src/lambo_guest_calls.h").read_text(encoding="utf-8")
-        for name in self.replaced:
-            with self.subTest(name=name):
-                self.assertIn(f"void {name}(uint8_t*, recomp_context*);", calls)
-
-    def test_mod_fixtures_cover_each_replacement(self):
+    def test_mod_fixture_hooks_each_replacement(self):
         fixture = (ROOT / "tests/mods/guest_source/fixture.c").read_text(encoding="utf-8")
-        for script in ("scripts/build_guest_source_smoke.py", "tools/check_guest_source_mods.py"):
-            text = (ROOT / script).read_text(encoding="utf-8")
-            for name in self.replaced:
-                if name == "func_8006B470":
-                    continue  # The pit handler predates the fixture and has its own tests.
-                with self.subTest(script=script, name=name):
-                    self.assertIn(f'"{name}"', text)
-        for name in self.replaced:
-            if name == "func_8006B470":
-                continue
+        for name in guest_replacements.mod_fixture_symbols():
             with self.subTest(name=name):
                 self.assertRegex(fixture, rf"recomp_hook(\.|_return\.){name}\b|HOOK\({name},")
 

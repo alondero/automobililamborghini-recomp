@@ -88,7 +88,6 @@ class ReplacementWiringTests(unittest.TestCase):
     def test_sources_call_only_the_recorded_services(self):
         for symbol, (unit, _, _, calls) in UNITS.items():
             with self.subTest(symbol=symbol):
-                self.assertIn(f'"{unit}"', read("scripts/build_guest_patches.py"))
                 called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", guest(symbol))) - {symbol}
                 self.assertEqual(called, set(calls))
                 self.assertEqual(set(BODIES[symbol]["callees"]), set(calls))
