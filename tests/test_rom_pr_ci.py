@@ -40,6 +40,8 @@ class RomPullRequestCiTests(unittest.TestCase):
         self.assertEqual(BUILD.count("persist-credentials: false"), 2)
         self.assertIn("bash build.sh", BUILD)
         self.assertIn("python tools/run_runtime_acceptance.py --headless", BUILD)
+        self.assertLess(BUILD.index("python tools/run_host_tests.py --allow-skip"),
+                        BUILD.index("- name: Remove ROM before packaging"))
 
     def test_raw_rom_is_removed_and_scanned_before_any_artifact_upload(self):
         remove = BUILD.index("- name: Remove ROM before packaging")

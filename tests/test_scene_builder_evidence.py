@@ -75,15 +75,10 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertEqual(len(addresses), len(set(addresses)))
 
     def test_build_inputs_list_the_source_and_its_tests(self):
-        build = (ROOT / "scripts/build_guest_patches.py").read_text(encoding="utf-8")
-        self.assertIn('"scene_builder"', build)
         cmake = (ROOT / "cmake/GuestPatches.cmake").read_text(encoding="utf-8")
-        self.assertIn("guest/scene_builder.c guest/scene_builder.h", cmake)
         self.assertIn("lambo_scene_builder_parity", cmake)
         self.assertIn("lambo_scene_seams_abi", cmake)
         self.assertIn("src/lambo_scene_seams.cpp", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
-        for script in ("scripts/build_guest_source_smoke.py", "tools/check_guest_source_mods.py"):
-            self.assertIn(f'"{NAME}"', (ROOT / script).read_text(encoding="utf-8"))
         fixture = (ROOT / "tests/mods/guest_source/fixture.c").read_text(encoding="utf-8")
         self.assertIn(f'section(".recomp_hook.{NAME}")', fixture)
         self.assertIn(f'section(".recomp_hook_return.{NAME}")', fixture)

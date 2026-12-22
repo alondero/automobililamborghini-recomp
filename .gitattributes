@@ -1,3 +1,7 @@
+# Store every text file with LF. Git converts it when a file is added, so an
+# editor that writes CRLF cannot turn a small change into a whole-file rewrite.
+* text=auto
+
 # Dependency patches under patches/ are applied with `git apply
 # --ignore-whitespace` by build.sh, build.ps1, and scripts/build_android.py.
 # They must check out with LF endings on every platform: a blank context line

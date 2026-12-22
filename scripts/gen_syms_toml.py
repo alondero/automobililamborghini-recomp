@@ -2069,7 +2069,7 @@ def main():
     for name, vram, size in runtime:
         lines.append(f'    {{ name = "{name}", vram = {vram:#010x}, size = {size:#x} }},')
     lines.append("]")
-    OUT.write_text("\n".join(lines) + "\n")
+    OUT.write_text("\n".join(lines) + "\n", newline="\n")
 
     # ---- generate the ROM-mode config with race stubs/ignored, filtered to present names ----
     # `stubs` = emitted-but-empty body; `ignored` = not emitted (split tails / problem funcs the

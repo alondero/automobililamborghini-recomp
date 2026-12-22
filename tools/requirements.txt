@@ -1,0 +1,4 @@
+# Python packages the host checks need. CI installs exactly this file.
+numpy
+pillow
+ruff==0.17.8

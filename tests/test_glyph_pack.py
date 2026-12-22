@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """Regression tests for the readable-text pack generators."""
 
+import sys
 import unittest
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageFont
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+try:
+    from PIL import Image, ImageFont
+except ImportError as error:
+    raise unittest.SkipTest("Pillow needed; run: python -m pip install -r tools/requirements.txt") from error
 
-import render_font as rf
-import build_glyph_pack as gp
-import make_pack
+import build_glyph_pack as gp  # noqa: E402
+import make_pack  # noqa: E402
+import render_font as rf  # noqa: E402
 
+FONT = ROOT / "assets/frontend/promptfont/promptfont.ttf"
 
 WHITE_CHARACTERS = "!\"#$%&'()*+,-./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 GOLD_CHARACTERS = "".join(chr(codepoint) for codepoint in range(ord("!"), ord("Z") + 1))
@@ -115,10 +122,7 @@ class TestPipelines(unittest.TestCase):
             reference = reference_with_cell_ink(512, 10, WHITE_CHARACTERS, 0)
             reference_path = Path(directory) / "aec011878342c59d.png"
             reference.save(reference_path)
-            font = Path(__file__).parents[1] / "lib/rt64/src/contrib/mupen64plus-core/data/font.ttf"
-            if not font.is_file():
-                self.skipTest("repository font fixture is unavailable")
-            rendered, italic, count = rf.render(reference_path, font, None, 0.28)
+            rendered, italic, count = rf.render(reference_path, FONT, None, 0.28)
             self.assertEqual(rendered.size, (reference.width * rf.SCALE,
                                              reference.height * rf.SCALE))
             self.assertTrue(italic)
@@ -134,10 +138,7 @@ class TestPipelines(unittest.TestCase):
             for atlas_hash in gp.ATLAS_HASHES:
                 characters, pitch, first = (GOLD_CHARACTERS, 8, 1) if atlas_hash.startswith("7c1") else (WHITE_CHARACTERS, 10, 0)
                 reference_with_cell_ink(512, pitch, characters, first).save(decoded / f"{atlas_hash}.png")
-            font = Path(__file__).parents[1] / "lib/rt64/src/contrib/mupen64plus-core/data/font.ttf"
-            if not font.is_file():
-                self.skipTest("repository font fixture is unavailable")
-            database = gp.build(decoded, pack, font)
+            database = gp.build(decoded, pack, FONT)
             self.assertEqual(len(database["textures"]), len(gp.expected_hashes()))
             self.assertTrue((pack / "a14581e313afdd84.png").is_file())
             with Image.open(pack / "a14581e313afdd84.png") as image:

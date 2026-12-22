@@ -4,9 +4,7 @@
 // black screen with no explanation. The port must recognise the condition and
 // tell the user what is wrong and how to fix it.
 //
-// Pure logic, no ROM or GPU needed. Compile and run from the repo root:
-//   g++ -O0 tests/test_gpu_advisory.cpp src/lambo_gpu_advisory.cpp -o test_gpu_advisory
-//   ./test_gpu_advisory
+// Pure logic, no ROM or GPU needed. CTest runs it as lambo_gpu_advisory.
 
 #include <cassert>
 #include <cstdio>

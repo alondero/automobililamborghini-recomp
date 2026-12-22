@@ -37,7 +37,8 @@ void lambo_pak_storage_write_block_channel(unsigned channel, uint8_t image[LAMBO
 /* Debug measurement: full-image copies made for save bursts since process start. */
 uint64_t lambo_pak_storage_copy_count(void);
 
-/* Synchronously publish pending data; application exit paths must call this. */
+/* Synchronously publish pending data, including a save whose last write failed;
+ * application exit paths must call this. */
 LamboPakIoResult lambo_pak_storage_flush(void);
 void lambo_pak_storage_shutdown(void);
 

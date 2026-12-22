@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <cmath>
 #include <memory>
+#include <set>
+#include <string>
 #include <algorithm>
 #include <vector>
 
@@ -1531,6 +1533,24 @@ public:
                 }
             }
         }
+        // LAMBO_DL_RENDER_SCREENS=1: save each menu screen once, after its transition
+        // frames, as <LAMBO_DL_RENDER_OUT>.screen<N>.bmp.
+        static const char* s_screens_env = std::getenv("LAMBO_DL_RENDER_SCREENS");
+        static const bool s_screens = s_screens_env && s_screens_env[0] != '\0' && s_screens_env[0] != '0';
+        const char* screens_base = s_screens ? std::getenv("LAMBO_DL_RENDER_OUT") : nullptr;
+        if (screens_base && m_fb_ready && t && g_lambo_rdram) {
+            constexpr int kSettledFrames = 10;
+            const uint32_t menu = *(const uint32_t*)(g_lambo_rdram + (0x80098560 - 0x80000000u));
+            const int screen = (int16_t)(menu & 0xFFFF);  // halfword 0x80098562
+            m_screen_frames = screen == m_screen ? m_screen_frames + 1 : 0;
+            m_screen = screen;
+            if (m_screen_frames == kSettledFrames && m_captured_screens.insert(screen).second) {
+                const std::string path = std::string(screens_base) + ".screen" + std::to_string(screen) + ".bmp";
+                const bool ok = swrender::write_bmp(path.c_str(), m_fb);
+                LAMBO_LOG("dl-render", "menu screen %d -> %s (%s)\n", screen, path.c_str(),
+                          ok ? "written" : "WRITE FAILED");
+            }
+        }
         // Periodic heartbeat: a SUSTAINED gfx pipeline (not the RT64 one-task stall). Before the
         // __osViCurr/__osViNext retrace-promotion fix (vi_cb in main.cpp), this stuck at 1 forever.
         // lambo_log_enabled short-circuits the WHOLE block on a default boot (the rt64 sibling
@@ -1550,6 +1570,9 @@ private:
     bool m_fb_ready = false;
     bool m_frame_captured = false;      // first-frame-at-capture-state BMP already written
     int  m_next_capture = 0;            // next send_dl count for LAMBO_DL_RENDER_EVERY
+    int  m_screen = -1;                 // menu screen of the last frame (LAMBO_DL_RENDER_SCREENS)
+    int  m_screen_frames = 0;           // consecutive frames drawn on m_screen
+    std::set<int> m_captured_screens;
 };
 
 std::unique_ptr<ultramodern::renderer::RendererContext>

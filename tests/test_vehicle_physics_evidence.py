@@ -42,7 +42,6 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertFalse([i for i in patches["instruction"] if i.get("func") == NAME])
 
     def test_guest_build_compiles_the_source_without_a_new_host_call(self):
-        self.assertIn('"vehicle_physics"', read("scripts/build_guest_patches.py"))
         source = read("guest/vehicle_physics.c")
         called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", source)) - {NAME}
         self.assertEqual(called, set(CALLS))

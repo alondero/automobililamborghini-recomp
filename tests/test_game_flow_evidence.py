@@ -91,7 +91,6 @@ class ReplacementWiringTests(unittest.TestCase):
             "lambo_replay_dispatch_end": (DISPATCHER, 0x800024E8)})
 
     def test_guest_build_and_manual_calls_are_registered(self):
-        self.assertIn('"game_flow"', text("scripts/build_guest_patches.py"))
         symbols, patches = text("guest/symbols.ld"), text("src/lambo_guest_patches.cpp")
         calls = text("src/lambo_guest_calls.h")
         for name, address in (("lambo_flow_seam", 0x8F000058), ("lambo_flow_fov", 0x8F00005C),
@@ -101,9 +100,6 @@ class ReplacementWiringTests(unittest.TestCase):
             self.assertIn(f"void {name}(uint8_t*, recomp_context*);", calls)
         for name in (SYMBOL, *CALL_EDGES):
             self.assertIn(f"void {name}(uint8_t*, recomp_context*);", calls)
-        cmake = text("cmake/GuestPatches.cmake")
-        for dependency in ("guest/game_flow.c", "guest/game_flow.h", "guest/flow_seam.h"):
-            self.assertIn(dependency, cmake)
 
     def test_guest_calls_every_original_service_and_no_other(self):
         source, header = text("guest/game_flow.c"), text("guest/game_flow.h")

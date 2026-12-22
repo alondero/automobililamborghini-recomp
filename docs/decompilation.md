@@ -170,7 +170,9 @@ assets, regional overlays, or native runtime integration are complete.
 3. Add or update its `[[replacement]]` entry in
    [decompilation.toml](../decompilation.toml) with the source file,
    documentation, verification, and status. Use `behavioral` until a byte-matched
-   preservation check exists; reserve `matching` for that stronger state.
+   preservation check exists; reserve `matching` for that stronger state. The
+   runtime function table and the mod compatibility checks are generated from
+   this list, and every `guest/*.c` file is compiled.
 4. Implement the complete replacement in guest source. Keep host settings and
    diagnostics behind narrow value-returning queries.
 5. Build an independent ROM oracle and compare persistent memory, ordered

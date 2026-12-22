@@ -47,5 +47,4 @@ What changed, and why is it the smallest useful change?
 - [ ] Comments explain purpose or invariants rather than repeating code.
 - [ ] No private-session links, absolute machine paths, ROM bytes, or
       unexplained foreign issue references were added.
-- [ ] python tools/check_docs.py passes when documentation changed.
-- [ ] git diff --check passes.
+- [ ] python tools/verify.py passes.
