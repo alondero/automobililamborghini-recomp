@@ -26,6 +26,7 @@ EXPECTED_REPLACEMENTS = [
     "func_80050860",
     "func_800030F8",
     "func_8001EC1C",
+    "func_80042270",
 ]
 EXPECTED_ABSORBED = {
     "func_8003F5F0": "func_8003F56C",
@@ -128,17 +129,17 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(totals["declaredFunctions"], 915)
         self.assertEqual(totals["absorbedFunctions"], 3)
         self.assertEqual(totals["functions"], 912)
-        self.assertEqual(totals["sourceFunctions"], 10)
+        self.assertEqual(totals["sourceFunctions"], 11)
         self.assertEqual(totals["matchingFunctions"], 0)
         self.assertEqual(totals["declaredBytes"], 664740)
         self.assertEqual(totals["duplicatedDeclaredBytes"], 115104)
         self.assertEqual(totals["uniqueCodeBytes"], 549636)
         self.assertEqual(totals["sectionBytes"], 550544)
-        self.assertEqual(totals["sourceBytes"], 122716)
+        self.assertEqual(totals["sourceBytes"], 124096)
         self.assertEqual(totals["unclassifiedBytes"], 908)
         self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 10 / 912 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 122716 / 549636 * 100)
+        self.assertAlmostEqual(totals["functionPercent"], 11 / 912 * 100)
+        self.assertAlmostEqual(totals["sourcePercent"], 124096 / 549636 * 100)
 
     def test_absorbed_fragments_do_not_steal_area_or_count_as_remaining(self):
         functions = {function["name"]: function for function in self.report["functions"]}

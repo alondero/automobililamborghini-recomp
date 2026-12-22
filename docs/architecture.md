@@ -33,6 +33,7 @@ contains unnamed symbols, stubs, native hooks, and direct guest-memory access.
 
 Guest source replacements include the [pit handler](automatic-pit-stops.md),
 [vehicle selectors](guest-vehicle-select.md), [menu input](menu-input.md),
+[menu item renderer](native-options-menu.md),
 [vehicle update](vehicle-source.md), [race/AI control](race-ai-source.md),
 the [scene builder](scene-builder-source.md), the
 [2D dispatcher](hud-dispatch-source.md), the

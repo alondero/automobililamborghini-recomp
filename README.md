@@ -172,7 +172,8 @@ include a populated settings file; the game creates defaults on first run.
 ## Controls
 
 Use a controller if possible. The game opens its settings with F1 or the Toggle
-Menu binding. Toggle Menu defaults to Esc on keyboard and the controller menu
+Menu binding. The main settings are also in the game's own menu: choose OPTIONS
+on the START screen. Toggle Menu defaults to Esc on keyboard and the controller menu
 button. Open Controls to see or change the current keyboard and controller
 bindings.
 

@@ -5,6 +5,7 @@
 #include "lambo_frontend_overlay.h"
 #include "lambo_settings_prompts.h"
 #include "lambo_config.h"
+#include "lambo_native_options.h"
 #include "lambo_mods.h"
 #include "lambo_startup.h"
 #include "lambo_reset.h"
@@ -129,10 +130,17 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA2X), !(counts & plume::RenderSampleCount::Bits::COUNT_2));
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA4X), !(counts & plume::RenderSampleCount::Bits::COUNT_4));
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA8X), !(counts & plume::RenderSampleCount::Bits::COUNT_8));
+        uint32_t supported = 0;
+        if (counts & plume::RenderSampleCount::Bits::COUNT_2) supported |= 1u << uint32_t(AA::MSAA2X);
+        if (counts & plume::RenderSampleCount::Bits::COUNT_4) supported |= 1u << uint32_t(AA::MSAA4X);
+        if (counts & plume::RenderSampleCount::Bits::COUNT_8) supported |= 1u << uint32_t(AA::MSAA8X);
+        lambo::native_options::set_supported_antialiasing(supported);
     }
     SDL_DisplayMode display{};
-    if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &display) == 0)
+    if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &display) == 0) {
         recompui::config::graphics::update_refresh_rate(display.refresh_rate);
+        lambo::native_options::set_display_size(display.w, display.h);
+    }
     init_hook(interface, device);
     create_settings_header();
     ready.store(true, std::memory_order_release);

@@ -292,6 +292,13 @@ if(BUILD_TESTING)
     target_link_libraries(lambo_config_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_config_live_updates COMMAND lambo_config_tests)
 
+    add_executable(lambo_native_options_tests tests/test_native_options.cpp
+        src/lambo_native_options.cpp src/lambo_config.cpp src/lambo_player_name.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_native_options_tests PRIVATE src
+        ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include ${N64MR}/thirdparty)
+    target_link_libraries(lambo_native_options_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_native_options COMMAND lambo_native_options_tests)
+
     add_executable(lambo_hud_blue_bar_tests tests/test_hud_blue_bar.cpp src/lambo_hud.cpp)
     target_include_directories(lambo_hud_blue_bar_tests PRIVATE src
         ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include ${N64MR}/thirdparty)
@@ -763,6 +770,7 @@ set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
 # targets and older Linux toolchains.
 foreach(lambo_config_thread_target
         lambo_config_tests
+        lambo_native_options_tests
         lambo_controls_tests
         lambo_controls_capture_tests
         lamborghini_modern)
@@ -1158,7 +1166,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     if(TARGET RecompiledFuncs)
         target_link_libraries(lamborghini_modern PRIVATE RecompiledFuncs GuestPatches)
         target_sources(lamborghini_modern PRIVATE src/lambo_guest_patches.cpp src/lambo_guest_settings.cpp
-            src/lambo_scene_seams.cpp src/lambo_vehicle_input.cpp)
+            src/lambo_native_options.cpp src/lambo_scene_seams.cpp src/lambo_vehicle_input.cpp)
         # The registration TU must include guest metadata, not the base table.
         set_source_files_properties(src/lambo_guest_patches.cpp PROPERTIES
             INCLUDE_DIRECTORIES "${LAMBO_GUEST_DIR}")

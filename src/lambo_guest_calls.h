@@ -97,6 +97,19 @@ void func_80075500(uint8_t*, recomp_context*);
 void func_8001EC1C(uint8_t*, recomp_context*);
 void func_800139DC(uint8_t*, recomp_context*);
 void func_80037780(uint8_t*, recomp_context*);
+void lambo_option_value(uint8_t*, recomp_context*);
+void lambo_option_available(uint8_t*, recomp_context*);
+void lambo_option_step(uint8_t*, recomp_context*);
+void native_options_frame(uint8_t*, recomp_context*);
+void func_80042270(uint8_t*, recomp_context*);
+void func_800383A8(uint8_t*, recomp_context*);
+void func_800454DC(uint8_t*, recomp_context*);
+void func_800486D8(uint8_t*, recomp_context*);
+void func_80049024(uint8_t*, recomp_context*);
+void func_8004A25C(uint8_t*, recomp_context*);
+void func_8004A9B8(uint8_t*, recomp_context*);
+void func_8004AC90(uint8_t*, recomp_context*);
+void func_8004AFD8(uint8_t*, recomp_context*);
 #ifdef __cplusplus
 }
 #endif

@@ -1,8 +1,11 @@
 #include "menu_input.h"
+#include "native_options.h"
 
 /* Recovered from ROM 0x427D4..0x4384C, including the old split at 0x42C4C.
  * The host supplies only sensitivity. Each original input read samples it
- * separately, preserving live setting changes without altering shared pads. */
+ * separately, preserving live setting changes without altering shared pads.
+ * Port option screens add two behaviors: Back is always enabled, and a side
+ * press with no neighbor steps a choice row. See docs/native-options-menu.md. */
 static MenuS32 scaled_stick(MenuS32 value) {
     double scale = lambo_get_menu_stick_sensitivity();
     if (!(scale > 1.0)) return value;
@@ -37,7 +40,11 @@ static void sound(MenuS32 id, float volume, MenuS32 pitch) {
 
 static void move_item(MenuS32 direction) {
     MenuS16 next = menu_state.items[menu_state.item].neighbor[direction];
-    if (next == -1) return;
+    if (next == -1) {
+        /* A choice row on a port screen takes left and right as previous/next. */
+        if (native_options_adjust(direction)) sound(0x34, 0.5f, 0x5dc0);
+        return;
+    }
     /* Up plays its sound before changing state; the other directions after.
      * The sound callback may inspect menu state, so keep that ordering. */
     if (direction == 0) sound(0x34, 0.5f, 0x5dc0);
@@ -117,7 +124,7 @@ void func_800427D4(void) {
     menu_button_scratch = menu_pressed[menu_state.port];
     if (menu_state.transition >= 201 && menu_state.screen == menu_state.next_screen) {
         if ((menu_button_scratch & 0x4000) && menu_state.screen == menu_state.next_screen &&
-            menu_back_enabled[menu_state.screen] != 0) {
+            (native_options_screen(menu_state.screen) || menu_back_enabled[menu_state.screen] != 0)) {
             /* Back consumes before deciding whether there is history. */
             consume(0x4000);
             if (menu_state.history_depth != 0) {

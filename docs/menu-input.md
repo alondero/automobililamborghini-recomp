@@ -53,6 +53,10 @@ The handler runs synchronously on the game thread in pre-race menus. State at
 `0x80098560` includes screen/transition/history halfwords, a menu-item pointer
 at +`0x28`, item/next-item halfwords at +`0x2C`/+`0x2E`, the zero-based input
 port at +`0x4E`, and typing/cursor/name-entry fields through +`0x5C`.
+Port option screens add two behaviours that the ROM does not have: Back is
+always enabled on them, and left or right with no neighbour steps a choice row.
+See [native option screens](native-options-menu.md), which also documents the
+full item record and the renderer that calls this handler.
 Menu items are 32 bytes: availability s16 at +2, an activation function pointer
 at +4, and four neighbor indices at +`0x10` (up/down/left/right). Negative
 availability skips an item; neighbor -1 means no move. Up-neighbor 100 enters
