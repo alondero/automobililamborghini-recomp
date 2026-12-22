@@ -3,7 +3,6 @@ from pathlib import Path
 import hashlib
 import re
 import struct
-import tomllib
 import unittest
 
 from tests import build_scene_reference as scene_reference
