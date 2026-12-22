@@ -22,7 +22,8 @@ add_custom_command(
     COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_guest_patches.py"
         --output "${LAMBO_GUEST_DIR}" --recompiler "${LAMBO_GUEST_RECOMPILER}" ${LAMBO_GUEST_TOOL_ARGS}
     DEPENDS scripts/build_guest_patches.py guest/pit_stop.c guest/pit_stop.h guest/vehicle_select.c
-        guest/menu_input.c guest/menu_input.h
+        guest/menu_input.c guest/menu_input.h guest/menu_items.c
+        guest/native_options.c guest/native_options.h guest/option_ids.h
         guest/vehicle_update.c guest/vehicle_update.h
         guest/race_ai.c guest/race_ai.h
         guest/scene_builder.c guest/scene_builder.h
@@ -172,6 +173,21 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${MENU_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
     lambo_test_guest_functions(lambo_menu_parity_tests func_800427D4)
     add_test(NAME lambo_menu_input_parity COMMAND lambo_menu_parity_tests)
+    set(MENU_ITEMS_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/menu-items-reference")
+    add_custom_command(OUTPUT "${MENU_ITEMS_REFERENCE_DIR}/menu_items_reference.c"
+        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_menu_items_reference.py"
+            "${LAMBO_GUEST_RECOMPILER}" "${MENU_ITEMS_REFERENCE_DIR}"
+        DEPENDS tests/build_menu_items_reference.py "Automobili Lamborghini (USA).z64"
+            lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
+        VERBATIM)
+    add_executable(lambo_menu_items_parity_tests tests/test_menu_items_parity.cpp
+        "${MENU_ITEMS_REFERENCE_DIR}/menu_items_reference.c")
+    target_include_directories(lambo_menu_items_parity_tests PRIVATE src guest "${LAMBO_GUEST_DIR}"
+        "${MENU_ITEMS_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
+    lambo_test_guest_functions(lambo_menu_items_parity_tests func_80042270 native_options_frame
+        native_options_adjust --service func_800427D4)
+    add_test(NAME lambo_menu_items_parity COMMAND lambo_menu_items_parity_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(SELECTOR_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/selector-reference")
     add_custom_command(OUTPUT "${SELECTOR_REFERENCE_DIR}/selector_reference.c"
         "${SELECTOR_REFERENCE_DIR}/selector_categories.inc"

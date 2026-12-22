@@ -57,6 +57,11 @@ extern "C" recomp_func_t* get_function(int32_t vram) {
     std::cerr << "Unexpected menu callback " << std::hex << (uint32_t)vram << '\n';
     std::abort();
 }
+// The port's option screens lie outside the ROM oracle; none is entered here.
+extern "C" void lambo_option_step(uint8_t*, recomp_context*) {
+    std::cerr << "A ROM screen reached a port option\n";
+    std::abort();
+}
 extern "C" void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 
 static bool compare(const std::vector<uint8_t>& expected, const std::vector<uint8_t>& actual, unsigned n) {

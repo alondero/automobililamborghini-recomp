@@ -825,6 +825,14 @@ text = "{ extern void lambo_car_card_draw(uint8_t*); lambo_car_card_draw(rdram);
 # func_80050860 are owned by guest/hud_dispatch.c. The dispatcher has no generated
 # hook here. docs/hud-dispatch-source.md describes its host seams.
 
+# Port option screens. The dispatcher's switch has no case for their ids, so
+# guest/native_options.c draws them here and rejoins at the switch's common end.
+# docs/native-options-menu.md.
+[[patches.hook]]
+func = "func_80038D6C"
+before_vram = 0x80038334
+text = "{ extern void native_options_frame(uint8_t*, recomp_context*); native_options_frame(rdram, ctx); if (ctx->r2) goto L_8003C16C; }"
+
 # Native, session-only cheats. Evidence and contracts: docs/cheats.md.
 # Setup-menu direction gates, after masking saved progress with 0x2. The
 # initializer runs on menu entry, so toggling requires re-entering that menu.

@@ -63,6 +63,10 @@ menu_transition_busy = 0x800A2D08;
 menu_game_state = 0x800CE6AC;
 menu_names = 0x800A4819;
 menu_button_scratch = 0x80098830;
+menu_gfx = 0x800A39CC;
+menu_screen_items = 0x801EB320;
+menu_words = 0x801E9FB0;
+menu_options_logo = 0x801EBBC0;
 lambo_vehicle_input = 0x8F00000C;
 lambo_vehicle_observe = 0x8F000010;
 lambo_ai_maneuver_cap_query = 0x8F000014;
@@ -91,3 +95,8 @@ lambo_hud_blue_bar_removed = 0x8F000054;
 lambo_flow_seam = 0x8F000058;
 lambo_flow_fov = 0x8F00005C;
 lambo_flow_sky_visible = 0x8F000060;
+
+/* Native option screens; docs/native-options-menu.md. */
+lambo_option_value = 0x8F000064;
+lambo_option_available = 0x8F000068;
+lambo_option_step = 0x8F00006C;

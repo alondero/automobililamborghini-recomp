@@ -91,6 +91,7 @@ status line before relying on a historical measurement.
 | [Cheats](cheats.md) | Live cheat toggles, reference review, native seams and tests. |
 | [Analog throttle](analog-throttle.md) | Throttle bridge measurements and tests. |
 | [Analog brake](analog-brake.md) | Brake bridge measurements and tests. |
+| [Native option screens](native-options-menu.md) | Port settings on the game's own OPTIONS screens, and the menu item renderer source. |
 | [Menu stick sensitivity](menu-input.md) | Opt-in pre-race menu analog-stick scaling. |
 | [Steering response](steering.md) | Measured steering chain and the opt-in game deadzone and direct response. |
 | [Controllers and input](controllers.md) | Current input path and guest-layout evidence. |

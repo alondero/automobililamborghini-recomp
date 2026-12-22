@@ -4,7 +4,8 @@ The [Cheats tab](cheats.md) offers immediate, session-only toggles. Cheats start
 disabled on each launch and are not saved to a configuration file.
 
 The game creates its configuration on first launch. The in-game frontend is
-the normal editor. On Android, the launcher can also edit resolution,
+the normal editor. The game's own OPTIONS screens offer
+[the main settings](native-options-menu.md) and write the same file. On Android, the launcher can also edit resolution,
 anti-aliasing, frame-rate mode and manual frame rate before Play; both write
 the same `graphics.json`. Direct JSON editing is useful for advanced options
 and diagnosis.

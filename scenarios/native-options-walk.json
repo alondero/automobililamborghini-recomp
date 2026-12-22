@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "name": "native-options-walk",
+  "headless": true,
+  "max_vis": 6000,
+  "input": {
+    "replay": "../recordings/native-options-walk.jsonl",
+    "start_state": 6,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "expect": {
+    "max_state_at_least": 6,
+    "replay_complete": true,
+    "min_swaps": 600,
+    "log_contains": [
+      "screen=32 sub=32",
+      "screen=33 sub=33",
+      "screen=34 sub=34",
+      "screen=35 sub=35",
+      "screen=36 sub=36",
+      "option 2 = 0",
+      "option 2 = 1",
+      "option 5 = 0",
+      "option 6 = 1",
+      "option 10 = 2",
+      "option 11 = 2",
+      "option 12 = 110",
+      "option 15 = 110",
+      "option 18 = 1",
+      "option 20 = 7",
+      "option 21 = 1",
+      "option 22 = 1"
+    ]
+  }
+}
