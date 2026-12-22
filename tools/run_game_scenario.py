@@ -429,9 +429,12 @@ def evaluate(scenario: dict[str, Any], result: dict[str, Any], returncode: int |
         path = Path(capture.get("run_path", ""))
         if not path.is_file() or path.stat().st_size == 0:
             failures.append(f"capture was not written: {path}")
-        for screen in capture.get("menu_screens", []):
-            if not Path(f"{path}.screen{screen}.bmp").is_file():
-                failures.append(f"menu screen {screen} was not captured")
+    # Asking for a screen is enough to require it, with or without expect.capture.
+    capture = scenario.get("capture", {})
+    for screen in capture.get("menu_screens", []):
+        path = Path(f"{capture['run_path']}.screen{screen}.bmp")
+        if not path.is_file() or path.stat().st_size == 0:
+            failures.append(f"menu screen {screen} was not captured")
     for sequence in expected.get("rt_task_captures", []):
         capture = Path(scenario["diagnostics"]["task_capture_path"]) / f"task-{sequence}.json"
         try:

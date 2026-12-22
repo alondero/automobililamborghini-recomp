@@ -80,6 +80,7 @@ jobs:
           python tools/run_host_tests.py --allow-skip 'Japan|both verified cartridges|WDC|NDK'
 
       - name: Capture the options menu
+        id: feature_evidence
         run: python tools/show_feature.py options-menu
 
       - name: Remove ROM before packaging
@@ -105,12 +106,12 @@ jobs:
           fi
 
       - name: Upload feature evidence
-        if: always()
+        if: always() && steps.feature_evidence.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: feature-evidence
           path: artifacts/features/**/evidence.png
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7
 
       - name: Upload validation artifact

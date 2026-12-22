@@ -1535,7 +1535,8 @@ public:
         }
         // LAMBO_DL_RENDER_SCREENS=1: save each menu screen once, after its transition
         // frames, as <LAMBO_DL_RENDER_OUT>.screen<N>.bmp.
-        static const bool s_screens = std::getenv("LAMBO_DL_RENDER_SCREENS") != nullptr;
+        static const char* s_screens_env = std::getenv("LAMBO_DL_RENDER_SCREENS");
+        static const bool s_screens = s_screens_env && s_screens_env[0] != '\0' && s_screens_env[0] != '0';
         const char* screens_base = s_screens ? std::getenv("LAMBO_DL_RENDER_OUT") : nullptr;
         if (screens_base && m_fb_ready && t && g_lambo_rdram) {
             constexpr int kSettledFrames = 10;

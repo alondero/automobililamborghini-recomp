@@ -31,7 +31,10 @@ FEATURES = {
 
 def contact_sheet(frames, output, columns=3):
     from PIL import Image, ImageDraw
-    images = [(path, Image.open(path).convert("RGB")) for path in frames]
+    images = []
+    for path in frames:
+        with Image.open(path) as image:
+            images.append((path, image.convert("RGB")))
     width = max(image.width for _, image in images)
     height = max(image.height for _, image in images) + 14
     columns = min(columns, len(images))
@@ -61,7 +64,7 @@ def main(argv=None):
     command = [str(scenario), "--artifacts-dir", str(output)]
     status = run_game_scenario.main(command + (["--exe", args.exe] if args.exe else []))
     for run in sorted(set(output.glob("*/")) - before):
-        frames = sorted((run / "capture").glob("*.bmp"))
+        frames = sorted(path for path in (run / "capture").glob("*.bmp") if path.stat().st_size)
         if frames:
             contact_sheet(frames, run / "evidence.png")
             print(f"Evidence: {run / 'evidence.png'} ({len(frames)} frames)")
