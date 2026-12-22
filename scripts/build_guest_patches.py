@@ -36,10 +36,12 @@ def build(output, recompiler, clang="clang", linker="ld.lld", distro=None, zig=N
     for source in sorted((ROOT / "guest").glob("*.c")):
         obj = output / f"{source.stem}.o"
         objects.append(path(obj))
+        # Clang keeps a frame pointer for this target, and Zig does not. A loaded save
+        # state replaces the guest stack, so guest/game_states.c must not save one.
         run_tool(clang, ["-target", "mips-freestanding" if zig else "mips", f"-mcpu={cpu}", "-mabi=32", "-O2", "-G0",
         "-mno-abicalls", "-mno-odd-spreg", "-mno-check-zero-division", "-fno-pic",
         "-ffreestanding", "-fno-builtin", "-fno-strict-aliasing", "-ffp-contract=off",
-        "-fno-jump-tables", "-Wall", "-Wextra", "-Werror", "-c",
+        "-fno-jump-tables", "-fomit-frame-pointer", "-Wall", "-Wextra", "-Werror", "-c",
         path(source), "-o", path(obj)])
     run_tool(linker, ["-nostdlib", "-T", path(ROOT / "guest/patches.ld"),
         "-T", path(ROOT / "guest/symbols.ld"), "--emit-relocs",

@@ -81,6 +81,9 @@ So both outer functions keep no value across a call. The main loop returns from 
 message handler before it calls `func_800028D0()`. The parity tests fill the stack
 with garbage at that point in some of the cases.
 
+A frame pointer saved on that stack would be lost too, so
+[the guest build](../scripts/build_guest_patches.py) turns it off for every compiler.
+
 ## Original behavior kept on purpose
 
 - When every pad may drive the menus, the original asks only for the first port's

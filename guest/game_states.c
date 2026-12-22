@@ -177,7 +177,8 @@ static __attribute__((noinline)) void step_fade(void) {
 /* lambo_frame_begin() can load a save state, which overwrites all guest RAM and
  * so this function's own stack frame. It therefore keeps no value across a call
  * and must save no register but the return address, which recompiled code does
- * not use. The steps stay out of line for that reason. */
+ * not use. The steps stay out of line, and scripts/build_guest_patches.py turns the
+ * frame pointer off, for that reason. */
 __attribute__((section(".recomp_patch")))
 void func_800028D0(void) {
     if (lambo_frame_begin()) return;
