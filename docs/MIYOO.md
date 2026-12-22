@@ -88,15 +88,17 @@ changes cut the work per frame. None of them changes the picture or the game.
   out which MIPS registers each function really passes to its callers and
   callees, and turns the rest into C locals. Registers are 32 bits wide here.
   The ten libultra functions that need 64-bit registers are written by hand in
-  `miyoo/hh/hh_mips64.c`. The pass stops with an error on any statement it
-  does not know.
+  `miyoo/hh/hh_mips64.c`. The pass accepts only a list of known 32-bit register
+  writes. It stops with an error on any other write or unknown statement.
 - **Frame queue.** `miyoo/hh/gfx/gfx_frameq.h` records triangle draws, then
   both cores draw them, each on its own rows. The order on every row is
   unchanged.
 - **Span loops.** The game uses clamped textures with sizes such as 31x32.
   They get a copy padded to a power of two, so the fast loops can draw them.
-  Draws without a depth test use the fast loops too. The present thread
-  applies gamma correction.
+  Draws without a depth test use the fast loops too.
+- **Gamma correction.** On a 640x480 screen the present thread corrects the
+  picture while it doubles it. On a larger panel, or with `LAMBO_PRESCOPY=1`
+  or `LAMBO_FILL=1`, the game thread still does it.
 
 These are **simulated** times for a 1.2 GHz Cortex-A7, from instruction counts
 under `qemu-arm` and a simple timing and cache model. They are **unverified**
@@ -118,6 +120,12 @@ race to interrupt 6500 on the 32-bit PC build, the same race to interrupt 4000
 on the ARM build with two threads, and a Pro series race start to interrupt
 2900 on the ARM build. The doubled, gamma-corrected screen also matched in 23
 dumps.
+
+`miyoo/tools/smoke_arm.sh <build dir>` repeats a shorter comparison. It runs
+the ARM build under `qemu-arm` from boot into a race, with the queue on, off
+and mixed, without padding, and with one drawing thread. Every run must match
+the others and the PC build. The release workflow runs it before it uploads
+the package. Pull request checks do not build the Miyoo package.
 
 60 frames per second is not implemented. It needs a second, interpolated
 picture for each game step. By the same model, two pictures would take about
@@ -187,7 +195,8 @@ PC build, set them in the environment.
 | `LAMBO_FRAMEQ=0` | Draw each batch at once instead of queueing it for both cores (A/B test) |
 | `LAMBO_TEXPAD=0` | Do not pad clamped textures to a power of two (A/B test) |
 | `LAMBO_STATEHASH=<n>` | Print a hash of N64 memory and the picture every n frames |
-| `LAMBO_THREADS=1` | Use one core only |
+| `LAMBO_FQREFUSE=<n>` | Keep every n-th draw out of the frame queue (test of mixed drawing paths) |
+| `LAMBO_THREADS=1` | Turn off the second drawing thread. The present thread still runs |
 | `LAMBO_AUDIO=0` | Disable audio output |
 | `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
 | `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |

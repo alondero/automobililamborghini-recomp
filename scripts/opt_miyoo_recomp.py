@@ -45,9 +45,33 @@ PLAIN = re.compile(
     r"result = |gpr jr_addend_\w+ = |DDIVU?\(|DMULTU?\(|DIVU?\(|uint64_t hi = |int c1cs = |switch_error\(|"
     r"cop0_status_write\(|pause_self\()")
 LOAD_PART = re.compile(r"^ctx->(r\d+) = do_lw([lr])\(rdram, ctx->\1, (ctx->r\d+), (-?0X[0-9A-F]+)\);$")
-# Any use of a MIPS register's upper half: recomp.h holds registers in 32 bits.
-WIDE = re.compile(r"ctx->r\d+ = LD\(|\bSD\(ctx->r\d|\bDDIVU?\(|\bDMULTU?\(|\bdo_[ls]d[lr]\(|\+ 32\)|& 63\)|"
-                  r"[US]64\(ctx->r\d+\)|CVT_[LSD]_L|CVT_L_|TRUNC_L_|ctx->r\d+ = ctx->r\d+ [+-] ")
+# recomp.h holds registers in 32 bits, so nothing may write or read a register's upper half. A write is refused unless it
+# has one of the 32-bit forms below: a form nobody listed stops the build. (The generator writes and, or, xor, the
+# comparisons and the 32-bit shifts without a width: they give the same low word, or the same answer, on the
+# sign-extended values that 32-bit code keeps in its registers.)
+R = r"(?:ctx->r\d+|0)"
+IMM = r"-?0X[0-9A-F]+"
+NARROW = re.compile("|".join([
+    rf"S32\({IMM} << 16\)",                                                    # lui
+    rf"(?:ADD32|SUB32)\({R}, (?:{R}|{IMM})\)",                                 # add(i)(u), sub(u), neg
+    rf"0 [+-] {IMM}",                                                          # daddiu from $zero: a small constant
+    rf"{R} [|&^] (?:{R}|{IMM})", rf"~\({R} \| {R}\)",                          # and(i), or(i), xor(i), nor
+    rf"S32\((?:{R}|U32\({R}\)|SIGNED\({R}\)) (?:<<|>>) (?:\d+|\({R} & 31\))\)",  # sll(v), srl(v), sra(v)
+    rf"(?:{R}|SIGNED\({R}\)) < (?:{R}|SIGNED\({R}\)|{IMM}) \? 1 : 0",          # slt(i)(u)
+    rf"MEM_(?:W|H|HU|B|BU)\({R}, {IMM}\)",                                     # not lwu, ld
+    rf"do_lw[lr]\(rdram, {R}, {R}, {IMM}\)",
+    r"\(int32_t\)ctx->f\d+\.u32l", r"lo", r"hi", r"get_cop1_cs\(\)", r"cop0_status_read\(ctx\)"]))
+# The rest of the 64-bit instructions: stores, multiply and divide (lo and hi would hold 64 bits), and the FPU's long
+# formats and register moves. LD into an FPR is ldc1, a double.
+WIDE = re.compile(r"\bSD\((?:ctx->r\d|\()|\bDDIVU?\(|\bDMULTU?\(|\bdo_[ls]d[lr]\(|\bMEM_WU\(|[US]64\(ctx->r\d+\)|& 63\)|\+ 32\)|"
+                  r"\bCVT_(?:[SD]_L|L_[SD])\(|\bTRUNC_L_|\bllround|\bS64\((?:ceil|floor)f?\(|ctx->f\d+\.u64 = (?!LD\()")
+
+
+def narrow(target, value):
+    """Is `target = value` free of 64-bit register use? (value: the right side, without its last ';')"""
+    return target[0] != "r" or NARROW.fullmatch(value) is not None
+
+
 HALVES = {"fl": "l", "u32l": "l", "fh": "h", "u32h": "h", "d": "lh", "u64": "lh"}
 
 
@@ -146,6 +170,8 @@ class Function:
             elif t.startswith("LOOKUP_FUNC(") and t.endswith(")(rdram, ctx);"):
                 uses, call = mentions(t), INDIRECT
             elif m := ASSIGN.match(t):
+                if not narrow(m.group(1), m.group(3).rstrip(";").strip()):
+                    raise Unknown(f"not a 32-bit register write: {t}")
                 uses, defs = mentions(m.group(3)), frozenset(parts(m.group(1), m.group(2)))
                 if i in whole:
                     uses -= defs

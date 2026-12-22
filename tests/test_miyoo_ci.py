@@ -70,6 +70,15 @@ class MiyooReleaseJobTests(unittest.TestCase):
         for gate in ("gate V:", "gate 2:", "gate M:", "gate 3:"):
             self.assertIn(gate, build_script)
 
+    def test_arm_build_runs_every_way_of_drawing_before_the_upload(self):
+        command = 'miyoo/tools/smoke_arm.sh "${{ runner.temp }}/miyoo-build"'
+        self.assertIn("qemu-user", self.miyoo)
+        self.assertLess(self.miyoo.index("Build and gate Miyoo package"), self.miyoo.index(command))
+        self.assertLess(self.miyoo.index(command), self.miyoo.index("Remove ROM and generated output"))
+        script = (ROOT / "miyoo/tools/smoke_arm.sh").read_text(encoding="utf-8")
+        for variant in ("LAMBO_FRAMEQ=0", "LAMBO_FQREFUSE=3", "LAMBO_TEXPAD=0", "LAMBO_THREADS=1", "LAMBO_PRESCOPY=1"):
+            self.assertIn(variant, script)
+
     def test_release_attaches_the_miyoo_package(self):
         self.assertIn(
             "needs: [validate-release, build-linux, build-windows, build-android, build-miyoo, package-hd-textures]",

@@ -5,6 +5,9 @@
 #include "../miyoo/hh/gfx/tile_fold.h"
 #include "../miyoo/hh/gfx/tlut_slots.h"
 #include "../miyoo/hh/gfx/tmem_oddswap.h"
+#include "../miyoo/hh/gfx/tex_pad.h"
+
+#define CLAMP(c, n) ((c) < 0 ? 0 : (c) >= (n) ? (n) - 1 : (c))
 
 static int failures;
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL line %d: %s\n", __LINE__, #cond); failures++; } } while (0)
@@ -99,7 +102,25 @@ static void odd_row_swap_covers_whole_words_of_a_short_row(void) {
     CHECK(dst[16] == 20 && dst[20] == 16 && dst[24] == 0xEE);
 }
 
+/* LAMBO_TEXPAD: every coordinate, in the image or past its edges, reads the same texel clamped to the padded size. */
+static void a_padded_texture_clamps_to_the_same_texels(void) {
+    static const int sizes[][2] = { { 31, 32 }, { 17, 17 }, { 32, 9 }, { 1, 3 }, { 64, 64 }, { 63, 33 } };
+    static uint32_t src[64 * 64], dst[64 * 64 + 1];
+    for (int i = 0; i < 64 * 64; i++) src[i] = 0x01000193u * (uint32_t) (i + 1);
+    for (size_t k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+        const int w = sizes[k][0], h = sizes[k][1], pw = tex_pad_size(w), ph = tex_pad_size(h);
+        CHECK(pw >= w && ph >= h && pw < 2 * w && ph < 2 * h && (pw & (pw - 1)) == 0 && (ph & (ph - 1)) == 0);
+        dst[pw * ph] = 0xDEADBEEFu;
+        tex_pad_fill(dst, pw, ph, src, w, h);
+        CHECK(dst[pw * ph] == 0xDEADBEEFu);
+        for (int y = -3; y < 70; y++)
+            for (int x = -3; x < 70; x++)
+                CHECK(dst[CLAMP(y, ph) * pw + CLAMP(x, pw)] == src[CLAMP(y, h) * w + CLAMP(x, w)]);
+    }
+}
+
 int main(void) {
+    a_padded_texture_clamps_to_the_same_texels();
     odd_rows_swap_their_word_halves();
     odd_row_swap_covers_whole_words_of_a_short_row();
     palettes_loaded_side_by_side_stay_apart();

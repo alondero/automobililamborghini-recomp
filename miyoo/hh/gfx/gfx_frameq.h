@@ -18,6 +18,10 @@
  * Deferred backgrounds (def_record) work a band at a time: a background marks its pixels, opaque draws clear marks, and
  * what is left is drawn before a blended draw reads it or at the band's end.
  *
+ * Only one of the two pipelines holds draws at a time: a draw the queue refuses drains it first (fq_record), and a draw
+ * it takes first resolves what def_record held. The detail grain (sGrain) is not in RastState: a change of it drains.
+ *
+ * LAMBO_FQREFUSE=<n> (tests): every n-th draw is refused, so the two pipelines take turns within a frame.
  * LAMBO_FRAMEQ=0: each draw at once, big batches shared (batch_raster), as before. */
 #if defined(MIYOO)
 #define FQ_STRIP 8
@@ -56,6 +60,7 @@ static bool sFqRunning SAVESTATE_EXCLUDE;              /* the worker follows thi
 static int sFqShare SAVESTATE_EXCLUDE = 12, sFqExtra SAVESTATE_EXCLUDE;
 static FqThread sFqMain SAVESTATE_EXCLUDE, sFqWorker SAVESTATE_EXCLUDE;
 static int sFqOn SAVESTATE_EXCLUDE = -1;
+static unsigned sFqRefuse SAVESTATE_EXCLUDE, sFqAsked SAVESTATE_EXCLUDE; /* LAMBO_FQREFUSE */
 unsigned gfx_soft_fq_drains SAVESTATE_EXCLUDE, gfx_soft_fq_batches SAVESTATE_EXCLUDE; /* tests */
 
 /* n strips from the top (or the bottom) as rows; false: none left */
@@ -232,16 +237,20 @@ static void fq_drain(void) {
 /* Record a draw; false: not one for the queue (which is then empty) and the caller draws it now. The caller has the
  * target ready (target_ready). */
 static bool fq_record(const SoftVtx *v, size_t ntris) {
-    if (sFqOn < 0) { const char *e = getenv("LAMBO_FRAMEQ"); sFqOn = !(e && e[0] == '0'); }
+    if (sFqOn < 0) { const char *e = getenv("LAMBO_FRAMEQ"); sFqOn = !(e && e[0] == '0');
+                     e = getenv("LAMBO_FQREFUSE"); sFqRefuse = e ? (unsigned)atoi(e) : 0; }
+    if (sFqRefuse && ++sFqAsked % sFqRefuse == 0) { fq_drain(); return false; }
     if (!sFqOn || !sUnified || sSkyPass || sPickX >= 0 || gfx_trace_frames > 0 || sGrain.id != 0 ||
         gfx_soft_census_on > 0 || !miyoo_worker_ready() || ntris == 0 || ntris > FQ_TRIS || (sH + FQ_STRIP - 1) / FQ_STRIP > FQ_BANDS - 1) {
         fq_drain();
         return false;
     }
+    if (sDefN) def_resolve_all(); /* def_record's backgrounds, from a draw the queue refused: under this one, same marks */
     if (sFqN == FQ_BATCHES || sFqTris + (int)ntris > FQ_TRIS) fq_drain();
     const bool writes_depth = sDepthTest && sDepthMask;
     const bool textured = sCurShader && (sCurShader->cc.used_textures[0] || sCurShader->cc.used_textures[1]);
     SoftTex *const tex = &sTex[sBoundTex[0]];
+    if (textured && !tex->valid) { fq_drain(); return false; } /* raster_tri reports it, on the game thread only */
     if (textured) tex_pad(tex);
     const AlphaRows *const arows = textured && tex->valid && sUseAlpha ? alpha_rows(sBoundTex[0], tex) : NULL; /* (may drain) */
     const bool bg = gfx_soft_defer && sPhase3D && !sUseAlpha && !sDepthTest && !sDepthMask && sDefRest == 0 && !gfx_soft_depth_written &&

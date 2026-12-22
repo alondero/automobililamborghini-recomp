@@ -120,6 +120,46 @@ class RefusalTests(unittest.TestCase):
         self.refuses("ctx->r3 = ctx->r2 << (0 + 32);")
         self.refuses("DDIVU(U64(ctx->r14), U64(ctx->r15), &lo, &hi);")
 
+    def test_every_64_bit_form_of_the_generator_stops_the_build(self):
+        # N64Recomp's operations.cpp and cgenerator.cpp: what it writes for each 64-bit instruction
+        for name, line in {
+            "ld": "ctx->r2 = LD(ctx->r29, 0X10);", "lwu": "ctx->r2 = MEM_WU(ctx->r4, 0X0);",
+            "ldl": "ctx->r2 = do_ldl(rdram, ctx->r2, ctx->r4, 0X0);", "ldr": "ctx->r2 = do_ldr(rdram, ctx->r2, ctx->r4, 0X7);",
+            "sd": "SD(ctx->r2, 0X0, ctx->r29);", "sdl": "do_sdl(rdram, 0X0, ctx->r4, ctx->r2);",
+            "sdr": "do_sdr(rdram, 0X7, ctx->r4, ctx->r2);",
+            "daddu": "ctx->r2 = ctx->r3 + ctx->r4;", "daddu from zero": "ctx->r2 = 0 + ctx->r4;",
+            "daddu of zero": "ctx->r2 = ctx->r4 + 0;", "daddiu": "ctx->r2 = ctx->r3 + 0X1;",
+            "dsubu": "ctx->r2 = ctx->r3 - ctx->r4;", "dnegu": "ctx->r2 = 0 - ctx->r4;",
+            "dsll": "ctx->r2 = ctx->r3 << 3;", "dsrl": "ctx->r2 = ctx->r3 >> 3;", "dsra": "ctx->r2 = SIGNED(ctx->r3) >> 3;",
+            "dsll32": "ctx->r2 = ctx->r3 << (0 + 32);", "dsrl32": "ctx->r2 = ctx->r3 >> (4 + 32);",
+            "dsra32": "ctx->r2 = SIGNED(ctx->r3) >> (0 + 32);",
+            "dsllv": "ctx->r2 = ctx->r3 << (ctx->r4 & 63);", "dsrlv": "ctx->r2 = ctx->r3 >> (ctx->r4 & 63);",
+            "dsrav": "ctx->r2 = SIGNED(ctx->r3) >> (ctx->r4 & 63);",
+            "dmult": "DMULT(S64(ctx->r2), S64(ctx->r3), &lo, &hi);", "dmultu": "DMULTU(U64(ctx->r2), U64(ctx->r3), &lo, &hi);",
+            "ddiv": "DDIV(S64(ctx->r2), S64(ctx->r3), &lo, &hi);", "ddivu": "DDIVU(U64(ctx->r2), U64(ctx->r3), &lo, &hi);",
+            "dmfc1": "ctx->r2 = ctx->f4.u64;", "dmtc1": "ctx->f4.u64 = ctx->r2;",
+            "cvt.d.l": "ctx->f4.d = CVT_D_L(ctx->f6.u64);", "cvt.s.l": "ctx->f4.fl = CVT_S_L(ctx->f6.u64);",
+            "cvt.l.d": "ctx->f4.u64 = CVT_L_D(ctx->f6.d);", "cvt.l.s": "ctx->f4.u64 = CVT_L_S(ctx->f6.fl);",
+            "trunc.l.d": "ctx->f4.u64 = TRUNC_L_D(ctx->f6.d);", "trunc.l.s": "ctx->f4.u64 = TRUNC_L_S(ctx->f6.fl);",
+            "round.l.d": "ctx->f4.u64 = llround(ctx->f6.d);", "round.l.s": "ctx->f4.u64 = llroundf(ctx->f6.fl);",
+            "ceil.l.d": "ctx->f4.u64 = S64(ceil(ctx->f6.d));", "ceil.l.s": "ctx->f4.u64 = S64(ceilf(ctx->f6.fl));",
+            "floor.l.d": "ctx->f4.u64 = S64(floor(ctx->f6.d));", "floor.l.s": "ctx->f4.u64 = S64(floorf(ctx->f6.fl));",
+        }.items():
+            with self.subTest(name):
+                self.refuses(line)
+
+    def test_a_register_write_in_no_listed_form_stops_the_build(self):
+        self.refuses("ctx->r2 = NEW_HELPER(ctx->r3);")
+
+    def test_32_bit_forms_are_accepted(self):
+        run(func("f", "ctx->r2 = S32(0X8004 << 16);", "ctx->r2 = ADD32(ctx->r3, -0X8);", "ctx->r2 = SUB32(0, ctx->r3);",
+                 "ctx->r2 = 0 + 0X10;", "ctx->r2 = ctx->r3 | 0;", "ctx->r2 = ctx->r3 & 0XFF;", "ctx->r2 = ~(ctx->r3 | 0);",
+                 "ctx->r2 = S32(ctx->r3 << 2);", "ctx->r2 = S32(U32(ctx->r3) >> 2);", "ctx->r2 = S32(SIGNED(ctx->r3) >> 2);",
+                 "ctx->r2 = S32(ctx->r3 << (ctx->r4 & 31));", "ctx->r2 = SIGNED(ctx->r3) < 0X5 ? 1 : 0;",
+                 "ctx->r2 = ctx->r3 < ctx->r4 ? 1 : 0;", "ctx->r2 = MEM_BU(ctx->r4, 0X0);",
+                 "ctx->r2 = (int32_t)ctx->f4.u32l;", "ctx->r2 = lo;", "ctx->f4.u64 = LD(ctx->r4, 0X0);",
+                 "SD(ctx->f4.u64, 0X0, ctx->r4);", "return;"))
+
     def test_a_function_without_an_end_stops_the_build(self):
         with self.assertRaises(SystemExit):
             run(func("f", "return;").replace("\n;}", ""), func("g", "return;"))
