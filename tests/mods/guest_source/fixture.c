@@ -8,7 +8,7 @@ __attribute__((noinline, weak, used, section(".recomp_import.*")))
 int lambo_log_v1(const char* message) { (void)message; return 0; }
 extern void func_8003F40C(void), func_8003F56C(void), func_800427D4(void), func_80042270(void);
 extern void func_80019D20(s16 first_vehicle);
-static unsigned entries[15], returns[15];
+static unsigned entries[20], returns[20];
 #define HOOK(symbol, index) \
     __attribute__((retain, section(".recomp_hook." #symbol))) \
     void enter_##symbol(void) { ++entries[index]; } \
@@ -87,6 +87,44 @@ void return_race_camera(void) {
         reported = 1;
         lambo_log_v1("[guest-source-smoke] race core entry/return passed");
     }
+}
+/* Setup spawns objects. After it, the frame controls the pace, and vehicle
+ * updates follow the waypoints and move each car. */
+HOOK(func_80011F70, 15)
+static unsigned motion_faults;
+static void enter_motion(int index, s16 car) {
+    if (car < 0 || car >= 64 || entries[index] != returns[index] || returns[10] != 1) ++motion_faults;
+    ++entries[index];
+}
+__attribute__((retain, section(".recomp_hook.func_800170C4")))
+void enter_vehicle_motion(s16 car) { enter_motion(16, car); }
+__attribute__((retain, section(".recomp_hook_return.func_800170C4")))
+void return_vehicle_motion(void) { ++returns[16]; }
+__attribute__((retain, section(".recomp_hook.func_80028250")))
+void enter_route_progress(void) { enter_motion(18, *(volatile s16*)0x80098398); }
+__attribute__((retain, section(".recomp_hook_return.func_80028250")))
+void return_route_progress(void) { ++returns[18]; }
+__attribute__((retain, section(".recomp_hook.func_80009158")))
+void enter_pace_control(void) { enter_motion(17, 0); }
+__attribute__((retain, section(".recomp_hook_return.func_80009158")))
+void return_pace_control(void) {
+    static int reported;
+    int complete = !motion_faults && entries[15] == returns[15];
+    ++returns[17];
+    for (unsigned i = 15; i < 19; ++i) complete &= returns[i] > 0 && entries[i] == returns[i];
+    if (!reported && complete) {
+        reported = 1;
+        lambo_log_v1("[guest-source-smoke] race motion entry/return passed");
+    }
+}
+/* Menu screens draw on a normal boot; the checker's race warp skips them. */
+__attribute__((retain, section(".recomp_hook.func_80038D6C")))
+void enter_menu_screens(void) { ++entries[19]; }
+__attribute__((retain, section(".recomp_hook_return.func_80038D6C")))
+void return_menu_screens(void) {
+    ++returns[19];
+    if (returns[19] == 2 && entries[19] == 2)
+        lambo_log_v1("[guest-source-smoke] menu screens entry/return passed");
 }
 /* The race draws its first scene after its first update, so report once the
  * updater, race/AI and scene builder pairs have all completed in a race. */

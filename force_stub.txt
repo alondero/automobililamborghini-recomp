@@ -14,8 +14,8 @@
 #            another symbol that is emitted real, so emitting this body would duplicate
 #            code.
 #
-# Measured from the ROM on 2026-12-20 over the remaining four declared ranges: three entries
-# are `pending` and one is `overlap`. They reach three distinct out-of-range targets, and every
+# Measured from the ROM on 2026-12-22 over the remaining three declared ranges: all are
+# `pending` and none is `overlap`. They reach three distinct out-of-range targets, and every
 # target instance lands inside a declared symbol. No target lies outside the single .text
 # section, so none of this needs an overlay mapping.
 #
@@ -25,7 +25,8 @@
 # carving ignored with its func_80019D20 owner; 11 further non-independent fragments or bogus
 # carvings in leaf and delayed-frame owners; seven controller-pak entries resolved by
 # shrinking func_8007CC50 and registering the independent func_8007CF30/func_8007D168 helpers
-# (five carvings absorbed, two helpers emitted real); func_8007F5F0, an independent helper
+# (five carvings absorbed, two helpers emitted real); func_80012E7C, the brake-light part
+# builder that follows func_80011F70, emitted real after that symbol was cut back to its return; func_8007F5F0, an independent helper
 # emitted real after absorbing its mid-expression tail; and func_80085420, an interior carving
 # of the still-stubbed SI/Pak manager func_80085290. tests/test_boundary_analysis.py recomputes
 # the ROM evidence for those classes; tests/test_decompilation_progress.py pins the
@@ -45,7 +46,6 @@
 # overlay; see docs/architecture.md. 20 earlier entries were removed on 2026-10-29
 # because the symbol table has no such name (a split-merge absorbed the body) and no jal
 # in the code region targets it; every jal target in that region starts a declared symbol.
-func_80012E7C  overlap  range is inside func_80011F70, which is emitted real; no static branch leaves the range
 func_8007D874  pending  target 0x8007cd20 is inside func_8007D890
 func_8007D890  pending  target 0x8007cc44 is inside func_8007D660
 func_8007D95C  pending  target 0x8007ce54 is inside func_8007DA50

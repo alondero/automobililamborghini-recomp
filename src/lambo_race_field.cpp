@@ -14,7 +14,6 @@ constexpr uint32_t championship_round_addr = 0x800CE6BA;
 constexpr uint32_t active_player_count_addr = 0x800CE6A4;
 constexpr uint32_t model_cursor_addr = 0x800CE7E8;
 constexpr uint32_t grid_direction_addr = 0x800CE7A8;
-constexpr uint32_t finish_rank_addr = 0x800986C8;
 constexpr uint32_t meta = LAMBO_FIELD_BASE + 0x1400;
 constexpr uint32_t grid = LAMBO_FIELD_BASE + 0x3000;
 int16_t& half(uint8_t* rdram, uint32_t a) { return MEM_H(0, (gpr)(int32_t)a); }
@@ -139,37 +138,6 @@ extern "C" void lambo_field_prepare(uint8_t* rdram) {
     if (half(rdram, active_player_count_addr) != 1 || mode < 1 || mode > 3)
         half(rdram, meta) = 6;
 }
-extern "C" void lambo_field_standings(uint8_t* rdram, recomp_context* ctx, int column) {
-    const int count = half(rdram, count_addr);
-    if (count <= 6) return;
-    if (column == 4) {
-        if (count <= 8) return;
-        text(rdram, "POS NAME    P POS NAME    P");
-        ctx->r4 = (gpr)(int32_t)0x801797E0;
-        ctx->r5 = 48;
-        return;
-    }
-    const int rank = half(rdram, finish_rank_addr);
-    ctx->r6 = 94 + ((rank - 1) % 8) * 11;
-    if (count <= 8) return;
-    const int x = rank > 8 ? 112 : 0;
-    ctx->r5 = x + (column == 0 ? 60 : column == 1 ? 148 : 76);
-    if (column == 3) {
-        char name[16];
-        std::snprintf(name, sizeof(name), "CPU %d", half(rdram, 0x800CE6AA) - 1);
-        text(rdram, name);
-        ctx->r4 = (gpr)(int32_t)0x801797E0;
-    } else if (column == 2) {
-        char name[8]{};
-        for (int i = 0; i < 7; ++i) {
-            name[i] = MEM_BU(i, ctx->r4);
-            if (!name[i]) break;
-        }
-        text(rdram, name);
-        ctx->r4 = (gpr)(int32_t)0x801797E0;
-    }
-}
-
 // Native pause-restart decrements the championship round before rebuilding it.
 // Remember that transition so restarting round one does not become a new session.
 extern "C" void lambo_field_restart(uint8_t* rdram) {

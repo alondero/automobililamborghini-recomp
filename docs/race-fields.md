@@ -103,13 +103,10 @@ At `0x80088F7C`, two rows of nine floats hold pace caps indexed by difficulty
 and starting-grid seed (0-8). These are tuning values, not entrant storage.
 Lookups for positions or seeds 9-16 reuse entry 8; the actual race position,
 grid seed, and difficulty remain unchanged. Existing lookups 0-8 are unchanged.
-The hooks bound only the three index temporaries before their native shifts,
-on the game thread in `func_80009158`. Native MEM_W loads retain float bit
-patterns and guest byte order. No additional snapshot storage is required.
+The lookups are bounded in [guest/pace_control.c](../guest/pace_control.c), the
+source of `func_80009158`, on the game thread. No additional snapshot storage is required.
 These values use native AI pace/gap units; no physical speed/distance unit
 conversion is established here. The controller runs in active-race phase 3.
-Decompiled, explicitly sized tuning tables should eventually replace these
-ROM-addressed hooks.
 
 A stopped-car snapshot exposed the missing bounds: racer 8 had grid seed 9
 and race position 16. On difficulty 0 its cap lookup read the next difficulty

@@ -162,7 +162,7 @@ decimal string in guest source, replacing the former `lambo_field_rank_text`
 hooks at `0x800508C8` and `0x80050A14`. Places 0 to 9 give the retail bytes.
 For places 10 and above the number moves 20 pixels left and its suffix
 20 pixels right, as the removed hooks did. `lambo_field_rank_text` is still
-used by `func_800583B8` and `func_80038D6C`. The 3P/4P quadrant rank digits
+used by `func_800583B8`. The 3P/4P quadrant rank digits
 keep the retail single character.
 
 ### Other overlays

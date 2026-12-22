@@ -32,6 +32,8 @@ add_custom_command(
         guest/vehicle_physics.c guest/vehicle_physics.h
         guest/race_world.h guest/race_seam.h guest/race_camera.c guest/race_setup.c
         guest/wall_collision.c guest/engine_update.c guest/track_triggers.c
+        guest/object_spawn.c guest/vehicle_motion.c guest/pace_control.c
+        guest/route_progress.c guest/menu_screens.c
         guest/patches.ld guest/symbols.ld lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
     VERBATIM)
 add_library(GuestPatches STATIC "${LAMBO_GUEST_DIR}/guest_patches.c")
@@ -90,7 +92,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${VEHICLE_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
     # The harness stands in for the race/AI body, which is guest source too.
     lambo_test_guest_functions(lambo_vehicle_parity_tests func_80019D20
-        --service func_8002D37C --service func_8002622C)
+        --service func_8002D37C --service func_8002622C --service func_80028250)
     add_test(NAME lambo_vehicle_update_parity COMMAND lambo_vehicle_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(RACE_AI_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/race-ai-reference")
@@ -121,7 +123,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     lambo_test_guest_functions(lambo_vehicle_physics_parity_tests func_8001EC1C)
     add_test(NAME lambo_vehicle_physics_parity COMMAND lambo_vehicle_physics_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
-    # Five race bodies share one oracle builder and one harness.
+    # The race-core and menu-screen bodies share one oracle builder and one harness.
     function(lambo_race_core_parity symbol test)
         cmake_parse_arguments(CORE "" "" "SOURCES;SERVICES" ${ARGN})
         set(reference "${CMAKE_CURRENT_BINARY_DIR}/race-core-reference/${symbol}")
@@ -147,10 +149,17 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
             "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     endfunction()
     lambo_race_core_parity(func_80032450 race_camera SOURCES src/lambo_race_seams.cpp)
-    lambo_race_core_parity(boot_pad_apply_calibration race_setup SOURCES src/lambo_race_seams.cpp)
+    lambo_race_core_parity(boot_pad_apply_calibration race_setup SOURCES src/lambo_race_seams.cpp
+        SERVICES func_80011F70)
     lambo_race_core_parity(func_8005AC84 wall_collision)
-    lambo_race_core_parity(func_8002622C engine_update SERVICES func_8001EC1C)
+    lambo_race_core_parity(func_8002622C engine_update SERVICES func_8001EC1C func_800170C4)
     lambo_race_core_parity(func_8002AE94 track_triggers)
+    lambo_race_core_parity(func_80011F70 object_spawn)
+    lambo_race_core_parity(func_800170C4 vehicle_motion SERVICES func_8005AC84)
+    lambo_race_core_parity(func_80009158 pace_control)
+    lambo_race_core_parity(func_80028250 route_progress SERVICES func_8002AE94)
+    lambo_race_core_parity(func_80038D6C menu_screens
+        SERVICES native_options_frame func_80042270 func_8000A6C0)
     set(HUD_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/hud-reference")
     add_custom_command(OUTPUT "${HUD_REFERENCE_DIR}/hud_reference.c"
         COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hud_reference.py"
@@ -195,7 +204,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     # The harness stands in for the three callees that are guest source too.
     lambo_test_guest_functions(lambo_game_flow_parity_tests func_800030F8
         --service func_80019D20 --service func_8000A6C0 --service func_80050860
-        --service func_80032450 --service boot_pad_apply_calibration)
+        --service func_80032450 --service boot_pad_apply_calibration --service func_80009158)
     add_test(NAME lambo_game_flow_parity COMMAND lambo_game_flow_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(MENU_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/menu-reference")
@@ -239,6 +248,9 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${SELECTOR_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
     lambo_test_guest_functions(lambo_selector_parity_tests func_8003F40C func_8003F56C)
     add_test(NAME lambo_vehicle_select_parity COMMAND lambo_selector_parity_tests)
+    if(TARGET lambo_race_field_tests)
+        lambo_test_guest_functions(lambo_race_field_tests func_80009158)
+    endif()
     if(TARGET lambo_cheat_tests)
         lambo_test_guest_functions(lambo_cheat_tests func_8003F40C func_8003F56C)
     endif()

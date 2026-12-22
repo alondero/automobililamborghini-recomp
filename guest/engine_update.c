@@ -91,7 +91,7 @@ static void shift_automatically(Vehicle *vehicle) {
 static void drive_wheels(Vehicle *vehicle, const Racer *racer) {
     s16 *curve;
 
-    work = racer->field_4c * engines[row].final_ratio * engines[row].gear_ratio[vehicle->gear];
+    work = racer->pace_ratio * engines[row].final_ratio * engines[row].gear_ratio[vehicle->gear];
     work = work * vehicle->driven_rate;
     if (work < (f32)engines[row].idle_speed) revs = engines[row].idle_speed;
     else revs = (s16)(s32)work;
@@ -149,7 +149,7 @@ static void sound_engine(const Vehicle *vehicle, Racer *racer) {
         pitch = (f32)(1.5 / (f64)(8000 - engines[vehicle->category].idle_speed));
         pitch = (f32)((f64)((f32)revs * pitch) + PLAYER_PITCH_BASE);
         func_800671F8(scratch, 3, pitch, 0x4650, 255);
-        func_80067328(scratch, racer->field_28 != 0 ? 80 : 0);
+        func_80067328(scratch, racer->in_tunnel != 0 ? 80 : 0);
     } else {
         pitch = (f32)(1.5 / (f64)(8000 - engines[vehicle->category].idle_speed));
         racer->engine_pitch = (f32)((f64)((f32)revs * pitch) + COMPUTER_PITCH_BASE);

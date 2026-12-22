@@ -139,6 +139,16 @@ void lambo_race_seam(uint8_t*, recomp_context*);
 void lambo_race_camera_distance(uint8_t*, recomp_context*);
 void lambo_race_camera_height(uint8_t*, recomp_context*);
 void lambo_race_grid_slot(uint8_t*, recomp_context*);
+void func_80011ADC(uint8_t*, recomp_context*);
+void func_80038D6C(uint8_t*, recomp_context*);
+void func_80038110(uint8_t*, recomp_context*);
+void func_8004384C(uint8_t*, recomp_context*);
+void func_80049894(uint8_t*, recomp_context*);
+void func_80044E2C(uint8_t*, recomp_context*);
+void func_80041C14(uint8_t*, recomp_context*);
+void func_80041E04(uint8_t*, recomp_context*);
+void func_8004DDE8(uint8_t*, recomp_context*);
+void func_8004FBDC(uint8_t*, recomp_context*);
 #ifdef __cplusplus
 }
 #endif

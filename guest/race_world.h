@@ -34,21 +34,27 @@ typedef double f64;
 typedef struct {
     u16 flags;
     u16 first_part;         /* first of four linked wheel parts */
-    u8 unknown_04[8];
-    s16 field_0c;
+    s16 next_object, previous_object;   /* object list; free records use previous */
+    u32 texture;
+    s16 field_0c;           /* matrix block of a reflection object */
     s16 channel;            /* 1..4 human, 5 and above computer cars */
-    u8 unknown_10[2];
+    s16 field_10;
     u16 category;           /* engine table row, docs/CAR_DIFFERENCES.md */
     f32 position_x, position_y, position_z;
     f32 field_20, field_24, field_28;   /* ground normal is (-20, 24, 28) */
-    u8 unknown_2c[0x14];
+    f32 tilt_x, tilt_y, tilt_z;     /* unit axis of the ground-normal turn */
+    f32 pitch_sin, pitch_cos;
     f32 facing_x, facing_z; /* unit facing pair */
-    u8 unknown_48[0x12];
+    f32 roll_sin, roll_cos;
+    s16 rotation_y, rotation_x, rotation_z; /* degrees times 64 */
+    u8 unknown_56[2];
+    s16 parent_object;
     s16 linked_object;      /* car -> reflection -> shadow object chain */
-    u8 unknown_5c[8];
+    f32 tilt_sin, tilt_cos; /* a cosine of 1 skips the turn */
     f32 yaw_sin, yaw_cos;   /* yaw step applied by the next update */
     f32 velocity_x, velocity_y, velocity_z;
-    u8 unknown_78[0x0e];
+    u8 unknown_78[0x0c];
+    s16 contact;            /* wheels on the ground, bits 0..3; last update's plane, bits 4..7 */
     s16 wheel_surface[WHEELS];
     u8 unknown_8e[2];
     s32 speed;              /* checkpoint objects keep their event id here */
@@ -64,22 +70,32 @@ typedef struct {
     s16 clutch;             /* nonzero disconnects the engine */
     s16 manual_gearbox;
     s16 steering_demand;    /* degrees */
-    u8 unknown_b4[8];
+    u8 unknown_b4[2];
+    s16 field_b6;           /* tunnel flag, plus 2 with three or four players */
+    u8 unknown_b8[4];
     f32 field_bc;
     s16 texture_u, texture_v;   /* reflection scroll, 0..255 */
     u8 unknown_c4[4];
     s16 wheel_rate[WHEELS];
     f32 tire_grip[WHEELS];
-    u8 unknown_e0[8];
+    u8 unknown_e0[4];
+    f32 fall_speed;         /* vertical velocity, 0 with three or more wheels down */
     s16 suspension_travel[WHEELS];
-    u8 unknown_f0[0x1c];
+    u8 unknown_f0[8];
+    f32 suspension_push[WHEELS];
+    u8 unknown_108[4];
 } Vehicle;
 _Static_assert(sizeof(Vehicle) == 0x10c, "Vehicle stride");
 _Static_assert(__builtin_offsetof(Vehicle, field_0c) == 0x0c, "field_0c");
 _Static_assert(__builtin_offsetof(Vehicle, position_x) == 0x14, "position");
 _Static_assert(__builtin_offsetof(Vehicle, facing_x) == 0x40, "facing");
 _Static_assert(__builtin_offsetof(Vehicle, linked_object) == 0x5a, "linked object");
+_Static_assert(__builtin_offsetof(Vehicle, rotation_y) == 0x50, "rotation");
 _Static_assert(__builtin_offsetof(Vehicle, yaw_sin) == 0x64, "yaw");
+_Static_assert(__builtin_offsetof(Vehicle, contact) == 0x84, "contact");
+_Static_assert(__builtin_offsetof(Vehicle, field_b6) == 0xb6, "field_b6");
+_Static_assert(__builtin_offsetof(Vehicle, fall_speed) == 0xe4, "fall speed");
+_Static_assert(__builtin_offsetof(Vehicle, suspension_push) == 0xf8, "suspension push");
 _Static_assert(__builtin_offsetof(Vehicle, velocity_x) == 0x6c, "velocity");
 _Static_assert(__builtin_offsetof(Vehicle, wheel_surface) == 0x86, "wheel surface");
 _Static_assert(__builtin_offsetof(Vehicle, speed) == 0x90, "speed");
@@ -106,23 +122,24 @@ typedef struct {
     s16 route;              /* row of the route table */
     s16 waypoint;
     s16 next_waypoint;
-    u8 unknown_12[0x0a];
-    f32 field_1c;
-    u8 unknown_20[4];
+    u8 unknown_12[2];
+    f32 along, across;      /* offset from the waypoint, world units / 100 */
+    f32 lap_percent;
+    f32 progress;           /* lap_percent plus 100 for each checkpoint lap */
     s16 sector;             /* track sector under the car */
     s16 last_sector;
-    s16 field_28;           /* echo level selector for the engine sound */
+    s16 in_tunnel;          /* selects the engine sound's echo level */
     u8 unknown_2a[4];
     s16 field_2e;
     s16 field_30;
     s16 field_32;
     s16 field_34;
     s16 grid_rank;          /* rank at the start line */
-    f32 field_38, field_3c, field_40;
-    s16 field_44;
+    f32 pace, pace_target, pace_step;   /* percent; the catch-up control */
+    s16 pace_whole;         /* follows pace by one percent an update */
     u8 unknown_46[2];
-    f32 field_48;           /* added to tire grip */
-    f32 field_4c;           /* scales the overall gear ratio */
+    f32 pace_grip;          /* added to tire grip */
+    f32 pace_ratio;         /* scales the overall gear ratio */
     s16 pit_view;           /* nonzero selects the pit view */
     s16 pit_wanted;         /* a computer car needs tires or fuel */
     s16 tire_warning_delay;
@@ -134,35 +151,43 @@ typedef struct {
     u8 unknown_64[0x14];
     s16 field_78, field_7a, field_7c;
     s16 impact_delay;       /* updates until the next wall impact sound */
-    s16 field_80, field_82;
+    s16 field_80;
+    s16 wrong_way_delay;
 } Racer;
 _Static_assert(sizeof(Racer) == 0x84, "Racer stride");
 _Static_assert(__builtin_offsetof(Racer, route) == 0x0c, "route");
-_Static_assert(__builtin_offsetof(Racer, field_1c) == 0x1c, "field_1c");
+_Static_assert(__builtin_offsetof(Racer, lap_percent) == 0x1c, "lap percent");
 _Static_assert(__builtin_offsetof(Racer, sector) == 0x24, "sector");
 _Static_assert(__builtin_offsetof(Racer, field_2e) == 0x2e, "field_2e");
 _Static_assert(__builtin_offsetof(Racer, grid_rank) == 0x36, "grid rank");
-_Static_assert(__builtin_offsetof(Racer, field_44) == 0x44, "field_44");
-_Static_assert(__builtin_offsetof(Racer, field_48) == 0x48, "field_48");
+_Static_assert(__builtin_offsetof(Racer, pace_whole) == 0x44, "whole pace");
+_Static_assert(__builtin_offsetof(Racer, pace_grip) == 0x48, "pace grip");
 _Static_assert(__builtin_offsetof(Racer, fuel) == 0x58, "fuel");
 _Static_assert(__builtin_offsetof(Racer, engine_pitch) == 0x60, "engine pitch");
 _Static_assert(__builtin_offsetof(Racer, field_78) == 0x78, "field_78");
 _Static_assert(__builtin_offsetof(Racer, impact_delay) == 0x7e, "impact delay");
 
-/* Wheel part, stride 0x40, linked through next_part. */
+/* Model part, stride 0x40, linked through next_part. A car's are its wheels. */
 typedef struct {
-    u8 unknown_00[2];
+    s16 object;
     s16 next_part;
-    u8 unknown_04[0x12];
+    s16 list_next, list_previous;   /* part list; free records use previous */
+    u32 mesh;
+    s16 field_0c;
+    s16 field_0e, field_10, field_12;
+    s16 field_14;
     s16 steer_angle;
     s16 roll_angle;
-    u8 unknown_1a[2];
+    s16 field_1a;
     s16 height;
-    u8 unknown_1e[0x22];
+    s16 field_1e;
+    u8 field_20[4];
+    u8 unknown_24[0x1c];
 } Part;
 _Static_assert(sizeof(Part) == 0x40, "Part stride");
 _Static_assert(__builtin_offsetof(Part, steer_angle) == 0x16, "steer angle");
 _Static_assert(__builtin_offsetof(Part, height) == 0x1c, "height");
+_Static_assert(__builtin_offsetof(Part, field_20) == 0x20, "field_20");
 
 /* Engine table row, stride 0x34, one per vehicle category. */
 typedef struct {
@@ -195,7 +220,8 @@ _Static_assert(__builtin_offsetof(Engine, fuel_rate) == 0x2c, "fuel rate");
 typedef struct {
     f32 x, z;
     s16 width;
-    u8 unknown_0a[6];
+    s16 event;              /* docs/track-triggers-source.md */
+    u8 unknown_0c[4];
 } Waypoint;
 _Static_assert(sizeof(Waypoint) == 0x10, "Waypoint stride");
 #define waypoints ((Waypoint *)U32_AT(0x800bf1c8u))
@@ -210,7 +236,7 @@ typedef struct {
     s16 first, last;
     s16 previous, next;
     s16 pit_forward, pit_reverse;
-    u8 unknown_0c[4];
+    s16 start_percent, length_percent;
 } Route;
 _Static_assert(sizeof(Route) == 0x10, "Route stride");
 #define routes ((Route *)0x80121750u)
@@ -263,10 +289,12 @@ typedef struct {
 /* Notices, one per channel, and the updates each stays on screen. */
 #define notice S16S(0x800986aeu)
 #define notice_ticks S16S(0x800986beu)
+#define NOTICE_WRONG_WAY 2
 #define NOTICE_CHECKPOINT 7
 #define NOTICE_FINAL_LAP 15
 #define NOTICE_LOW_FUEL 17
 #define NOTICE_NO_FUEL 18
+#define SOUND_WRONG_WAY 14
 #define SOUND_LOW_FUEL 15
 #define SOUND_WINNER 23
 #define SOUND_CHECKPOINT 43
@@ -294,6 +322,7 @@ typedef struct {
 
 /* Fixed scratch. The original keeps its locals and loop counters in globals
  * that other code also uses, so every one is stored as before. */
+#define D_8009869C S16_AT(0x8009869cu)
 #define part_index S16_AT(0x800986a0u)
 #define D_800986A8 S16_AT(0x800986a8u)
 #define viewport_port S16_AT(0x800986c8u)
@@ -302,6 +331,8 @@ typedef struct {
 #define D_800986F8 S16_AT(0x800986f8u)
 #define hits S16_AT(0x80098708u)
 #define D_8009870A S16_AT(0x8009870au)
+#define D_80098730 S16_AT(0x80098730u)
+#define leader_channel S16_AT(0x80098736u)
 #define scratch S16_AT(0x80098830u)
 #define scratch_word S32_AT(0x80098840u)
 #define from_waypoint S16_AT(0x800ce688u)
@@ -340,13 +371,18 @@ static inline s32 to_unsigned(f32 value) {
 f32 func_80010ED4(s16 channel);
 s16 func_80014100(s16 vehicle, s16 sector, f32 x, f32 z);
 void func_80014390(void);   /* ground height under local_x, local_z into local_y */
+/* Allocates a scene object and its parts; the new index, or -1 when full. */
+s32 func_80011F70(u32 model, s32 flags, s32 channel, s32 category, u32 texture, s32 parent,
+                  f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z);
 void func_80014D50(s16 vehicle, s16 object);
-void func_800170C4(s16 vehicle);
+void func_800170C4(s32 vehicle);
 void func_8001EC1C(s16 vehicle);
+void func_8002AE94(s32 event, s32 crossed);
 void func_80037780(s16 vehicle);
 void func_80037BC0(s16 vehicle);
 f32 func_80037F5C(f32 along, f32 across); /* angle in degrees, 0..360 */
 s32 func_8005A7B0(s16 sector);
+void func_8005AC84(s32 vehicle);
 void func_80066F84(s32 sound, f32 volume, s32 pitch, s32 pan, s32 effect);
 void func_800671F8(s32 voice, s32 bank, f32 pitch, s32 volume, s32 priority);
 void func_80067328(s32 voice, s32 echo);

@@ -248,8 +248,10 @@ The current complete replacements are the pit-stop handler, both vehicle
 selection handlers, the pre-race menu input handler and item renderer, the linked-object vehicle
 updater, the USA race/AI control body, the USA scene builder, the USA
 per-frame 2D dispatcher, the USA race frame state machine, the USA vehicle
-physics body, and the five USA [race core](race-core-source.md) bodies: cameras,
-race setup, wall collision, engine and track triggers. Their
+physics body, the USA [race core](race-core-source.md) bodies (cameras, race
+setup, wall collision, engine, track triggers, object spawner, vehicle movement,
+pace control and waypoint progress) and the USA
+[menu screens](menu-screens-source.md). Their
 evidence pages are linked from the report and from the registry. They are behavioral source, not byte-matched
 preservation.
 

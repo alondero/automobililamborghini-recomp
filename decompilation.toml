@@ -163,3 +163,51 @@ source = "guest/track_triggers.c"
 documentation = "docs/track-triggers-source.md"
 verification = "14,800 deterministic ROM-oracle updates"
 absorbs = ["func_8002C77C"]
+
+[[replacement]]
+symbol = "func_80011F70"
+label = "USA object spawner"
+unit = "object-spawn"
+status = "behavioral"
+source = "guest/object_spawn.c"
+documentation = "docs/object-spawn-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+absorbs = ["func_80012728"]
+
+[[replacement]]
+symbol = "func_800170C4"
+label = "USA vehicle movement and ground contact"
+unit = "vehicle-motion"
+status = "behavioral"
+source = "guest/vehicle_motion.c"
+documentation = "docs/vehicle-motion-source.md"
+verification = "16,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80009158"
+label = "USA catch-up pace control"
+unit = "pace-control"
+status = "behavioral"
+source = "guest/pace_control.c"
+documentation = "docs/pace-control-source.md"
+verification = "24,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80028250"
+label = "USA waypoint progress"
+unit = "route-progress"
+status = "behavioral"
+source = "guest/route_progress.c"
+documentation = "docs/route-progress-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+absorbs = ["func_800291CC", "func_80029470", "func_80029628"]
+
+[[replacement]]
+symbol = "func_80038D6C"
+label = "USA menu screens"
+unit = "menu-screens"
+status = "behavioral"
+source = "guest/menu_screens.c"
+documentation = "docs/menu-screens-source.md"
+verification = "14,700 deterministic ROM-oracle updates"
+absorbs = ["func_8003C184"]

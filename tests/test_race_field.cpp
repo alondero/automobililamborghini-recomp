@@ -16,7 +16,6 @@ void lambo_field_grid_begin(uint8_t*);
 int lambo_field_start_record(uint8_t*, int, int);
 void lambo_field_grid_end(uint8_t*);
 void lambo_field_rank_text(uint8_t*, int, int);
-void lambo_field_standings(uint8_t*, recomp_context*, int);
 int lambo_field_car(uint8_t*, int);
 }
 extern "C" void lambo_player_name_seed(uint8_t*) {}
@@ -194,24 +193,6 @@ int main() {
     lambo_field_prepare(rdram); lambo_field_count(rdram);
     assert(h(0x800CE7AC) == 4 && !lambo_field_roster(rdram));
     h(0x800CE7AC) = 16;
-    // Both result menus must keep all sixteen rows inside the native panel,
-    // including a full-width player name beside three-digit points.
-    for (int rank = 1; rank <= 16; ++rank) {
-        h(0x800986C8) = rank;
-        for (int column = 0; column < 3; ++column) {
-            ctx.r4 = (gpr)(int32_t)0x80200000;
-            for (int i = 0; i < 12; ++i) MEM_B(i, ctx.r4) = 'A' + i;
-            MEM_B(12, ctx.r4) = 0;
-            lambo_field_standings(rdram, &ctx, column);
-            assert(ctx.r5 >= 48 && ctx.r5 <= 268);
-            assert(ctx.r6 >= 90 && ctx.r6 + 8 <= 180);
-            if (column == 2) {
-                assert(MEM_BU(7, ctx.r4) == 0);
-                assert(ctx.r5 + 7 * 8 <= (rank <= 8 ? 136 : 248));
-                assert(MEM_BU(7, (gpr)(int32_t)0x80200000) == 'H');
-            }
-        }
-    }
     lambo_field_rank_text(rdram, 16, 1);
     const char* expected = "16/16";
     for (int i = 0; i <= 5; ++i) assert(MEM_BU(i, (gpr)(int32_t)0x801797E0) == expected[i]);

@@ -89,6 +89,8 @@ inline uint64_t visible_state(const uint8_t* rdram) {
         {0x800b6780u, 8}, {0x800b9810u, 8}, {0x800bf0c0u, 0x118}, {0x800ce600u, 0x230},
         {0x80900000u, 0x1400}, {kRacers, 17 * kRacerStride + 4}, {kVehicles, kVehicleCount * kVehicleStride},
         {kParts, 0x2000},
+        // Object lists, part list and the menu text buffer.
+        {0x800a5ee0u, 8}, {0x800a6728u, 16}, {0x801797e0u, 0x40},
     };
     uint64_t hash = 0xcbf29ce484222325ull;
     for (const auto& range : ranges) {
@@ -209,26 +211,32 @@ inline bool same_calls(const std::vector<Call>& expected, const std::vector<Call
     return false;
 }
 
-inline void run(Body body, std::vector<uint8_t>& memory, const std::vector<uint32_t>& arguments) {
+// Passes integer arguments: four in registers, the rest on the guest stack.
+// Returns the body's integer result.
+inline uint32_t run(Body body, std::vector<uint8_t>& memory, const std::vector<uint32_t>& arguments) {
     recomp_context ctx{};
     ctx.r29 = address(kGuestStack);
     ctx.r31 = address(0x80000000u);
     ctx.f_odd = &ctx.f0.u32h;
-    if (arguments.size() > 0) ctx.r4 = address(arguments[0]);
-    if (arguments.size() > 1) ctx.r5 = address(arguments[1]);
+    gpr* const registers[] = {&ctx.r4, &ctx.r5, &ctx.r6, &ctx.r7};
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        if (i < 4) *registers[i] = address(arguments[i]);
+        else word(memory.data(), kGuestStack + static_cast<uint32_t>(i) * 4, arguments[i]);
+    }
     calls.clear();
     body(memory.data(), &ctx);
+    return low(ctx.r2);
 }
 
 // Configures one case and returns the body's register arguments.
 using Configure = std::function<std::vector<uint32_t>(uint8_t* rdram, Random& random, unsigned index)>;
 
-// Runs every case, then requires both outcomes of every original branch except
+// Runs every case, comparing the integer result when the body returns one, then requires both outcomes of every original branch except
 // the listed ones, which cannot happen and are explained in the unit's docs.
 // Each entry is a branch address, plus 1 for the taken outcome.
 inline int compare(const char* name, Body guest, Body reference, const std::vector<uint8_t>& base,
                    unsigned cases, const Configure& configure, const std::set<uint32_t>& unreachable,
-                   unsigned steps = 1) {
+                   unsigned steps = 1, bool returns_value = false) {
     outcomes.assign(static_cast<size_t>(reference_branch_count), {});
     std::vector<uint8_t> expected = base, actual = base;
     size_t total_calls = 0;
@@ -239,13 +247,16 @@ inline int compare(const char* name, Body guest, Body reference, const std::vect
         for (unsigned step = 0; step < steps; ++step, ++updates) {
             const std::vector<uint32_t> arguments = configure(expected.data(), random, index * steps + step);
             copy_used(actual, expected);
-            run(reference, expected, arguments);
+            const uint32_t expected_result = run(reference, expected, arguments);
             const std::vector<Call> expected_calls = calls;
-            run(guest, actual, arguments);
+            const uint32_t result = run(guest, actual, arguments);
             total_calls += expected_calls.size();
             const bool calls_match = same_calls(expected_calls, calls);
             const bool ram_matches = same_ram(kUsed, expected, actual);
-            if (!calls_match || !ram_matches) {
+            const bool result_matches = !returns_value || expected_result == result;
+            if (!result_matches)
+                std::cerr << std::hex << "result: reference=" << expected_result << " guest=" << result << std::dec << '\n';
+            if (!calls_match || !ram_matches || !result_matches) {
                 std::cerr << name << " mismatch in case " << index << " step " << step << '\n';
                 return 1;
             }

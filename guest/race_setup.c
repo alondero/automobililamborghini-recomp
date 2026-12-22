@@ -109,9 +109,7 @@ _Static_assert(sizeof(ModelDescriptor) == 0x18, "ModelDescriptor stride");
 #define COMPUTER_TIRES 0x8008d770u              /* 0.94, front then rear */
 #define SCENERY_PLACE(object, axis) F32_AT(0x8008d780u + (u32)(object) * 12u + (u32)(axis) * 4u)
 
-/* Object spawners: they return the new object's index. */
-s32 func_80011F70(u32 model, s32 flags, s32 kind, s32 variant, u32 texture, s32 parent,
-                  f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z);
+/* Object spawner: returns the new object's index. */
 s32 func_80013328(s32 model, s32 flags, s32 category, s32 variant, s32 texture, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading);
 
@@ -347,25 +345,25 @@ static void reset_racers(void) {
         racer->status = RACER_RUNNING;
         racer->checkpoint_lap = 0;
         racer->lap = 0;
-        racer->field_1c = 0.0f;
+        racer->lap_percent = 0.0f;
         racer->place = -1;
         racer->pit_view = 0;
-        racer->field_28 = 0;
+        racer->in_tunnel = 0;
         racer->field_78 = -1;
         racer->field_7a = 0;
         racer->impact_delay = 0;
         racer->field_7c = 0;
-        racer->field_38 = 100.0f;
-        racer->field_3c = 100.0f;
-        racer->field_44 = race_mode != MODE_DEMO ? 65 : 100;
-        racer->field_48 = 0.0f;
-        racer->field_4c = 1.0f;
+        racer->pace = 100.0f;
+        racer->pace_target = 100.0f;
+        racer->pace_whole = race_mode != MODE_DEMO ? 65 : 100;
+        racer->pace_grip = 0.0f;
+        racer->pace_ratio = 1.0f;
         racer->field_30 = 0;
         racer->field_2e = (s16)((12 - counter) * 128 + 5800);
         racer->field_32 = (s16)(func_80075C30() % 300);
         racer->field_34 = (s16)(func_80075C30() & 15);
         racer->field_80 = 200;
-        racer->field_82 = 0;
+        racer->wrong_way_delay = 0;
         racer->pit_wanted = 0;
         racer->fuel = 100.0f;
         racer->sputter_phase = 0;
@@ -408,13 +406,13 @@ static void add_player(s16 entrant) {
     vehicle->channel = (s16)(entrant + 1);
     row = model_descriptors[chosen_models[entrant]].category;
     if (race_mode != MODE_DEMO) {
-        racer->field_44 = 100;
+        racer->pace_whole = 100;
         fit_tires(vehicle);
         vehicle->manual_gearbox = chosen_manual_gearbox[entrant];
     } else {
-        racer->field_44 = 103;
-        racer->field_38 = (f32)racer->field_44;
-        racer->field_40 = 0.0f;
+        racer->pace_whole = 103;
+        racer->pace = (f32)racer->pace_whole;
+        racer->pace_step = 0.0f;
         fit_worn_tires(vehicle, DEMO_TIRES);
     }
     func_800670BC(entrant + 62, 0.25f, 0x4650, CENTER_PAN, 0, 500000);

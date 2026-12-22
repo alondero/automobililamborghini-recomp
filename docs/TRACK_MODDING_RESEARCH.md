@@ -469,8 +469,9 @@ Several code paths remain candidates rather than decoded contracts:
 * `func_80060464` is car-pair collision/proximity processing. It is not car
   render LOD; the historical NOP at `0x8005FA3C` was neutral to the visible
   model-swap problem.
-* `func_800170C4` and `func_8005AC84` are large physics/collision candidates
-  that still need a complete field-level trace.
+* `func_800170C4` and `func_8005AC84` are guest source now:
+  [vehicle movement](vehicle-motion-source.md) and
+  [wall collision](wall-collision-source.md).
 * The code formerly carved as `func_800626C8`, now inside the enlarged
   `func_80060DE4` boundary, is a better lead for track-position interpolation
   than for proven collision response; it uses an `0xE0`-stride context and

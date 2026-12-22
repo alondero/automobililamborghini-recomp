@@ -34,12 +34,14 @@ class RaceFieldPatchTests(unittest.TestCase):
         self.assertNotIn('func_80019D20', names)
         self.assertNotIn('func_8002D37C', names)
         self.assertNotIn('func_8000A6C0', names)
-        self.assertEqual(fingerprint, 'e770af2b39c0d4b166829ce2cf817a6f52bd44b790c9511ab72371c5893dc712')
+        self.assertEqual(fingerprint, '6f8aff461a4fbc04eac6e2b0b3b0e680a0bbe1b3b2570563b2d6152d08242563')
         # These bodies' references are the only ones that left.
         owned = {'func_8000A6C0': 88, 'func_80050860': 103, 'func_800030F8': 52,
                  'func_8001EC1C': 174, 'func_80032450': 244,
                  'boot_pad_apply_calibration': 96, 'func_8005AC84': 106,
-                 'func_8002622C': 105, 'func_8002AE94': 102}
+                 'func_8002622C': 105, 'func_8002AE94': 102,
+                 'func_80011F70': 75, 'func_800170C4': 80, 'func_80009158': 69,
+                 'func_80028250': 55, 'func_80038D6C': 41}
         # Split fragments inside a replaced body repeat some of its references.
         fragments = {'func_80035C54', 'func_80027650'}
         for name, count in owned.items():

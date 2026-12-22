@@ -40,7 +40,7 @@ functions = [
     { name = "func_80011710", vram = 0x80010b10, size = 0x3cc },
     { name = "func_80011ADC", vram = 0x80010edc, size = 0x48c },
     { name = "func_80011F68", vram = 0x80011368, size = 0x8 },
-    { name = "func_80011F70", vram = 0x80011370, size = 0x1228 },
+    { name = "func_80011F70", vram = 0x80011370, size = 0xf0c },
     { name = "func_80012728", vram = 0x80011b28, size = 0x6b4 },
     { name = "func_80012E7C", vram = 0x8001227c, size = 0x31c },
     { name = "func_80013198", vram = 0x80012598, size = 0x8 },

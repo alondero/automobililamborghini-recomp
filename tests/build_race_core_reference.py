@@ -35,6 +35,11 @@ def call(name, context=False):
     return f"{{ extern void {name}({args}); {name}({values}); }}"
 
 
+def rank_text(rank):
+    return (f"{{ extern void lambo_field_rank_text(uint8_t*, int, int); "
+            f"lambo_field_rank_text(rdram, {rank}, 0); }}")
+
+
 BODIES = {
     "func_8002622C": {
         "vram": 0x8002562C, "size": 0x1E50, "relocations": 105,
@@ -89,6 +94,55 @@ BODIES = {
             0x80007CF4: scale("f18"), 0x80007D4C: scale("f4"),
             0x80007D8C: call("lambo_field_grid_end"),
         },
+    },
+}
+
+STANDINGS = {
+    0x8003B430: 0, 0x8003B4E8: 1, 0x8003B578: 2, 0x8003B5CC: 3, 0x8003B3B8: 4,
+    0x8003AEDC: 4, 0x8003AF78: 0, 0x8003AFDC: 1, 0x8003B1B8: 2, 0x8003B210: 3,
+}
+BODIES |= {
+    "func_80011F70": {
+        "vram": 0x80011370, "size": 0xF0C, "relocations": 75,
+        "sha256": "f311442f7c39400f864f5c286ecc30928d6a06d2b1c21088f0c39fc9eeaf2f89",
+        "callees": ["func_80011ADC"],
+    },
+    "func_80009158": {
+        "vram": 0x80008558, "size": 0x13C8, "relocations": 69,
+        "sha256": "c3ec2facfa3671eac268d8b72db42e31091bc0bd08463650329272b366992240",
+        "callees": [],
+        # Ranks past the nine-entry pace tables reuse the last entry.
+        "hooks": {pc: f"{{ if (ctx->r{r} > 8) ctx->r{r} = 8; }}"
+                  for pc, r in ((0x80008E9C, 10), (0x80009118, 8), (0x80009160, 11))},
+    },
+    "func_80028250": {
+        "vram": 0x80027650, "size": 0x1B7C, "relocations": 55,
+        "sha256": "a6ab0d97c8ee07f02be7b1cc0536d2c5056dd30721e35649eff217d501a28a3b",
+        "callees": ["func_8002AE94", "func_80066F84", "func_80075720"],
+    },
+    "func_800170C4": {
+        "vram": 0x800164C4, "size": 0x2C58, "relocations": 80,
+        "sha256": "3ed379cfa4305d818da7d908d9712e50bf4dd431f1bd436f84dda68f74cfef3e",
+        "callees": ["func_80014390", "func_80037780", "func_8005AC84", "func_80075720"],
+    },
+    "func_80038D6C": {
+        "vram": 0x8003816C, "size": 0x4018, "relocations": 41,
+        "sha256": "483b7e69c225e65fbd740a148931bb46701a9b4f20d9bfbe0bf2bfd589ab3135",
+        "callees": ["func_8000A6C0", "func_80038110", "func_8003CD84", "func_80041C14", "func_80041E04",
+                    "func_80042270", "func_8004384C", "func_80044E2C", "func_800454DC", "func_800486D8",
+                    "func_80049024", "func_80049894", "func_8004C070", "func_8004CCB4", "func_8004D468",
+                    "func_8004DB08", "func_8004DDE8", "func_8004FBDC", "func_8005464C"],
+        # The points table has six entries; its load is replaced by a bounded one.
+        "instructions": {0x8003AFAC: 0},
+        "hooks": {
+            0x80038334: "{ extern void native_options_frame(uint8_t*, recomp_context*); "
+                        "native_options_frame(rdram, ctx); if (ctx->r2) goto L_8003C16C; }",
+            0x8003AFAC: "{ int place = MEM_H(0, (gpr)(int32_t)0x800986C8); "
+                        "ctx->r12 = place >= 1 && place <= 6 ? MEM_H(place * 2, (gpr)(int32_t)0x801EA164) : 0; }",
+            0x8003B41C: rank_text("ctx->r8"),
+            0x8003AF64: rank_text("MEM_H(0, (gpr)(int32_t)0x800986C8)"),
+        } | {pc: f"{{ extern void lambo_field_standings(uint8_t*, recomp_context*, int); "
+                 f"lambo_field_standings(rdram, ctx, {column}); }}" for pc, column in STANDINGS.items()},
     },
 }
 

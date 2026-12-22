@@ -323,7 +323,7 @@ the [cheats](cheats.md).
 |---|---|
 | Range | Runtime `0x8003C184..0x8003DA80`, size `0x18FC`. One `0x60`-byte frame and one return, at `0x8003DA78`. |
 | Branches | 98 static branches, all inside. One 31-entry jump table at `0x8008E268`, all inside. |
-| Callers | Seven direct calls, from `func_80038BD8`, `func_80038C88`, `func_80038CD4`, `func_80038D20`, `func_80038D6C`, the menu input handler (now `guest/menu_input.c`) and `func_8004DCC0`. |
+| Callers | Seven direct calls, from `func_80038BD8`, `func_80038C88`, `func_80038CD4`, `func_80038D20`, `func_80038D6C` (now `guest/menu_screens.c`), the menu input handler (now `guest/menu_input.c`) and `func_8004DCC0`. |
 | Callees | Four direct calls to `func_80011710`, `func_80013328` (twice) and `func_80054BCC`. |
 | Overlap | `func_8003DD40` covers its last `0x940` bytes. That address has no direct caller, no stored pointer and no prologue. It is an old split inside this body and would be absorbed by a replacement. |
 | Hooks to replace | Four reverse gates, the player-name seed at `0x8003CE68`, the bounded place lookup at `0x8003CFC0`, and 28 table relocations. |

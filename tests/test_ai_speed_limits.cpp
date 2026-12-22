@@ -7,10 +7,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "guest_patch_data.inc"
 
 extern "C" void func_80009158(uint8_t*, recomp_context*);
 
-// Exercise the generated speed controller, including its actual table loads.
+// Exercise the guest speed controller (guest/pace_control.c), including its actual table loads.
 // Synthetic race: a human leader is well ahead of the AI. The high base pace
 // makes the catch-up target exceed each authored difficulty/grid speed cap.
 // No save-state or ROM data file is needed at test runtime.
@@ -34,6 +35,9 @@ void test_ai_speed_limits() {
         for (int count : {2, 6, 8, 9, 16}) {
             for (int slot = 1; slot <= count; ++slot) {
                 std::fill(memory.begin(), memory.end(), 0);
+                // Compiler-owned constants of the guest image.
+                for (uint32_t i = 0; i < sizeof(guest_patch_data); ++i)
+                    MEM_B(0, (gpr)(int32_t)(0x80801000 + i)) = guest_patch_data[i];
                 for (int i = 0; i <= 8; ++i) {
                     f(0x80088F58 + i * 4, gaps[i]);
                     for (int row = 0; row < 2; ++row)

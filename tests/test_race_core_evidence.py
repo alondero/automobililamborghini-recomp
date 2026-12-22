@@ -1,4 +1,4 @@
-"""Machine-check the boundaries and wiring of the five race-core replacements."""
+"""Machine-check the boundaries and wiring of the race-core and menu-screen replacements."""
 from collections import Counter
 import hashlib
 from pathlib import Path
@@ -38,6 +38,22 @@ UNITS = {
     "func_8002AE94": ("track_triggers", 0x30, [0x80027B5C, 0x80027B88, 0x80028100, 0x8002812C], {
         "func_8002A228": 1, "func_80066F84": 4, "func_8005482C": 4, "func_80075720": 2,
         "func_8006AB20": 2, "func_80075730": 2, "func_800758F0": 2}),
+    "func_80011F70": ("object_spawn", 0x38, [
+        0x80006A30, 0x80007E78, 0x80007F98, 0x80008058, 0x800080B4, 0x80008110, 0x8000816C,
+        0x800081C8, 0x800127A8, 0x8001280C, 0x80012868], {"func_80011ADC": 1}),
+    "func_800170C4": ("vehicle_motion", 0x40, [0x80026B0C], {
+        "func_80075720": 6, "func_8005AC84": 1, "func_80037780": 1, "func_80014390": 2}),
+    "func_80009158": ("pace_control", 8, [0x80002B80], {}),
+    "func_80028250": ("route_progress", 0x30, [
+        0x80019248, 0x800194BC, 0x8001B910, 0x8001B928, 0x8001CBCC, 0x8001CC28], {
+        "func_80066F84": 2, "func_8002AE94": 4, "func_80075720": 5}),
+    "func_80038D6C": ("menu_screens", 0x90, [
+        0x80001E5C, 0x80001F5C, 0x80002038, 0x80002064, 0x80002140], {
+        "func_8004384C": 1, "func_80038110": 1, "func_800454DC": 6, "func_8004C070": 1,
+        "func_8004D468": 78, "func_8004FBDC": 1, "func_8003CD84": 1, "func_8004DDE8": 1,
+        "func_800486D8": 17, "func_80049024": 20, "func_80042270": 17, "func_80044E2C": 14,
+        "func_80049894": 18, "func_8000A6C0": 4, "func_8004CCB4": 31, "func_8005464C": 22,
+        "func_8004DB08": 2, "func_80041C14": 4, "func_80041E04": 1}),
 }
 SEAMS = {
     "lambo_race_seam": 0x8F000070, "lambo_race_camera_distance": 0x8F000074,
@@ -83,7 +99,7 @@ class ReplacementWiringTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertRegex(symbols, rf"(?i)\b{name}\s*=\s*0x{address:08X}\b")
                 self.assertIn(name, calls)
-        for symbol in ("func_8005AC84", "func_8002622C", "func_8002AE94"):
+        for symbol in UNITS.keys() - {"func_80032450", "boot_pad_apply_calibration"}:
             self.assertNotIn("lambo_", guest(symbol))
 
 

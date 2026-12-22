@@ -34,7 +34,8 @@ def build(output, recompiler, clang="clang", linker="ld.lld", distro=None, zig=N
     cpu = "mips2+noabicalls+nooddspreg" if zig else "mips2"
     objects = []
     for source in ("pit_stop", "vehicle_select", "menu_input", "menu_items", "native_options", "vehicle_update", "race_ai", "scene_builder", "hud_dispatch", "game_flow", "vehicle_physics",
-                   "engine_update", "track_triggers", "wall_collision", "race_camera", "race_setup"):
+                   "engine_update", "track_triggers", "wall_collision", "race_camera", "race_setup",
+                   "object_spawn", "pace_control", "route_progress", "vehicle_motion", "menu_screens"):
         obj = output / f"{source}.o"
         objects.append(path(obj))
         run_tool(clang, ["-target", "mips-freestanding" if zig else "mips", f"-mcpu={cpu}", "-mabi=32", "-O2", "-G0",

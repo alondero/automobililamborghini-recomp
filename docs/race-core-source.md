@@ -1,7 +1,7 @@
 # USA race core source replacements
 
-Status: **Implemented**. Five USA race functions are guest C. Each has its own
-ROM-oracle parity test. They are behavioral source, not a byte-matched build of
+Status: **Implemented**. Nine USA race functions and the menu screens are guest C.
+Each has its own ROM-oracle parity test. They are behavioral source, not a byte-matched build of
 the original source, and they are not meant to change the game.
 
 | Page | Symbol | Runtime range | Size | Oracle updates |
@@ -11,30 +11,42 @@ the original source, and they are not meant to change the game.
 | [Wall collision](wall-collision-source.md) | `func_8005AC84` | `0x8005A084..0x8005DA60` | `0x39DC` | 12,800 |
 | [Engine, gearbox and fuel](engine-update-source.md) | `func_8002622C` | `0x8002562C..0x8002747C` | `0x1E50` | 6,400 |
 | [Track triggers](track-triggers-source.md) | `func_8002AE94` | `0x8002A294..0x8002C77C` | `0x24E8` | 14,800 |
+| [Object spawner](object-spawn-source.md) | `func_80011F70` | `0x80011370..0x8001227C` | `0xF0C` | 8,000 |
+| [Vehicle movement](vehicle-motion-source.md) | `func_800170C4` | `0x800164C4..0x8001911C` | `0x2C58` | 16,000 |
+| [Pace control](pace-control-source.md) | `func_80009158` | `0x80008558..0x80009920` | `0x13C8` | 24,000 |
+| [Waypoint progress](route-progress-source.md) | `func_80028250` | `0x80027650..0x800291CC` | `0x1B7C` | 12,000 |
+| [Menu screens](menu-screens-source.md) | `func_80038D6C` | `0x8003816C..0x8003C184` | `0x4018` | 14,700 |
+
+The first five were one change and the last five the next. Text below calls them
+the first and second group.
 
 ROM offsets are the runtime address less `0x80000000` plus `0xC00`. The USA ROM
 SHA-256 is `CAB2467684A58BC19C787423D704A961AA497629763367D9FE691172DE58591C`.
 
-## Why these five
+## Why these functions
 
 The ranking used one measure: how many generated hooks still patched each
 function. Every hook ties the port to an instruction address inside ROM-derived
-code. Before this work the generation input held 1,550 hooks. These five bodies
+code. Before this work the generation input held 1,550 hooks. The first group
 held 673 of them, more than any other five: 653 references to relocated
 [race tables](race-fields.md) and 20 port features. Two absorbed split fragments
-held 85 more. The input now holds 792. These bodies also own state that
+held 85 more, which left 792. These bodies also own state that
 players and mods care about: the camera, the starting grid, walls, the engine
 and race progress.
+
+The second group was the next five by the same count. It held 361 hooks. The
+input now holds 455, because 24 of the 361 belong to `func_80012E7C`, which the
+[object spawner](object-spawn-source.md) no longer covers.
 
 The next bodies by the same count, for a later session:
 
 | Symbol | Hooks |
 |---|---:|
-| `func_80011F70` (object spawner) | 99 |
-| `func_800170C4` | 80 |
-| `func_80009158` | 72 |
-| `func_80028250` | 55 |
-| `func_80038D6C` | 55 |
+| `func_80025834` | 35 |
+| `func_8003CD84` (menu and results setup) | 34 |
+| `func_800657CC` | 33 |
+| `func_80013328` | 29 |
+| `func_80012E7C` (brake part) | 24 |
 
 ## Boundary findings
 
@@ -52,8 +64,11 @@ The declared symbol sizes had errors, now corrected:
 - `func_8005AC84` was `0x20C` bytes too long. It ran into the next fragment.
 - `func_8005E52C` was declared `0x340` bytes long and covered the start of an
   independent function, `func_8005E660`. It is now `0x134`.
+- `func_80011F70` was `0x31C` bytes too long and hid `func_80012E7C`. The port
+  ran that function as an empty stub. See
+  [object spawner](object-spawn-source.md#a-wrong-boundary-hid-a-missing-function).
 
-Fourteen older split symbols after or inside these ranges had no direct caller.
+Nineteen older split symbols after or inside these ranges had no direct caller.
 The registry records them as absorbed.
 
 The sources were written by hand from instruction listings. No decompiler output
@@ -62,7 +77,7 @@ was used.
 ## Guest data contract
 
 [guest/race_world.h](../guest/race_world.h) declares the records and globals
-that the five sources share, with size and offset assertions. All accesses
+that the sources share, with size and offset assertions. All accesses
 compile for the big-endian MIPS guest and are never cast over host RDRAM. A
 `field_XX` or `D_XXXXXXXX` name has a recovered width and place only.
 
@@ -138,27 +153,33 @@ its fixtures miss an outcome that the test does not name as unreachable:
 | Wall collision | 164 | 166,383 | Overflow paths of a pan conversion that stays in 0..128; two searches over an empty contact list. |
 | Engine | 86 | 41,716 | None. |
 | Track triggers | 205 | 8,250 | A reversed checkpoint number below zero. |
+| Object spawner | 33 | 2,800 | One; see its page. |
+| Vehicle movement | 91 | 201,442 | Seven; see its page. |
+| Pace control | 104 | None; it calls nothing. | Two; see its page. |
+| Waypoint progress | 110 | 126,922 | Two; see its page. |
+| Menu screens | 242 | 140,932 | Four; see its page. |
 
 [tests/test_race_seams.cpp](../tests/test_race_seams.cpp) checks each host
 adapter, its registers and the order of the `TRACK_LOADED` work.
 
-Removing the hooks changed no other function. With the five bodies restored to
+Removing the hooks changed no other function. With all the bodies restored to
 the generator's input, the full relocation inventory matches its earlier pinned
 fingerprint.
 
 ### Game runs
 
-On 2026-12-22 a Linux build (GCC, `build.sh`) with the USA ROM passed these
+On 2026-12-22 a Linux build (GCC) with the USA ROM and both groups passed these
 headless runs:
 
 | Run | Covers |
 |---|---|
 | `harness-smoke` and the time-trial replays for circuits 1 to 6 | Driven time trials; every replay frame verified. |
 | `tools/run_runtime_acceptance.py --headless` | Moving fields of 2, 6 and 16 cars, and championship results into round two. |
-| `tools/check_guest_source_mods.py` | All 16 cases, including entry and return hooks and replacement conflicts for these five functions. |
+| `tools/check_guest_menu_walk.py`, `native-options-walk` and `mod-pool-callers` | The normal menu route, both car arrows, every port option screen and a race start from the menu. |
+| `tools/check_guest_source_mods.py` | All 22 cases, including entry and return hooks and replacement conflicts for these functions. |
 
 The oracle's called functions are stand-ins, so one further comparison used the
-real ones. The executable from before this change and the new one drove the same
+real ones. The executable from before both changes and the new one drove the same
 eight replays with the vehicle trace on:
 
 | Mode | Circuit | Players | Vehicle records |
@@ -172,16 +193,22 @@ eight replays with the vehicle trace on:
 | Single race, long replay | 2 | 1 | 10,980 |
 | Arcade, long replay | 6 | 1 | 12,978 |
 
-All 40,158 traced vehicle records were identical in every byte, in two runs of
-the new executable and four of the old one. A RAM snapshot late in each race had
-identical relocated race tables, which hold the racers, cameras, vehicles and
-wheel parts.
+With `func_80012E7C` still stubbed, all 40,158 traced vehicle records were
+identical in every byte. A RAM snapshot late in each race had identical relocated
+race tables, which hold the racers, cameras, vehicles and wheel parts. Emitting
+that function then changed 190 records in two of the eight replays, for the
+reason given on the [object spawner](object-spawn-source.md) page. The changed
+runs repeat exactly.
 
 Other RAM varies between two runs of the same executable, mostly in audio and
-thread state. The new executable differed from the old one by about as much as
-the old one differed from itself. One difference did repeat: unused bytes in
-queued audio events. They hold leftovers from the caller's stack, which the two
-compilers fill differently.
+thread state. Two differences did repeat. The game thread's stack holds other
+leftovers, because the two compilers lay out their frames differently. Unused
+bytes in queued audio events are filled from that stack.
+
+The championship step of the acceptance run loads a save state. That load can
+freeze the game after one update. It is older than this work: with the same two
+save files, the executable from before both changes froze in three of four tries.
+The new one froze in two of four and completed the others.
 
 ### Limits
 
@@ -189,12 +216,13 @@ compilers fill differently.
 - No fixture uses a NaN input.
 - No race was driven to a natural finish. The finish, pit and results paths are
   covered by the oracle only.
+- The menu runs check screen changes and options, not the drawn text.
 - No rendered image, sound output, Windows, Android, Miyoo or physical
   controller was checked for this change.
 
 ## Runtime mods
 
-[src/register_overlays.cpp](../src/register_overlays.cpp) keeps the five
+[src/register_overlays.cpp](../src/register_overlays.cpp) keeps the
 original entries and sizes in the runtime's base function table. Mods can hook
 the functions, and an ordinary replacement reports a conflict. The
 [guest-source smoke package](../tests/mods/guest_source/README.md) covers both.

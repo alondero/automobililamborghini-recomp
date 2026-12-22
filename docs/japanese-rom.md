@@ -140,28 +140,26 @@ The generator prints these counts:
 | ... of which every non-address immediate also agrees | 681 |
 | Discovered | 395 |
 | ... named by alignment (inferred) | 54 |
-| ... named by link-order slot (inferred) | 26 |
+| ... named by link-order slot (inferred) | 27 |
 | Japanese functions | 1102 |
-| USA stubs carried | 101 of 148 |
-| USA ignored functions carried | 27 of 42 |
-| USA source replacements retained as Japanese originals | 7 |
-| USA hooked or patched functions with no Japanese name | 10 of 73 |
+| USA stubs carried | 101 of 133 |
+| USA ignored functions carried | 28 of 73 |
+| USA source replacements retained as Japanese originals | 20 |
+| USA hooked or patched functions with no Japanese name | 8 of 59 |
 
 It also names the functions behind each gap:
 
 - One carried stub, `func_8007DAB4`, relies on an inferred name. A wrong
   inference would stub the wrong Japanese function.
-- The pit handler `func_8006B470`, selectors `func_8003F40C`/`func_8003F56C`,
-  menu handler `func_800427D4`, vehicle updater `func_80019D20`, race/AI
-  control body `func_8002D37C` and scene builder `func_8000A6C0` retain their
-  original Japanese bodies despite being ignored in USA generation. Matching a name does not authorize
+- Every function in `decompilation.toml` keeps its original Japanese body despite
+  being ignored in USA generation. The menu dispatcher `func_80038D6C` has no
+  matched Japanese name, so nothing can be carried to it. Matching a name does not authorize
   installing the USA source replacement at a JP address.
-- All 47 USA stubs that were not carried are alternate entries inside larger
+- All 32 USA stubs that were not carried are alternate entries inside larger
   USA functions. Their Japanese code is recompiled as ordinary code, so whatever
   the USA stub avoids is live there.
-- Apart from the seven intentionally retained originals, eight ignored USA names
-  have no Japanese name; seven of those are alternate entries.
-  `func_8007E4E0` has two equally good Japanese candidates, `0x800694E0` and
+- Of the ignored USA names, 25 have no Japanese name. Of those, 23 are alternate
+  entries. The other two are `func_80038D6C`, above, and `func_8007E4E0`, which has two equally good Japanese candidates, `0x800694E0` and
   `0x80074FD0`.
 - Hooks and instruction patches are not carried to the Japanese configuration.
 
