@@ -706,3 +706,50 @@ source = "guest/circuit_menu.c"
 documentation = "docs/race-helpers-source.md"
 verification = "4,000 deterministic ROM-oracle updates"
 absorbs = ["func_80044FDC"]
+
+[[replacement]]
+symbol = "func_80068390"
+label = "USA asset unpacker"
+unit = "unpack"
+status = "behavioral"
+source = "guest/unpack.c"
+documentation = "docs/race-helpers-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80056318"
+label = "USA rev counter"
+unit = "rev-counter"
+status = "behavioral"
+source = "guest/rev_counter.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_800577B8", "func_80057864", "func_80057930", "func_80057A14", "func_80057B70", "func_80058048"]
+
+[[replacement]]
+symbol = "func_80060DE4"
+label = "USA contact solver"
+unit = "contact-solver"
+status = "behavioral"
+source = "guest/contact_solver.c"
+documentation = "docs/race-helpers-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80071A10"
+label = "USA pit crew animation"
+unit = "pit-crew"
+status = "behavioral"
+source = "guest/pit_crew.c"
+documentation = "docs/race-helpers-source.md"
+verification = "24,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80045BDC"
+label = "USA waving cloth"
+unit = "cloth"
+status = "behavioral"
+source = "guest/cloth.c"
+documentation = "docs/race-helpers-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80047AD8", "func_80048424"]

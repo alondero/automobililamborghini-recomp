@@ -35,7 +35,7 @@ what the branch actually gates:
 | Candidate (syms.toml name) | Compare VRAM | What the branch gates | LOD? |
 |---|---|---|---|
 | func_80060464 | 0x8005FA34 | per-car geometry detail vs 100.0u — **the A4 patch**; misread, see §12; the patch was removed | no — car contact height check |
-| func_80056318 | 0x8005659C | texrect overlay sprite draw: `(f − 100.0) ≤ g` else per-object flag at 0x800A85F8+2i → skip. Emits G_RDPHALF_1/2 (0xB4/0xB3) + packed 12-bit rect coords via DL cursor 0x800A39CC. Called 3× from func_80050860 (2D overlay dispatcher) | **probe needed** — only surviving pop-up candidate |
+| func_80056318 (now `guest/rev_counter.c`) | 0x8005659C | shift light of the rev counter: drawn from 100 rev/min below the shift speed, and while it fades out | no — HUD |
 | func_80032450 (now `guest/race_camera.c`) | 0x80031A04 | dist ≤ 100.0 → per-player camera-follow targets (0x800Bxxxx +0x69BC/0x69C0 copied to 0x800A2E48[i] with ±100 offsets) | no — camera math |
 | func_800030F8 | 0x80002728 | attract/state timing after a `players < 2` check (players halfword = 0x800CE6A4) | no |
 | func_80009158 (now `guest/pace_control.c`) | 0x8000874C | position-delta > 35.0 sets a flag | no |
@@ -48,9 +48,9 @@ what the branch actually gates:
 | func_80036854 (lens flare, #40) | 0x80035CCC | flare angle bounds ±155 | no |
 | func_80038D6C (now `guest/menu_screens.c`) | 0x80039364 | `200 − counter` timer clamp | no |
 | func_8004384C (3D viewport builder) | 0x80043264 | angle wraparound at 256.0 | no |
-| func_80045BDC | 0x800450D4 | timer thresholds 20.0/12.0 | no |
+| func_80045BDC (now `guest/cloth.c`) | 0x800450D4 | timer thresholds 20.0/12.0 | no |
 | func_8005E86C | 0x8005DE08 | stack-local bounds/extent comparison (collision-shaped) | no |
-| func_80060DE4, func_80063AE8, func_80064DE0 | various | min/max select over distances returned by func_8006424C (closest-point / closest-opponent search) | no |
+| func_80060DE4 (now `guest/contact_solver.c`), func_80063AE8, func_80064DE0 | various | min/max select over distances returned by func_8006424C (closest-point / closest-opponent search) | no |
 | func_800657CC | 0x800654D8 | sqrt == 0 guard | no |
 | func_80067770 | 0x80066C58 | RNG threshold → counter increment | no |
 | func_8006AE7C | 0x8006A558 | audio ramp on 0x8023xxxx globals | no |
@@ -58,7 +58,9 @@ what the branch actually gates:
 | func_8005F12C (now emitted real), func_8005F42C (an absorbed split fragment) | 0x8005E6DC/0x8005E898 | raw MIPS shape matches the min-select closest-point helpers above | no |
 
 **Conclusion:** the ROM has exactly **one** geometry-LOD distance test (A4, shipped
-always-on) and **one** unresolved sprite-gate candidate (func_80056318).
+always-on). The last open candidate, func_80056318, is the rev counter. Its threshold
+compares engine speeds for the [shift light](race-helpers-source.md#the-five-largest-bodies),
+not a distance.
 
 ### Axis B — per-mode (player-count) rendering reductions
 
@@ -121,9 +123,8 @@ has nothing to scale. This axis is empty.
    in side-by-side comparison (noted "intact, deliberate" in PR #89); not pop-up, but
    per the map's goal ("3P/4P looks identical to 1P in LOD terms") it is the largest
    remaining per-mode reduction.
-2. **LOW–MEDIUM (pending probe) — func_80056318 overlay-sprite gate.** A real
-   draw/skip threshold on texrect sprites; unknown whether the gated class is ever
-   visible as pop in normal race play. One breakpoint or DL-dump diff settles it.
+2. **NONE (settled) — func_80056318 overlay-sprite gate.** It draws the rev counter's
+   shift light near the shift speed. Nothing in the world depends on it.
 3. **LOW (completeness probe) — per-mode car-mesh identity.** No evidence cars use
    simpler meshes in 3P/4P, but it has never been explicitly checked; a
    `LAMBO_RACE_DL_DUMP` vertex-count diff per mode closes it.
@@ -173,10 +174,8 @@ ticket 1's verification step rather than blocking this audit.
    or ares) to get the full list of variant-2 deltas — anything else in the 28-byte row
    beyond lights/fog/segment-base joins this ticket's scope. Verify: RT64 3P/4P capture
    shows 1P-equivalent shading; 1P/2P DL dumps byte-identical. (~1 session)
-2. **Probe + (conditionally) gate the func_80056318 overlay-sprite threshold** — gdb
-   breakpoint on the skip path (or DL-dump diff with the flag forced) during a race
-   lap; if a visible sprite class pops, hook the compare under `no_lod()`; if it's
-   HUD-internal/invisible, close as no-op with the evidence. (~0.5–1 session)
+2. **func_80056318 overlay-sprite threshold** — closed, no change needed. The
+   recovered source shows a HUD light, not scenery.
 3. **Per-mode car-mesh identity check** — `LAMBO_RACE_DL_DUMP` at 1P/2P/3P/4P, same
    vantage (LAMBO_WARP + drive_input), diff car-model vertex/tri counts. Expected
    result: identical → close as verified-empty; otherwise file the hook ticket the

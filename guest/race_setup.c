@@ -123,7 +123,7 @@ void func_800674C0(s32 rom_start, u32 bank_start, u32 bank_end);
 void func_80067630(void);
 void func_80067658(s16 volume);
 void func_800676B4(void);
-void func_80068390(s32 rom_start, u32 destination, s32 flags);
+void func_80068390(s32 rom_start, u32 destination, s32 limit);
 s32 func_80075C30(void);            /* random number */
 void func_80075C60(u32 video_mode);
 

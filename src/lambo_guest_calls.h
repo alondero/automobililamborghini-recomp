@@ -241,6 +241,30 @@ void func_80014AC0(uint8_t*, recomp_context*);
 void func_8006CEC8(uint8_t*, recomp_context*);
 void func_8006DA84(uint8_t*, recomp_context*);
 void func_80038498(uint8_t*, recomp_context*);
+void func_8005EBF4(uint8_t*, recomp_context*);
+void func_8005ED04(uint8_t*, recomp_context*);
+void func_8005EEA0(uint8_t*, recomp_context*);
+void func_80060DE4(uint8_t*, recomp_context*);
+void func_80062854(uint8_t*, recomp_context*);
+void func_80062B04(uint8_t*, recomp_context*);
+void func_80062C34(uint8_t*, recomp_context*);
+void func_80062CFC(uint8_t*, recomp_context*);
+void func_80062E9C(uint8_t*, recomp_context*);
+void func_800632C8(uint8_t*, recomp_context*);
+void func_800636F4(uint8_t*, recomp_context*);
+void func_80063810(uint8_t*, recomp_context*);
+void func_80063950(uint8_t*, recomp_context*);
+void func_80063A60(uint8_t*, recomp_context*);
+void func_80063AE8(uint8_t*, recomp_context*);
+void func_80063D58(uint8_t*, recomp_context*);
+void func_80063F3C(uint8_t*, recomp_context*);
+void func_8006406C(uint8_t*, recomp_context*);
+void func_80064104(uint8_t*, recomp_context*);
+void func_80064184(uint8_t*, recomp_context*);
+void func_80064294(uint8_t*, recomp_context*);
+void func_80071A10(uint8_t*, recomp_context*);
+void func_80072EF8(uint8_t*, recomp_context*);
+void func_80073A34(uint8_t*, recomp_context*);
 #ifdef __cplusplus
 }
 #endif

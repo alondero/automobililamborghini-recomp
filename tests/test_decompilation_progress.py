@@ -68,8 +68,17 @@ EXPECTED_REPLACEMENTS = [
     "func_8004384C", "func_8004C070", "func_80054FFC", "func_80059C2C",
     "func_800028D0", "BootLoadInitialAssets", "func_80066F84", "func_800670BC", "func_800671F8",
     "func_800673A0", "func_80066EB4", "func_8003E998", "func_8003EA34", "func_80044E2C",
+    "func_80068390", "func_80056318", "func_80060DE4", "func_80071A10", "func_80045BDC",
 ]
 EXPECTED_ABSORBED = {
+    "func_800577B8": "func_80056318",
+    "func_80057864": "func_80056318",
+    "func_80057930": "func_80056318",
+    "func_80057A14": "func_80056318",
+    "func_80057B70": "func_80056318",
+    "func_80058048": "func_80056318",
+    "func_80047AD8": "func_80045BDC",
+    "func_80048424": "func_80045BDC",
     "func_800670F0": "func_800670BC",
     "func_80044FDC": "func_80044E2C",
     "func_8002A294": "func_8002A228",
@@ -201,19 +210,19 @@ class ReportTests(unittest.TestCase):
     def test_current_progress_totals_are_recomputed_from_inputs(self):
         totals = self.report["totals"]
         self.assertEqual(totals["declaredFunctions"], 915)
-        self.assertEqual(totals["absorbedFunctions"], 50)
-        self.assertEqual(totals["functions"], 865)
-        self.assertEqual(totals["sourceFunctions"], 74)
+        self.assertEqual(totals["absorbedFunctions"], 58)
+        self.assertEqual(totals["functions"], 857)
+        self.assertEqual(totals["sourceFunctions"], 79)
         self.assertEqual(totals["matchingFunctions"], 0)
         self.assertEqual(totals["declaredBytes"], 661776)
         self.assertEqual(totals["duplicatedDeclaredBytes"], 112140)
         self.assertEqual(totals["uniqueCodeBytes"], 549636)
         self.assertEqual(totals["sectionBytes"], 550544)
-        self.assertEqual(totals["sourceBytes"], 314472)
+        self.assertEqual(totals["sourceBytes"], 350940)
         self.assertEqual(totals["unclassifiedBytes"], 908)
         self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 74 / 865 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 314472 / 549636 * 100)
+        self.assertAlmostEqual(totals["functionPercent"], 79 / 857 * 100)
+        self.assertAlmostEqual(totals["sourcePercent"], 350940 / 549636 * 100)
 
     def test_absorbed_fragments_do_not_steal_area_or_count_as_remaining(self):
         functions = {function["name"]: function for function in self.report["functions"]}

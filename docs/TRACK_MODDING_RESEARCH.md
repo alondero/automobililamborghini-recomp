@@ -472,11 +472,9 @@ Several code paths remain candidates rather than decoded contracts:
 * `func_800170C4` and `func_8005AC84` are guest source now:
   [vehicle movement](vehicle-motion-source.md) and
   [wall collision](wall-collision-source.md).
-* The code formerly carved as `func_800626C8`, now inside the enlarged
-  `func_80060DE4` boundary, is a better lead for track-position interpolation
-  than for proven collision response; it uses an `0xE0`-stride context and
-  secondary index tables, but no confirmed plane-table reader has been
-  established.
+* The code formerly carved as `func_800626C8` is part of `func_80060DE4`, the
+  car-to-car [contact solver](race-helpers-source.md#the-five-largest-bodies). Its
+  `0xE0`-stride records are car bodies. It reads no track data.
 * `func_80037BC0` normalizes a vehicle vector; it is not itself proof of a
   track-surface collision routine.
 

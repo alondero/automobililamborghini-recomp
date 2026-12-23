@@ -107,7 +107,7 @@ void func_8004D468(u32 string, s32 x, s32 y, s32 flag);
 void func_8004DB08(s32 value, s32 digits, s32 flag);
 void func_8005464C(s32 a, s32 b, s32 c);
 void func_80054FFC(f32 x, f32 y, u32 c, u32 d, f32 scale, s32 flag);
-void func_80056318(s32 player, s32 x, s32 y, f32 d, f32 e, f32 f, s32 g);
+void func_80056318(s32 player, s32 x, s32 y, f32 speed, f32 revs, f32 shift_revs, s32 gear);
 void func_800583B8(s32 rank, s32 x, s32 y);
 void func_80058464(s32 lap, s32 x, s32 y);
 void func_80058530(s32 lap, s32 x, s32 y);
