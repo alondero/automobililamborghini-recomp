@@ -11,18 +11,8 @@
 #define WORD(base, index) S32_AT((base) + (u32)((s32)(index) * 4))
 
 /* The pause owner's port is kept in menu_port. Stick samples are s8 pairs at +2 and +3 of 6-byte pad records. */
-#define pad_records U32_AT(0x800a39dcu)
 #define BUTTON_START 0x1000
 #define BUTTONS_CONFIRM 0x9000
-
-/* Default chase distances: six halfwords per camera view, by player count,
- * with column 5 for the side-by-side two-player layout. */
-#define default_distance(view, column) \
-    S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
-
-/* Pit boxes, also used by the vehicle updater: three 16-byte x, y, z, angle records per circuit. */
-#define PIT_PLACE(circuit, index) \
-    (0x801e9eccu + (u32)((s32)(circuit) * 0x30 + (s32)(index) * 0x10))
 
 /* Double-buffered graphics task slots. */
 #define TASK_STRIDE 0x7a50
@@ -41,8 +31,6 @@
 #define HALF_TURN F64_AT(0x8008d700u)
 
 /* Shared scratch. Later code reads these, so every store is kept. */
-#define D_8009B19C S16_AT(0x8009b19cu)
-#define D_8009B1AC S16_AT(0x8009b1acu)
 #define D_800C6C20 0x800c6c20u
 #define scratch_angle angle
 #define scratch_distance work

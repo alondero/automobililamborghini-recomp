@@ -70,9 +70,9 @@ constexpr uint32_t camera_heading_address = 0x80900E00u;
 constexpr uint32_t camera_height_term_address = 0x800A2F90u;
 constexpr uint32_t native_object_table_address = LAMBO_VEHICLE_BASE;
 constexpr uint32_t native_object_stride = sizeof(LamboVehicleRecord);
-constexpr uint32_t native_object_list_offset = 0x08u;
-constexpr uint32_t native_object_kind_offset = 0x0Eu;
-constexpr uint32_t native_object_parent_offset = 0x58u;
+constexpr uint32_t native_object_list_offset = offsetof(LamboVehicleRecord, model);
+constexpr uint32_t native_object_kind_offset = offsetof(LamboVehicleRecord, channel);
+constexpr uint32_t native_object_parent_offset = offsetof(LamboVehicleRecord, parent_object);
 
 int slot_index(uint32_t task) {
     if (task == first_task) return 0;

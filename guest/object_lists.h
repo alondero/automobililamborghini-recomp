@@ -30,12 +30,8 @@
 /* Matrix blocks: 32 rows of four words, the second 16 rows a copy of the
  * first. */
 #define MATRIX_ROWS 16
-typedef struct {
-    s32 word[4];
-} MatrixRow;
-#define default_rows ((MatrixRow *)U32_AT(0x800b9814u))
 #define matrix_row(block, index) \
-    ((MatrixRow *)(0x80920000u + (u32)((s32)(block) * 0x200 + (s32)(index) * 0x10)))
+    ((MatrixRow *)(MATRIX_BLOCK_TABLE + (u32)((s32)(block) * 0x200 + (s32)(index) * 0x10)))
 
 /* Takes a part from the free list into part_index. The original indexes the
  * part table with `owner`, not the new part, when the list is not empty, and

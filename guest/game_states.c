@@ -8,8 +8,6 @@
  * Evidence and contracts: docs/game-states-source.md. */
 
 #define song music_track
-#define song_source(index) U32_AT(0x80088e20u + (u32)((s32)(index) * 4))
-#define song_level(index) S16_AT(0x80088e3cu + (u32)((s32)(index) * 2))
 #define VOLUME_SCALE_5 F64_AT(0x8008d650u)          /* 0.01 */
 #define VOLUME_SCALE_9 F64_AT(0x8008d658u)          /* 0.01 */
 #define VOLUME_SCALE_11 F64_AT(0x8008d660u)         /* 0.01 */
@@ -49,8 +47,8 @@ void func_80067720(s32 volume);
 void func_80006018(void);
 
 static void play_song(f64 scale) {
-    func_800674C0(song_source(song), SONG_BANK, SONG_BANK_END);
-    scratch = (s16)(s32)((f64)(f32)song_level(song) * ((f64)(f32)music_volume * scale));
+    func_800674C0(music_rom(song), SONG_BANK, SONG_BANK_END);
+    scratch = (s16)(s32)((f64)(f32)track_volume[song] * ((f64)(f32)music_volume * scale));
     func_80067658(scratch);
     if (scratch == 0) func_800676B4();
 }
@@ -132,9 +130,9 @@ static __attribute__((noinline)) void step_state(void) {
  * has a fixed volume. */
 static void fade_music(void) {
     if (race_mode == ATTRACT_MODE)
-        work = (f32)((f64)(f32)song_level(song) * ((f64)fade_level * ATTRACT_FADE_SCALE) * ATTRACT_VOLUME);
+        work = (f32)((f64)(f32)track_volume[song] * ((f64)fade_level * ATTRACT_FADE_SCALE) * ATTRACT_VOLUME);
     else
-        work = (f32)((f64)(f32)song_level(song) * ((f64)fade_level * FADE_SCALE) *
+        work = (f32)((f64)(f32)track_volume[song] * ((f64)fade_level * FADE_SCALE) *
                      ((f64)(f32)music_volume * VOLUME_SCALE));
     func_80067720((s32)work);
 }

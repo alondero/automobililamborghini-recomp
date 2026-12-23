@@ -8,8 +8,6 @@
  *   func_8005A7B0  runtime 0x80059BB0  first wall towards local_x, local_z
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define track_object S16_AT(0x800ce67cu)
-#define track_rows U32_AT(0x800bf1d0u)
 #define triangle ((const Sector *)triangle_address)
 #define now_sector index_a
 #define now_row third_index
@@ -32,20 +30,21 @@
 #define RIDE_HEIGHT 5.0f
 #define INSIDE -1
 
-static void use_track_rows(void) {
-    track_rows = vehicles[track_object].model;
+static void use_track_segments(void) {
+    track_segments = (TrackSegment *)vehicles[track_object].model;
 }
 
 /* A row's x (axis 0) or z (axis 1) origin. The host adds what an imported
  * track's origin needs beyond 16 bits; it is zero on the authored tracks. */
 static f32 row_origin(s32 axis) {
-    const u32 address = track_rows + (u32)((s32)now_row * 64);
-    return (f32)(S16_AT(address + 16 + (u32)axis * 2) + lambo_scene_row_residual(address, (u32)axis));
+    const TrackSegment *const segment = &track_segments[now_row];
+    return (f32)((axis ? segment->origin_z : segment->origin_x) +
+                 lambo_scene_row_residual((u32)segment, (u32)axis));
 }
 
 static void enter_triangle(f32 x, f32 z) {
     triangle_address = (u32)&sectors[now_sector];
-    now_row = triangle->track_row;
+    now_row = triangle->segment;
     local_x = x - row_origin(0);
     local_z = z - row_origin(1);
 }
@@ -71,7 +70,7 @@ s32 func_80014100(s32 vehicle, s32 sector, f32 x, f32 z) {
     (void)vehicle;
     now_sector = (s16)sector;
     s16 previous = (s16)sector;
-    use_track_rows();
+    use_track_segments();
     for (;;) {
         enter_triangle(x, z);
         const s32 edge = crossed_edge();
@@ -93,7 +92,7 @@ static f32 vertex_shade(s16 index) {
 __attribute__((section(".recomp_patch")))
 f32 func_80010ED4(s32 channel_argument) {
     const s16 channel = (s16)channel_argument;
-    use_track_rows();
+    use_track_segments();
     now_sector = racers[channel].sector;
     vertex_a = (s16)sectors[now_sector].vertex[0];
     vertex_b = (s16)sectors[now_sector].vertex[1];
@@ -109,7 +108,7 @@ f32 func_80010ED4(s32 channel_argument) {
     point_c_x = (f32)track_vertices[vertex_c].x;
     point_c_z = (f32)track_vertices[vertex_c].z;
     scratch_vehicle = vehicle_of_channel[channel];
-    now_row = sectors[now_sector].track_row;
+    now_row = sectors[now_sector].segment;
     local_x = vehicles[scratch_vehicle].position_x - row_origin(0) - along_x;
     local_z = vehicles[scratch_vehicle].position_z - row_origin(1) - along_z;
 
@@ -143,7 +142,7 @@ void func_80014390(void) {
     query_z = local_z;
     s16 previous = racers[now_channel].sector;
     now_sector = previous;
-    use_track_rows();
+    use_track_segments();
     for (;;) {
         enter_triangle(query_x, query_z);
         const s32 edge = crossed_edge();
@@ -175,7 +174,7 @@ void func_80014390(void) {
     normal_x = point_b_z * third_y - second_y * point_c_z;
     normal_y = point_b_x * point_c_z - point_b_z * point_c_x;
     normal_z = second_y * point_c_x - point_b_x * third_y;
-    now_row = triangle->track_row;
+    now_row = triangle->segment;
     plane_x += row_origin(0);
     plane_z += row_origin(1);
     delta_x = plane_x * normal_x + plane_y * normal_y + plane_z * normal_z;
@@ -187,7 +186,7 @@ void func_80014390(void) {
  * direction in along_x, along_z, or 0 when the walk ends on the track. */
 __attribute__((section(".recomp_patch")))
 s32 func_8005A7B0(s32 sector) {
-    use_track_rows();
+    use_track_segments();
     now_sector = (s16)sector;
     s16 previous = (s16)sector;
     query_x = local_x;

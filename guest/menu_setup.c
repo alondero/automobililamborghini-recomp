@@ -31,25 +31,12 @@
 #define player_letter(player, index) \
     U8_AT(0x800a4819u + (u32)((s32)(player) * 13 + (s32)(index)))
 
-typedef struct {
-    s16 category;
-    u8 unknown_02[2];
-    u32 texture;
-    u32 mesh;
-    u32 reflection_mesh;
-    u8 unknown_10[8];
-} CarModel;
-_Static_assert(sizeof(CarModel) == 0x18, "CarModel stride");
-#define car_models ((const CarModel *)0x8013d490u)
-#define shadow_shape U32_AT(0x800b9814u)
-#define MENU_SHADOW 0x8013d2d8u
 
 /* Championship standings, by channel, and three- and four-player results. */
 #define PAID_PLACES 6
 #define candidate viewport_port
 #define COUNTED 300                             /* taken from racers already placed */
 #define place_times ((RaceTime *)0x80098ea0u)           /* by place, then gaps */
-#define place_counts(player) ((s16 *)(0x80098ed0u + (u32)((s32)(player) * 8)))
 #define NO_FINISH 60                            /* minutes of a car without a time */
 enum { MINUTES = 1, SECONDS, TICKS };
 
@@ -132,7 +119,7 @@ static void show_car(f32 x, f32 y, f32 z, s32 rotation_y) {
     const s16 players = player_count;
     player_count = 1;
     const CarModel *const model = &car_models[scratch_vehicle];
-    func_80013328(model->mesh, 1, model->category, model->texture, model->reflection_mesh, NONE,
+    func_80013328((u32)model->body, 1, model->category, model->texture, (u32)model->reflection, NONE,
                   x, y, z, 15, rotation_y, 0, 0.0f);
     vehicles[last_object].turns = 0;
     player_count = players;
@@ -159,14 +146,14 @@ static void car_screen(void) {
     CAR_ITEMS[4].value = (volatile s16 *)(0x800ce7f6u + (u32)(viewport * 2));
     CAR_ITEMS[3].value = CAR_ITEMS[4].value;
     panel(44, 32, 276, 224);
-    shadow_shape = MENU_SHADOW;
+    default_rows = shadow_shape;
     scratch_vehicle = model_of_player[viewport];
     show_car(0.0f, 10.0f, -500.0f, 0);
 }
 
 static void victory_screen(void) {
     panel(32, 16, 288, 228);
-    shadow_shape = MENU_SHADOW;
+    default_rows = shadow_shape;
     menu_port = (s16)(victory_player - 1);
     scratch_vehicle = model_of_player[menu_port + 1];
     show_car(20.0f, 0.0f, -350.0f, -30);

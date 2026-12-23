@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "track_effects.h"
 
 /* Recovered USA skid marks. Game thread.
  *   func_800152BC  runtime 0x800146BC  grows the marks, once an update
@@ -8,21 +9,6 @@
  * wheel and starts another where the mark becomes long or bends.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-typedef struct {
-    f32 x, y, z;
-} Point;
-typedef struct {
-    s16 newer, older;       /* -1 ends the trail */
-    u8 unknown_04[4];
-    f32 toward_x, toward_z; /* unit direction where the piece started */
-    Point start[2], end[2]; /* left and right edge */
-} Mark;
-_Static_assert(sizeof(Mark) == 0x40, "Mark stride");
-_Static_assert(__builtin_offsetof(Mark, end) == 0x28, "Mark end");
-
-#define TRAILS 16                               /* four wheels for each player */
-#define marks(trail) ((Mark *)(0x800bb080u + (u32)((s32)(trail) * 0x400)))
-#define wheel_point ((const Point *)0x800bf0e0u)
 enum { TRAIL_IDLE, TRAIL_START, TRAIL_DRAW, TRAIL_FINISH, TRAIL_STATE_MASK = 3 };
 #define triangle triangle_address
 
@@ -36,14 +22,7 @@ enum { TRAIL_IDLE, TRAIL_START, TRAIL_DRAW, TRAIL_FINISH, TRAIL_STATE_MASK = 3 }
 
 #define HALF_WIDTH 16.0f
 #define OVERLAP 2.0f
-/* Vertices of the marks in view, for one of two frame buffers. */
-typedef struct {
-    s16 x, y, z;
-    u8 unknown_06[10];
-} Vertex;
-_Static_assert(sizeof(Vertex) == 0x10, "Vertex stride");
-#define next_vertex ((Vertex *)(0x801675d0u + (u32)((s32)task_index * 0x4000 + (s32)skid_vertex_count * 0x10)))
-#define VERTICES 1024
+#define next_vertex (&skid_vertices(task_index)[skid_vertex_count])
 #define EMITTER 0x800159fcu
 #define NEWEST_OPACITY 160
 #define FARTHEST 8000.0f
@@ -86,9 +65,9 @@ static void find_direction(void) {
 /* Moves the end of the newest piece to the wheel. */
 static void stretch_mark(void) {
     mark = newest_mark[trail];
-    near_x = wheel_point[trail].x;
-    near_y = wheel_point[trail].y;
-    near_z = wheel_point[trail].z;
+    near_x = tire_points[trail].x;
+    near_y = tire_points[trail].y;
+    near_z = tire_points[trail].z;
     Mark *const piece = &marks(trail)[mark];
     piece->end[0].x = direction_z * HALF_WIDTH + near_x + direction_x * OVERLAP;
     piece->end[0].y = near_y;
@@ -106,7 +85,7 @@ static void next_mark(void) {
 static void draw_trail(void) {
     stretch_mark();
     triangle = (u32)&sectors[wheel_triangle[trail]];
-    if (((const Sector *)triangle)->field_0e != 0) {
+    if (((const Sector *)triangle)->surface != 0) {
         tire_trails[trail] = TRAIL_IDLE;
         return;
     }
@@ -150,7 +129,7 @@ void func_800152BC(void) {
 }
 
 static void add_vertex(f32 x, f32 y, f32 z) {
-    Vertex *const vertex = next_vertex;
+    SkidVertex *const vertex = next_vertex;
     vertex->x = (s16)(s32)x;
     vertex->y = (s16)(s32)y;
     vertex->z = (s16)(s32)z;
@@ -189,7 +168,7 @@ static s32 draw_marks(f32 eye_x, f32 eye_z) {
         if (work < FARTHEST && 0.5 < (f64)cosine) draw_piece(piece, opacity);
         opacity = (u8)(opacity - 8);
         mark = piece->older;
-        if (skid_vertex_count >= VERTICES) return 0;
+        if (skid_vertex_count >= SKID_VERTICES) return 0;
     } while (mark != -1);
     return 1;
 }

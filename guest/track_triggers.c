@@ -21,23 +21,13 @@ enum {
     EVENT_PIT_SIGN_LAST = 27
 };
 
-/* Sign displays, one per channel: which sign, and the updates it stays. */
-#define turn_sign S16S(0x800986ceu)
-#define turn_sign_ticks S16S(0x800986deu)
-#define pit_sign S16S(0x800986eeu)
-#define pit_sign_ticks S16S(0x800986feu)
 #define D_80098716 S16S(0x80098716u)
 #define D_80098726 S16S(0x80098726u)
-#define D_800CE7B8 S16_AT(0x800ce7b8u)
 
 /* Channels of the computer cars that hold the two pit boxes; 0 is free. */
-#define pit_box_a S16_AT(0x80098efcu)
-#define pit_box_b S16_AT(0x80098f00u)
+#define pit_box_a pit_box_channel[0]
+#define pit_box_b pit_box_channel[2]
 
-/* Arcade time awards in seconds: 0x20 bytes for each circuit, 8 for each
- * checkpoint, then difficulty and direction. */
-#define arcade_award(circuit, checkpoint, column) \
-    S16_AT(0x801212d0u + (u32)((s32)(circuit) * 0x20 + (s32)(checkpoint) * 8 + (s32)(column) * 2))
 #define checkpoint_count S16S(0x800894d8u)
 
 #define FORWARD_X_SCALE F64_AT(0x8008dd58u) /* 0.01 */

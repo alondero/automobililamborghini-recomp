@@ -243,7 +243,7 @@ static void emit_smoke(const Vehicle *vehicle) {
                          (s32)(wheels[wheel].offset_y + vehicle->position_y - 5.0f),
                          (s32)(wheels[wheel].offset_z + vehicle->position_z),
                          1.0f, 1.0f, 1.0f);
-    smoke_slot(now_channel, slot)->surface = vehicle->wheel_surface[wheel];
+    puffs(now_channel)[slot].script = vehicle->wheel_surface[wheel];
 }
 
 /* Wear down to a difficulty-dependent share of the new value. Players get a
@@ -436,9 +436,9 @@ static void mark_spin(const Vehicle *vehicle) {
     if (player_count < 3) {
         emit_smoke(vehicle);
         work_c = spin * SPIN_SMOKE_DRIFT;
-        smoke_slot(now_channel, slot)->drift_x = (s32)(rolling_x * work_c);
-        smoke_slot(now_channel, slot)->drift_y = (s32)(rolling_y * work_c);
-        smoke_slot(now_channel, slot)->drift_z = (s32)(rolling_z * work_c);
+        puffs(now_channel)[slot].drift[0] = (s32)(rolling_x * work_c);
+        puffs(now_channel)[slot].drift[1] = (s32)(rolling_y * work_c);
+        puffs(now_channel)[slot].drift[2] = (s32)(rolling_z * work_c);
     }
     start_tire_sound(vehicle, TIRE_SPIN_START, TIRE_SPIN_ON);
 }

@@ -1,4 +1,5 @@
 #include "object_lists.h"
+#include "track_effects.h"
 
 /* Recovered USA object pool handling. Each function is complete:
  *   func_80011710  runtime 0x80010B10  empty every pool
@@ -7,18 +8,6 @@
  *   func_800131A8  runtime 0x800125A8  free one part of an object
  *   func_80013328  runtime 0x80012728  spawn a car, its reflection and shadow
  * Evidence and contracts: docs/race-helpers-source.md. */
-
-/* Three more lists of 30 records, 0x40 bytes each. */
-#define LINKS 30
-typedef struct {
-    u8 unknown_00[2];
-    s16 previous, next;
-    u8 unknown_06[0x3a];
-} Link;
-_Static_assert(sizeof(Link) == 0x40, "Link stride");
-#define link_table(list) ((Link *)0x800a4860u + (list) * LINKS)
-#define link_free free_links
-#define link_used used_links
 
 #define REFLECTION_TEXTURE 0x8011f398u
 #define SHADOW_TEXTURE 0x8013d3c8u
@@ -54,17 +43,17 @@ void func_80011710(void) {
     }
     next_block(MATRIX_BLOCKS - 1) = NONE;
 
-    for (counter = 0; counter < LINKS; ++counter) {
+    for (counter = 0; counter < PUFFS; ++counter) {
         for (s32 list = 0; list < 3; ++list) {
-            link_table(list)[counter].previous = (s16)(counter - 1);
-            link_table(list)[counter].next = (s16)(counter + 1);
+            puffs(list)[counter].newer = (s16)(counter - 1);
+            puffs(list)[counter].older = (s16)(counter + 1);
         }
     }
-    counter = LINKS - 1;
+    counter = PUFFS - 1;
     for (s32 list = 0; list < 3; ++list) {
-        link_free[list] = 0;
-        link_used[list] = NONE;
-        link_table(list)[LINKS - 1].next = NONE;
+        free_links[list] = 0;
+        used_links[list] = NONE;
+        puffs(list)[PUFFS - 1].older = NONE;
     }
 }
 

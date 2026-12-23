@@ -21,9 +21,8 @@ static void hud_gfx(u32 w0, u32 w1) {
     command[1] = w1;
 }
 
-/* Three consecutive halfwords handed to func_8005464C. */
-static void hud_triple(u32 address) {
-    func_8005464C(S16_AT(address), S16_AT(address + 2), S16_AT(address + 4));
+static void hud_time(const RaceTime *time) {
+    func_8005464C(time->field[1], time->field[2], time->field[3]);
 }
 
 /* The decorative strip keeps its command slot so neighbouring commands do
@@ -64,7 +63,7 @@ static void hud_speedometer(s32 player, s32 x, s32 y, s32 body_slot) {
     row = (s16)vehicles[scratch_vehicle].category;
     vehicle = &vehicles[scratch_vehicle];
     func_80056318(player, x, y, (f32)vehicle->speed, (f32)vehicle->engine_speed,
-        (f32)S16_AT(0x8013e0f2u + (u32)((s32)row * 0x34)), vehicle->gear);
+        (f32)engines[row].shift_speed, vehicle->gear);
 }
 
 static void hud_message(s32 slot, s32 x, s32 y, f32 scale) {
@@ -125,10 +124,10 @@ static void hud_place_sequence(void) {
         draw_large_text(string_at(0x8013e70cu, scratch), second_index, 0x32, 1.0f, 0xff);
         draw_large_text(large_string(0x60), 0xd2, 0x46, 1.0f, 0xff);
         hud_gfx(G_DL, LIST_SMALL_FONT);
-        hud_triple(0x80098caau + (u32)((s32)now_channel * 8));
+        hud_time(&race_times[now_channel - 1]);
         draw_small_text(small_string(0x58), 0x74, 0xbe, 1);
         draw_small_text(HUD_TEXT, 0xcc, 0xbe, 1);
-        hud_triple(0x800987f2u + (u32)((s32)now_channel * 8));
+        hud_time(&own_best[now_channel - 1]);
         draw_small_text(small_string(0x84), 0x74, 0xd2, 1);
         draw_small_text(HUD_TEXT, 0xc4, 0xd2, 1);
     }
@@ -153,7 +152,7 @@ static void hud_time_trial_row(void) {
             hud_text(2) = 0x3a;
             hud_text(3) = 0;
             draw_small_text(HUD_TEXT, 0x1a, scratch, 1);
-            hud_triple(0x800988dau + (u32)((s32)third_index * 8));
+            hud_time(lap_time(0, third_index - 2));
             draw_small_text(HUD_TEXT, 0x46, scratch, 1);
             next = (s16)(third_index - 1);
             third_index = next;
@@ -173,10 +172,10 @@ static void hud_time_trial_row(void) {
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
     lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
     draw_small_text(small_string(0x68), 0x104, 0x14, 1);
-    hud_triple(0x8009883au);
+    hud_time(&best_lap);
     draw_small_text(HUD_TEXT, 0x104, 0x1f, 1);
     draw_small_text(small_string(0x10), 0x104, 0x30, 1);
-    hud_triple(0x800987fau);
+    hud_time(&own_best[0]);
     draw_small_text(HUD_TEXT, 0x104, 0x3b, 1);
 }
 
@@ -205,13 +204,13 @@ static void hud_one_player(void) {
     if (race_mode != 1) {
         hud_gfx(G_DL, LIST_SMALL_FONT);
         draw_small_text(small_string(0x08), 0xa0, 0x14, 1);
-        hud_triple(0x8009876au);
+        hud_time(&lap_clock[0]);
         draw_small_text(HUD_TEXT, 0x81, 0x1f, 0);
         if (notice_blocked[0] != 0 && race_mode != 0) {
-            hud_triple(0x800987aau);
+            hud_time(&last_lap[0]);
             draw_small_text(small_string(0x0c), 0x30, 0x48, 1);
             draw_small_text(HUD_TEXT, 0x30, 0x52, 1);
-            hud_triple(0x800987fau);
+            hud_time(&own_best[0]);
             draw_small_text(small_string(0x10), 0x110, 0x48, 1);
             draw_small_text(HUD_TEXT, 0x110, 0x52, 1);
         }
@@ -222,13 +221,13 @@ static void hud_one_player(void) {
     }
     hud_message(0, 0xa0, 0x32, 1.0f);
     if (racers[1].status != 1) {
-        if (D_800986E0(0) != 0) {
-            D_800986E0(0) -= 1;
-            func_80058C48(D_800986D0(0), 0xa0, 0x70, 1.0f);
+        if (turn_sign_ticks[1] != 0) {
+            turn_sign_ticks[1] -= 1;
+            func_80058C48(turn_sign[1], 0xa0, 0x70, 1.0f);
         }
-        if (D_80098700 != 0 && pit_stops_enabled != 0) {
-            D_80098700 -= 1;
-            func_80059564(D_800986F0, 0xa0, 0x70, 0x70, F32_AT(0x8008e558u));
+        if (pit_sign_ticks[1] != 0 && pit_stops_enabled != 0) {
+            pit_sign_ticks[1] -= 1;
+            func_80059564(pit_sign[1], 0xa0, 0x70, 0x70, F32_AT(0x8008e558u));
         }
     }
     if (racers[1].pit_view == 0) {
@@ -238,7 +237,7 @@ static void hud_one_player(void) {
         lambo_hud_anchor(HUD_ANCHOR_MINIMAP_RESET);
     } else {
         func_800717E0(0);
-        hud_triple(0x80098852u);
+        hud_time(&pit_clocks[0]);
         draw_chrome_text(HUD_TEXT, 0x71, 0x30, 0);
     }
 }
@@ -263,9 +262,9 @@ static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 
         lambo_hud_anchor(HUD_ANCHOR_PIN_LEFT);
         func_80058464(racers[racer].lap, 0x28, top);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
-        if (D_800986E0(player) != 0 && racers[racer].status != 1) {
-            D_800986E0(player) -= 1;
-            func_80058C48(D_800986D0(player), 0xa0, notice_y, 0.75f);
+        if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != 1) {
+            turn_sign_ticks[player + 1] -= 1;
+            func_80058C48(turn_sign[player + 1], 0xa0, notice_y, 0.75f);
         }
         vehicle = &vehicles[vehicle_of_channel[racer]];
         lambo_hud_anchor(HUD_ANCHOR_MINIMAP_PIN_2P);
@@ -276,7 +275,7 @@ static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 
         lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
         func_800717E0(player);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
-        hud_triple(0x80098852u + (u32)player * 8u);
+        hud_time(&pit_clocks[player]);
         hud_gfx(G_DL, LIST_SMALL_FONT);
         draw_small_text(HUD_TEXT, 0xdd, top + 0x10, 0);
     }
@@ -299,14 +298,14 @@ static void hud_side_half(s32 player) {
             hud_gfx(G_DL, LIST_SMALL_FONT);
             func_80058530(racers[racer].lap, player ? 0xb0 : 0x60, 0xdc);
         }
-        if (D_800986E0(player) != 0 && racers[racer].status != 1) {
-            D_800986E0(player) -= 1;
-            func_80058C48(D_800986D0(player), centre, 0x70, 0.8f);
+        if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != 1) {
+            turn_sign_ticks[player + 1] -= 1;
+            func_80058C48(turn_sign[player + 1], centre, 0x70, 0.8f);
         }
         hud_message(player, centre, 0x34, 0.8f);
     } else {
         func_800717E0(player);
-        hud_triple(0x80098852u + (u32)player * 8u);
+        hud_time(&pit_clocks[player]);
         hud_gfx(G_DL, LIST_SMALL_FONT);
         draw_small_text(HUD_TEXT, player ? 0xd1 : 0x31, 0x3c, 0);
     }

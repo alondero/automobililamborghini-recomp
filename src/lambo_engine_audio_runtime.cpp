@@ -32,9 +32,9 @@ void sample_vehicle(uint8_t* rdram, uint32_t index_addr, int expected_channel, C
     const int category = uint16_t(MEM_H(offsetof(LamboVehicleRecord, category), guest(base)));
     if (category >= int(profile_count)) return;
     c.profile = category;
-    const int rpm = int16_t(MEM_H(0x9E, guest(base)));
+    const int rpm = int16_t(MEM_H(offsetof(LamboVehicleRecord, engine_speed), guest(base)));
     if (rpm > 0 && rpm < 12000) c.rpm = float(rpm);
-    int limit = int16_t(MEM_H(0, guest(LAMBO_FIELD_AI + 0x44 + uint32_t(channel) * 0x84)));
+    int limit = int16_t(MEM_H(0, guest(LAMBO_RACER_FIELD(channel, pace_whole))));
     if (limit <= 0) limit = 100;
     const int demand = int16_t(MEM_H(offsetof(LamboVehicleRecord, throttle_demand), guest(base)));
     c.throttle = std::clamp(float(demand) / float(limit), 0.0f, 1.0f);

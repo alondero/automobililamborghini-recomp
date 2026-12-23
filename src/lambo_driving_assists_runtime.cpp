@@ -14,7 +14,7 @@ constexpr gpr kGameStateAddress = static_cast<gpr>(static_cast<std::int32_t>(0x8
 constexpr gpr kRacePhaseAddress = static_cast<gpr>(static_cast<std::int32_t>(0x800CE6B0u));
 constexpr gpr kGameModeAddress = static_cast<gpr>(static_cast<std::int32_t>(0x800CE6B4u));
 constexpr gpr kPauseStateAddress = static_cast<gpr>(static_cast<std::int32_t>(0x800CE808u));
-constexpr gpr kPlayerOneFinishedAddress = static_cast<gpr>(static_cast<std::int32_t>(LAMBO_FIELD_AI + 0x86u));
+constexpr gpr kPlayerOneFinishedAddress = static_cast<gpr>(static_cast<std::int32_t>(LAMBO_RACER_FIELD(1, status)));
 constexpr gpr kPortZeroPadAddress = static_cast<gpr>(static_cast<std::int32_t>(0x800A39E0u));
 }
 

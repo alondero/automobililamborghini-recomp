@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "track_effects.h"
 
 /* Recovered USA smoke drawing, func_8000F068, runtime 0x8000E468..0x8000F6D8
  * (ROM 0xF068..0x102D8). The view loop calls it for two of the linked lists of
@@ -9,23 +10,6 @@
 #define EMITTER 0x8000e468u
 #define NONE (-1)
 
-typedef struct {
-    u8 unknown_00[4];
-    s16 next;
-    u8 unknown_06[4];
-    s16 life;               /* -1 ends the list early */
-    u8 unknown_0c[6];
-    s16 image;
-    u8 unknown_14[4];
-    u32 palette;
-    s32 x, y, z;
-    u8 unknown_28[0x0c];
-    f32 scale[3];
-} Puff;
-_Static_assert(sizeof(Puff) == 0x40, "Puff stride");
-_Static_assert(__builtin_offsetof(Puff, palette) == 0x18, "Puff palette");
-_Static_assert(__builtin_offsetof(Puff, scale) == 0x34, "Puff scale");
-#define puffs(list) ((const Puff *)(0x800a4860u + (u32)((s32)(list) * 0x780)))
 #define newest_puff used_links                  /* by list */
 
 /* A texture as the RDP commands describe it. */
@@ -132,13 +116,13 @@ static void draw_list(s32 list) {
     draw_command(0xbb000001u, 0xffffffffu);
     while (puff_index != NONE) {
         const Puff *const puff = &puffs(list)[puff_index];
-        if (puff->life == -1) return;
+        if (puff->ticks == -1) return;
         delta_x = (f32)puff->x - eye_x;
         delta_z = (f32)puff->z - eye_z;
         reach = square_root(delta_x * delta_x + delta_z * delta_z);
         cosine = (camera_forward_z[viewport] * delta_z + delta_x * camera_forward_x[viewport]) / reach;
         if (reach < FARTHEST && NEAREST < reach && VIEW_CONE < (f64)cosine) draw_puff(puff, &loaded);
-        puff_index = puff->next;
+        puff_index = puff->older;
     }
 }
 

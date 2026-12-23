@@ -100,6 +100,12 @@ compile for the big-endian MIPS guest and are never cast over host RDRAM. A
 | Engine row, by car category | `0x8013E0F0`, `0x34` |
 | Waypoint, through a pointer at `0x800BF1C8` | `0x10` |
 | Sector, through a pointer at `0x800BF1C4` | `0x10` |
+| Track vertex, through a pointer at `0x800BF1C0` | `0x10` |
+| Track segment, through a pointer at `0x800BF1D0` | `0x40` |
+| Visibility row, through a pointer at `0x800CE678` | `0x14` |
+| [Track header](race-setup-source.md#records), through a pointer at `0x80098238` | `0x294`, one |
+| Car shape, by car category | `0x8013E310`, `0x60`: wheels, wall corners and contact corners |
+| Car model | `0x8013D490`, `0x18` |
 | Route | `0x80121750`, `0x10` |
 | Pit box | `0x801E9ECC`, `0x30` per circuit, `0x10` per box |
 

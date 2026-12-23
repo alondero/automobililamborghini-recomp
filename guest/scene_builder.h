@@ -7,21 +7,6 @@
 
 #include "race_world.h"
 
-/* Track segment record. The three display lists are road, walls and far
- * scenery; `points` indexes track_vertices. */
-typedef struct {
-    u8 unknown_00[4];
-    u32 road;
-    u32 walls;
-    u32 scenery;
-    s16 origin_x;
-    s16 origin_z;
-    u8 unknown_14[12];
-    s16 points[16];
-} TrackSegment;
-_Static_assert(sizeof(TrackSegment) == 0x40, "segment stride");
-_Static_assert(__builtin_offsetof(TrackSegment, points) == 0x20, "segment points");
-
 /* Distance-selected model: eight ascending thresholds, then eight lists. */
 typedef struct {
     u16 thresholds[8];
@@ -93,8 +78,6 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define display_list (*(u32 **)0x800a39ccu)
 #define detail_model (*(DetailModel **)0x800a39d0u)
 #define camera_segment (*(s16 *)0x800bf1ccu)
-#define track_segments (*(TrackSegment **)0x800bf1d0u)
-#define visibility_rows (*(s16 **)0x800ce678u)
 #define scratch_distance work
 #define scratch_object_distance reach
 #define scratch_facing cosine

@@ -32,7 +32,6 @@
 #define PAK_MESSAGES 0x80112658u                /* another serial transfer ended */
 #define PAD_READ_DONE 0x10e1
 
-#define pads 0x800a39e0u
 enum { EVENT_SERIAL = 5 };
 enum { MESSAGE_TASK_DONE = 2, MESSAGE_PADS = 5 };
 enum { WAIT = 1 };
@@ -89,7 +88,7 @@ BOOT void func_8000A520(void) {
             --tasks_in_flight;
             break;
         case MESSAGE_PADS:
-            func_80074DF4(pads);
+            func_80074DF4((u32)controller_pads);
             pad_requests = 0;
             break;
         }

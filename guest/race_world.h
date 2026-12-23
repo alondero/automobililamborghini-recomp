@@ -18,7 +18,7 @@ typedef struct {
     u8 unknown_0c[4];
 } Waypoint;
 _Static_assert(sizeof(Waypoint) == 0x10, "Waypoint stride");
-#define waypoints ((Waypoint *)U32_AT(0x800bf1c8u))
+#define waypoints (*(Waypoint **)0x800bf1c8u)
 typedef struct {
     s16 x, y, z;
     u8 unknown_06[6];
@@ -26,16 +26,16 @@ typedef struct {
     u8 unknown_0f;
 } TrackVertex;
 _Static_assert(sizeof(TrackVertex) == 0x10, "TrackVertex stride");
-#define track_vertices ((TrackVertex *)U32_AT(0x800bf1c0u))
+#define track_vertices (*(TrackVertex **)0x800bf1c0u)
 /* One triangle of the collision surface. */
 typedef struct {
     u16 vertex[3];
     s16 neighbor[3];        /* across edges 0-1, 1-2 and 2-0; negative at a wall */
-    s16 track_row;          /* the vertices are relative to this row's origin */
-    s16 field_0e;           /* nonzero takes no skid marks */
+    s16 segment;            /* the vertices are relative to this one's origin */
+    s16 surface;            /* index into its materials; nonzero takes no skid marks */
 } Sector;
 _Static_assert(sizeof(Sector) == 0x10, "Sector stride");
-#define sectors ((Sector *)U32_AT(0x800bf1c4u))
+#define sectors (*(Sector **)0x800bf1c4u)
 typedef struct {
     s16 first, last;
     s16 previous, next;
@@ -44,6 +44,95 @@ typedef struct {
 } Route;
 _Static_assert(sizeof(Route) == 0x10, "Route stride");
 #define routes ((Route *)0x80121750u)
+/* A stretch of track. The three display lists are road, walls and far scenery. */
+typedef struct {
+    u8 unknown_00[4];
+    u32 road;
+    u32 walls;
+    u32 scenery;
+    s16 origin_x;
+    s16 origin_z;
+    s16 material[6];        /* Vehicle.wheel_surface, by Sector.surface */
+    s16 points[16];         /* its outline, in track_vertices */
+} TrackSegment;
+_Static_assert(sizeof(TrackSegment) == 0x40, "segment stride");
+_Static_assert(__builtin_offsetof(TrackSegment, origin_x) == 0x10, "segment origin");
+_Static_assert(__builtin_offsetof(TrackSegment, material) == 0x14, "segment materials");
+_Static_assert(__builtin_offsetof(TrackSegment, points) == 0x20, "segment points");
+#define track_segments (*(TrackSegment **)0x800bf1d0u)
+/* The segments that may be seen from one segment; negative entries are empty. */
+typedef struct {
+    s16 segment[10];
+} VisibilityRow;
+_Static_assert(sizeof(VisibilityRow) == 0x14, "VisibilityRow stride");
+#define visibility_rows (*(VisibilityRow **)0x800ce678u)
+
+/* A place on the starting grid. */
+typedef struct {
+    s32 x, y, z;
+    s32 heading;            /* degrees */
+    s16 field_10;
+    s16 sector;
+    s32 route;
+    s16 field_18;
+    s16 waypoint;
+} StartRecord;
+_Static_assert(sizeof(StartRecord) == 0x1c, "StartRecord stride");
+/* Light, sun and fog. Vehicle.light picks a row: 1 in a tunnel, plus 2 with
+ * three or four players. */
+typedef struct {
+    u32 lights;             /* SceneLights, guest/scene_builder.h */
+    f32 sun_along_x, sun_along_z;
+    s16 sun_x, sun_z;
+    s16 sun_degrees;
+    s16 near_fog, far_fog;
+    u8 fog_color[3];
+    u8 unknown_19[3];
+} Environment;
+_Static_assert(sizeof(Environment) == 0x1c, "Environment stride");
+/* The start of a circuit's data. Its fields fill it without a gap. */
+#define START_RECORDS 16        /* 8 forward, then 8 in reverse */
+#define ENVIRONMENTS 4
+#define SKY_ROWS 2
+#define SKY_TILES 8             /* around the horizon */
+typedef struct {
+    TrackSegment *segment_list;
+    VisibilityRow *visibility_list;
+    Waypoint *waypoint_list;
+    Sector *sector_list;
+    TrackVertex *vertex_list;
+    StartRecord starts[START_RECORDS];
+    Environment environments[ENVIRONMENTS];
+    u32 reflection_images[2];       /* outside and inside a tunnel */
+    u32 reflection_palettes[2];
+    u32 sky_textures[SKY_ROWS][SKY_TILES];
+} TrackHeader;
+_Static_assert(__builtin_offsetof(TrackHeader, starts) == 0x14, "track starts");
+_Static_assert(__builtin_offsetof(TrackHeader, environments) == 0x1d4, "track environments");
+_Static_assert(__builtin_offsetof(TrackHeader, reflection_images) == 0x244, "track reflections");
+_Static_assert(__builtin_offsetof(TrackHeader, sky_textures) == 0x254, "track sky");
+_Static_assert(sizeof(TrackHeader) == 0x294, "TrackHeader size");
+
+/* The plan of a car by vehicle category: four points each, relative to its
+ * centre. Corners and contacts 2 and 3 are the nose. */
+typedef struct {
+    f32 wheels_x[4], wheels_z[4];
+    f32 corners_x[4], corners_z[4];     /* against walls */
+    f32 contacts_x[4], contacts_z[4];   /* against other cars */
+} CarShape;
+_Static_assert(sizeof(CarShape) == 0x60, "CarShape stride");
+#define car_shapes ((const CarShape *)0x8013e310u)
+typedef struct {
+    s16 category;
+    u8 unknown_02[2];
+    u32 texture;
+    const ModelPart *body;          /* the first four parts are the wheels */
+    const ModelPart *reflection;
+    u32 menu_texture;
+    u32 menu_shadow;
+} CarModel;
+_Static_assert(sizeof(CarModel) == 0x18, "CarModel stride");
+#define car_models ((const CarModel *)0x8013d490u)
 #define surface_grip S16S(0x8008946cu)
 #define front_tire_new(row, difficulty) F32_AT(0x8013e290u + (u32)((s32)(row) * 8 + (s32)(difficulty) * 4))
 #define rear_tire_new(row, difficulty) F32_AT(0x8013e2d0u + (u32)((s32)(row) * 8 + (s32)(difficulty) * 4))
@@ -65,6 +154,21 @@ typedef struct {
     ((RaceTime *)(0x800988e8u + (u32)((s32)(player) * 0xf0 + (s32)(lap) * 8)))
 #define round_time(player, round) \
     ((RaceTime *)(0x80098cd8u + (u32)((s32)(player) * 0x60 + (s32)(round) * 8)))
+#define lap_clock ((RaceTime *)0x80098768u)
+#define last_lap ((RaceTime *)0x800987a8u)
+#define own_best ((RaceTime *)0x800987f8u)
+#define own_best_ticks S32S(0x80098820u)
+#define pit_clocks ((RaceTime *)0x80098850u)        /* run while the pit view is on */
+#define best_lap (*(RaceTime *)0x80098838u)         /* the record to beat */
+#define place_counts(player) S16S(0x80098ed0u + (u32)((s32)(player) * 8))
+
+/* Arcade time awards in seconds, by checkpoint, then difficulty and direction. */
+#define arcade_award(circuit, checkpoint, column) \
+    S16_AT(0x801212d0u + (u32)((s32)(circuit) * 0x20 + (s32)(checkpoint) * 8 + (s32)(column) * 2))
+/* First camera distance of a view, by player count; column 5 is the
+ * side-by-side two-player layout. */
+#define default_distance(view, column) \
+    S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
 
 /* Race state. */
 #define MODE_TIME_TRIAL 0

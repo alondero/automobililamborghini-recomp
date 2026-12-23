@@ -49,7 +49,8 @@ independent ROM oracle is the behavioral check.
 ## Guest data contract
 
 [guest/scene_builder.h](../guest/scene_builder.h) declares the layouts and
-address bindings. Everything compiles for the big-endian MIPS guest and is
+address bindings that only this source uses. The track records are in
+[guest/race_world.h](../guest/race_world.h). Everything compiles for the big-endian MIPS guest and is
 never cast over host RDRAM. A field named `field_XX` or `unknown_XX` has a
 recovered offset and width only; `D_` bindings are globals whose role is not
 established.
@@ -63,7 +64,7 @@ together with the matrix counter at `0x800986B8` and the light-slot counter.
 | --- | --- | --- |
 | Scene object | `0x80910000`, `0x10C` | flags u16 `+0`, first draw node s16 `+2`, next s16 `+6`, model u32 `+8`, channel s16 `+0xE`, matrix flags s16 `+0x10`, position f32 `+0x14/+0x18/+0x1C`, six f32 at `+0x38..+0x4C`, angles s16 `+0x50/+0x52/+0x54`, matrix slot s16 `+0x56`, parent s16 `+0x58`, speed s32 `+0x90`, light set s16 `+0xB6`, light slot s16 `+0xB8`, light scale f32 `+0xBC`, tile window s16 `+0xC0..+0xC6` |
 | Draw node | `0x80918000`, `0x40` | owner s16 `+0`, next s16 `+2`, model u32 `+8`, flags u16 `+0xC`, angles s16 `+0x14/+0x16/+0x18`, offset s16 `+0x1A/+0x1C/+0x1E`, colour bytes `+0x20..+0x23` |
-| Track segment | pointer in the root object's model field, `0x40` | road, wall and scenery display lists u32 `+4/+8/+0xC`, origin s16 `+0x10/+0x12`, sixteen point indices s16 `+0x20` |
+| Track segment | pointer in the root object's model field, `0x40` | road, wall and scenery display lists u32 `+4/+8/+0xC`, origin s16 `+0x10/+0x12`, six ground materials s16 `+0x14`, sixteen point indices s16 `+0x20` |
 | Track point | pointer at `0x800BF1C0`, `0x10` | x s16 `+0`, z s16 `+4` |
 | Distance model | object or node model field | eight u16 thresholds `+0`, eight display lists u32 `+0x10` |
 | Light set | `0x800A2FC0`, `0x28` | one F3DEX `Lights2` block per slot |

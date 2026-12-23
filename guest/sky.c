@@ -6,8 +6,6 @@
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 #define EMITTER 0x8000f6d8u
-#define TILES 8                         /* around the horizon */
-#define ROWS 2
 #define TILE_UNITS 128.0f
 #define UNITS_PER_DEGREE F64_AT(0x8008d910u)    /* 2.8444: 1024 to a turn */
 
@@ -17,11 +15,9 @@
 #define right_tile corner_c
 #define first_vertex second_index
 
-#define sky_texture(at_row, tile) \
-    U32_AT(track_header + 0x254u + (u32)((s32)(at_row) * TILES * 4 + (s32)(tile) * 4))
 /* A bit for each tile drawn mirrored. */
 #define mirrored_tiles(at_row) \
-    U16_AT(0x80089054u + (u32)((s32)race_circuit * ROWS * 2 + (s32)(at_row) * 2))
+    U16_AT(0x80089054u + (u32)((s32)race_circuit * SKY_ROWS * 2 + (s32)(at_row) * 2))
 #define SKY_STATE_LIST 0x8011f418u
 #define TILE_VERTICES 0x8011f450u
 #define MIRRORED_VERTICES 0x8011f5d0u
@@ -42,7 +38,7 @@ static void place_sky(void) {
 }
 
 static void draw_tile(s32 tile, s32 column) {
-    draw_command(0xfd100000u, sky_texture(counter, tile));
+    draw_command(0xfd100000u, track_header->sky_textures[counter][tile]);
     draw_command(0xf5100000u, 0x07094060u);
     load_sync();
     draw_command(0xf3000000u, 0x077ff080u);
@@ -63,9 +59,9 @@ void func_800102D8(void) {
     lambo_race_seam(RACE_SEAM_SKY_BEGIN);
     middle_tile = (s16)(s32)((f64)sky_heading * (1.0 / 128.0));
     left_tile = (s16)(middle_tile - 1);
-    if (left_tile < 0) left_tile = TILES - 1;
+    if (left_tile < 0) left_tile = SKY_TILES - 1;
     right_tile = (s16)(middle_tile + 1);
-    if (right_tile >= TILES) right_tile = 0;
+    if (right_tile >= SKY_TILES) right_tile = 0;
     first_vertex = 0;
     counter = 0;
     do {
@@ -74,7 +70,7 @@ void func_800102D8(void) {
         draw_tile(right_tile, 2);
         first_vertex = (s16)(first_vertex + 12);
         ++counter;
-    } while (counter < ROWS);
+    } while (counter < SKY_ROWS);
     lambo_race_seam(RACE_SEAM_SKY_END);
     pipe_sync();
     set_palette_mode(0x8000u);

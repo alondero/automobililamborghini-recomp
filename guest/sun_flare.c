@@ -15,7 +15,6 @@
 #define ghost_color ((const u8 (*)[4])0x800899b4u)
 #define sample_offset ((const s16 (*)[2])0x800899dcu)
 
-#define sun_heading S16_AT(0x800a2fb8u)                 /* degrees */
 #define flare_strength F32_AT(0x800a2f9cu)
 #define sun_x wall_x                                    /* pixels from the middle */
 #define sun_y vector_y

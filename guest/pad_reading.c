@@ -24,14 +24,6 @@ _Static_assert(sizeof(PadRecord) == 8, "PadRecord stride");
 #define READ_PAD 1
 #define END_OF_BLOCK 0xfe
 
-/* What the game reads. A failed controller keeps its older values. */
-typedef struct {
-    u16 buttons;
-    s8 stick_x, stick_y;
-    u8 error;
-    u8 unused;
-} Pad;
-_Static_assert(sizeof(Pad) == 6, "Pad stride");
 
 #define BLOCK_WORDS 16
 #define pad_block ((u32 *)0x8011c640u)

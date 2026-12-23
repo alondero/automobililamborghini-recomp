@@ -18,6 +18,7 @@
 
 #include "lambo_config.h"
 #include "lambo_no_lod_policy.h"
+#include "lambo_track.h"
 
 extern "C" uint32_t lambo_no_lod_scenery_guard(uint8_t* rdram, uint32_t at) {
     (void)rdram;
@@ -77,7 +78,7 @@ extern "C" float lambo_no_lod_radius(float authored, int circuit, int players) {
 
 namespace {
 
-constexpr gpr kHdrPtrAddr  = (gpr)(int32_t)0x80098238u;  // track asset header pointer
+constexpr gpr kHdrPtrAddr  = (gpr)(int32_t)LAMBO_GUEST_TRACK_HEADER_ADDR;  // track asset header pointer
 constexpr gpr kCamSegAddr  = (gpr)(int32_t)0x800BF1CCu;  // camera segment (this viewport)
 constexpr gpr kPvsPtrAddr  = (gpr)(int32_t)0x800CE678u;  // PVS base (header+0x4 copy)
 constexpr gpr kRecListAddr = (gpr)(int32_t)0x800BF1D0u;  // 64-byte segment records (viewport)
@@ -99,7 +100,7 @@ struct SegmentRecordView {
 bool segment_is_renderable(int segment, const void* context) {
     const auto& view = *static_cast<const SegmentRecordView*>(context);
     uint8_t* rdram = view.rdram;
-    return valid_guest_ptr(MEM_W(segment * 64 + 0x4, view.records));
+    return valid_guest_ptr(MEM_W(segment * (int)sizeof(LamboTrackSegment) + (int)offsetof(LamboTrackSegment, road), view.records));
 }
 
 // Rebuild the synthesized row for the viewport walk that is starting. The segment
@@ -120,19 +121,19 @@ void build_synth_row(uint8_t* rdram) {
     int32_t pvs = MEM_W(0, kPvsPtrAddr);
     int32_t recs = MEM_W(0, kRecListAddr);
     if (!valid_guest_ptr(hdr) || !valid_guest_ptr(pvs) || !valid_guest_ptr(recs)) return;
-    if (MEM_W(0x4, (gpr)hdr) != pvs) return;  // header and live PVS ptr disagree
-    int32_t pvs_end = MEM_W(0x8, (gpr)hdr);
+    if (MEM_W(offsetof(LamboTrackHeader, visibility), (gpr)hdr) != pvs) return;  // header and live PVS ptr disagree
+    int32_t pvs_end = MEM_W(offsetof(LamboTrackHeader, waypoints), (gpr)hdr);
     if (!valid_guest_ptr(pvs_end) || pvs_end <= pvs) return;
     int32_t bytes = pvs_end - pvs;
-    if (bytes % 20 != 0) return;
-    int n = bytes / 20;
+    if (bytes % (int32_t)sizeof(LamboVisibilityRow) != 0) return;
+    int n = bytes / (int32_t)sizeof(LamboVisibilityRow);
     if (n < 2 || n > 200) return;
     int cam = MEM_H(0, kCamSegAddr);
     if (cam < 0 || cam >= n) return;
 
     int16_t authored[10];
     for (int i = 0; i < 10; i++) {  // authored row first: stock drawn-list prefix
-        authored[i] = static_cast<int16_t>(MEM_H(cam * 20 + i * 2, (gpr)pvs));
+        authored[i] = static_cast<int16_t>(MEM_H(cam * (int)sizeof(LamboVisibilityRow) + i * 2, (gpr)pvs));
     }
     SegmentRecordView records{rdram, (gpr)recs};
     // The pure row policy keeps authored membership ahead of exclusions: a

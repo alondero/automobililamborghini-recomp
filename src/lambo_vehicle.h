@@ -10,14 +10,24 @@
 // bridge; source evidence and car behavior notes are in docs/CAR_DIFFERENCES.md.
 #pragma pack(push, 1)
 typedef struct LamboVehicleRecord {
-    uint8_t unknown_00[0x0E];
+    uint16_t flags;
+    uint8_t unknown_02[6];
+    uint32_t model;
+    uint8_t unknown_0c[2];
     int16_t channel;
     uint8_t unknown_10[2];
     uint16_t category;
     float position[3];
-    uint8_t unknown_20[0x70];
+    uint8_t unknown_20[0x20];
+    float facing_x, facing_z;
+    uint8_t unknown_48[0x10];
+    int16_t parent_object;
+    uint8_t unknown_5a[0x12];
+    float velocity_x, velocity_y, velocity_z;
+    uint8_t unknown_78[0x18];
     int32_t speed;
-    uint8_t unknown_94[0x0C];
+    uint8_t unknown_94[0x0A];
+    int16_t engine_speed;
     float brake_demand;
     uint8_t unknown_a4[4];
     int16_t gear_state;
@@ -53,10 +63,15 @@ typedef struct LamboVehicleRecord {
 #define LAMBO_LAYOUT_ASSERT _Static_assert
 #endif
 LAMBO_LAYOUT_ASSERT(sizeof(LamboVehicleRecord) == 0x10C, "vehicle stride");
+LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, model) == 0x08, "model offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, channel) == 0x0E, "channel offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, category) == 0x12, "category offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, position) == 0x14, "position offset");
+LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, facing_x) == 0x40, "facing offset");
+LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, parent_object) == 0x58, "parent offset");
+LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, velocity_x) == 0x6C, "velocity offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, speed) == 0x90, "speed offset");
+LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, engine_speed) == 0x9E, "engine speed offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, brake_demand) == 0xA0, "brake offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, gear_state) == 0xA8, "gear offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, throttle_demand) == 0xAA, "throttle offset");

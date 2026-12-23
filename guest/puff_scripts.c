@@ -1,4 +1,4 @@
-#include "race_world.h"
+#include "track_effects.h"
 
 /* Recovered USA puffs of smoke and spray. guest/smoke.c draws them.
  *   func_800139DC  runtime 0x80012DDC  starts a puff
@@ -11,25 +11,6 @@
 #define NONE (-1)
 #define LISTS 3
 
-typedef struct {
-    s16 script;
-    s16 newer, older;       /* -1 ends the list; older also links free puffs */
-    s16 position;           /* in the script, in words */
-    s16 wait;               /* ticks between two script steps */
-    s16 ticks;              /* left of the wait; -1 before the first step */
-    u32 program;
-    u8 unknown_10[2];
-    s16 image;
-    s32 field_14;
-    u32 palette;
-    s32 x, y, z;
-    s32 drift[3];           /* units times 65536, for each tick */
-    f32 scale[3];
-} Puff;
-_Static_assert(sizeof(Puff) == 0x40, "Puff stride");
-_Static_assert(__builtin_offsetof(Puff, image) == 0x12, "Puff image");
-_Static_assert(__builtin_offsetof(Puff, scale) == 0x34, "Puff scale");
-#define puffs(list) ((Puff *)(0x800a4860u + (u32)((s32)(list) * 0x780)))
 #define free_puff free_links                    /* by list, as is the next */
 #define newest_puff used_links
 

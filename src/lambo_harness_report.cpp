@@ -91,13 +91,11 @@ void state_probe(int vi) {
         const int circuit = static_cast<int16_t>(guest_halfword(rdram, 0x800CE794u));
         if (circuit >= 0 && circuit < 6) g_metrics.snapshot.loaded_circuit.store(circuit + 1, std::memory_order_relaxed);
 
-        constexpr std::uint32_t kVehicleBase = LAMBO_VEHICLE_BASE;
-        constexpr std::uint32_t kVehicleStride = 0x10Cu;
         for (int vehicle = 0; vehicle < LAMBO_VEHICLE_CAPACITY; ++vehicle) {
-            const std::uint32_t base = kVehicleBase +
-                static_cast<std::uint32_t>(vehicle) * kVehicleStride;
-            if (static_cast<int16_t>(guest_halfword(rdram, base + 0x0Eu)) != 1) continue;
-            const int speed = static_cast<int32_t>(guest_word(rdram, base + 0x90u));
+            const std::uint32_t base = LAMBO_VEHICLE_BASE +
+                static_cast<std::uint32_t>(vehicle) * std::uint32_t{sizeof(LamboVehicleRecord)};
+            if (static_cast<int16_t>(guest_halfword(rdram, base + offsetof(LamboVehicleRecord, channel))) != 1) continue;
+            const int speed = static_cast<int32_t>(guest_word(rdram, base + offsetof(LamboVehicleRecord, speed)));
             g_metrics.snapshot.player_vehicle.store(vehicle, std::memory_order_relaxed);
             g_metrics.snapshot.player_speed.store(speed, std::memory_order_relaxed);
             const int magnitude = speed == std::numeric_limits<int>::min()

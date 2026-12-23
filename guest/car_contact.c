@@ -11,10 +11,6 @@
 #define CRASH_DELAY 4
 #define SOUND_CRASH 6
 
-/* Wheel positions by model category: four across, then four along. */
-#define wheel_x(category, wheel) F32_AT(0x8013e350u + (u32)((s32)(category) * 0x60 + (s32)(wheel) * 4))
-#define wheel_z(category, wheel) F32_AT(0x8013e360u + (u32)((s32)(category) * 0x60 + (s32)(wheel) * 4))
-
 /* The original keeps a second set of these four constants for a contact of
  * kind 1 or 2, with the same values. */
 #define HEARING F64_AT(0x8008e890u)         /* 10000 */
@@ -58,9 +54,9 @@ static void enter_car(s32 object) {
     hits = (s16)vehicle->category;
     block_index = 0;
     do {
-        local_x = wheel_x(hits, block_index);
+        local_x = car_shapes[hits].contacts_x[block_index];
         local_y = 0.0f;
-        local_z = wheel_z(hits, block_index);
+        local_z = car_shapes[hits].contacts_z[block_index];
         func_80037780(object);
         body->corner[WHEELS - 1 - block_index].z = vehicle->position_z + local_z;
         body->corner[WHEELS - 1 - block_index].x = vehicle->position_x + local_x;

@@ -9,6 +9,38 @@ from tests.guest_names import service_names
 ROOT = Path(__file__).resolve().parents[1]
 GUEST = ROOT / "guest"
 SOURCES = sorted([*GUEST.glob("*.[ch]"), *GUEST.glob("os/*.[ch]")])
+# Host record, guest record, and the guest name of each field the host names.
+HOST_RECORDS = [
+    ("Vehicle", "LamboVehicleRecord", {
+        "flags": "flags", "model": "model", "facing_x": "facing_x", "facing_z": "facing_z",
+        "parent_object": "parent_object", "velocity_x": "velocity_x", "velocity_y": "velocity_y",
+        "velocity_z": "velocity_z", "engine_speed": "engine_speed",
+        "channel": "channel", "category": "category", "position": "position_x", "speed": "speed",
+        "brake_demand": "brake_demand", "gear_state": "gear", "throttle_demand": "throttle_demand",
+        "brake_latch": "brake_latch", "steering_demand": "steering_demand",
+        "steering_accumulator": "steering_accumulator", "physics_scratch": "tire_grip"}),
+    ("Racer", "LamboRacerRecord", {"status": "status", "pace_whole": "pace_whole"}),
+    ("TrackHeader", "LamboTrackHeader", {
+        "segments": "segment_list", "visibility": "visibility_list", "waypoints": "waypoint_list",
+        "sectors": "sector_list", "vertices": "vertex_list", "starts": "starts", "sky_textures": "sky_textures"}),
+    ("StartRecord", "LamboStartRecord", {"x": "x", "y": "y", "z": "z", "heading": "heading"}),
+    ("VisibilityRow", "LamboVisibilityRow", {"segment": "segment"}),
+    ("TrackSegment", "LamboTrackSegment", {"road": "road"}),
+]
+# Frame, menu, pit crew, Controller Pak and sound addresses that several sources
+# still write. This list may only shrink.
+REPEATED_ELSEWHERE = {
+    0x80086A90, 0x80086B60, 0x80088DB0, 0x80088DB4, 0x8008C1A0, 0x8008C340, 0x8008C348, 0x8008D0F0,
+    0x8008D1A4, 0x80098240, 0x80098278, 0x80098590, 0x800985AC, 0x800986B0, 0x80098788, 0x800987C8,
+    0x80098E98, 0x800A2C00, 0x800A2CC0, 0x800A2DBC, 0x800A2FC0, 0x800A39CC, 0x800A39D8, 0x800A3A08,
+    0x800A3A10, 0x800A3A18, 0x800A4160, 0x800A4819, 0x800A6738, 0x800BF1D8, 0x800C6C20, 0x8010E270,
+    0x801105D0, 0x80110F08, 0x80110F48, 0x80111044, 0x80111048, 0x8011104C, 0x80111850, 0x80112658,
+    0x8011C640, 0x8011C6D0, 0x8011EF98, 0x8011EFD8, 0x8011F100, 0x8011F208, 0x8011F2A0, 0x801265B0,
+    0x801275D8, 0x80127DE0, 0x8013E70C, 0x8013E720, 0x8013E778, 0x80166FB0, 0x80166FF0, 0x80167130,
+    0x801797E0, 0x801E9EB0, 0x8020EF18, 0x8020FB38, 0x8020FB40, 0x8020FBA0, 0x8020FBC8, 0x8020FBCC,
+    0x8020FBD4, 0x8020FBD8, 0x8020FBDC, 0x8020FC9C, 0x8020FCA4, 0x80229C84, 0x80229C8C, 0x80229C94,
+    0x80229C9C, 0x80229CB0, 0x80344800, 0x80900000,
+}
 BASE_TYPES = r"(?:[su](?:8|16|32|64)|f32|f64)"
 
 
@@ -41,6 +73,49 @@ def bindings():
     return found
 
 
+def repeated_addresses():
+    """Each address that a macro binds and that another line writes again."""
+    found = defaultdict(list)
+    for path in sorted(GUEST.glob("*.[ch]")):
+        source = re.sub(r"/\*.*?\*/", " ", text(path), flags=re.DOTALL).replace("\\\n", " ")
+        for line in source.split("\n"):
+            macro = re.match(r"\s*#define\s+(\w+)", line)
+            # 0x80000000 is the segment bit in address arithmetic, not a global.
+            for address in set(re.findall(r"\b0x8(?!0{7})[0-9a-fA-F]{7}(?=u?\b)", line)):
+                found[int(address, 16)].append((path.name, macro[1] if macro else None))
+    return {address for address, places in found.items()
+            if len(places) > 1 and any(name for _, name in places)}
+
+
+def layout(source, record):
+    """Field offsets of a C record that has only base types and other records."""
+    source = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.DOTALL)
+    constants = {name: int(value, 0) for name, value in
+                 re.findall(r"#define (\w+) (0x[0-9a-fA-F]+|\d+)u?\s", source)}
+    widths = {"s8": 1, "u8": 1, "s16": 2, "u16": 2, "s32": 4, "u32": 4, "f32": 4, "float": 4,
+              "int8_t": 1, "uint8_t": 1, "int16_t": 2, "uint16_t": 2, "int32_t": 4, "uint32_t": 4}
+
+    def measure(name):
+        if name in widths:
+            return {}, widths[name], widths[name]
+        body = re.search(r"typedef struct(?: \w+)? \{([^}]*)\} " + name + ";", source)[1]
+        offsets, offset, alignment = {}, 0, 1
+        for kind, pointer, fields in re.findall(r"(?:const )?(\w+)\s+(\*?)([^;]+);", body):
+            _, size, align = ({}, 4, 4) if pointer else measure(kind)
+            alignment = max(alignment, align)
+            for field, dimensions in re.findall(r"(\w+)((?:\[\w+\])*)\s*(?:,|$)", fields):
+                offset = -(-offset // align) * align
+                offsets[field] = offset
+                count = 1
+                for dimension in re.findall(r"\w+", dimensions):
+                    count *= constants[dimension] if dimension in constants else int(dimension, 0)
+                offset += size * count
+        return offsets, -(-offset // alignment) * alignment, alignment
+
+    offsets, size, _ = measure(record)
+    return offsets, size
+
+
 class GuestGlobalsTests(unittest.TestCase):
     def test_the_binding_reader_sees_every_form(self):
         for form in ("S16_AT(0x800ce794u)", "S16_AT(0x800ce794u)  /* note */", "(*(s16 *)0x800ce794u)",
@@ -60,13 +135,41 @@ class GuestGlobalsTests(unittest.TestCase):
                 self.assertNotRegex(text(path), r"#define (?:[SUF]\d+(?:_AT|S)|HALF|UHALF)\(")
 
     def test_shared_records_have_one_layout(self):
-        for name in ("Vehicle", "Racer", "Part", "Engine", "Waypoint", "Route", "Sector", "RaceTime"):
+        for name in ("Vehicle", "Racer", "Part", "Engine", "Waypoint", "Route", "Sector", "RaceTime", "TrackHeader",
+                     "StartRecord", "Environment", "TrackSegment", "CarShape", "CarModel", "PitPlace", "Pad", "Puff",
+                     "Mark", "SkidVertex", "LapRecords", "MatrixRow"):
             with self.subTest(record=name):
                 self.assertEqual(sum(len(re.findall(rf"\}} {name};", text(path))) for path in SOURCES), 1)
 
     def test_each_global_is_bound_to_one_name(self):
         # A role alias such as `#define trail scratch_vehicle` names no address.
         self.assertEqual({hex(address): names for (_, address), names in bindings().items() if len(names) > 1}, {})
+
+    def test_race_and_track_addresses_are_written_once(self):
+        self.assertEqual({hex(address) for address in repeated_addresses() - REPEATED_ELSEWHERE}, set())
+        self.assertEqual({hex(address) for address in REPEATED_ELSEWHERE - repeated_addresses()}, set(),
+                         "remove an address from REPEATED_ELSEWHERE once it is written once")
+
+    def test_records_are_read_by_field(self):
+        for path in SOURCES:
+            with self.subTest(source=path.name):
+                self.assertNotRegex(text(path), r"track_header\s*\+")
+                self.assertNotRegex(text(path), r"0x809[0-9a-f]{5}u \+ [^\n]*\* 0x(?:84|10c)\b")
+
+    def test_host_records_match_the_guest(self):
+        records = text(GUEST / "race_records.h") + text(GUEST / "race_world.h")
+        host = "".join(text(ROOT / "src" / name) for name in
+                       ("lambo_vehicle.h", "lambo_race_field.h", "lambo_track.h"))
+        for guest_name, host_name, fields in HOST_RECORDS:
+            guest_offsets, guest_size = layout(records, guest_name)
+            host_offsets, host_size = layout(host, host_name)
+            with self.subTest(record=host_name):
+                self.assertEqual(host_size, guest_size)
+            for host_field, guest_field in fields.items():
+                with self.subTest(record=host_name, field=host_field):
+                    self.assertEqual(host_offsets[host_field], guest_offsets[guest_field])
+            named = {field for field in host_offsets if not field.startswith("unknown_")}
+            self.assertEqual(named, set(fields))
 
     def test_linker_symbols_have_one_name_and_no_macro(self):
         symbols = re.findall(r"^(\w+) = (0x[0-9A-Fa-f]+);", text(GUEST / "symbols.ld"), re.MULTILINE)

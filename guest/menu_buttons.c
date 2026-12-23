@@ -26,7 +26,7 @@ _Static_assert(sizeof(MenuItem) == 0x20, "MenuItem stride");
 #define menu_items (*(MenuItem **)0x80098588u)
 #define menu_cursor S16_AT(0x8009858cu)
 
-#define laps_now S16_AT(0x800ce6e0u)
+#define laps_now chosen_laps[0]
 
 /* A championship the player edits. Rounds count from 1. */
 #define ROUNDS_MAX 12

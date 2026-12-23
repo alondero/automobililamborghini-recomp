@@ -26,11 +26,12 @@ indices clear feedback. The signed halfword at vehicle `+0x0E` must be 1 for
 port zero. Other players cannot publish to this sink or cancel its request,
 except that losing ownership of the previously published vehicle clears it.
 
-Float32 fields `+0x40/+0x44` and `+0x6C/+0x74` remain named by offset. In the
+Float32 fields `+0x40/+0x44` are `facing_x/facing_z` and `+0x6C/+0x74` are
+`velocity_x/velocity_z` in the shared vehicle record. In the
 recovered updater, service positioning assigns sine/cosine results to the
 first pair and projects position differences onto it. The steering branch
-rotates that pair and takes its dot product with the second pair. These are
-candidate facing and movement vectors, not verified tire-slip measurements.
+rotates that pair and takes its dot product with the second pair. They are
+facing and movement vectors, not verified tire-slip measurements.
 The signed word at `+0x90` is the existing HUD speed. Its thresholds below are
 raw HUD units, with no claim that they are km/h. All reads use the existing
 word-swapped RDRAM macros and float bit copies, never host struct casts.

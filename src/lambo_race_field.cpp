@@ -1,5 +1,6 @@
 #include "lambo_race_field.h"
 #include "lambo_config.h"
+#include "lambo_track.h"
 #include "lambo_vehicle.h"
 #include "recomp.h"
 #include <cstdio>
@@ -64,16 +65,16 @@ extern "C" int lambo_field_roster(uint8_t* rdram) {
 }
 extern "C" void lambo_field_grid_begin(uint8_t* rdram) {
     if (!customized(rdram)) return;
-    const uint32_t original = word(rdram, 0x80098238);
+    const uint32_t original = word(rdram, LAMBO_GUEST_TRACK_HEADER_ADDR);
     word(rdram, meta + 4) = original;
     // Preserve all track metadata; only one start record is substituted per car.
     std::memcpy(rdram + (grid & 0xFFFFFF), rdram + (original & 0xFFFFFF), 0x400);
-    word(rdram, 0x80098238) = grid;
+    word(rdram, LAMBO_GUEST_TRACK_HEADER_ADDR) = grid;
 }
 // Zero-based entrant and its authored start record; returns the record to use.
 extern "C" int lambo_field_start_record(uint8_t* rdram, int i, int authored) {
     if (!customized(rdram)) return authored;
-    const int direction = half(rdram, grid_direction_addr) ? 8 : 0;
+    const int direction = half(rdram, grid_direction_addr) ? LAMBO_REVERSE_START_RECORDS : 0;
     const uint32_t original = word(rdram, meta + 4);
     // Keep larger fields inside the authored four-row starting area. Interpolate
     // each lane separately, including the reverse grid's changing heading.
@@ -83,13 +84,15 @@ extern "C" int lambo_field_start_record(uint8_t* rdram, int i, int authored) {
     const int numerator = rows > 4 ? (i / 2) * 3 : i / 2;
     const int row = numerator / denominator;
     const int remainder = numerator % denominator;
-    const uint32_t source = original + 0x14 + (direction + row * 2 + (i & 1)) * 28;
-    const uint32_t target = grid + 0x14 + direction * 28;
-    std::memcpy(rdram + (target & 0xFFFFFF), rdram + (source & 0xFFFFFF), 28);
+    const uint32_t source = original + offsetof(LamboTrackHeader, starts) +
+        (direction + row * 2 + (i & 1)) * sizeof(LamboStartRecord);
+    const uint32_t target = grid + offsetof(LamboTrackHeader, starts) + direction * sizeof(LamboStartRecord);
+    std::memcpy(rdram + (target & 0xFFFFFF), rdram + (source & 0xFFFFFF), sizeof(LamboStartRecord));
     if (remainder) {
-        for (int offset : {0, 4, 8, 12}) {
-            int delta = word(rdram, source + 56 + offset) - word(rdram, source + offset);
-            if (offset == 12) {
+        for (uint32_t offset : {offsetof(LamboStartRecord, x), offsetof(LamboStartRecord, y),
+                                offsetof(LamboStartRecord, z), offsetof(LamboStartRecord, heading)}) {
+            int delta = word(rdram, source + 2 * sizeof(LamboStartRecord) + offset) - word(rdram, source + offset);
+            if (offset == offsetof(LamboStartRecord, heading)) {
                 if (delta > 180) delta -= 360;
                 if (delta < -180) delta += 360;
             }
@@ -100,7 +103,7 @@ extern "C" int lambo_field_start_record(uint8_t* rdram, int i, int authored) {
 }
 extern "C" void lambo_field_grid_end(uint8_t* rdram) {
     if (!customized(rdram)) return;
-    word(rdram, 0x80098238) = word(rdram, meta + 4);
+    word(rdram, LAMBO_GUEST_TRACK_HEADER_ADDR) = word(rdram, meta + 4);
 }
 extern "C" void lambo_field_rank_text(uint8_t* rdram, int rank, int with_count) {
     char buf[16];

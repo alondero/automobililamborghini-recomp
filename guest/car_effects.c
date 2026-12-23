@@ -14,11 +14,6 @@
 
 #define SHADOW_CORNERS 15
 #define SHADOW_LIFT 8.0f
-#define shadow_shape ((MatrixRow *)0x8013d2d8u)
-#define light_x F32_AT(0x800a2fa8u)
-#define light_z F32_AT(0x800a2facu)
-#define light_along_x F32_AT(0x800a2fb0u)
-#define light_along_z F32_AT(0x800a2fb4u)
 #define SHADOW_STRETCH F64_AT(0x8008d920u)
 #define half_of(row_pointer) ((s16 *)(row_pointer))
 
@@ -56,7 +51,7 @@ void func_8002A070(void) {
 
 __attribute__((section(".recomp_patch")))
 void func_8002807C(void) {
-    U32_AT(0x800b9814u) = (u32)shadow_shape;
+    default_rows = shadow_shape;
     for (now_vehicle = static_tail; now_vehicle != NONE;
          now_vehicle = vehicles[now_vehicle].previous_object) {
         scratch = vehicles[now_vehicle].channel;

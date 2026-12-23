@@ -33,6 +33,7 @@ _Static_assert(sizeof(f32) == 4 && sizeof(f64) == 8 && sizeof(void *) == 4, "flo
 #define U8S(address) ((u8 *)(u32)(address))
 #define S16S(address) ((s16 *)(u32)(address))
 #define U16S(address) ((u16 *)(u32)(address))
+#define S32S(address) ((s32 *)(u32)(address))
 #define F32S(address) ((f32 *)(u32)(address))
 
 /* One element of an array of halfwords. The index is signed. */

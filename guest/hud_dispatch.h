@@ -17,11 +17,6 @@
 #define large_string(offset) U32_AT(LARGE_STRINGS + (offset))
 #define string_at(table, index) U32_AT((table) + (u32)((s32)(index) * 4))
 
-#define D_800986D0(index) S16_AT(0x800986d0u + (u32)((s32)(index) * 2))
-#define D_800986E0(index) S16_AT(0x800986e0u + (u32)((s32)(index) * 2))
-#define D_800986F0 S16_AT(0x800986f0u)
-#define D_80098700 S16_AT(0x80098700u)
-#define D_800CE7C4 S16_AT(0x800ce7c4u)
 #define D_80166F48(index) S16_AT(0x80166f48u + (u32)((s32)(index) * 2))
 #define D_801797D0(index) S16_AT(0x801797d0u + (u32)((s32)(index) * 2))
 
