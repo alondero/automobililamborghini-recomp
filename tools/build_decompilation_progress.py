@@ -15,9 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_VERSION = 1
 REPLACEMENT_STATUSES = {"behavioral", "matching"}
 REPLACEMENT_KEYS = {
-    "symbol", "label", "unit", "status", "source", "documentation", "verification", "notes", "absorbs",
+    "symbol", "label", "unit", "status", "source", "documentation", "verification", "notes", "absorbs", "size",
 }
 
+# States that mean readable source owns the bytes.
+SOURCE_LIKE = {"matching", "source", "reference"}
 STATUS_DETAILS = {
     "matching": {
         "label": "Byte-matched source",
@@ -28,6 +30,11 @@ STATUS_DETAILS = {
         "label": "Behavioral source",
         "color": "#57a773",
         "description": "Complete readable source verified against an independent behavioral oracle.",
+    },
+    "reference": {
+        "label": "Reference source",
+        "color": "#8fbf6a",
+        "description": "Complete verified source that the game does not link: the host or the recompiled original runs instead.",
     },
     "absorbed": {
         "label": "Absorbed split entry",
@@ -91,9 +98,10 @@ def load_definition(path: Path) -> dict:
         require(project, key, "project")
     require(report, "output", "report")
     require(report, "title", "report")
-    replacements = data.get("replacement", [])
-    if not isinstance(replacements, list):
-        raise ReportError("replacement must be an array of tables")
+    for table in ("replacement", "reference"):
+        if not isinstance(data.get(table, []), list):
+            raise ReportError(f"{table} must be an array of tables")
+    replacements = recovered(data)
     seen = set()
     absorbed_seen = {}
     for index, entry in enumerate(replacements):
@@ -128,6 +136,11 @@ def load_definition(path: Path) -> dict:
     return data
 
 
+def recovered(definition: dict) -> list[dict]:
+    """Every recovered body: the replacements the game links, then the references it does not."""
+    return [*definition.get("replacement", []), *definition.get("reference", [])]
+
+
 def replacement_symbol_list(path: Path) -> list[str]:
     return [entry["symbol"] for entry in load_definition(path).get("replacement", [])]
 
@@ -157,7 +170,7 @@ def load_inputs(config_path: Path) -> dict:
     for key in ("symbols", "recompile_config", "documentation"):
         if not paths[key].is_file():
             raise ReportError(f"{key} does not exist: {paths[key]}")
-    for index, entry in enumerate(definition.get("replacement", [])):
+    for index, entry in enumerate(recovered(definition)):
         for key in ("source", "documentation"):
             where = f"replacement[{index}].{key}"
             path = resolve_inside(base, entry[key], where)
@@ -258,7 +271,8 @@ def complement(section: dict, intervals: list[tuple[int, int]]) -> list[tuple[in
 
 
 def classify_functions(definition: dict, recompile_config: dict, functions: list[dict]) -> tuple[dict[str, str], dict[str, str]]:
-    replacements = {entry["symbol"]: entry for entry in definition.get("replacement", [])}
+    replacements = {entry["symbol"]: entry for entry in recovered(definition)}
+    references = {entry["symbol"] for entry in definition.get("reference", [])}
     by_name = {function["name"]: function for function in functions}
     missing = sorted(set(replacements) - set(by_name))
     if missing:
@@ -288,7 +302,8 @@ def classify_functions(definition: dict, recompile_config: dict, functions: list
         name = function["name"]
         replacement = replacements.get(name)
         if replacement:
-            status = "matching" if replacement["status"] == "matching" else "source"
+            status = ("matching" if replacement["status"] == "matching" else
+                      "reference" if name in references else "source")
         elif name in absorbed_by:
             status = "absorbed"
         elif name in stubbed:
@@ -335,12 +350,11 @@ def sweep_coverage(sections: list[dict], functions: list[dict], statuses: dict[s
                     weights[index] += share
                     overlap_counts[index] = max(overlap_counts[index], len(active))
                     active_states.add(statuses[functions[index]["name"]])
-                source_like = {"source", "matching"}
                 if active_states <= {"matching"}:
                     state = "matching"
-                elif active_states <= source_like:
-                    state = "source" if "source" in active_states else "matching"
-                elif active_states & source_like:
+                elif active_states <= SOURCE_LIKE:
+                    state = "source" if "source" in active_states else "reference"
+                elif active_states & SOURCE_LIKE:
                     state = "mixed-source"
                 elif "generated" in active_states:
                     state = "generated"
@@ -399,7 +413,8 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
         sections, functions, statuses
     )
 
-    replacements = {entry["symbol"]: entry for entry in definition.get("replacement", [])}
+    replacements = {entry["symbol"]: entry for entry in recovered(definition)}
+    linked = {entry["symbol"] for entry in definition.get("replacement", [])}
     output_functions = []
     for index, function in enumerate(functions):
         section = sections[function["sectionIndex"]]
@@ -421,17 +436,19 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
             "documentation": replacement.get("documentation", ""),
             "verification": replacement.get("verification", ""),
             "notes": replacement.get("notes", ""),
+            "linked": name in linked,
             "tracked": statuses[name] != "absorbed",
             "absorbedBy": absorbed_by.get(name, ""),
         })
 
-    source_like = {"source", "matching"}
     declared_sum = sum(function["size"] for function in output_functions)
     unique_code = sum(sum(end - start for start, end in intervals) for intervals in unique_by_section)
     section_bytes = sum(section["size"] for section in sections)
-    source_bytes = sectioned_range_size(output_functions, sections, source_like)
+    source_bytes = sectioned_range_size(output_functions, sections, SOURCE_LIKE)
     matching_bytes = sectioned_range_size(output_functions, sections, {"matching"})
-    source_count = sum(function["status"] in source_like for function in output_functions)
+    source_count = sum(function["status"] in SOURCE_LIKE for function in output_functions)
+    linked_count = sum(function["linked"] for function in output_functions)
+    linked_bytes = sectioned_range_size([f for f in output_functions if f["linked"]], sections, SOURCE_LIKE)
     matching_count = sum(function["status"] == "matching" for function in output_functions)
     declared_functions = len(output_functions)
     absorbed_count = sum(function["status"] == "absorbed" for function in output_functions)
@@ -441,12 +458,14 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
         "declaredFunctions": declared_functions,
         "absorbedFunctions": absorbed_count,
         "sourceFunctions": source_count,
+        "linkedFunctions": linked_count,
         "matchingFunctions": matching_count,
         "functionPercent": (source_count / tracked_functions * 100) if tracked_functions else 0.0,
         "declaredBytes": declared_sum,
         "uniqueCodeBytes": unique_code,
         "sectionBytes": section_bytes,
         "sourceBytes": source_bytes,
+        "linkedBytes": linked_bytes,
         "matchingBytes": matching_bytes,
         "sourcePercent": (source_bytes / unique_code * 100) if unique_code else 0.0,
         "matchingPercent": (matching_bytes / unique_code * 100) if unique_code else 0.0,
@@ -701,7 +720,8 @@ footer { color: var(--muted); font-size: 0.9rem; max-width: 90rem; }
     <div class="legend" id="legend"></div>
     <p class="muted" id="status-counts"></p>
     <p class="muted">
-      Function progress compares complete replacement entries with independent symbol entries.
+      Function progress compares completely recovered entries with independent symbol entries.
+      Reference source is recovered and verified, but the game does not link it.
       Non-independent split fragments absorbed by a complete replacement are excluded from that
       denominator rather than counted as remaining work.
       Byte progress compares ranges covered by complete source replacements with declared function
@@ -739,7 +759,7 @@ footer { color: var(--muted); font-size: 0.9rem; max-width: 90rem; }
 
   <div class="grid-two">
     <section class="panel">
-      <h2>Source-owned replacements</h2>
+      <h2>Recovered source</h2>
       <div class="table-wrap"><table id="source-table"></table></div>
     </section>
     <section class="panel">
@@ -769,7 +789,7 @@ const esc = value => String(value ?? "").replace(/[&<>'"]/g, character => ({
 }[character]));
 const pct = value => percentFormat.format(value) + "%";
 const statusOf = key => REPORT.statuses[key] || {label: key, color: "#777", description: ""};
-const sourceLike = status => status === "source" || status === "matching";
+const sourceLike = status => ["source", "matching", "reference"].includes(status);
 
 function link(path, text) {
   if (!path) return "";
@@ -791,6 +811,12 @@ function renderSummary() {
       value: `${number.format(t.sourceBytes)} / ${number.format(t.uniqueCodeBytes)}`,
       detail: `${pct(t.sourcePercent)} of unique declared code bytes; ${number.format(t.mixedSourceBytes)} bytes overlap non-source declarations`,
       width: t.sourcePercent
+    },
+    {
+      label: "Source linked into the game",
+      value: `${number.format(t.linkedBytes)} bytes`,
+      detail: `${number.format(t.linkedFunctions)} entries. The rest of the recovered source is reference only: the host or the recompiled original runs instead`,
+      width: t.uniqueCodeBytes ? t.linkedBytes / t.uniqueCodeBytes * 100 : 0
     },
     {
       label: "Byte-matched preservation",
@@ -822,7 +848,7 @@ function renderLegend() {
   const counts = new Map();
   for (const f of REPORT.functions.filter(f => f.tracked)) counts.set(f.status, (counts.get(f.status) || 0) + 1);
   document.getElementById("status-counts").textContent = "Independent entries: " +
-    ["matching", "source", "generated", "stubbed", "ignored"]
+    ["matching", "source", "reference", "generated", "stubbed", "ignored"]
       .map(status => `${statusOf(status).label} ${number.format(counts.get(status) || 0)}`)
       .join(" · ");
 }

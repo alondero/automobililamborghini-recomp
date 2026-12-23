@@ -51,6 +51,23 @@ def n64recomp():
     return next((p for p in (base / "N64Recomp.exe", base / "N64Recomp") if p.is_file()), None)
 
 
+# These Japanese functions differ too much to carry a USA name, or are too small to
+# match, so no USA patch list can reach them.
+WITHOUT_JAPANESE_NAME = {
+    "func_80015044", "func_800152B4", "func_800152BC", "func_80015E90", "func_800161AC",
+    "func_800165F4", "func_800165FC", "func_80038520", "func_80038598", "func_80038794",
+    "func_80038818", "func_800389A4", "func_80038BD8", "func_80038C88", "func_80038CD4",
+    "func_80038D20", "func_80038D6C", "func_8003CD84", "func_8003EED0", "func_8003F138",
+    "func_8003F2FC", "func_8003F304", "func_8003F6C4", "func_8003F6CC", "func_8003F7C8",
+    "func_8003F7F0", "func_8003F8A4", "func_8003F944", "func_8003F9DC", "func_8003FD74",
+    "func_8003FE90", "func_8003FE98", "func_800401F0", "func_80040858", "func_80040860",
+    "func_80040868", "func_800414B8", "func_800454DC", "func_8004D468", "func_8004D734",
+    "func_8004DB08", "func_8004DCC0", "func_8004DDE8", "func_80079600", "func_80079640",
+    "func_800796C0", "func_800796F0", "func_8007E490", "func_8007F200", "func_8007F240",
+    "func_8007F6C0", "func_8007F710", "func_8007F754", "func_80086510",
+}
+
+
 class JapaneseInputStructureTests(unittest.TestCase):
     def test_sections_match_the_recorded_layout(self):
         got = [(s["name"], s["rom"], s["vram"], s["size"]) for s in SYMS["section"]]
@@ -97,11 +114,7 @@ class JapaneseInputStructureTests(unittest.TestCase):
 
     def test_usa_source_replacements_keep_the_japanese_originals(self):
         names = {f["name"] for _, f in FUNCS}
-        # These Japanese functions differ too much to carry a USA name, so no USA
-        # patch list can reach them.
-        self.assertEqual(gen.USA_ONLY_SOURCE_REPLACEMENTS - names,
-                         {"func_80038D6C", "func_800389A4", "func_8003CD84",
-                          "func_800401F0", "func_800152BC", "func_800165FC"})
+        self.assertEqual(gen.USA_ONLY_SOURCE_REPLACEMENTS - names, WITHOUT_JAPANESE_NAME)
         omitted = set(CONFIG["patches"]["stubs"]) | set(CONFIG["patches"]["ignored"])
         self.assertFalse(gen.USA_ONLY_SOURCE_REPLACEMENTS & omitted,
                          "JP has no linked USA guest patches; its original bodies must be emitted")
@@ -111,9 +124,13 @@ class JapaneseInputStructureTests(unittest.TestCase):
         # generic ignored-list propagation rule on the next JP generation.
         entries = set()
         for path in (ROOT / "guest").glob("*.c"):
-            entries.update(re.findall(
-                r'__attribute__\s*\(\((?:noinline, )?section\("\.recomp_patch"\)\)\)\s*(?:void|s32|f32)\s+(\w+)\s*\(',
-                path.read_text(encoding="utf-8")))
+            text = path.read_text(encoding="utf-8")
+            # A source may name the section attribute once, in a macro.
+            macros = re.findall(r'#define (\w+) __attribute__\(\(.*section\("\.recomp_patch"\)', text)
+            marks = "|".join([r'__attribute__\s*\(\((?:noinline, )?section\("\.recomp_patch"\)\)\)', *macros])
+            extra = r"(?:__attribute__\(\((?:noinline|naked)\)\)\s*)?"
+            entries.update(re.findall(rf'^{extra}(?:{marks})\s*{extra}(?:const )?\w+[\s*]+(\w+)\s*\(',
+                                      text, re.MULTILINE))
         self.assertEqual(entries, gen.USA_ONLY_SOURCE_REPLACEMENTS)
 
     def test_function_start_addresses_are_unique(self):

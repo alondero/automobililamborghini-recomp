@@ -74,6 +74,8 @@
 // covers them, but any thread the snapshot captured that this process lacks keeps a dangling
 // context and the scheduler would fault on it -- another reason to snapshot only settled scenes.
 extern void ultramodern_relink_thread_contexts(uint8_t* rdram);
+// Queues a message for a guest queue as the hardware does. src/lambo_main_loop_idle.cpp.
+extern void lambo_send_task_done(uint32_t queue, uint32_t message, int rdp);
 // Host-side replay state is deliberately not part of the RDRAM snapshot. Notify the
 // deterministic input harness so a load can arm an as-yet-unstarted replay, while a
 // mid-replay load is reported as an explicit determinism failure.
@@ -187,6 +189,33 @@ void lambo_savestate_shutdown(void) {
     lambo_savestate_io_shutdown();
 }
 
+// Work on the RSP and the RDP is not part of guest RAM. The scheduler record says which
+// task each one runs (guest/task_scheduler.c), and its queue holds reports not yet read.
+#define SCHEDULER       0x80098F08u
+#define SCHEDULER_QUEUE (SCHEDULER + 0x40u)
+#define RSP_DONE 667u
+#define RDP_DONE 668u
+
+static uint32_t guest_word(const uint8_t* rdram, uint32_t address) {
+    uint32_t value;
+    memcpy(&value, rdram + (address & 0x7FFFFCu), sizeof(value));
+    return value;
+}
+
+// Nonzero while a processor has a task whose report is still to come.
+static int report_due(const uint8_t* rdram, uint32_t task, uint32_t message) {
+    if (guest_word(rdram, SCHEDULER + task) == 0) return 0;
+    const uint32_t valid = guest_word(rdram, SCHEDULER_QUEUE + 8);
+    const uint32_t first = guest_word(rdram, SCHEDULER_QUEUE + 12);
+    const uint32_t count = guest_word(rdram, SCHEDULER_QUEUE + 16);
+    const uint32_t messages = guest_word(rdram, SCHEDULER_QUEUE + 20);
+    if (count == 0 || valid > count) return 1;
+    for (uint32_t i = 0; i < valid; ++i) {
+        if (guest_word(rdram, messages + (first + i) % count * 4) == message) return 0;
+    }
+    return 1;
+}
+
 // Load <path> fully into a scratch buffer and validate BEFORE overwriting any live RAM, so
 // a bad/short file aborts the load with the game untouched. Only on full success do we
 // memcpy the payload over low RAM and the race-field extension.
@@ -236,6 +265,8 @@ static int do_load(uint8_t* rdram, const char* path) {
         free(buf);
         return 0;
     }
+    const int rsp_running = report_due(rdram, 0x274, RSP_DONE);
+    const int rdp_running = report_due(rdram, 0x278, RDP_DONE);
     memcpy(rdram, buf, RDRAM_SNAP_SIZE);
     if (extension_size) {
         memcpy(rdram + (LAMBO_FIELD_BASE & 0xFFFFFFu), buf + RDRAM_SNAP_SIZE, extension_size);
@@ -245,6 +276,10 @@ static int do_load(uint8_t* rdram, const char* path) {
     // Repair the native OSThread.context pointers the memcpy just clobbered with the save
     // process's addresses; without this the scheduler dereferences garbage on the next tick.
     ultramodern_relink_thread_contexts(rdram);
+    // The restored scheduler may wait for a task that this process never started. Without
+    // a report the picture stays frozen, so send the one that no running task will send.
+    if (!rsp_running && report_due(rdram, 0x274, RSP_DONE)) lambo_send_task_done(SCHEDULER_QUEUE, RSP_DONE, 0);
+    if (!rdp_running && report_due(rdram, 0x278, RDP_DONE)) lambo_send_task_done(SCHEDULER_QUEUE, RDP_DONE, 1);
     lambo_replay_state_loaded();
     lambo_mod_state_restored();
     lambo_rt_probe_invalidate();

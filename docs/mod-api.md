@@ -71,6 +71,16 @@ a future ecosystem needs cross-package asset names, specify that as a new
 versioned interface with migration and conflict rules rather than layering raw
 file overlays into v1.
 
+## Hooks on original functions
+
+Hooks use the original symbol and also work on functions that the port replaced
+with source. Nine library functions take values in registers that C cannot
+express, so the source reaches their code another way. A hook on one of these
+loads, but the game's own calls do not run it: `func_800743D0`, `func_80074654`
+and `func_80074704` (tasks), and `func_80076910`, `func_80077E5C`,
+`func_80081890`, `func_80082354`, `func_80082524` and `func_800827BC` (audio).
+Hook their callers instead.
+
 ## Named data
 
 `lambo_get_game_value_v1` returns the signed halfword selected by
@@ -121,12 +131,9 @@ is rebuilt, not edited. The headless [scenario](../scenarios/mod-pool-callers.js
 uses `recordings/menu-to-race-smoke.jsonl`. It runs with the ordinary executable;
 the diagnostic build is needed only to collect the dynamic reset counts.
 [Race setup](race-setup-source.md) and the two [menu setups](race-helpers-source.md)
-are guest source now. The menu setups are traced at the calls to those functions, and
-race setup at the entry of `func_80015044`, which it alone calls, right after its reset.
-Two calls to `func_8003CD84` are themselves in guest source and cannot be traced:
-opening another menu screen, and the rebuild in `func_80038D6C`. A new trace
-therefore reports fewer resets for that site than the table. The table was
-measured when `func_8003CD84` was still a generated body. The recorded run
+are guest source, so the hooks go into the recompiled guest code, at the call in each
+of the three. The table was measured when `func_8003CD84` was still a generated ROM
+body. The recorded run
 consumed 1272/1272 frames, reached state 8 and produced:
 
 | Call site | Generated caller | Dispatcher states with a direct call path | Observed state at reset |
@@ -150,7 +157,7 @@ state 7 at USA `0x800385F4` and branches past the menu rebuild call.
 three sites, the dispatcher jump-table mapping and the direct-call sets above.
 [The trace summary](evidence/mod-pool-reset-usa.json) records the measurement
 without ROM bytes. Diagnostic hooks were removed by regenerating from the
-canonical configuration before the final build and package tests.
+normal configuration before the final build and package tests.
 
 To regenerate the dynamic evidence on Windows after the normal build:
 
@@ -169,7 +176,7 @@ The summarizer rejects successful ordinary runs without diagnostic markers.
 Restore the production executable afterwards:
 
 ~~~text
-build/lib/N64ModernRuntime/librecomp/N64Recomp/N64Recomp.exe lamborghini.us.toml
+build/lib/N64ModernRuntime/librecomp/N64Recomp/N64Recomp.exe build/guest/recompile.toml
 cmake --build build --target lamborghini_modern
 ~~~
 

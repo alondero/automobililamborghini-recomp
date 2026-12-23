@@ -420,7 +420,8 @@ class BoundaryEvidenceTests(unittest.TestCase):
         self.assertEqual(self.analysis.read_word(0x8007CD64), 0x40086000)
         self.assertEqual(self.analysis.read_word(0x8007CD74) >> 26, 0x3F)
         self.assertEqual(self.analysis.read_word(0x8007D02C), 0x42000018)
-        self.assertEqual(evidence["outside_static_targets"], [0x8007CE54])
+        # It continues in func_8007DAB4, which picks the next thread.
+        self.assertEqual(evidence["outside_static_targets"], [0x8007CEB4])
         for helper_name in ("func_8007DA5C", "func_8007DAA4", "func_8007DAB4"):
             with self.subTest(helper=helper_name):
                 self.assertTrue(self.evidence(helper_name)["direct_jal_callers"])
@@ -446,7 +447,9 @@ class BoundaryEvidenceTests(unittest.TestCase):
 
         config = tomllib.loads((ROOT / "lamborghini.us.toml").read_text(encoding="utf-8"))
         stubs = set(config["patches"]["stubs"])
-        ignored = set(config["patches"]["ignored"])
+        registry = tomllib.loads((ROOT / "decompilation.toml").read_text(encoding="utf-8"))
+        # Guest source replaces some of these bodies, and the generator then skips them.
+        ignored = set(config["patches"]["ignored"]) - {entry["symbol"] for entry in registry["replacement"]}
         for owner_name, correction in ADDITIONAL_SPLIT_CORRECTIONS.items():
             with self.subTest(owner=owner_name):
                 self.assertEqual(self.analysis.functions[owner_name][1], correction["size"])

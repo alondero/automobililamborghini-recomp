@@ -73,6 +73,11 @@ extern "C" void lambo_log_write(LamboLogLevel, const char*, const char* format, 
     log_output += line;
 }
 extern "C" void ultramodern_relink_thread_contexts(uint8_t*) { ++relinks; }
+static std::vector<uint32_t> reports;
+extern "C" void lambo_send_task_done(uint32_t queue, uint32_t message, int rdp) {
+    assert(queue == 0x80098f48u && message == (rdp ? 668u : 667u));
+    reports.push_back(message);
+}
 extern "C" void lambo_replay_state_loaded(void) {}
 extern "C" void lambo_mod_state_restored(void) {}
 extern "C" void lambo_track_patch_on_savestate_loaded(uint8_t*) {}
@@ -146,6 +151,38 @@ int main(int argc, char** argv) {
         lambo_savestate_request_load();
         lambo_savestate_tick(ram, nullptr);
         assert(read(ram, 0x902084) == 0x99aabbccu);
+
+        // A state can wait for a task that this process does not run. Each
+        // processor is idle, busy, or done with its report still in the queue.
+        constexpr uint32_t scheduler = 0x98f08, queue = scheduler + 0x40, inbox = 0x98f28;
+        const auto machine = [&](int rsp, int rdp) {
+            uint32_t waiting = 0;
+            write(ram, queue + 12, 7);
+            write(ram, queue + 16, 8);
+            write(ram, queue + 20, 0x80000000u | inbox);
+            for (uint32_t i = 0; i < 8; ++i) write(ram, inbox + i * 4, 666);
+            write(ram, scheduler + 0x274, rsp ? 0x800bf1d8u : 0);
+            write(ram, scheduler + 0x278, rdp ? 0x800bf1d8u : 0);
+            if (rsp == 2) write(ram, inbox + (7 + waiting++) % 8 * 4, 667);
+            if (rdp == 2) write(ram, inbox + (7 + waiting++) % 8 * 4, 668);
+            write(ram, queue + 8, waiting);
+        };
+        for (int saved = 0; saved < 9; ++saved) {
+            machine(saved / 3, saved % 3);
+            lambo_savestate_request_save();
+            lambo_savestate_tick(ram, nullptr);
+            lambo_savestate_flush();
+            for (int live = 0; live < 9; ++live) {
+                machine(live / 3, live % 3);
+                reports.clear();
+                lambo_savestate_request_load();
+                lambo_savestate_tick(ram, nullptr);
+                std::vector<uint32_t> expected;
+                if (saved / 3 == 1 && live / 3 != 1) expected.push_back(667);
+                if (saved % 3 == 1 && live % 3 != 1) expected.push_back(668);
+                assert(reports == expected);
+            }
+        }
 
         // A shutdown/join followed by a new request must start a fresh writer
         // rather than leaving a queued job with no worker.

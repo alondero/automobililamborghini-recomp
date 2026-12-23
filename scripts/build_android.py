@@ -161,6 +161,9 @@ def main():
         run(args.cmake, "-S", ROOT / "android/host-tools", "-B", host, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *host_flags)
         run(args.cmake, "--build", host, "--target", "N64RecompCLI", "RSPRecomp", "file_to_c", "-j", args.jobs)
         suffix = ".exe" if os.name == "nt" else ""
+        # CMake compiles every funcs_*.c here, so one left by an earlier output would define its functions twice.
+        for stale in (ROOT / "RecompiledFuncs").glob("funcs_*.c"):
+            stale.unlink()
         run(host / "bin" / f"N64Recomp{suffix}", "lamborghini.us.toml")
         run(host / "bin" / f"RSPRecomp{suffix}", "aspMain.us.toml")
         run(args.cmake, "-S", ROOT, "-B", WORK / "native", "-G", "Ninja",

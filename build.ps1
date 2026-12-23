@@ -236,6 +236,8 @@ try {
     $rsprecomp = (Resolve-Path 'build/lib/N64ModernRuntime/librecomp/N64Recomp/RSPRecomp.exe').Path
     if (-not (Test-Path $n64recomp)) { throw "missing tool: $n64recomp" }
     if (-not (Test-Path $rsprecomp)) { throw "missing tool: $rsprecomp" }
+    # CMake compiles every funcs_*.c here, so one left by an earlier, larger output would define its functions twice.
+    Remove-Item -Force -ErrorAction SilentlyContinue RecompiledFuncs/funcs_*.c
     & $n64recomp lamborghini.us.toml
     if ($LASTEXITCODE -ne 0) { throw 'N64Recomp failed.' }
     & $rsprecomp aspMain.us.toml

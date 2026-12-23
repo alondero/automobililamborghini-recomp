@@ -28,3 +28,9 @@ extern "C" void lambo_main_loop_idle(uint8_t* rdram) {
     ultramodern::wait_for_external_message_timed(rdram, 1);
     ultramodern::check_running_queue(rdram);
 }
+
+// For a loaded save state; see src/lambo_savestate.c.
+extern "C" void lambo_send_task_done(uint32_t queue, uint32_t message, int rdp) {
+    ultramodern::enqueue_external_message_src(static_cast<int32_t>(queue), static_cast<OSMesg>(message), false,
+        rdp ? ultramodern::EventMessageSource::Dp : ultramodern::EventMessageSource::Sp);
+}

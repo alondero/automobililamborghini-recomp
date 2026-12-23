@@ -67,8 +67,7 @@ writes. Keep both original callable entries and runtime mod patch metadata.
 Do not broaden the cheat into saved progression or reverse-track access.
 
 At the time of the audit, a test extractor retained both complete generated
-functions with their injected hooks. [Today's extractor](../tests/extract_rom_funcs.py)
-copies unmodified ROM functions.
+functions with their injected hooks. It has been removed: every such function is guest source now.
 [The tests](../tests/test_cheats.cpp) cover four selected players, both
 directions, all 24 cursors with the cheat, locked-category skipping, toggling,
 and unchanged availability/progress. They use synthetic descriptor categories;

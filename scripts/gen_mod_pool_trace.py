@@ -1,8 +1,9 @@
-"""Generate a diagnostic-only recompiler config or summarize its scenario run.
+"""Generate a diagnostic-only guest recompiler config or summarize its scenario run.
 
-The normal game build uses lamborghini.us.toml. This config adds pre-call printf
-hooks for the three audited pool-reset callers and keeps all paths absolute.
---summarize reads the artifacts produced by scenarios/mod-pool-callers.json.
+The normal build recompiles guest C with build/guest/recompile.toml. The three
+callers of the pool reset are guest source, so this config adds a printf hook in
+front of each call there. --summarize reads the artifacts produced by
+scenarios/mod-pool-callers.json.
 """
 import argparse
 from collections import Counter
@@ -14,43 +15,33 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 SITES = {0x800062D8: "boot_pad_apply_calibration",
          0x80037E1C: "func_800389A4", 0x8003C1CC: "func_8003CD84"}
-# Both menu setups are guest source, so their sites are reported at their own
-# direct callers. Each one resets the pools exactly once
-# (tests/test_mod_pool_callers.py).
-REPLACED_CALLERS = {
-    "func_800389A4": {0x80037FE0: "func_80038BD8", 0x80038090: "func_80038C88",
-                      0x800380DC: "func_80038CD4", 0x80038128: "func_80038D20"},
-    "func_8003CD84": {0x80038018: "func_80038BD8", 0x800380A4: "func_80038C88",
-                      0x800380F0: "func_80038CD4", 0x8003813C: "func_80038D20",
-                      0x8004D1C4: "func_8004DCC0"},
-}
-# The only caller of race setup, the state dispatcher, is guest source too. Its
-# first call after the reset, at 0x800062E0, enters a ROM body no one else calls.
-COMPANIONS = {"boot_pad_apply_calibration": {0x80014444: "func_80015044"}}
-# Calls made by guest/menu_screens.c and guest/menu_input.c. A ROM hook cannot
-# see them, so a trace leaves out the resets of opening another menu screen.
-UNTRACED_CALLS = {"func_8003CD84": {0x80038764, 0x800424A0}}
+RESET = "func_80011710"
 
 
-def trace_config(source):
+def reset_calls(generated):
+    """The guest address of the pool reset call in each caller, from the generated C."""
+    calls = {}
+    for body in re.split(r"^RECOMP_FUNC void ", generated, flags=re.MULTILINE)[1:]:
+        name = body[:body.index("(")]
+        for call in re.finditer(rf"^    {RESET}\(rdram, ctx\);", body, re.MULTILINE):
+            address = re.findall(r"// (0x[0-9A-Fa-f]{8}): jal ", body[:call.start()])[-1]
+            calls.setdefault(name, []).append(int(address, 16))
+    return calls
+
+
+def trace_config(source, generated=None):
+    """The guest config with one hook for each call; source and its output must be built."""
     source = Path(source).resolve()
     text = source.read_text(encoding="utf-8")
-    inputs = tomllib.loads(text)["input"]
-    for field in ("output_func_path", "symbols_file_path", "rom_file_path"):
-        path = (source.parent / inputs[field]).resolve().as_posix()
-        text, count = re.subn(rf"(?m)^{field}\s*=.*$",
-                             lambda _: f"{field} = {json.dumps(path)}", text, count=1)
-        if count != 1:
-            raise ValueError(f"missing input path: {field}")
-    replaced = {entry["symbol"] for entry in tomllib.loads(
-        (ROOT / "decompilation.toml").read_text(encoding="utf-8"))["replacement"]}
+    generated = generated or Path(tomllib.loads(text)["input"]["output_func_path"]) / "guest_patches.c"
+    calls = reset_calls(Path(generated).read_text(encoding="utf-8"))
+    if {name: len(places) for name, places in calls.items()} != dict.fromkeys(SITES.values(), 1):
+        raise ValueError(f"expected one pool reset in each audited caller, found {calls}")
     for pc, function in SITES.items():
         hook = ('{ extern int printf(const char*, ...); printf("[mod-pool-trace] caller='
                 + hex(pc) + r' state=%d\n", (int)MEM_H(0, (gpr)(int32_t)0x800CE6ACu)); }')
-        places = (REPLACED_CALLERS | COMPANIONS)[function] if function in replaced else {pc: function}
-        for place, owner in places.items():
-            text += (f'\n[[patches.hook]]\nfunc = "{owner}"\nbefore_vram = {place:#x}\n'
-                     f'text = {json.dumps(hook)}\n')
+        text += (f'\n[[patches.hook]]\nfunc = "{function}"\nbefore_vram = {calls[function][0]:#x}\n'
+                 f'text = {json.dumps(hook)}\n')
     return text
 
 
@@ -82,7 +73,8 @@ def summarize_run(artifact):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=ROOT / "lamborghini.us.toml")
+    parser.add_argument("--source", type=Path, default=ROOT / "build/guest/recompile.toml",
+                        help="config written by the normal build")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--summarize", type=Path, help="scenario artifact directory to summarize as JSON")
     args = parser.parse_args(argv)

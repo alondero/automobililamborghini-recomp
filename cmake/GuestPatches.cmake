@@ -186,6 +186,142 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     lambo_race_core_parity(func_80045BDC cloth)
     lambo_race_core_parity("func_800400EC;func_800401F0;func_80041538" best_races
         SOURCES src/lambo_menu_seams.cpp)
+    lambo_race_core_parity("func_80076870;func_800768B0;func_80078FE8;func_80079468;func_800794B8;func_80079890;\
+func_800798C0;func_8007FCB0;func_8007FD5C;func_8007FDCC;func_8007FEF0;func_8007FF7C" audio_base)
+    lambo_race_core_parity("func_800798E4;func_8007991C;func_80079A98;func_80079AF0;func_80079B28;func_80079B88;\
+func_80079BA0;func_80079BD8;func_80080690;func_80080880" audio_mixer)
+    lambo_race_core_parity("func_80067770;func_80067B98;func_80067CF0;func_80067F5C;func_80067FB4;func_80068230;\
+func_8006828C" audio_thread)
+    lambo_race_core_parity("func_80080040;func_80080128;func_80080270;func_80080300;func_80080390;func_80080430;\
+func_800804C0;func_80080560;func_800805E0;func_80080730;func_80080780;func_80080870" audio_voices)
+    lambo_race_core_parity("BootMain;BootIdleThread;func_80008E08;func_8000A520;func_8000A5FC" boot_threads)
+    lambo_race_core_parity("func_80064EEC;func_80064F64;func_80064FA8;func_800651BC;func_800652D0;func_80065344;\
+func_800653C0;func_80065408;func_8006550C;func_800655FC;func_80065678" contact_angles)
+    lambo_race_core_parity("func_8005ED04;func_8005FF48;func_8005FF9C;func_8006002C;func_80062CFC;func_80062E9C;\
+func_800632C8;func_800636F4;func_80063810;func_80063950;func_80063AE8;func_80064294;func_800644A0" contact_group)
+    lambo_race_core_parity("func_8005EBF4;func_8005EEA0;func_8005F12C;func_8005F524;func_80062854;func_80062B04;\
+func_80062C34;func_80063A60;func_80063D58" contact_response)
+    lambo_race_core_parity("func_8005E660;func_8005E86C;func_8005F81C;func_8005F874;func_8005F8D0;func_8005FABC;\
+func_8005FB34;func_80060464;func_80064980;func_80065710" contact_search)
+    lambo_race_core_parity("func_80063DF8;func_80063E68;func_80063ED8;func_80063F3C;func_8006406C;func_80064104;\
+func_80064128;func_80064150;func_80064184;func_8006424C;func_80064DE0" contact_vectors)
+    lambo_race_core_parity("func_800740E0;func_80079950;func_8007E490;func_8007ED10;func_8007EE98;func_8007F200;\
+func_8007F240;func_8007F280;func_80086110;func_80086510" device_managers)
+    lambo_race_core_parity("func_80008E90;func_80008ECC;func_80009008" effect_stops)
+    lambo_race_core_parity("func_80011F68;func_80013198;func_800131A0;func_80013320;func_800140F8;func_80014D48;\
+func_800152B4;func_800165F4;func_80038490;func_8003E690;func_8003E6C8;func_8003EA2C;func_8003EAC8;func_8003EB14;\
+func_8003EB60;func_8003EC14;func_8003EC50;func_8003ECCC;func_8003ED48;func_8003EDC8;func_8003EE48;func_8003EE88;\
+func_8003EEC8;func_8003F2FC;func_8003F3D4;func_8003F564;func_8003F6C4;func_8003FD38;func_8003FD6C;func_8003FE90;\
+func_8003FFB8;func_80040040;func_80040858;func_80040860;func_800414B8;func_8004EEC0;func_8004EF04;func_80064148;\
+func_80064FA0;func_8006827C;func_80068284;func_8006A908;func_8006ABC0;func_8006ABC8;func_8006ABD0;func_800746E4;\
+func_800746EC;func_800746F4;func_800746FC;func_8007698C;func_80076994;func_80077020;func_80077028;func_800777E8;\
+func_80078FE0;func_80079A90" empty_functions)
+    lambo_race_core_parity("func_80075720;func_80075730;func_800758F0;func_80075C30;func_8007FC20" float_math)
+    lambo_race_core_parity("func_80073A34;func_80075190;func_800751E4;func_80075230;func_80075278;func_800752D0;\
+func_80075500;func_80075560;func_800756B4;func_80075E90;func_80076024;func_80076080;func_80076338;func_800763B0;\
+func_800767F0;func_8007F830;func_8007F930;func_8007F9B8;func_8007F9E8" matrix_math)
+    lambo_race_core_parity("func_8003E680;func_8003E698;func_8003E6D0;func_8003E704;func_8003E738;func_8003E778;\
+func_8003E7B8;func_8003E7E0;func_8003E874;func_8003E8A8;func_8003E8DC;func_8003E910;func_8003E940;func_8003EAD0;\
+func_8003EB1C;func_8003EB68;func_8003EB98;func_8003EBCC;func_8003EC1C;func_8003EC58;func_8003ECD4;func_8003ED50;\
+func_8003EDD0;func_8003EE50;func_8003EE90;func_8003EED0;func_8003F138;func_8003F304;func_8003F3DC;func_8003F6CC;\
+func_8003F778;func_8003F7A0;func_8003F7C8;func_8003F7F0;func_8003F8A4;func_8003F944;func_8003F9DC;func_8003FA78;\
+func_8003FB34;func_8003FBE4;func_8003FC50;func_8003FCB0;func_8003FD40;func_8003FD74;func_8003FE98;func_8003FFC0;\
+func_80040048;func_800414C0;func_8004177C;func_800419E0;func_80041BB4;func_80041BE4" menu_buttons)
+    lambo_race_core_parity("func_8004CCB4;func_8004D468;func_8004D734;func_8004DB08" menu_fonts)
+    lambo_race_core_parity("func_800486D8;func_80049024;func_80049894;func_8004A25C;func_8004A9B8;func_8004AC90;\
+func_8004AFD8" menu_panel)
+    lambo_race_core_parity("func_80066C10;func_80066D48;func_80067328;func_80067428;func_800674C0;func_80067630;\
+func_80067658;func_800676B4;func_80067720" music_player)
+    lambo_race_core_parity("func_80074D30;func_80074DF4;func_80074E9C" pad_reading)
+    lambo_race_core_parity("func_8007ADE4;func_8007AF60;func_80083EFC;func_80083F70;func_8008418C;func_80084D60;\
+func_80084E10;func_80084EE0;func_800850E4" pak_blocks)
+    lambo_race_core_parity("func_80069710;func_80069E7C;func_80069ED8;func_80069F44;func_8006A05C;func_8006A0D4;\
+func_8006A22C;func_8006A4BC;func_8006A684" pak_files)
+    lambo_race_core_parity("func_8004EC98;func_8004ED64;func_8004EE54;func_8004EE90;func_8004EEC8;func_8004EF0C;\
+func_8004F5F0;func_8004FBDC;func_8004FE54;func_80050274;func_800506C8;func_80050778" pak_menu)
+    lambo_race_core_parity("func_8007B130;func_8007B1F0;func_8007B340;func_8007B490;func_8007BDE0;func_8007BFA0;\
+func_8007C424;func_8007C688;func_8007C750;func_8007C84C;func_8007CC50;func_8007CF30;func_8007D168" pak_notes)
+    lambo_race_core_parity("func_8004DCC0;func_8004DDE8" pak_screens)
+    lambo_race_core_parity("func_8007A8A0;func_8007B780;func_8007B9E0;func_80083210;func_8008326C;func_800832D4;\
+func_800836EC;func_80083884;func_80083AE0;func_80083BDC;func_80084300;func_800849C4;func_80084B78" pak_volume)
+    lambo_race_core_parity(func_8006AB20 pit_entry)
+    lambo_race_core_parity("func_8006EC64;func_8006FC68;func_800717E0" pit_gauges)
+    lambo_race_core_parity("func_8006CA74;func_8006CEC8;func_8006DA84;func_8006E630;func_8006E968;func_80070FF8;\
+func_80071148;func_800716B8;func_80072EF8" pit_scene)
+    lambo_race_core_parity("func_8006ABD8;func_8006AE7C;func_8006B320" pit_sounds)
+    lambo_race_core_parity("func_80014AC0;func_80037F5C" plane_geometry)
+    lambo_race_core_parity("func_800139DC;func_80013F88;func_80031960;func_80031998" puff_scripts)
+    lambo_race_core_parity("func_80058464;func_80058530;func_80058C48;func_80059564" race_signs)
+    lambo_race_core_parity("func_80040868;func_80041C14;func_80041E04;func_8005464C;func_8005482C;func_80054BCC" record_times)
+    lambo_race_core_parity("func_8007A170;func_8007A368;func_8007A438;func_8007A530;func_8007A6D0;func_8007A7CC;\
+func_8007F6C0;func_8007F710;func_8007F754;func_80083100" serial_ports)
+    lambo_race_core_parity("func_80015044;func_80015E90;func_800161AC" skid_mark_ring)
+    lambo_race_core_parity("func_80077030;func_80077228;func_80078FA0;func_80078FBC;func_80078FD8;func_80079034;\
+func_800791B8;func_800792D8;func_800793BC;func_80079410;func_800794E8" song_data)
+    lambo_race_core_parity("func_80077660;func_800776B4;func_80077734;func_800777F0;func_80077814;func_8007789C;\
+func_800779C8;func_80077A70;func_80077AE0;func_80077BBC;func_80077C34;func_80077C7C;func_80077CF0;func_80077D60;\
+func_80077E5C;func_8007867C;func_80078CA0;func_80078DA4;func_80078E14;func_800795C0;func_80079600;func_80079640;\
+func_80079680;func_800796C0;func_800796F0" song_player)
+    lambo_race_core_parity("func_80076910;func_8007699C;func_80076EE4;func_80077124;func_80077270;func_80077310;\
+func_80077360;func_80077390;func_800773B0;func_800773D0;func_80077430;func_80077490;func_800774F0;func_80077550;\
+func_800775C0;func_80077610" sound_player)
+    lambo_race_core_parity("func_80080C40;func_80080CE0;func_80086A30;func_80086AD8;func_80086B90;func_80086D18;\
+func_80086EA4;func_800870C8;func_80087324;func_8008733C" synth_effects)
+    lambo_race_core_parity("func_80080B9C;func_80082160;func_80082188;func_80082274;func_80082354;func_80082524;\
+func_800827BC;func_8008286C" synth_envelope)
+    lambo_race_core_parity("func_80079E70;func_80081120" synth_setup)
+    lambo_race_core_parity("func_80080980;func_800809C4;func_80080A18;func_80080A6C;func_80080AF4;func_800811C0;\
+func_800811F0;func_80081310;func_800814E4;func_80081890;func_800819BC;func_80081E60;func_80081F4C;func_80082DC0;\
+func_80082DF0;func_80082ED0;func_80082F04;func_80086990;func_80086A10" synth_voices)
+    lambo_race_core_parity("func_80074380;func_800743D0;func_80074470;func_80074654;func_80074704;func_80074884;\
+func_80074AB0;func_80074AB8;func_80074B40;func_80074B90" task_scheduler)
+    lambo_race_core_parity("func_80038110;func_800383A8;func_80038498;func_80038520;func_80038598;func_80038794;\
+func_80038818;func_80038BD8;func_80038C88;func_80038CD4;func_80038D20;func_800454DC" title_screens)
+    lambo_race_core_parity("func_80073DD0;func_80075C60;func_80082F90" video_clock)
+    lambo_race_core_parity("func_8007DD80;func_8007DDAC;func_8007DDE8;func_8007DE24;func_8007DE50;func_8007DE8C;\
+func_8007DEE8;func_8007DF18;func_8007DF78;func_8007E014" wide_integers)
+    # System library source that the game does not link; tests/mips_parity.h interprets both versions.
+    function(lambo_library_parity symbols test)
+        list(JOIN symbols "," names)
+        string(REGEX REPLACE "^os_" "" file ${test})
+        set(output "${CMAKE_CURRENT_BINARY_DIR}/library-reference/${test}")
+        add_custom_command(OUTPUT "${output}/library_code.inc"
+            COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_library_code.py"
+                "${CMAKE_CURRENT_SOURCE_DIR}/guest/os/${file}.c" "${output}" "${names}"
+                --clang "${LAMBO_GUEST_CLANG}" --linker "${LAMBO_GUEST_LINKER}"
+            DEPENDS tests/build_library_code.py guest/os/${file}.c ${LAMBO_LIBRARY_HEADERS} lamborghini.syms.toml
+            VERBATIM)
+        set(target lambo_${test}_parity_tests)
+        add_executable(${target} "tests/test_${test}_parity.cpp" "${output}/library_code.inc")
+        target_include_directories(${target} PRIVATE "${output}")
+        add_test(NAME "lambo_${test}_parity" COMMAND ${target}
+            "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
+    endfunction()
+    file(GLOB LAMBO_LIBRARY_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guest/os/*.h")
+    lambo_library_parity("osAiSetFrequency;osAiSetNextBuffer;osAiGetLength;func_80080950" os_audio_device)
+    lambo_library_parity("func_80079720;func_8007FFF0" os_audio_player)
+    lambo_library_parity("osPiStartDma;func_8007DD20;func_8007E2A0;func_8007E390;func_8007E4E0;func_8007E524;\
+func_8007E570;func_8007E650;func_8007E880;func_8007FAA0;func_8007FBF0;func_80085F70;func_80085FD0;func_80086020;\
+func_80086070;func_800860C0" os_cartridge)
+    lambo_library_parity("func_80085290;func_80085934;func_80085A1C" os_disk_interrupt)
+    lambo_library_parity("osSpTaskYielded;func_8007F300;osSpTaskLoad;osSpTaskStartGo;func_8007F5F0;osSpTaskYield;\
+func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086960" os_graphics_task)
+    lambo_library_parity("osCreateMesgQueue;osSetEventMesg;osRecvMesg;osSendMesg" os_messages)
+    lambo_library_parity("func_8006A7A0;func_8006A82C;func_8006A8B4;func_8006A910" os_rumble)
+    lambo_library_parity("func_8007D290;func_8007D2E0;func_80085260" os_serial_registers)
+    lambo_library_parity("func_8007AB10;func_8007AC78;func_8007F780" os_serial_transfer)
+    lambo_library_parity(__osInitialize_common os_startup)
+    lambo_library_parity("osCreateThread;osStartThread;osSetThreadPri;func_8007E260;osGetThreadPri;func_80085B10" os_threads)
+    lambo_library_parity("osSetTimer;func_8008619C;func_80086314;func_80086388" os_timers)
+    lambo_library_parity("__osViInit;osViSetEvent;func_80085C10" os_video)
+    # The pair loop of car contacts and its small helpers.
+    add_executable(lambo_car_height_contact_tests tests/test_car_height_contact.cpp)
+    lambo_test_guest_functions(lambo_car_height_contact_tests
+        func_80060464 func_80063DF8 func_8006424C func_80064F64 func_80064104
+        func_8005F8D0 func_8006406C)
+    target_include_directories(lambo_car_height_contact_tests PRIVATE src "${LAMBO_GUEST_DIR}"
+        "${N64MR}/N64Recomp/include")
+    add_test(NAME lambo_car_height_contact COMMAND lambo_car_height_contact_tests)
     set(HUD_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/hud-reference")
     add_custom_command(OUTPUT "${HUD_REFERENCE_DIR}/hud_reference.c"
         COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hud_reference.py"

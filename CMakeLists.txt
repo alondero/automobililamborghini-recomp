@@ -233,7 +233,6 @@ if(BUILD_TESTING)
     add_test(NAME lambo_mod_menu_refresh COMMAND lambo_mod_menu_refresh_tests)
 
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs/funcs.h")
-        file(GLOB ROM_RECOMP_SOURCES CONFIGURE_DEPENDS RecompiledFuncs/funcs_*.c)
         add_executable(lambo_player_records_tests
             tests/test_player_records.cpp
             src/lambo_menu_seams.cpp src/lambo_player_name.cpp src/lambo_log.cpp)
@@ -246,21 +245,6 @@ if(BUILD_TESTING)
         target_include_directories(lambo_race_field_tests PRIVATE src RecompiledFuncs
             ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
         add_test(NAME lambo_race_field COMMAND lambo_race_field_tests)
-
-        # The pair loop of car contacts and its small helpers, as recompiled.
-        add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/car_contact_funcs.c
-            COMMAND ${LAMBO_PYTHON_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_rom_funcs.py
-                ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs
-                ${CMAKE_CURRENT_BINARY_DIR}/car_contact_funcs.c
-                func_80060464 func_80063DF8 func_8006424C func_80064F64 func_80064104
-            DEPENDS tests/extract_rom_funcs.py ${ROM_RECOMP_SOURCES}
-            VERBATIM)
-        add_executable(lambo_car_height_contact_tests tests/test_car_height_contact.cpp
-            ${CMAKE_CURRENT_BINARY_DIR}/car_contact_funcs.c)
-        target_include_directories(lambo_car_height_contact_tests PRIVATE RecompiledFuncs
-            ${N64MR}/N64Recomp/include)
-        add_test(NAME lambo_car_height_contact COMMAND lambo_car_height_contact_tests)
 
         add_executable(lambo_cheat_tests tests/test_cheats.cpp
             src/lambo_cheats.cpp src/lambo_cheats_runtime.cpp)
