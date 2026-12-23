@@ -228,5 +228,5 @@ entry/return hook pair on `func_8000A6C0` during the active-race check and
 builds an ordinary-replacement conflict package for it; both passed in the
 isolated game process on 2026-12-21 (see the
 [fixture notes](../tests/mods/guest_source/README.md)). A Japanese body is not
-installed or claimed by this USA change, and the Miyoo Mini build keeps the
-retail body.
+installed or claimed by this USA change. The Miyoo Mini build uses this source
+with its own host calls (see [Miyoo Mini](MIYOO.md)).

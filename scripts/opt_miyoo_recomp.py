@@ -180,7 +180,7 @@ class Function:
             elif PLAIN.match(t):
                 uses = mentions(t)
             elif t.startswith(("if (", "{")) and t.endswith("}") or t.startswith("if (") and t.endswith("return;"):
-                # a hook from gen_miyoo_recomp.py: it may leave the function, and names no scratch register
+                # a statement that may leave the function and names no scratch register
                 if mentions(t):
                     raise Unknown(t)
                 succ = [i + 1, end]

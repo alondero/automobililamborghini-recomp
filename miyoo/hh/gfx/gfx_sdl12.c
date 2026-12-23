@@ -553,10 +553,21 @@ static const uint32_t *sPresSrc SAVESTATE_EXCLUDE; /* the frame to double: the r
 static const uint8_t *sPresLut SAVESTATE_EXCLUDE;  /* sPresSrc is still linear: the VI's gamma, a row at a time as it is doubled */
 static int sPresCopy SAVESTATE_EXCLUDE = -1;
 extern void miyoo_menu_overlay_turned(SDL_Surface *screen, int rot);
+/* LAMBO_FPS60 (hh_gfx.c): both pictures of a step are ready within one stretch of drawing. The second is held back
+ * until a sixtieth of a second after the first was shown, less than a refresh of the panel, by the present thread. */
+#define PRESENT_SPACE_US 16000u
+extern uint32_t gfx_present_wait_us; /* the game thread's waits here are not drawing time */
+extern int gfx_present_spaced;
+static int sPresSpaced SAVESTATE_EXCLUDE;
+static void present_wait_taken(void) { /* with sPresentLock held */
+    const uint32_t t0 = port_time_us();
+    while (sPresentPending) SDL_CondWait(sPresentCond, sPresentLock);
+    gfx_present_wait_us += port_time_us() - t0;
+}
 void gfx_miyoo_present_fence(void) {
     if (!sPresentLock) return;
     SDL_mutexP(sPresentLock);
-    while (sPresentPending) SDL_CondWait(sPresentCond, sPresentLock);
+    present_wait_taken();
     if (sPresSrc) { sPresSrc = NULL; sStageW = sStageH = 0; } /* the renderer's frame is about to change */
     SDL_mutexV(sPresentLock);
 }
@@ -762,6 +773,7 @@ void gfx_miyoo_present_now(void) {
 }
 
 static int present_thread(void *arg) {
+    uint32_t shown = 0; /* when the last picture was handed to the panel */
     (void)arg;
     SDL_mutexP(sPresentLock);
     for (;;) {
@@ -770,8 +782,16 @@ static int present_thread(void *arg) {
         sPresentBusy = 1;
         if (!sPresentDirect) blit_stage_to_screen();
         sPresentDirect = 0;
+        const int spaced = sPresSpaced;
+        SDL_CondBroadcast(sPresentCond);   /* the picture is taken: the renderer may draw the next one over it */
         SDL_mutexV(sPresentLock);          /* the flip may block: never hold the lock */
+        const uint32_t since = port_time_us() - shown;
+        if (spaced && since < PRESENT_SPACE_US) {
+            const struct timespec rest = { 0, (long)(PRESENT_SPACE_US - since) * 1000L };
+            nanosleep(&rest, NULL);
+        }
         const uint32_t t0 = port_time_us();
+        shown = t0;
         SDL_Flip(sScreen);
         gPortProfFlipUs += port_time_us() - t0;
         SDL_mutexP(sPresentLock);
@@ -800,7 +820,7 @@ static void present(void) {
                         sScreen->w != SCREEN_W || sScreen->h != SCREEN_H; /* a larger panel scales the copy */
         }
         SDL_mutexP(sPresentLock);
-        while (sPresentPending) SDL_CondWait(sPresentCond, sPresentLock);
+        present_wait_taken();
         const bool direct = !sPresCopy && fw == BASE_W && rw == BASE_W && rh == BASE_H;
         sPresLut = direct && !pw64_fill_on() ? gfx_soft_gamma_lut() : NULL; /* the exact 2x: corrected by the present thread */
         if (!sPresLut) fb = (uint32_t *) gfx_soft_display(fb, fw, fh); /* after the wait: the present thread may read the last copy */
@@ -812,6 +832,7 @@ static void present(void) {
         }
         sStageW = rw; sStageH = rh;
         sPresentDirect = 0;
+        sPresSpaced = gfx_present_spaced;
         sPresentPending = 1;
         SDL_CondBroadcast(sPresentCond);
         SDL_mutexV(sPresentLock);

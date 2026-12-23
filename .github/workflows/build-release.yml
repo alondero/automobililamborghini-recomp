@@ -414,7 +414,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake gcc-multilib python3-numpy qemu-user xz-utils
+            build-essential clang cmake gcc-multilib lld python3-numpy qemu-user xz-utils
           curl -fsSL -o "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" \
             https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/v0.0.3/miyoomini-toolchain.tar.xz
           sudo tar -xJf "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" -C /opt
@@ -428,7 +428,7 @@ jobs:
           key: miyoo-n64recomp-${{ hashFiles('miyoo/N64RECOMP_COMMIT') }}
 
       - name: Run Miyoo host tests
-        run: python3 -m unittest tests.test_gen_miyoo_recomp tests.test_opt_miyoo_recomp tests.test_miyoo_mips64 tests.test_miyoo_mips64_calls tests.test_miyoo_renderer tests.test_miyoo_joybus
+        run: python3 -m unittest tests.test_gen_miyoo_recomp tests.test_opt_miyoo_recomp tests.test_miyoo_mips64 tests.test_miyoo_mips64_calls tests.test_miyoo_renderer tests.test_miyoo_joybus tests.test_miyoo_enhance tests.test_miyoo_seams tests.test_miyoo_interp tests.test_miyoo_options
 
       - name: Fetch ROM from private assets repo
         uses: actions/checkout@v4
@@ -468,7 +468,7 @@ jobs:
           miyoo/tools/build_miyoo.sh "${{ runner.temp }}/miyoo-build" "dist/AutomobiliLamborghini-miyoo.zip"
 
       - name: Compare the ARM build's ways of drawing under QEMU
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: miyoo/tools/smoke_arm.sh "${{ runner.temp }}/miyoo-build"
 
       - name: Remove ROM and generated output before upload

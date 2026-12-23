@@ -25,6 +25,7 @@
 #include "savestate.h"
 #include "miyoo_font.h"
 #include "miyoo_remap.h"
+#include "miyoo_options.h"
 #if defined(MIYOO)
 #include "miyoo_sleepsave.h"
 #endif
@@ -44,8 +45,8 @@ extern uint32_t *gfx_soft_get_framebuffer(int *w, int *h);
 extern const uint32_t *gfx_soft_display(const uint32_t *fb, int w, int h);
 extern void controller_handheld_key(int sym, int down) __attribute__((weak));
 
-enum { I_RESUME, I_SAVE, I_LOAD, I_CONTROLS, I_EXIT, I_COUNT };
-static const char *ITEM[I_COUNT] = { "RESUME", "SAVE STATE", "LOAD STATE", "CONTROLS", "EXIT GAME" };
+enum { I_RESUME, I_SAVE, I_LOAD, I_CONTROLS, I_OPTIONS, I_EXIT, I_COUNT };
+static const char *ITEM[I_COUNT] = { "RESUME", "SAVE STATE", "LOAD STATE", "CONTROLS", "OPTIONS", "EXIT GAME" };
 #define SLOT_MIN 1
 #define SLOT_MAX 9
 
@@ -69,7 +70,8 @@ static void fill(SDL_Surface *s, int x, int y, int w, int h, uint32_t c) {
 
 /* Text with its top-left at x, y, each font pixel k x k screen pixels. Needs the surface locked
  * (sDraw and sBackup are software surfaces: never). */
-static void text_at(SDL_Surface *s, int x, int y, int k, const char *t, uint32_t c) {
+/* exported for the OPTIONS page (miyoo_options.c) */
+void miyoo_text(SDL_Surface *s, int x, int y, int k, const char *t, uint32_t c) {
     const uint32_t px = SDL_MapRGB(s->format, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
     const int bpp = s->format->BytesPerPixel;
     for (; *t; t++, x += 8 * k) {
@@ -95,7 +97,7 @@ static void text_at(SDL_Surface *s, int x, int y, int k, const char *t, uint32_t
 }
 static int text_w(const char *t, int k) { return (int)strlen(t) * 8 * k; }
 static void text_centered(SDL_Surface *s, int cy, int k, const char *t, uint32_t c) {
-    text_at(s, (s->w - text_w(t, k)) / 2, cy - 4 * k, k, t, c);
+    miyoo_text(s, (s->w - text_w(t, k)) / 2, cy - 4 * k, k, t, c);
 }
 
 /* The menu's surfaces at w x h: 640x480, or the panel's size on a larger Mini v4 / Flip panel. 0: not possible (the
@@ -156,7 +158,7 @@ static void slot_label(char *buf, size_t n, int item) {
 
 static void compose_menu(int cur, int confirm) {
     SDL_BlitSurface(sBackup, NULL, sDraw, NULL);
-    const int pw = 420, ph = 374, px = (sDraw->w - pw) / 2, py = (sDraw->h - ph) / 2; /* centred (640x480 or the panel) */
+    const int pw = 420, ph = 418, px = (sDraw->w - pw) / 2, py = (sDraw->h - ph) / 2; /* centred (640x480 or the panel) */
     panel(sDraw, px, py, pw, ph);
     text_centered(sDraw, py + 34, 3, "LAMBORGHINI", C_TEXT);
     fill(sDraw, px + 30, py + 62, pw - 60, 2, C_EDGE);
@@ -246,7 +248,7 @@ void miyoo_menu_overlay(SDL_Surface *screen) {
     const int k = screen->w >= 640 ? 2 : 1, m = 4 * k, w = text_w(msg, k) + 8 * k, h = 14 * k, bpp = screen->format->BytesPerPixel;
     for (int y = m; y < m + h && y < screen->h; y++) /* a black box, written directly: the surface may be locked */
         memset((uint8_t *)screen->pixels + y * screen->pitch + m * bpp, 0, (size_t)((w < screen->w - m ? w : screen->w - m) * bpp));
-    text_at(screen, m + 4 * k, m + 3 * k, k, msg, C_TEXT);
+    miyoo_text(screen, m + 4 * k, m + 3 * k, k, msg, C_TEXT);
 }
 
 /* The same notice drawn straight on the 640x480 screen, turned as the picture is (rot), for a frame doubled without
@@ -305,7 +307,7 @@ void handheld_menu_init(struct SDL_Surface *screen) {
     gfx_soft_bilinear = 1;
 }
 
-/* MENU > CONTROLS (miyoo_remap.c): the screen draws on the menu's surfaces */
+/* MENU > CONTROLS (miyoo_remap.c) and OPTIONS (miyoo_options.c): the screens draw on the menu's surfaces */
 static SDL_Surface *sRemapScreen SAVESTATE_EXCLUDE;
 static void remap_show(void) { show(sRemapScreen); }
 static void remap_key(int sym, int down) { if (controller_handheld_key) controller_handheld_key(sym, down); }
@@ -362,6 +364,7 @@ void handheld_menu_run(struct SDL_Surface *screen_) {
             case SDLK_RETURN: /* START */
                 if (cur == I_RESUME) running = 0;
                 else if (cur == I_CONTROLS) { sRemapScreen = screen; miyoo_remap_screen(sDraw, sBackup, remap_show, remap_key, remap_close); confirm = 0; dirty = 1; }
+                else if (cur == I_OPTIONS) { sRemapScreen = screen; miyoo_options_screen(sDraw, sBackup, remap_show, remap_key, remap_close); confirm = 0; dirty = 1; }
                 else if (cur == I_SAVE) {
                     if (confirm || !savestate_slot_valid(sSlot)) { savestate_request_save(sSlot); running = 0; }
                     else { confirm = 1; dirty = 1; }
@@ -455,6 +458,7 @@ void handheld_menu_test_dump(const char *dir) {
         for (int x = 0; x < SCREEN_W; x++) row[x] = 0xFF1A2640u;
     }
     miyoo_remap_test_dump(sDraw, sBackup, dir); /* MENU > CONTROLS */
+    miyoo_options_test_dump(sDraw, sBackup, dir); /* MENU > OPTIONS */
     for (int i = 0; i < I_COUNT; i++) {
         compose_menu(i, 0);
         snprintf(path, sizeof(path), "%s/menu_%02d.ppm", dir, i);

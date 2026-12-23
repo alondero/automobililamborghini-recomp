@@ -2,7 +2,7 @@
  * arguments from the MIPS registers and stack, results back in v0/v1, into hh_os.c / hh_hw.c), the threads' MIPS
  * contexts, and what the recompiler leaves to a runtime (COP0, breaks, switch errors).
  *
- * N64 RAM: 8 MB at 0x80000000 (KSEG0) and the same pages at 0xA0000000 (KSEG1), in the recompiler's layout: every
+ * N64 RAM: HH_RDRAM_SIZE bytes at 0x80000000 (KSEG0) and the same pages at 0xA0000000 (KSEG1), in the recompiler's layout: every
  * 32-bit word in host order, so a halfword sits at addr ^ 2 and a byte at addr ^ 3. Game addresses are host pointers.
  */
 #include <stdint.h>

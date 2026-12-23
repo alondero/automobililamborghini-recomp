@@ -2,7 +2,7 @@
  * the cartridge at the entry point, the boot variables) and runs the cartridge's own entry point, recompiled, on a boot
  * thread; then hands the CPU to the kernel loop (hh_os.c).
  *
- * Memory: 8 MB of N64 RAM at 0x80000000 and again at 0xA0000000 (hh_xram.h): every address the game uses is a host
+ * Memory: N64 RAM at 0x80000000 and again at 0xA0000000 (hh_xram.h): every address the game uses is a host
  * pointer. */
 #define _GNU_SOURCE 1 /* REG_EIP */
 #include <ultra64.h>
@@ -30,6 +30,7 @@ extern char etext[]; /* end of .text */
 #define __executable_end_guess etext[0]
 #include "hh_xram.h"
 #include "lambo_layout.h"
+#include "lambo_guest_data.h"
 #define HH_DRAM_BASE HH_RDRAM
 #define HH_DRAM_SIZE HH_RDRAM_SIZE
 
@@ -45,7 +46,7 @@ int hh_game_extra_range(char **base, size_t *size)
     return 1;
 }
 
-/* 8 MB of N64 RAM at 0x80000000 (KSEG0) and the same pages at 0xA0000000 (KSEG1): one memfd mapped twice */
+/* The N64 RAM at 0x80000000 (KSEG0) and the same pages at 0xA0000000 (KSEG1): one memfd mapped twice */
 static void hh_map_dram(void)
 {
     int fd = -1;
@@ -77,6 +78,7 @@ static void hh_ipl3(void)
 {
     u32 n = hh_rom_size - 0x1000u < 0x100000u ? hh_rom_size - 0x1000u : 0x100000u;
     hh_xram_put(LAMBO_ENTRY, hh_rom + LAMBO_BOOT_ROM, n);
+    hh_xram_put(LAMBO_GUEST_DATA, lambo_guest_data, sizeof(lambo_guest_data)); /* the constants of guest/ */
     hh_wr32(0x80000300u, 1);           /* osTvType: NTSC */
     hh_wr32(0x80000304u, 0);           /* osRomType */
     hh_wr32(0x80000308u, 0xB0000000u); /* osRomBase */

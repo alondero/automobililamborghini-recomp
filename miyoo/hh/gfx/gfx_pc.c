@@ -38,6 +38,7 @@
 #include "port.h"
 #ifdef TARGET_HANDHELD
 #include "savestate.h" /* SAVESTATE_EXCLUDE for the tuning knobs below */
+#include "hh_interp.h"
 #include "tile_fold.h"
 #include "tlut_slots.h"
 #include "tmem_oddswap.h"
@@ -2253,6 +2254,11 @@ static void gfx_matrix_mul(float res[4][4], const float a[4][4], const float b[4
     memcpy(res, tmp, sizeof(tmp));
 }
 
+/* This drawing is the in-between picture of LAMBO_FPS60 (hh_gfx.c): shown, but the game's colour image stays as the last
+ * whole picture left it, and the buttons are read once a step, by the whole picture. */
+bool gfx_between SAVESTATE_EXCLUDE;
+_Static_assert(HH_INTERP_COMMAND >> 24 == G_NOOP, "hh_enhance.c's tags reach case G_NOOP");
+
 static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
     float matrix[4][4] __attribute__((aligned(16)));
     if (gfx_debug_frame) port_log("  mtx params %02X addr %p stack %d\n", parameters, addr, (int) rsp.modelview_matrix_stack_size);
@@ -2279,6 +2285,7 @@ static void gfx_sp_matrix(uint8_t parameters, const int32_t *addr) {
     memcpy(matrix, addr, sizeof(matrix));
 #endif
 
+    hh_interp_matrix(parameters & G_MTX_PROJECTION, parameters & G_MTX_LOAD, matrix);
     if (parameters & G_MTX_PROJECTION) {
         if (parameters & G_MTX_LOAD) {
             memcpy(rsp.P_matrix, matrix, sizeof(matrix));
@@ -5553,6 +5560,10 @@ static void gfx_run_dl(Gfx* cmd) {
 #endif
         switch (opcode) {
             case G_NOOP:
+                if (HH_INTERP_IS_TAG(cmd->words.w1)) { /* whose matrices follow (hh_enhance.c) */
+                    hh_interp_group(cmd->words.w1 & 0xFFFFu);
+                    break;
+                }
                 if (cmd->words.w1 == HH_TAG_UI_BEGIN || cmd->words.w1 == HH_TAG_UI_END) {
                     extern void gfx_scegu_set_ui_mode(bool on);
                     bool on = cmd->words.w1 == HH_TAG_UI_BEGIN;
@@ -6075,6 +6086,7 @@ void gfx_savestate_fixup(void) {
     extern void hh_os_state_loaded(void) __attribute__((weak));
     gfx_texture_cache_reset(false);
     gfx_overlay_state_dirty();
+    hh_interp_reset(); /* the picture before the load is no neighbour of the next one */
     if (hh_os_state_loaded != NULL) hh_os_state_loaded(); /* GoldenEye: the game clock against the host's */
 }
 
@@ -6097,7 +6109,7 @@ void gfx_start_frame(void) {
     gfx_midframe_resets = 0;
     //sceIoWrite(1, "----START FRAME!\n", 18);
     total_t0 = sceKernelLibcClock();
-    gfx_wapi->handle_events();
+    if (!gfx_between) gfx_wapi->handle_events();
 }
 
 void gfx_run(Gfx *commands) {
@@ -6156,8 +6168,8 @@ void gfx_run(Gfx *commands) {
 #if defined(HH_XRAM)
     /* the picture into the colour image it stands for; only a frame that ends on a 320-wide buffer (a frame buffer)
      * is shown -- a task that drew an off-screen image (the game's background snapshot) is not */
-    if (hh_cimg_addr != 0) gfx_soft_cimg_store(hh_cimg_addr, hh_cimg_w);
-    if (hh_cimg_w == 320) gfx_cpu_draw_sum = gfx_cimg_sum(hh_cimg_addr);
+    if (hh_cimg_addr != 0 && !gfx_between) gfx_soft_cimg_store(hh_cimg_addr, hh_cimg_w);
+    if (hh_cimg_w == 320 && !gfx_between) gfx_cpu_draw_sum = gfx_cimg_sum(hh_cimg_addr);
     if (hh_cimg_w == 320)
 #endif
     gfx_wapi->swap_buffers_begin();

@@ -103,7 +103,7 @@ USA ROM. It installs the pinned cross toolchain, caches N64Recomp keyed on
 `miyoo/N64RECOMP_COMMIT`, builds the 32-bit PC proxy and runs a short
 `LAMBO_EXIT_AT` smoke check, then cross-compiles and runs the package gates
 before removing the ROM and generated output. It runs the focused Miyoo host
-tests first and uploads only `AutomobiliLamborghini-miyoo.zip`. It does not
+tests first, compares the ARM and PC builds with the options off and on, and uploads only `AutomobiliLamborghini-miyoo.zip`. It does not
 test on handheld hardware.
 
 The ROM-backed pull request workflow closes that validation gap for Linux. It

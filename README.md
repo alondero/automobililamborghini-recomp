@@ -136,7 +136,7 @@ driver compatibility varies. See the [Android guide](docs/ANDROID.md).
 Experimental Miyoo Mini packages are also published with each release. The
 package holds the handheld build only and still needs your own USA ROM on the
 SD card. See the [Miyoo Mini guide](docs/MIYOO.md) for installation, controls,
-and which fixes remain unconfirmed on a device.
+the 60 FPS, draw distance and cars per race options, and which fixes remain unconfirmed on a device.
 
 ## Launcher and command-line integration
 

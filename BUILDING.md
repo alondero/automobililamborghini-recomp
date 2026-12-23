@@ -171,7 +171,7 @@ launcher imports and validates the ROM on the device.
 The experimental Miyoo Mini build is separate from the desktop and Android
 builds. It uses its own recompiler inputs, vendored runtime and cross toolchain,
 so it does not use `build.sh` or `build.ps1`. It needs Linux or WSL, Python 3
-with NumPy, CMake, a host compiler, the Miyoo Mini toolchain at
+with NumPy, CMake, a host compiler, Clang and LLD, the Miyoo Mini toolchain at
 `/opt/miyoomini-toolchain` (or `MIYOO_TOOLCHAIN`), and the USA ROM. See the
 [Miyoo Mini build guide](docs/MIYOO.md#build) for the toolchain release and
 optional settings.

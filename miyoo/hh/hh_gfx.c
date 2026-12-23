@@ -19,6 +19,9 @@
 #include "hh_os.h"
 #include "hh_hw.h"
 #include "hh_plat.h"
+#include "hh_enhance.h"
+#include "hh_interp.h"
+#include "hh_xram.h"
 #include "savestate.h" /* SAVESTATE_EXCLUDE: host state a state load must not overwrite (port/kit) */
 
 extern struct GfxRenderingAPI gfx_soft_api;
@@ -435,6 +438,45 @@ void hh_gfx_before_swap(void)
     sBlackDone = 0;
 }
 
+/* The display list drawn, with LAMBO_FPS60 twice (hh_interp.h): the picture halfway from the last one first, then the
+ * game's own. Where two pictures take too long, only the game's own. Unpaced test runs always draw both. */
+uint32_t gfx_present_wait_us SAVESTATE_EXCLUDE; /* gfx_sdl12.c: time spent waiting for the present thread, running total */
+int gfx_present_spaced SAVESTATE_EXCLUDE;       /* the picture handed over next keeps its distance from the last one */
+static void hh_gfx_draw(Gfx *dl)
+{
+    extern bool gfx_between;
+    static struct hh_interp_pace pace SAVESTATE_EXCLUDE;
+    static int unpaced SAVESTATE_EXCLUDE = -1;
+    const uint32_t t0 = port_time_us(), wait0 = gfx_present_wait_us, menu0 = hh_menu_us;
+    const int tagged = hh_enhance_fps60() && hh_enhance_list_tagged((uint32_t)(uintptr_t)dl);
+    int twice;
+    if (unpaced < 0)
+        unpaced = getenv("LAMBO_NOPACE") != NULL;
+    twice = tagged && (unpaced || hh_interp_pace_double(&pace));
+    hh_interp_step(tagged);
+    gfx_present_spaced = twice;
+    if (twice) {
+        gfx_between = true;
+        hh_interp_draw(1);
+        gfx_start_frame();
+        gfx_run(dl);
+        gfx_end_frame();
+        hh_interp_draw_end();
+        gfx_between = false;
+    }
+    hh_interp_draw(0);
+    gfx_start_frame();
+    gfx_run(dl);
+    gfx_end_frame();
+    hh_interp_draw_end();
+    if (tagged && !unpaced) {
+        const int was = hh_interp_pace_double(&pace);
+        hh_interp_pace_add(&pace, twice, port_time_us() - t0 - (gfx_present_wait_us - wait0) - (hh_menu_us - menu0));
+        if (was != hh_interp_pace_double(&pace))
+            port_log("fps60: %s\n", was ? "too slow here, 30 pictures a second" : "on again");
+    }
+}
+
 /* One gfx task = one frame's display list (rspGfxTaskStart: data_ptr = the first Gfx,
  * a KSEG0 pointer). */
 void hh_gfx_run_task(OSTask *task)
@@ -445,9 +487,7 @@ void hh_gfx_run_task(OSTask *task)
         return;
     { extern int hh_vi_black_game; hh_frame_black = hh_vi_black_game; }
     t0 = port_time_us();
-    gfx_start_frame();
-    gfx_run(dl);
-    gfx_end_frame();
+    hh_gfx_draw(dl);
     {   /* LAMBO_GFXDELAY=<ms> (tests only, off): every frame's draw takes at least this long, as on the Mini's
          * slower scenes (25-40 ms), so a fast host reproduces the device's retrace/audio interleave */
         static int ms SAVESTATE_EXCLUDE = -1;
@@ -472,10 +512,10 @@ void hh_gfx_run_task(OSTask *task)
         if (every > 0 && hh_frames % (unsigned)every == 0) {
             extern uint32_t *gfx_soft_get_framebuffer(int *w, int *h);
             extern unsigned int hh_vicount;
-            const uint32_t *ram = (const uint32_t *)(uintptr_t)0x80000000u, *fb;
+            const uint32_t *ram = (const uint32_t *)(uintptr_t)HH_RDRAM, *fb;
             uint32_t a = 2166136261u, b = 2166136261u;
             int w = 0, h = 0, i;
-            for (i = 0; i < 0x800000 / 4; i++) a = (a ^ ram[i]) * 16777619u;
+            for (i = 0; i < (int)(HH_RDRAM_SIZE / 4); i++) a = (a ^ ram[i]) * 16777619u;
             fb = gfx_soft_get_framebuffer(&w, &h);
             for (i = 0; fb && i < w * h; i++) b = (b ^ fb[i]) * 16777619u;
             printf("STATE frame %u vi %u ram %08x picture %08x\n", (unsigned)hh_frames, hh_vicount, (unsigned)a, (unsigned)b);

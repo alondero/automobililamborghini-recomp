@@ -29,7 +29,7 @@ class MiyooReleaseJobTests(unittest.TestCase):
         )
         self.assertIn('-C /opt', self.miyoo)
         self.assertIn("/opt/miyoomini-toolchain/usr/bin/arm-linux-gnueabihf-gcc", self.miyoo)
-        for dependency in ("cmake", "python3-numpy"):
+        for dependency in ("clang", "cmake", "lld", "python3-numpy"):
             self.assertIn(dependency, self.miyoo)
 
     def test_n64recomp_cache_is_keyed_on_the_pinned_commit(self):
@@ -49,7 +49,7 @@ class MiyooReleaseJobTests(unittest.TestCase):
 
     def test_setup_package_gates_and_pc_smoke_run_are_wired(self):
         self.assertIn(
-            "python3 -m unittest tests.test_gen_miyoo_recomp tests.test_opt_miyoo_recomp tests.test_miyoo_mips64 tests.test_miyoo_mips64_calls tests.test_miyoo_renderer tests.test_miyoo_joybus",
+            "python3 -m unittest tests.test_gen_miyoo_recomp tests.test_opt_miyoo_recomp tests.test_miyoo_mips64 tests.test_miyoo_mips64_calls tests.test_miyoo_renderer tests.test_miyoo_joybus tests.test_miyoo_enhance tests.test_miyoo_seams tests.test_miyoo_interp tests.test_miyoo_options",
             self.miyoo,
         )
         self.assertIn('miyoo/tools/setup.sh "${{ runner.temp }}/miyoo-build" "$ROM_FILENAME"', self.miyoo)
@@ -76,7 +76,8 @@ class MiyooReleaseJobTests(unittest.TestCase):
         self.assertLess(self.miyoo.index("Build and gate Miyoo package"), self.miyoo.index(command))
         self.assertLess(self.miyoo.index(command), self.miyoo.index("Remove ROM and generated output"))
         script = (ROOT / "miyoo/tools/smoke_arm.sh").read_text(encoding="utf-8")
-        for variant in ("LAMBO_FRAMEQ=0", "LAMBO_FQREFUSE=3", "LAMBO_TEXPAD=0", "LAMBO_THREADS=1", "LAMBO_PRESCOPY=1"):
+        for variant in ("LAMBO_FRAMEQ=0", "LAMBO_FQREFUSE=3", "LAMBO_TEXPAD=0", "LAMBO_THREADS=1", "LAMBO_PRESCOPY=1",
+                        "LAMBO_FPS60=1"):
             self.assertIn(variant, script)
 
     def test_release_attaches_the_miyoo_package(self):

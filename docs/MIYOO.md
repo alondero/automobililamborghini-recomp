@@ -6,10 +6,12 @@ run showed three drawing faults. They are fixed in the PC build of the same
 sources. A second run confirmed two of the fixes. The menu frame fix, the
 handheld menu and save states are **unverified** on hardware.
 
-This is a separate build of the stock USA game for the Miyoo Mini family of
-handhelds. It has no GPU, so it draws with a software renderer. It does not
-include the desktop port's enhancements: no widescreen, high frame rate,
-texture packs, mods, or extra menus. It is one player only.
+This is a separate build of the USA game for the Miyoo Mini family of
+handhelds. It has no GPU, so it draws with a software renderer. It starts as
+the original game. Three enhancements can be turned on in its
+[options](#options): 60 FPS, a longer draw distance and more cars. It has none
+of the desktop port's other enhancements: no widescreen, texture packs or mods.
+It is one player only.
 
 ## Install
 
@@ -44,7 +46,30 @@ longer while it checks.
 | L1, R1 | L and R |
 | START | Pause |
 | SELECT held + D-pad | The N64 D-pad |
-| MENU | Handheld menu: save states, controls, exit |
+| MENU | Handheld menu: save states, controls, options, exit |
+
+## Options
+
+Press MENU and choose OPTIONS. LEFT and RIGHT change a setting. Settings are
+kept for the next start.
+
+| Setting | Choices | What it does |
+| --- | --- | --- |
+| 60 FPS | OFF, ON | Shows an extra picture between every two in a race. The race looks smoother. Its speed does not change. |
+| DRAW DISTANCE | ORIGINAL, FAR, VERY FAR, UNLIMITED | Draws more of the track ahead. |
+| CARS PER RACE | 2 to 16 | Sets how many cars race. The original game has 6. It starts with your next new race. |
+
+All three make the Miyoo work harder. If the game slows down, turn one off.
+
+- 60 FPS turns itself off where the Miyoo is too slow, and on again later.
+  Menus always run at 30.
+- UNLIMITED shows the whole track on the three basic circuits only. The other
+  circuits keep their own limits, because the game hides parts of them on
+  purpose.
+- The number of cars works in Arcade and the championships. A championship
+  keeps the number it started with. Time Trial keeps its own number.
+
+These settings are new. They have **not** been tried on a real Miyoo yet.
 
 ## Saves
 
@@ -59,16 +84,23 @@ Attach it to a bug report.
 
 | Part | Desktop | Miyoo |
 | --- | --- | --- |
-| Recompiler inputs | `lamborghini.us.toml` with enhancement patches | `scripts/gen_miyoo_recomp.py`: the same symbols, two hooks, no enhancement patches |
+| Recompiler inputs | `lamborghini.us.toml` with enhancement patches | `scripts/gen_miyoo_recomp.py`: the same symbols, no patches |
 | Runtime | N64ModernRuntime | `miyoo/hh`, vendored from miyoo64 |
 | Renderer | RT64 on a GPU | Software renderer in `miyoo/hh/gfx` |
-| Functions replaced by guest C | Yes | Retail bodies recompiled from the ROM |
+| Functions replaced by guest C | `guest/*.c` | The same, with the original OPTIONS screen |
+| Host calls from guest C | `src/lambo_*_seams.cpp` | `miyoo/hh/hh_enhance.c` |
 
-The two hooks are host requirements, not enhancements. One lets the boot
+The guest C asks its host about every enhancement. `hh_enhance.c` gives the
+answer that keeps the original behavior, except for the three options. Two of
+its answers are host requirements, not enhancements. One lets the boot
 thread's polling loop wait for an event, because threads here switch only
 when one waits. The other holds the race load until queued menu frames have
 drawn, because the load overwrites data those frames still use and a host
 reads the cartridge at once.
+
+The guest C keeps an enlarged field of car records above the 8 MB of N64
+memory (see [Race fields](race-fields.md)), so the emulated memory is
+0x924000 bytes long. The game is still told of 8 MB.
 
 `miyoo/hh/hh_lambo.c` holds the game-specific bridges: the controller and
 Controller Pak answers, the private video-interface state the game keeps, and
@@ -127,14 +159,39 @@ and mixed, without padding, and with one drawing thread. Every run must match
 the others and the PC build. The release workflow runs it before it uploads
 the package. Pull request checks do not build the Miyoo package.
 
-60 frames per second is not implemented. It needs a second, interpolated
-picture for each game step. By the same model, two pictures would take about
-26 ms of the 33.3 ms if both cores shared the work evenly.
+By the same model, two pictures for each game step would take about 26 ms of
+the 33.3 ms if both cores shared the work evenly. These numbers predate the
+guest C replacements, the longer draw distance and the larger fields. The cost
+of those is **not measured**.
+
+## How the options work
+
+`miyoo/hh/hh_options.c` lists the rows. `miyoo/hh/kit/platform/miyoo_options.c`
+draws the page and writes the changed keys to `data/debug.cfg`. It keeps every
+other line of that file. This is the way miyoo64's other ports do it, and the
+page is their file, unchanged.
+
+- **60 FPS** (`hh_interp.c`). The game still runs 30 steps a second and makes
+  one display list for each. The renderer draws the list twice. The first
+  picture uses matrices halfway from the last step's. The second is the game's
+  own. The scene builder's host calls put a tag in the list before each
+  object, so a matrix is only blended with the same object's last one. The
+  camera moves halfway along its path. Track segments, smoke, skid marks and
+  the race display are not blended on their own; they move with the camera or
+  stay as they are. A jump of the camera is not blended. The present thread
+  holds the second picture back until 16 ms after the first, so the game's own
+  pictures appear up to 16 ms later than with the option off. Two steps in a
+  row with more than 29 ms of drawing stop the first picture. Sixty steps that
+  leave room for it bring it back.
+- **Draw distance** (`hh_drawdist.c`) and **cars per race** (`hh_racefield.c`)
+  are C versions of `src/lambo_no_lod.cpp` and `src/lambo_race_field.cpp`.
+  Simpler models for distant cars are kept, unlike on desktop.
 
 ## Build
 
 The build needs Linux or WSL, Python 3 with numpy, `cmake`, a host compiler,
-and the Miyoo Mini cross toolchain
+`clang` and `lld` (for the MIPS code in `guest/`; `LAMBO_GUEST_CLANG` and
+`LAMBO_GUEST_LINKER` name other versions), and the Miyoo Mini cross toolchain
 ([shauninman/miyoomini-toolchain-buildroot](https://github.com/shauninman/miyoomini-toolchain-buildroot),
 release v0.0.3) unpacked at `/opt/miyoomini-toolchain`. Set `MIYOO_TOOLCHAIN`
 for another location.
@@ -145,7 +202,8 @@ miyoo/tools/build_miyoo.sh <build dir> <output zip>
 ~~~
 
 `setup.sh` builds N64Recomp at the commit in `miyoo/N64RECOMP_COMMIT`, checks
-the ROM, and writes the recompiled and optimized C into the build directory. That C is made
+the ROM, and writes the recompiled and optimized C into the build directory.
+It compiles `guest/*.c` for MIPS and recompiles that too. Most of that C is made
 from the ROM. Keep the build directory outside the repository.
 
 `build_miyoo.sh` cross-compiles, then refuses to make the zip unless the
@@ -190,6 +248,9 @@ PC build, set them in the environment.
 | `LAMBO_PADSCRIPT=<spec>` | Press buttons at given interrupt counts (for example `560:s,570:`) |
 | `LAMBO_DUMP=<dir>` | Write rendered frames as PPM images |
 | `LAMBO_DUMP_FROM=<n>`, `LAMBO_DUMP_EVERY=<n>`, `LAMBO_DUMP_AT=<n>` | Limit which frames `LAMBO_DUMP` writes |
+| `LAMBO_FPS60=1` | The 60 FPS option. With `LAMBO_NOPACE=1` it never turns itself off |
+| `LAMBO_DRAW_DISTANCE=<n>` | The draw distance option: `1` original, up to `10` times as far, `0` unlimited |
+| `LAMBO_RACE_CARS=<n>` | The cars per race option, `2` to `16` |
 | `LAMBO_INTRES=<pct>` | Render 3D at a percentage of native resolution |
 | `LAMBO_BILINEAR` | Toggle bilinear texture sampling in the software renderer (`1` on, `0` off) |
 | `LAMBO_FRAMEQ=0` | Draw each batch at once instead of queueing it for both cores (A/B test) |
@@ -232,6 +293,11 @@ after it and is **unverified** on the device:
 palette slots, the texture fold and the odd-row swap.
 `python -m unittest tests.test_opt_miyoo_recomp tests.test_miyoo_mips64`
 checks the register pass and the 64-bit functions.
+`python -m unittest tests.test_miyoo_enhance` gives the same random race
+states to this port's and the desktop's race field and draw distance code and
+compares every answer and all of N64 memory. `tests.test_miyoo_interp` checks
+the blending rules, `tests.test_miyoo_seams` the host calls' answers and
+`tests.test_miyoo_options` the options file.
 `python -m unittest tests.test_miyoo_joybus` checks the controller and
 Controller Pak answers, including malformed requests. The race and menu
 frames were compared by eye with `docs/images/releases/v0.9.0/race-stock.png`.
@@ -239,7 +305,7 @@ frames were compared by eye with `docs/images/releases/v0.9.0/race-stock.png`.
 Checked on 2026-12-19, on a PC only:
 
 - `python -m unittest tests.test_gen_miyoo_recomp` checks which functions the
-  generator keeps, renames, traps and hooks.
+  generator keeps, renames, traps and replaces.
 - The 32-bit PC build ran a scripted session: trademark screen, title, menus,
   name entry, then an arcade race with acceleration and steering through the
   first lap marker. Frames were inspected by eye.
@@ -248,10 +314,27 @@ Checked on 2026-12-19, on a PC only:
   frame buffer support and the three drawing fixes.
 - The release gates in `build_miyoo.sh` passed.
 
+Checked on 2026-12-23, on a PC and without a ROM:
+
+- The PC and ARM builds linked with the guest C and a dummy in place of the
+  ROM's code.
+- A made-up scene of two squares was drawn through the real renderer. With
+  60 FPS on, the camera and the moving square were halfway in each extra
+  picture, a jump of the camera was not blended, and the other pictures and
+  the frame buffers were the same as with it off. The ARM build under
+  `qemu-arm` drew the same pictures as the PC build.
+- In that scene the ARM build showed a picture every 16 to 18 ms with 60 FPS
+  on, and about every 33 ms with it off.
+- The options page was drawn by the ARM build and inspected by eye.
+
+The game itself has **not** been run since it started to use the guest C, with
+the options off or on. `smoke_arm.sh` runs it both ways, but needs a ROM.
+
 The first device run's log showed 30 frames per second in a race, about 20 ms
 of drawing per frame, and no audio underruns.
 
-Not checked: the menu frame fix on a device, how the sound sounds, the
+Not checked: any race with the options on, the original game with the guest C,
+the menu frame fix on a device, how the sound sounds, the
 handheld menu, save states, Controller Pak contents after a real save, the
 other tracks and modes, and the cost of gamma correction on the device.
 

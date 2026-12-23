@@ -23,8 +23,8 @@ Developers need evidence, ownership, and exact boundaries.
   it does not promise a stable schema for developer-only variables.
 - [Android](ANDROID.md) covers the ARM64 build and device-specific driver
   notes.
-- [Miyoo Mini](MIYOO.md) covers the experimental stock-game build for the
-  Miyoo Mini handhelds.
+- [Miyoo Mini](MIYOO.md) covers the experimental build for the Miyoo Mini
+  handhelds and its options.
 - [Texture packs](TEXTURES.md) describes the supported texture replacement
   format.
 - [World Driver Championship tracks](wdc-tracks.md) covers setup in the desktop

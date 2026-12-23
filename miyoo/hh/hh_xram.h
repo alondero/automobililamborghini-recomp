@@ -1,4 +1,4 @@
-/* hh_xram.h: N64 RAM as the static recompiler keeps it -- 8 MB at 0x80000000 (and the same pages at 0xA0000000), each
+/* hh_xram.h: N64 RAM as the static recompiler keeps it at 0x80000000 (and the same pages at 0xA0000000), each
  * 32-bit word in host order: the N64's halfword at addr sits at host address addr ^ 2, its byte at addr ^ 3. A
  * physical address (below 0x20000000) is the KSEG0 one. */
 #ifndef HH_XRAM_H
@@ -7,7 +7,9 @@
 #include <string.h>
 
 #define HH_RDRAM 0x80000000u
-#define HH_RDRAM_SIZE 0x00800000u
+/* The game is told of 8 MB. Above them are the constants of the guest sources (guest/patches.ld) and the enlarged race
+ * field they use (docs/race-fields.md): its tables at 0x80900000 and 64 car records at 0x80910000. */
+#define HH_RDRAM_SIZE 0x00924000u
 
 static inline uintptr_t hh_xa(uint32_t a) { return (uintptr_t)(a < 0x20000000u ? (a | 0x80000000u) : a); }
 static inline uint32_t hh_rd32(uint32_t a) { return *(volatile uint32_t *)hh_xa(a); }

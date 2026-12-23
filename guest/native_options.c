@@ -1,4 +1,14 @@
 #include "native_options.h"
+
+#ifdef LAMBO_STOCK_OPTIONS
+/* The Miyoo build has its own OPTIONS page (docs/MIYOO.md), so the game keeps
+ * its original OPTIONS screens and no port screen can be opened. */
+MenuItem *native_options_items(MenuS32 screen) { (void)screen; return 0; }
+MenuS32 native_options_word(MenuS32 word) { return word; }
+void native_options_release_words(void) {}
+MenuS32 native_options_adjust(MenuS32 direction) { (void)direction; return 0; }
+MenuS32 native_options_frame(void) { return 0; }
+#else
 #include "option_ids.h"
 
 /* Port settings on the game's own OPTIONS screens. This file only lays out the
@@ -302,3 +312,4 @@ MenuS32 native_options_frame(void) {
     func_80042270();
     return 1;
 }
+#endif

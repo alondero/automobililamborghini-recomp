@@ -1,7 +1,8 @@
 #!/bin/bash
 # miyoo/tools/setup.sh <dir> <your Automobili Lamborghini (USA) ROM, any byte order> [N64Recomp binary]
 # Makes a build tree: the stock recompiler inputs (scripts/gen_miyoo_recomp.py) and N64Recomp's C of the game's code
-# in <dir>/gen. That C is made from the ROM: it stays in <dir> (never in git, never in a zip).
+# in <dir>/gen, with the functions of guest/*.c compiled in place of the ROM bodies. That C is made from the ROM: it
+# stays in <dir> (never in git, never in a zip).
 # Then: miyoo/tools/build_miyoo.sh <dir>.
 # N64Recomp (github.com/N64Recomp/N64Recomp, MIT): the binary given (or $N64RECOMP), else cloned at the commit in
 # ../N64RECOMP_COMMIT into <dir>/N64Recomp and built with cmake (its N64RecompCLI target, a program named N64Recomp).
@@ -22,6 +23,9 @@ if [ -z "$R" ]; then
         cmake --build "$S/build" --target N64RecompCLI -j"${JOBS:-$(nproc)}" > "$S/build.log"
     fi
 fi
+CLANG=${LAMBO_GUEST_CLANG:-clang}; LLD=${LAMBO_GUEST_LINKER:-ld.lld}
+command -v "$CLANG" > /dev/null && command -v "$LLD" > /dev/null ||
+    { echo "setup needs clang and ld.lld (packages clang and lld) for the sources in guest/"; exit 1; }
 [ -x "$R" ] || { echo "no N64Recomp at $R"; exit 1; }
 python3 - "$ROM" "$DIR/rom.z64" <<'PY'
 import hashlib, sys
@@ -36,5 +40,10 @@ python3 "$REPO/scripts/gen_miyoo_recomp.py" "$DIR/rom.z64" "$G"
 rm -rf "$G/funcs"; mkdir -p "$G/funcs"
 (cd "$G" && "$R" lambo.recomp.toml) > "$G/recomp.log" 2>&1 || { grep -v '^\[Info\]' "$G/recomp.log" | tail -20; exit 1; }
 grep -v '^\[Info\]' "$G/recomp.log" | tail -3
+# The functions with readable sources (guest/*.c), as on desktop, with the game's own OPTIONS screen
+rm -rf "$DIR/guest"
+python3 "$REPO/scripts/build_guest_patches.py" --output "$DIR/guest" --recompiler "$(readlink -f "$R")" \
+    --clang "$CLANG" --linker "$LLD" --define LAMBO_STOCK_OPTIONS > "$G/guest.log" 2>&1 || { tail -20 "$G/guest.log"; exit 1; }
+python3 "$REPO/scripts/gen_miyoo_recomp.py" --guest "$DIR/guest" "$G"
 python3 "$REPO/scripts/opt_miyoo_recomp.py" "$G/funcs"
 echo "setup: $G ready ($(ls "$G/funcs" | wc -l) files)"

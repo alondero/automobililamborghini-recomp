@@ -47,7 +47,8 @@ GFX_C     := $(HH)/gfx/gfx_pc.c $(HH)/gfx/gfx_cc.c $(HH)/gfx/gfx_soft.c \
              $(if $(filter miyoo,$(PLAT)),$(HH)/gfx/gfx_sdl12.c,$(HH)/gfx/gfx_null.c)
 AUDIO_C   := $(HH)/audio/hh_aspclassic.c $(if $(filter miyoo,$(PLAT)),$(HH)/audio/hh_audio_sdl.c,$(HH)/audio/hh_audio_null.c)
 KIT_C     := $(if $(filter miyoo,$(PLAT)),$(HH)/kit/platform/miyoo_menu.c $(HH)/kit/platform/miyoo_worker.c \
-             $(HH)/kit/platform/miyoo_clock.c $(HH)/kit/platform/miyoo_sleepsave.c $(HH)/kit/platform/miyoo_remap.c,) \
+             $(HH)/kit/platform/miyoo_clock.c $(HH)/kit/platform/miyoo_sleepsave.c $(HH)/kit/platform/miyoo_remap.c \
+             $(HH)/kit/platform/miyoo_options.c,) \
              $(HH)/kit/platform/savestate.c $(HH)/kit/platform/hh_priority.c
 
 obj = $(BUILD_DIR)/$(subst ../,__/,$(patsubst %.c,%.o,$(patsubst %.S,%.o,$(1))))
@@ -55,8 +56,8 @@ REC_O  := $(foreach f,$(REC_C),$(BUILD_DIR)/rec/$(notdir $(f:.c=.o)))
 PORT_O := $(foreach f,$(HH_C) $(GFX_C) $(AUDIO_C) $(KIT_C) $(HH)/hh_ctx.S,$(BUILD_DIR)/hh/$(subst /,_,$(subst $(HH)/,,$(basename $(f)))).o)
 
 REC_CFLAGS := $(MARCH) -O2 -g0 -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-pie -DNDEBUG -w \
-              -I $(HH)/recomp -I $(GEN) -I $(GEN)/funcs $(EXTRA_CFLAGS)
-INCLUDES  := -I $(HH)/include -I $(HH)/include/ultra -I $(HH)/kit/platform -I $(HH) -I $(HH)/gfx -I $(HH)/audio -I $(GEN)
+              -I $(HH)/recomp -I $(HH)/../../src -I $(GEN) -I $(GEN)/funcs $(EXTRA_CFLAGS)
+INCLUDES  := -I $(HH)/include -I $(HH)/include/ultra -I $(HH)/kit/platform -I $(HH) -I $(HH)/gfx -I $(HH)/audio -I $(HH)/../../src -I $(GEN)
 PORT_CFLAGS := -std=gnu11 $(MARCH) $(OPT) -g -funsigned-char -fno-common -fwrapv -fno-strict-aliasing -fno-pie \
              -ffp-contract=off -fno-math-errno -D_LANGUAGE_C -D_FINALROM -DNDEBUG -DF3DEX_GBI -DPORT=1 -DLAMBO=1 \
              -DHH_PORT_LAYER=1 -DHH_XRAM=1 -DPORT_RAWCC=1 -D_GNU_SOURCE $(PLAT_DEFS) $(INCLUDES) -I $(HH)/recomp \

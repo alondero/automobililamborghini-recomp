@@ -2,22 +2,31 @@
 """Generate the Miyoo Mini recompiler inputs from the checked-in USA symbols.
 
 Usage: gen_miyoo_recomp.py <rom.z64> <outdir>
+       gen_miyoo_recomp.py --guest <guest build dir> <outdir>
 
-Reads lamborghini.syms.toml and the stubs/ignored lists of lamborghini.us.toml
-(both written by gen_syms_toml.py) and writes, into <outdir>:
+The first form reads lamborghini.syms.toml and the stubs/ignored lists of
+lamborghini.us.toml (both written by gen_syms_toml.py) and writes, into <outdir>:
 
   lambo.syms.toml      the same functions, libultra routes renamed hle_<name>
-  lambo.recomp.toml    N64Recomp config: stock game code, no desktop patches
+  lambo.recomp.toml    N64Recomp config for the game code that has no source
   lambo_functable.c    every function by address, for calls through pointers
   lambo_hle.h          declarations of the functions the handheld runtime provides
   lambo_layout.h       boot layout constants
 
-The desktop config's instruction patches and hooks (16-car fields in extended
-RAM, widescreen, RT64 extensions, mods) are left out: the handheld maps exactly
-8 MB of N64 RAM and runs the retail code. Everything written here is derived
-from the player's ROM layout and stays in the build tree.
+Functions listed in decompilation.toml come from the readable sources in guest/,
+as on desktop. scripts/build_guest_patches.py compiles and recompiles those. The
+second form takes its output and writes:
+
+  funcs/funcs_guest.c  the guest functions, for this runtime
+  funcs/guest_funcs.h  their declarations
+  lambo_guest_data.h   their constants, loaded into N64 RAM at boot
+
+The guest sources ask the host for every enhancement through calls that
+miyoo/hh/hh_enhance.c answers. Everything written here stays in the build tree.
 """
 import hashlib
+import re
+import struct
 import sys
 import tomllib
 from pathlib import Path
@@ -46,31 +55,13 @@ WIDE_HELPERS = [
 ]
 NATIVE += WIDE_HELPERS
 
-# Replaced on desktop by readable sources in guest/, which the handheld does
-# not build: the retail bodies are recompiled instead.
-RETAIL_BODIES = frozenset(
+# Readable sources in guest/ replace these, as on desktop. They get no body from the ROM.
+GUEST_BODIES = frozenset(
     entry["symbol"] for entry in
     tomllib.loads((REPO / "decompilation.toml").read_text(encoding="utf-8"))["replacement"])
 
-# Hooks the retail code needs on any host. Both mirror hooks in
-# gen_syms_toml.py's PATCH_BLOCKS.
-#
-# 1. The boot thread's main loop polls two queues without blocking. On the N64
-#    an interrupt cuts in; the cooperative handheld scheduler needs a wait here.
-# 2. State 7 loads the race over the menu's assets while up to two menu frames
-#    are still queued for drawing. The N64 draws them before the slow cartridge
-#    read lands; a host reads the cartridge at once. Hold the state dispatcher
-#    until the frame-completion counter at 0x80098270 drains.
-HOOKS = '''
-[[patches.hook]]
-func = "func_800028D0"
-before_vram = 0x80001CD0
-text = "if (MEM_H(0, (gpr)(int32_t)0x800CE6ACu) == 7 && MEM_H(0, (gpr)(int32_t)0x80098270u) > 0) return;"
-[[patches.hook]]
-func = "BootLoadInitialAssets"
-before_vram = 0x80001CA4
-text = "{ extern void hh_lambo_main_loop_idle(void); hh_lambo_main_loop_idle(); }"
-'''
+# The runtime adapters the guest sources call, by the name this runtime gives them.
+OS_ADAPTER = re.compile(r"\b(os[A-Z]\w*)_recomp\b")
 
 
 def is_libultra(name):
@@ -90,10 +81,10 @@ def plan(section, patches):
     stubs = [name for name in patches["stubs"] if name in present]
     # Ignored functions get no recompiled body. Those without a runtime
     # replacement are unreachable on desktop too; the function table traps them.
-    ignored = [name for name in patches["ignored"] if name in present and name not in RETAIL_BODIES]
+    ignored = [name for name in patches["ignored"] if name in present]
     ignored = [name for name in ignored if name not in stubs] + [n for n in WIDE_HELPERS if n not in patches["ignored"]]
-    trapped = [name for name in ignored if name not in NATIVE]
-    ignored_out = sorted(set(ignored) | set(hle.values()))
+    trapped = [name for name in ignored if name not in NATIVE and name not in GUEST_BODIES]
+    ignored_out = sorted(set(ignored) | GUEST_BODIES | set(hle.values()))
     return funcs, hle, stubs, ignored_out, trapped
 
 
@@ -139,7 +130,7 @@ functions_per_output_file = 40
 [patches]
 stubs = {toml_array(stubs)}
 ignored = {toml_array(ignored_out)}
-{HOOKS}'''
+'''
     (out / "lambo.recomp.toml").write_text(cfg, encoding="utf-8", newline="\n")
 
     trap = set(trapped)
@@ -158,7 +149,7 @@ ignored = {toml_array(ignored_out)}
 
     with open(out / "lambo_hle.h", "w", encoding="utf-8", newline="\n") as f:
         f.write("#pragma once\n")
-        for name in sorted(set(hle.values()) | set(NATIVE)):
+        for name in sorted(set(hle.values()) | set(NATIVE) | GUEST_BODIES):
             f.write(f"void {name}(uint8_t *rdram, recomp_context *ctx);\n")
 
     with open(out / "lambo_layout.h", "w", encoding="utf-8", newline="\n") as f:
@@ -167,10 +158,81 @@ ignored = {toml_array(ignored_out)}
         f.write(f"#define LAMBO_ROM_SIZE 0x{len(rom):X}u\n")
 
     print(f"gen_miyoo_recomp: {len(funcs)} functions, {len(hle)} libultra routes, "
-          f"{len(NATIVE)} native, {len(stubs)} stubs, {len(trapped)} trapped")
+          f"{len(NATIVE)} native, {len(stubs)} stubs, {len(trapped)} trapped, {len(GUEST_BODIES)} from guest/")
+
+
+def elf_sections(elf):
+    """{section name: (address, bytes)} of a big-endian ELF32 file, and its relocations as (address, type, value)."""
+    if elf[:6] != b"\x7fELF\x01\x02":
+        sys.exit("ERROR: the guest build is not a big-endian ELF32 file")
+    offset, = struct.unpack_from(">I", elf, 0x20)
+    size, count, names = struct.unpack_from(">HHH", elf, 0x2E)
+    headers = [struct.unpack_from(">10I", elf, offset + i * size) for i in range(count)]
+
+    def body(header):
+        return b"" if header[1] == 8 else elf[header[4]:header[4] + header[5]]  # 8: SHT_NOBITS
+
+    strings = body(headers[names])
+    sections, relocations = {}, []
+    for header in headers:
+        name = strings[header[0]:strings.index(b"\0", header[0])].decode()
+        sections[name] = (header[3], body(header))
+        if header[1] == 9:  # SHT_REL
+            symbols = body(headers[header[6]])
+            for at, info in struct.iter_unpack(">II", body(header)):
+                value, = struct.unpack_from(">I", symbols, (info >> 8) * 16 + 4)
+                relocations.append((at, info & 0xFF, value))
+    return sections, relocations
+
+
+def guest_data(elf):
+    """(address, bytes) of the guest constants. A stored pointer to guest code has no entry in the function table."""
+    sections, relocations = elf_sections(elf)
+    code = [(address, address + len(data)) for name in (".recomp_patch", ".text")
+            for address, data in [sections.get(name, (0, b""))]]
+    for at, kind, value in relocations:
+        if kind == 2 and any(start <= value < end for start, end in code):  # 2: R_MIPS_32
+            sys.exit(f"ERROR: the guest data at {at:#010x} points at guest code ({value:#010x})")
+    pieces = [sections[name] for name in (".rodata", ".data") if name in sections and sections[name][1]]
+    if not pieces:
+        return 0, b""
+    first = min(address for address, _ in pieces) & ~3
+    image = bytearray(max(address + len(data) for address, data in pieces) - first)
+    for address, data in pieces:
+        image[address - first:address - first + len(data)] = data
+    return first, bytes(image)
+
+
+def adapt_guest(source):
+    """N64Recomp's guest C, for this runtime: its includes and its names for the OS calls."""
+    source = source.replace('#include "lambo_guest_calls.h"\n#include "funcs.h"\n',
+                            '#include "recomp.h"\n#include "lambo_hle.h"\n#include "guest_funcs.h"\n', 1)
+    if '#include "guest_funcs.h"' not in source:
+        sys.exit("ERROR: the guest C does not start with the expected includes")
+    return OS_ADAPTER.sub(r"hle_\1", source)
+
+
+def install_guest(guest, out):
+    source = adapt_guest((guest / "guest_patches.c").read_text(encoding="utf-8"))
+    header = (guest / "funcs.h").read_text(encoding="utf-8")
+    missing = [name for name in sorted(GUEST_BODIES) if f"RECOMP_FUNC void {name}(" not in source]
+    if missing:
+        sys.exit(f"ERROR: the guest build has no body for {missing}")
+    (out / "funcs").mkdir(parents=True, exist_ok=True)
+    (out / "funcs/funcs_guest.c").write_text(source, encoding="utf-8", newline="\n")
+    (out / "funcs/guest_funcs.h").write_text(header, encoding="utf-8", newline="\n")
+    address, data = guest_data((guest / "guest_patches.elf").read_bytes())
+    rows = "".join("    " + ", ".join(f"0x{b:02X}" for b in data[i:i + 16]) + ",\n" for i in range(0, len(data), 16))
+    (out / "lambo_guest_data.h").write_text(
+        f"#define LAMBO_GUEST_DATA 0x{address:08X}u\n"
+        f"static const unsigned char lambo_guest_data[] = {{\n{rows}}};\n", encoding="utf-8", newline="\n")
+    print(f"gen_miyoo_recomp: {len(GUEST_BODIES)} guest replacements, {len(data)} bytes of guest data")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) == 4 and sys.argv[1] == "--guest":
+        install_guest(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) == 3:
+        build(sys.argv[1], Path(sys.argv[2]))
+    else:
         sys.exit(__doc__)
-    build(sys.argv[1], Path(sys.argv[2]))
