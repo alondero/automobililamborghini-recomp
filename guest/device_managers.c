@@ -7,8 +7,6 @@
  * are kept as reference source in guest/os.
  * Evidence and contracts: docs/device-code-source.md. */
 
-typedef unsigned long long u64;
-
 /* What one frame shows. The library keeps two: the one on the screen and the
  * one that replaces it at the next retrace. */
 typedef struct {
@@ -72,8 +70,6 @@ enum { KIND_RETRACE = 13, KIND_COUNTER = 14 };
 
 #define retraces_left U16_AT(0x8011dc80u)
 /* The processor's cycle counter is 32 bits wide; this clock extends it. */
-#define clock_cycles (*(u64 *)0x8011eec0u)
-#define clock_last_count U32_AT(0x8011eec8u)
 #define retrace_total U32_AT(0x8011eeccu)
 
 /* Timers wait in a ring. This one is its fixed end. */

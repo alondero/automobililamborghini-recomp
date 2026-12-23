@@ -67,7 +67,7 @@ _Static_assert(sizeof(Matrix) == 0x40, "Matrix stride");
 #define pit_signals(player) pit_flag(0x8020fbd8u, player)
 #define pit_finished(player) pit_flag(0x8020fbdcu, player)
 #define STEPS 4
-#define game_paused S16_AT(0x800ce808u)
+#define game_paused pause_menu
 
 #define key_progress(player) F32_AT(0x801126b0u + (player) * 4)
 /* Height of the actor that plays the first script. */
@@ -79,7 +79,6 @@ _Static_assert(sizeof(Matrix) == 0x40, "Matrix stride");
 #define pair_shown(pair, player) U8_AT(0x801126a0u + (pair) * 2 + (player))
 #define PAIRS 4
 
-void func_80066F84(s32 id, f32 pitch, s32 volume, s32 pan, s32 echo);
 void func_800673A0(s32 id);
 /* Turns a pose matrix by the finished key frame. */
 void func_80072EF8(u32 turn, u32 pose, u32 target);
@@ -90,7 +89,7 @@ static void copy_pose(Matrix *to, const Matrix *from, const Actor *actor) {
 }
 
 static void play(s32 id) {
-    func_80066F84(id, 0.5f, 0x7fff, 64, 0);
+    play_sound(id, 0.5f, 0x7fff, 64, 0);
 }
 
 static s32 loops_again(Key *key, u32 player) {

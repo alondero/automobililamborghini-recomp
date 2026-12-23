@@ -25,19 +25,18 @@ _Static_assert(sizeof(Contact) == 0x20, "Contact stride");
 #define stuck_turn_degrees F32S(0x80089b40u)    /* by difficulty */
 
 /* Scratch vectors, reused for several quantities in turn. */
-#define corner D_800986A8
+#define corner block_index
 #define lead row                /* contact the car moves toward */
-#define other D_800986F8        /* second contact */
-#define arm_x F32_AT(0x8009b1d4u)
-#define arm_z F32_AT(0x8009b1dcu)
-#define saved_facing_z F32_AT(0x8009b1d8u)
-#define base_x F32_AT(0x8009b1e0u)
-#define base_z F32_AT(0x800a2bacu)
-#define D_800A2BA8 F32_AT(0x800a2ba8u)
-#define course_x F32_AT(0x800a2bc8u)
-#define course_z F32_AT(0x800a2bd0u)
-#define old_arm_x F32_AT(0x8009b198u)
-#define old_arm_z F32_AT(0x8009b1d0u)
+#define other second_index        /* second contact */
+#define arm_x frame_side_x
+#define arm_z frame_side_z
+#define saved_facing_z frame_side_y
+#define base_x frame_up_x
+#define base_z frame_up_z
+#define course_x point_b_x
+#define course_z point_b_z
+#define old_arm_x frame_x
+#define old_arm_z frame_z
 
 /* Constants stay at their ROM addresses, one for each use. */
 #define TURN_DEAD_POSITIVE F64_AT(0x8008e630u)  /* 0.00001 */
@@ -91,7 +90,7 @@ static void find_contacts(s16 car, Vehicle *vehicle, const Racer *racer, s16 *no
             contact->wall_point_z = wall_z;
             contact->wall_along_x = along_x;
             contact->wall_along_z = along_z;
-            work = 1.0f / func_80075720(length_squared(arm_x, arm_z));
+            work = 1.0f / square_root(length_squared(arm_x, arm_z));
             contact->unit_x = arm_x * work;
             contact->unit_z = arm_z * work;
             hits += 1;
@@ -111,7 +110,7 @@ static void find_pan(void) {
 }
 
 static void sound_impact(Racer *racer) {
-    func_80066F84(SOUND_IMPACT, 0.5f, scratch, to_unsigned(64.0f * sine + 64.0f), 0);
+    play_sound(SOUND_IMPACT, 0.5f, scratch, to_unsigned(64.0f * sine + 64.0f), 0);
     racer->impact_delay = 10;
 }
 
@@ -160,8 +159,8 @@ static void turn_to_track(Vehicle *vehicle, const Racer *racer, u32 radians) {
                   (f64)((f32)scratch_word / 1024.0f));
     scratch = (s16)(vehicle->channel - 1);
     if (scratch < 4 && control_scheme(scratch) == 2) angle = (f32)((f64)angle * 0.5);
-    sine = func_80075730(angle);
-    cosine = func_800758F0(angle);
+    sine = sine_of(angle);
+    cosine = cosine_of(angle);
     if (0.0f <= arm_x * tangent_z - arm_z * tangent_x) {
         vehicle->yaw_sin = sine;
         vehicle->steering_demand = 40;
@@ -195,7 +194,7 @@ static void align_corner(Vehicle *vehicle) {
     local_x = -along_z * work;
     local_z = along_x * work;
     angle = length_squared(arm_x, arm_z);
-    work = func_80075720(angle - work * work);
+    work = square_root(angle - work * work);
     if (0.0f <= along_x * arm_x + along_z * arm_z) {
         local_x = local_x + work * along_x;
         local_z = local_z + work * along_z;
@@ -203,24 +202,24 @@ static void align_corner(Vehicle *vehicle) {
         local_x = local_x - work * along_x;
         local_z = local_z - work * along_z;
     }
-    work = 1.0f / func_80075720(length_squared(local_x, local_z));
+    work = 1.0f / square_root(length_squared(local_x, local_z));
     local_x = local_x * work;
     local_z = local_z * work;
-    angle = func_80075720(angle);
+    angle = square_root(angle);
     sine = (local_z * arm_x - local_x * arm_z) / angle;
     if (TURN_DEAD_POSITIVE < (f64)sine || (f64)sine < TURN_DEAD_NEGATIVE) {
-        cosine = func_80075720(1.0f - sine * sine);
+        cosine = square_root(1.0f - sine * sine);
         base_x = vehicle->facing_x;
-        D_800A2BA8 = vehicle->facing_z;
-        vehicle->facing_z = D_800A2BA8 * cosine + base_x * sine;
-        vehicle->facing_x = base_x * cosine - D_800A2BA8 * sine;
+        frame_up_y = vehicle->facing_z;
+        vehicle->facing_z = frame_up_y * cosine + base_x * sine;
+        vehicle->facing_x = base_x * cosine - frame_up_y * sine;
     }
 }
 
 static void feel_corner_impact(const Vehicle *vehicle, Racer *racer) {
     delta_x = vehicle->position_x - camera_x[now_channel];
     delta_z = vehicle->position_z - camera_z[now_channel];
-    reach = func_80075720(length_squared(delta_x, delta_z));
+    reach = square_root(length_squared(delta_x, delta_z));
     if (racer->impact_delay != 0 || !(reach < HEARING_RANGE)) return;
     find_pan();
     if (angle < 0.0f) work = angle < -100.0f ? 100.0f : -angle;
@@ -267,14 +266,14 @@ static void spin_from_corner(Vehicle *vehicle) {
 
     wall_x = contacts[0].offset_x;
     wall_z = contacts[0].offset_z;
-    arm_length = func_80075720(length_squared(wall_x, wall_z));
+    arm_length = square_root(length_squared(wall_x, wall_z));
     work = (base_x * wall_z - base_z * wall_x) / arm_length;
     if (47.0f < work) work = 47.0f;
     if (work < -47.0f) work = -47.0f;
     sine = (f32)((f64)work * SPIN_SCALE);
     if (SPIN_DEAD_NEGATIVE < (f64)sine && (f64)sine < SPIN_DEAD_POSITIVE) sine = 0.0f;
     vehicle->yaw_sin = sine;
-    vehicle->yaw_cos = func_80075720(1.0f - sine * sine);
+    vehicle->yaw_cos = square_root(1.0f - sine * sine);
 }
 
 static void hit_corner(Vehicle *vehicle, Racer *racer) {
@@ -316,7 +315,7 @@ static void hear_flat_impact(const Vehicle *vehicle, Racer *racer) {
      * and pan use Z twice removed: Z here and a stale delta_z. */
     delta_x = vehicle->position_x - camera_x[now_channel];
     delta_x = vehicle->position_z - camera_z[now_channel];
-    reach = func_80075720(length_squared(delta_x, delta_z));
+    reach = square_root(length_squared(delta_x, delta_z));
     if (racer->impact_delay != 0 || !(reach < FLAT_HEARING_RANGE)) return;
     find_pan();
     scratch = (s16)(s32)(FLAT_IMPACT_VOLUME - reach * 6.0f);
@@ -328,7 +327,7 @@ static void hear_flat_impact(const Vehicle *vehicle, Racer *racer) {
 static void choose_contacts(const Vehicle *vehicle) {
     course_x = vehicle->velocity_x;
     course_z = vehicle->velocity_z;
-    work = func_80075720(length_squared(course_x, course_z));
+    work = square_root(length_squared(course_x, course_z));
     if (work == 0.0f) {
         lead = 1;
         other = 0;
@@ -397,13 +396,13 @@ static void align_side(Vehicle *vehicle) {
     local_x = along_z * work;
     local_z = -along_x * work;
     if (angle < work * work) {
-        work = func_80075720(angle);
+        work = square_root(angle);
         along_x = contacts[other].wall_along_x;
         along_z = contacts[other].wall_along_z;
         local_z = 0.0f;
         local_x = 0.0f;
     } else {
-        work = func_80075720(angle - work * work);
+        work = square_root(angle - work * work);
     }
     if (0.0f <= along_x * arm_x + along_z * arm_z) {
         local_x = local_x + work * along_x;
@@ -418,7 +417,7 @@ static void align_side(Vehicle *vehicle) {
         vehicle->yaw_sin = 0.0f;
         return;
     }
-    sine = func_80075720(1.0f - cosine * cosine);
+    sine = square_root(1.0f - cosine * cosine);
     if (local_z * arm_x - local_x * arm_z < 0.0f) sine = -sine;
     arm_x = vehicle->facing_x;
     saved_facing_z = vehicle->facing_z;

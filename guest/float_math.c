@@ -94,7 +94,7 @@ MATH u32 func_80075C30(void) {
 
 /* Scales a vector to length 1. A zero vector gives NaN. */
 MATH void func_8007FC20(f32 *x, f32 *y, f32 *z) {
-    const f32 inverse = 1.0f / func_80075720(*z * *z + (*x * *x + *y * *y));
+    const f32 inverse = 1.0f / square_root(*z * *z + (*x * *x + *y * *y));
     *x *= inverse;
     *y *= inverse;
     *z *= inverse;

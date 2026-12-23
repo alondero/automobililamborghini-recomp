@@ -8,7 +8,7 @@
 
 #define PHASE_RACING 3
 #define catch_up_setting S16_AT(0x800ce7b4u)
-#define field_strength S16_AT(0x80098732u)      /* raises the gap a car may keep */
+#define field_strength index_b                  /* raises the gap a car may keep */
 #define computer_pace S16_AT(0x8009873au)
 
 /* USA tables: nine gaps for ranks 0..8, and two rows of nine pace limits for
@@ -85,13 +85,13 @@ static void pace_player(Racer *racer) {
 /* A computer car behind its grid place chases the car now holding it. */
 static void chase_grid_place(Racer *racer, f32 base) {
     for (viewport_port = 1; viewport_port <= field_size; ++viewport_port)
-        if (racers[viewport_port].rank == D_800986F8) break;
+        if (racers[viewport_port].rank == second_index) break;
     reach = racers[viewport_port].progress - racer->progress;
     if (racer->pit_view == 0) racer->field_2e += 2;
     reach = (f32)((f64)reach - CHASE_MARGIN);
     if (0.0 < (f64)reach) {
         if (3.0 < (f64)reach) reach = 3.0f;
-        const f32 limit = pace_limit(race_difficulty, D_800986F8);
+        const f32 limit = pace_limit(race_difficulty, second_index);
         racer->pace_target = base + 5.0f + reach * 7.0f;
         if (limit < racer->pace_target) racer->pace_target = limit;
         racer->pace_step = (f32)((f64)reach * CHASE_STEP + CHASE_STEP_BASE);
@@ -123,13 +123,13 @@ static void pace_computer(Racer *racer, f32 base) {
         racer->pace_step = 0.0f;
         return;
     }
-    D_80098730 = racer->rank;
-    D_800986F8 = racer->grid_rank;
+    third_index = racer->rank;
+    second_index = racer->grid_rank;
     reach = racers[leader_channel].progress - reach;
     work = (f32)((f64)(f32)field_strength * STRENGTH_GAP + 1.0);
     if (1.5 < (f64)work) work = 1.5f;
-    work = work * rank_gap(D_80098730);
-    if (D_800986F8 < D_80098730) {
+    work = work * rank_gap(third_index);
+    if (second_index < third_index) {
         chase_grid_place(racer, base);
     } else if (work + 1.0f < reach) {
         close_gap(racer, base);
@@ -165,9 +165,9 @@ void func_80009158(void) {
         racers[counter].progress = racers[counter].lap_percent + (f32)(racers[counter].checkpoint_lap * 100);
     for (now_channel = 1; now_channel <= field_size; ++now_channel) {
         Racer *racer = &racers[now_channel];
-        D_8009869C = vehicle_of_channel[now_channel];
+        scratch_vehicle = vehicle_of_channel[now_channel];
         const f32 base = (f32)((f64)computer_pace - (f64)racer->grid_rank * 0.5);
-        if (vehicles[D_8009869C].channel < FIRST_COMPUTER_CHANNEL) pace_player(racer);
+        if (vehicles[scratch_vehicle].channel < FIRST_COMPUTER_CHANNEL) pace_player(racer);
         else pace_computer(racer, base);
         apply_pace(racer);
     }

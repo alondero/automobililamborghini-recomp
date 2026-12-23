@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ROM = ROOT / "Automobili Lamborghini (USA).z64"
 SCENE_SOURCE = (ROOT / "guest/scene_builder.c").read_text(encoding="utf-8")
 SCENE_HEADER = (ROOT / "guest/scene_builder.h").read_text(encoding="utf-8")
+GLOBALS = (ROOT / "guest/guest_globals.h").read_text(encoding="utf-8")
 SCENE_SEAMS = (ROOT / "src/lambo_scene_seams.cpp").read_text(encoding="utf-8")
 
 
@@ -28,10 +29,11 @@ class RainHookTests(unittest.TestCase):
         site = next(text for pc, text in scene_reference.SEAMS if pc == 0x8000E310)
         self.assertRegex(site, r"0x80098830\s*\)\s*&\s*4\b")
         self.assertRegex(site, r"\b0x800986E8\b")
-        self.assertRegex(SCENE_SOURCE, r"if \(object_flags & 4\) \{\s*lambo_scene_spray\(\(u16\)D_800986E8\);")
+        self.assertRegex(SCENE_SOURCE, r"if \(object_flags & 4\) \{\s*lambo_scene_spray\(\(u16\)row\);")
         self.assertEqual(SCENE_SOURCE.count("lambo_scene_spray("), 1)
-        self.assertRegex(SCENE_HEADER, r"#define object_flags\s+\(\*\(s16 \*\)0x80098830u\)")
-        self.assertRegex(SCENE_HEADER, r"#define D_800986E8\s+\(\*\(s16 \*\)0x800986e8u\)")
+        self.assertRegex(SCENE_HEADER, r"#define object_flags\s+scratch\b")
+        self.assertRegex(GLOBALS, r"#define scratch\s+S16_AT\(0x80098830u\)")
+        self.assertRegex(GLOBALS, r"#define row\s+S16_AT\(0x800986e8u\)")
         self.assertRegex(SCENE_SEAMS, r"lambo_rain_spray\(rdram, static_cast<uint16_t>\(ctx->r4\)\);")
         def word(pc):
             return struct.unpack_from(">I", self.rom, pc - 0x7FFFF400)[0]

@@ -7,8 +7,6 @@
  *   func_80082F90  runtime 0x80082390  reads the clock
  * Evidence and contracts: docs/device-code-source.md. */
 
-typedef unsigned long long u64;
-
 /* Register values of one video mode; only the second word matters here. */
 typedef struct {
     u32 type;
@@ -28,8 +26,6 @@ enum { CHANGE_MODE = 0x01, CHANGE_BLACK = 0x20 };
 
 /* The processor's cycle counter has 32 bits. The video thread adds what has
  * passed to the clock at each retrace and notes the counter. */
-#define clock_cycles (*(u64 *)0x8011eec0u)
-#define clock_last_count U32_AT(0x8011eec8u)
 
 u32 func_8007E0E0(void);                        /* interrupts off */
 void func_8007E100(u32 enable);                 /* and back */

@@ -6,7 +6,7 @@
  * Input runs inside the walk, before that item is drawn, so a press changes
  * the state every later item sees. Evidence: docs/native-options-menu.md. */
 
-static MenuS32 panel_center(void) {
+static s32 panel_center(void) {
     return menu_state.left + ((menu_state.right - menu_state.left) >> 1);
 }
 
@@ -19,7 +19,7 @@ static void update_selectable(void) {
     if (current()->availability >= 0) current()->availability = menu_state.item;
 }
 
-static void draw_button(MenuS32 width) {
+static void draw_button(s32 width) {
     update_selectable();
     func_8004A25C(native_options_word(current()->label), width, current()->x + panel_center(),
                   current()->y + menu_state.top, current()->availability);
@@ -33,23 +33,22 @@ static void draw_arrow(void) {
 
 static void draw_text(void) {
     if (current()->label == 0) {
-        MenuS16 value = current()->value ? *current()->value : 0;
+        s16 value = current()->value ? *current()->value : 0;
         func_8004AC90(native_options_word(current()->choice[0]), current()->choice[1],
                       current()->choice[2], current()->x + panel_center(),
                       current()->y + menu_state.top, value);
         return;
     }
     /* The ROM passes the number through the shared menu scratch halfword. */
-    extern volatile MenuS16 menu_button_scratch;
-    menu_button_scratch = *current()->value;
-    func_8004DB08(menu_button_scratch, 4, 1);
+    scratch = *current()->value;
+    write_number(scratch, 4, 1);
     func_8004AC90(0, 0, 0, current()->x + panel_center(),
                   current()->y + menu_state.top, -1);
 }
 
-static void emit(MenuU32 w0, MenuU32 w1) {
-    MenuGfx *command = menu_gfx;
-    menu_gfx = command + 1;
+static void emit(u32 w0, u32 w1) {
+    MenuGfx *const command = (MenuGfx *)display_list_cursor;
+    display_list_cursor = (u32)(command + 1);
     command->w0 = w0;
     command->w1 = w1;
 }

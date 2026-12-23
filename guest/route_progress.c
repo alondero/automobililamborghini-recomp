@@ -22,10 +22,9 @@
 #define NEAR_Z_SCALE F64_AT(0x8008dce0u)        /* 0.01 */
 
 /* A guest array for each player, from the first; 0 while the notice is free. */
-#define notice_blocked S16S(0x800987e8u)
 
 #define this_route part_index
-#define search_route D_8009870A
+#define search_route fourth_index
 #define found to_waypoint
 
 static s16 waypoint_after(s16 waypoint) {
@@ -61,7 +60,7 @@ static void warn_wrong_way(void) {
     racers[now_channel].wrong_way_delay = WRONG_WAY_REPEAT;
     notice[viewport_port + 1] = NOTICE_WRONG_WAY;
     notice_ticks[viewport_port + 1] = WRONG_WAY_TICKS;
-    func_80066F84(SOUND_WRONG_WAY, 0.5f, FULL_PITCH, CENTER_PAN, 0);
+    play_sound(SOUND_WRONG_WAY, 0.5f, FULL_PITCH, CENTER_PAN, 0);
 }
 
 /* Racing the right way: the event counts only at the furthest waypoint so far. */
@@ -111,7 +110,7 @@ static void update_tunnel(void) {
     const s16 here = waypoints[from_waypoint].event, ahead = waypoints[to_waypoint].event;
     if (here == EVENT_TUNNEL_IN || ahead == EVENT_TUNNEL_OUT) racer->in_tunnel = 1;
     if (ahead == EVENT_TUNNEL_IN || here == EVENT_TUNNEL_OUT) racer->in_tunnel = 0;
-    vehicles[now_vehicle].field_b6 = (s16)(player_count < 3 ? racer->in_tunnel : racer->in_tunnel + 2);
+    vehicles[now_vehicle].light = (s16)(player_count < 3 ? racer->in_tunnel : racer->in_tunnel + 2);
 }
 
 static void measure_progress(void) {
@@ -119,7 +118,7 @@ static void measure_progress(void) {
     const Vehicle *vehicle = &vehicles[now_vehicle];
     tangent_x = waypoints[to_waypoint].x - waypoints[reverse_waypoint].x;
     tangent_z = waypoints[to_waypoint].z - waypoints[reverse_waypoint].z;
-    work = 1.0f / func_80075720(tangent_x * tangent_x + tangent_z * tangent_z);
+    work = 1.0f / square_root(tangent_x * tangent_x + tangent_z * tangent_z);
     tangent_x = tangent_x * work;
     tangent_z = tangent_z * work;
     local_x = (f32)((f64)vehicle->position_x * OFFSET_X_SCALE - (f64)waypoints[from_waypoint].x);
@@ -129,7 +128,7 @@ static void measure_progress(void) {
 
     tangent_x = waypoints[to_waypoint].x - waypoints[from_waypoint].x;
     tangent_z = waypoints[to_waypoint].z - waypoints[from_waypoint].z;
-    work = func_80075720(tangent_x * tangent_x + tangent_z * tangent_z);
+    work = square_root(tangent_x * tangent_x + tangent_z * tangent_z);
     counter = (s16)(routes[this_route].last - routes[this_route].first + 1);
     reach = (f32)routes[this_route].length_percent / (f32)counter;
     work = racer->along / work;
@@ -143,7 +142,7 @@ static void measure_progress(void) {
 static void test_pit_waypoint(void) {
     local_x = near_x - waypoints[from_waypoint].x;
     local_z = near_z - waypoints[from_waypoint].z;
-    work = func_80075720(local_x * local_x + local_z * local_z);
+    work = square_root(local_x * local_x + local_z * local_z);
     if ((f64)work < (f64)waypoints[from_waypoint].width * 0.5 + 4.0 && work < work_b) {
         work_b = work;
         found = from_waypoint;
@@ -167,7 +166,7 @@ static void find_pit_route(void) {
     near_z = (f32)((f64)vehicles[now_vehicle].position_z * NEAR_Z_SCALE);
     delta_x = near_x - waypoints[from_waypoint].x;
     delta_z = near_z - waypoints[from_waypoint].z;
-    reach = func_80075720(delta_x * delta_x + delta_z * delta_z);
+    reach = square_root(delta_x * delta_x + delta_z * delta_z);
     if (!(vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL)) return;
     if (!((f64)waypoints[from_waypoint].width * 0.5 + 8.0 < (f64)reach)) return;
 

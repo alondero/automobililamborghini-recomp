@@ -6,9 +6,6 @@
  * a number is a pair of registers, so division is written out. Evidence:
  * docs/math-library-source.md. */
 
-typedef signed long long s64;
-typedef unsigned long long u64;
-
 #define WIDE __attribute__((noinline, section(".recomp_patch")))
 
 typedef struct { u64 quotient, remainder; } Division;

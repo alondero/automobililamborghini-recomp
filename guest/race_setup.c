@@ -10,14 +10,7 @@
 
 /* Rules chosen in the menus; four rounds for a championship. */
 #define chosen_difficulty S16_AT(0x800ce7a4u)
-#define chosen_circuit S16S(0x800ce6c0u)
-#define chosen_laps S16S(0x800ce6e0u)
-#define chosen_reversed S16S(0x800ce700u)
-#define chosen_pit_stops S16S(0x800ce720u)
-#define chosen_models S16S(0x800ce7e8u)
 #define chosen_manual_gearbox S16S(0x800ce7f8u)
-#define computer_models S16S(0x80901000u)       /* relocated from 0x80098228 */
-#define championship_points S16S(0x80901200u)   /* relocated from 0x800CE740 */
 #define CHANNEL_ENTRIES 17                      /* the port's 16 cars, 1-based */
 
 #define arcade_start_time(circuit, column) \
@@ -31,12 +24,10 @@
 #define TRIAL_TIMES_NOVICE 0x800a4616u
 #define TRIAL_TIMES_EXPERT 0x800a471eu
 #define time_to_beat ((RaceTime *)0x80098838u)
-#define ticks_to_beat S32_AT(0x80098844u)
 
 /* Circuit data loaded from ROM, and the header at its start. */
 #define TRACK_DATA 0x80251800u
 #define TRACK_TEXTURES 0x80305800u
-#define track_header U32_AT(0x80098238u)
 #define track_rom(circuit) S32_AT(0x80088dc0u + (u32)((s32)(circuit) * 8))
 #define texture_rom(circuit) S32_AT(0x80088df0u + (u32)((s32)(circuit) * 8))
 typedef struct {
@@ -83,17 +74,11 @@ _Static_assert(sizeof(ModelDescriptor) == 0x18, "ModelDescriptor stride");
 #define model_descriptors ((ModelDescriptor *)0x8013d490u)
 
 /* Music. */
-#define music_track S16_AT(0x800a2be4u)
-#define music_setting S16_AT(0x800a2be0u)       /* percent */
 #define music_of_circuit S16S(0x80088e4cu)
 #define music_rom(track) S32_AT(0x80088e20u + (u32)((s32)(track) * 4))
-#define music_volume S16S(0x80088e3cu)
 
-#define television_type S32_AT(0x80000300u)
-#define last_object S16_AT(0x800b6782u)         /* set by both object spawners */
 #define default_distance(view, column) \
     S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
-#define sky_record_index S16_AT(0x800a2fa0u)
 
 /* Constants stay at their ROM addresses, one for each use. */
 #define MUSIC_PERCENT F64_AT(0x8008d720u)       /* 0.01 */
@@ -141,14 +126,14 @@ static void apply_arcade_rules(void) {
     pit_stops_enabled = 0;
     lap_count = 4;
     set_field_size();
-    D_8009870A = (s16)(race_difficulty * 2 + race_reversed);
+    fourth_index = (s16)(race_difficulty * 2 + race_reversed);
     if (race_round == 0) {
-        arcade_time = arcade_start_time(race_circuit, D_8009870A);
+        arcade_time = arcade_start_time(race_circuit, fourth_index);
         func_8000637C();
     } else {
         /* Later rounds carry over the time left. */
-        arcade_time = (s16)(arcade_lap_award(race_circuit, D_8009870A) + arcade_time_left +
-                            arcade_start_time(race_circuit, D_8009870A));
+        arcade_time = (s16)(arcade_lap_award(race_circuit, fourth_index) + arcade_time_left +
+                            arcade_start_time(race_circuit, fourth_index));
     }
 }
 
@@ -180,7 +165,7 @@ static void apply_championship_rules(void) {
     if (race_round != 1) return;
     counter = 1;
     do {
-        championship_points[counter] = 0;
+        standing_points[counter] = 0;
         counter += 1;
     } while (counter < CHANNEL_ENTRIES);
     func_8000637C();
@@ -199,7 +184,7 @@ static void find_time_to_beat(void) {
     if (race_mode != MODE_TIME_TRIAL) table = race_difficulty == 0 ? RACE_TIMES_NOVICE : RACE_TIMES_EXPERT;
     else table = race_difficulty == 0 ? TRIAL_TIMES_NOVICE : TRIAL_TIMES_EXPERT;
     *time_to_beat = *(RaceTime *)(table + (u32)(race_reversed * 0x30 + race_circuit * 8));
-    ticks_to_beat = time_to_beat->field[1] * 3600 + time_to_beat->field[2] * 60 + time_to_beat->field[3];
+    best_lap_ticks = time_to_beat->field[1] * 3600 + time_to_beat->field[2] * 60 + time_to_beat->field[3];
 }
 
 static void load_circuit(void) {
@@ -215,27 +200,27 @@ static void start_music(void) {
     music_track = music_of_circuit[race_circuit];
     func_800674C0(music_rom(music_track), 0x34cc60, 0x34f980);
     if (race_mode != MODE_DEMO) {
-        scratch = (s16)(s32)((f64)(f32)music_volume[music_track] *
-                             ((f64)(f32)music_setting * MUSIC_PERCENT));
+        scratch = (s16)(s32)((f64)(f32)track_volume[music_track] *
+                             ((f64)(f32)music_volume * MUSIC_PERCENT));
     } else {
-        scratch = (s16)(s32)((f64)(f32)music_volume[music_track] * DEMO_MUSIC);
+        scratch = (s16)(s32)((f64)(f32)track_volume[music_track] * DEMO_MUSIC);
     }
     func_80067658(scratch);
     if (player_count >= 3 || scratch == 0) func_800676B4();
 }
 
 static void reset_controllers(void) {
-    S16_AT(0x800a2d08u) = 0;
-    S16_AT(0x800a2d04u) = 24;
-    S16_AT(0x800a2d06u) = 0;
+    fade_level = 0;
+    fade_step = 24;
+    fade_delay = 0;
     counter = 0;
     do {
-        S16S(0x800a39f8u)[counter] = 0;
-        S16S(0x800a3a00u)[counter] = S16S(0x800a39f8u)[counter];
-        S16S(0x800a3a08u)[counter] = S16S(0x800a3a00u)[counter];
+        consumed_buttons(counter) = 0;
+        pressed_buttons(counter) = consumed_buttons(counter);
+        menu_repeat(counter) = (s16)pressed_buttons(counter);
         counter += 1;
     } while (counter < 4);
-    S16_AT(0x800a3a28u) = 0;
+    shared_pads = 0;
     pause_menu = 0;
 }
 
@@ -260,7 +245,7 @@ static void reset_displays(void) {
         notice_ticks[counter + 1] = 60;
         S16S(0x800986e0u)[counter] = 0;
         S16S(0x80098700u)[counter] = 0;
-        S16S(0x800987e8u)[counter] = 0;
+        notice_blocked[counter] = 0;
         S16S(0x8009876eu)[counter * 4] = 0;
         S16S(0x8009876cu)[counter * 4] = 0;
         S16S(0x8009876au)[counter * 4] = 0;
@@ -284,11 +269,11 @@ static void reset_cameras(void) {
         camera_y[counter] = line->y + MENU_CAMERA_HEIGHT;
         camera_z[counter] = line->z;
         angle = (f32)((f64)(line->heading + 90) * MENU_CAMERA_RADIANS);
-        sine = func_80075730(angle);
-        cosine = func_800758F0(angle);
-        target_x[counter] = camera_x[counter] + MENU_TARGET_X * sine;
-        target_y[counter] = camera_y[counter] - MENU_TARGET_DROP;
-        target_z[counter] = camera_z[counter] + MENU_TARGET_Z * cosine;
+        sine = sine_of(angle);
+        cosine = cosine_of(angle);
+        camera_target_x[counter] = camera_x[counter] + MENU_TARGET_X * sine;
+        camera_target_y[counter] = camera_y[counter] - MENU_TARGET_DROP;
+        camera_target_z[counter] = camera_z[counter] + MENU_TARGET_Z * cosine;
         camera_distance[counter] = (u16)scratch;
         camera_heading[counter] = 0;
         camera_course_x[counter] = 1.0f;
@@ -304,18 +289,18 @@ static void reset_cameras(void) {
 static void set_sky(void) {
     const SkyRecord *sky;
 
-    sky_record_index = player_count < 3 ? 0 : 2;
-    sky = &sky_records[sky_record_index];
+    cached_light = player_count < 3 ? 0 : 2;
+    sky = &sky_records[cached_light];
     F32_AT(0x800a2fa8u) = (f32)sky->field_08;
     F32_AT(0x800a2facu) = (f32)sky->field_0a;
     F32_AT(0x800a2fb0u) = sky->field_00;
     F32_AT(0x800a2fb4u) = sky->field_04;
     S16_AT(0x800a2fb8u) = sky->field_0c;
-    S16_AT(0x800a39c0u) = sky->field_0e;
-    S16_AT(0x800a39c2u) = sky->field_10;
-    U8_AT(0x800a39c4u) = sky->field_12;
-    U8_AT(0x800a39c5u) = sky->field_13;
-    U8_AT(0x800a39c6u) = sky->field_14;
+    fog_near = sky->field_0e;
+    fog_far = sky->field_10;
+    fog_red = sky->field_12;
+    fog_green = sky->field_13;
+    fog_blue = sky->field_14;
 }
 
 /* The track itself is object channel 0. */
@@ -334,7 +319,7 @@ static void add_track(void) {
 
 static void reset_racers(void) {
     S16_AT(0x80098ef4u) = 0;
-    S16_AT(0x80098732u) = 0;
+    index_b = 0;
     S16_AT(0x80098f00u) = 0;
     S16_AT(0x80098efeu) = 0;
     S16_AT(0x80098efcu) = 0;
@@ -450,8 +435,8 @@ static void add_entrant(s16 entrant) {
     near_y = (f32)start->y;
     near_z = (f32)start->z;
     camera_heading[now_channel] = (s16)start->heading;
-    camera_course_x[now_channel] = func_80075730(angle);
-    camera_course_z[now_channel] = func_800758F0(angle);
+    camera_course_x[now_channel] = sine_of(angle);
+    camera_course_z[now_channel] = cosine_of(angle);
     if (entrant < player_count) add_player(entrant);
     else add_computer_car(entrant);
 
@@ -545,5 +530,5 @@ void boot_pad_apply_calibration(void) {
     fill_grid();
     add_triggers();
     add_scenery();
-    func_80066F84(1, 0.5f, 0x4002, CENTER_PAN, 0);
+    play_sound(1, 0.5f, 0x4002, CENTER_PAN, 0);
 }

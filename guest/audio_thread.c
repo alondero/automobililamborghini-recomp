@@ -130,7 +130,7 @@ _Static_assert(sizeof(Page) == 0x14, "Page stride");
 #define NAME_COMMANDS 0x8008e978u
 #define NAME_TASK 0x8008e98cu
 #define NAME_SAMPLES 0x8008e9a0u
-u32 func_800768B0(u32 source_name, s32 source_line, u32 heap, s32 count, s32 size);
+u32 pool_allocate(u32 source_name, s32 source_line, u32 heap, s32 count, s32 size);
 
 void func_80074B40(u32 scheduler_address, u32 *client, u32 queue);      /* asks for retrace messages */
 void func_80079890(Page *page);                 /* takes a page out of its list */
@@ -176,9 +176,9 @@ static void make_pages(u32 heap) {
     pages[0].next = 0;
     for (i = 0; i < PAGES - 1; ++i) {
         func_800798C0(&pages[i + 1], &pages[i]);
-        pages[i].memory = func_800768B0(NAME_PAGE, 162, heap, 1, PAGE_SIZE);
+        pages[i].memory = pool_allocate(NAME_PAGE, 162, heap, 1, PAGE_SIZE);
     }
-    pages[i].memory = func_800768B0(NAME_LAST_PAGE, 165, heap, 1, PAGE_SIZE);
+    pages[i].memory = pool_allocate(NAME_LAST_PAGE, 165, heap, 1, PAGE_SIZE);
 }
 
 ENTRY void func_80067770(u32 scheduler_address, u32 queue, SynthesizerSetup *synthesizer, s32 priority,
@@ -193,13 +193,13 @@ ENTRY void func_80067770(u32 scheduler_address, u32 queue, SynthesizerSetup *syn
     make_pages(synthesizer->heap);
 
     for (s32 i = 0; i < 2; ++i)
-        command_list(i) = func_800768B0(NAME_COMMANDS, 169, synthesizer->heap, 1, frame->command_limit << 3);
+        command_list(i) = pool_allocate(NAME_COMMANDS, 169, synthesizer->heap, 1, frame->command_limit << 3);
     commands_max = frame->command_limit;
     for (s32 i = 0; i < AUDIO_TASKS; ++i) {
-        audio_tasks[i] = (AudioTask *)func_800768B0(NAME_TASK, 177, synthesizer->heap, 1, sizeof(AudioTask));
+        audio_tasks[i] = (AudioTask *)pool_allocate(NAME_TASK, 177, synthesizer->heap, 1, sizeof(AudioTask));
         audio_tasks[i]->done.kind = 2;
         audio_tasks[i]->done.task = audio_tasks[i];
-        audio_tasks[i]->samples = func_800768B0(NAME_SAMPLES, 180, synthesizer->heap, 1, most_samples << 2);
+        audio_tasks[i]->samples = pool_allocate(NAME_SAMPLES, 180, synthesizer->heap, 1, most_samples << 2);
     }
 
     osCreateMesgQueue_recomp(DONE_QUEUE, DONE_MESSAGES, 8);

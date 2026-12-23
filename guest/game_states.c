@@ -7,14 +7,9 @@
  * display list and submits the graphics task.
  * Evidence and contracts: docs/game-states-source.md. */
 
-#define game_state S16_AT(0x800ce6acu)
-#define music_volume S16_AT(0x800a2be0u)            /* from the options */
-#define song S16_AT(0x800a2be4u)
+#define song music_track
 #define song_source(index) U32_AT(0x80088e20u + (u32)((s32)(index) * 4))
 #define song_level(index) S16_AT(0x80088e3cu + (u32)((s32)(index) * 2))
-#define fade_step S16_AT(0x800a2d04u)
-#define fade_delay S16_AT(0x800a2d06u)
-#define fade_level S16_AT(0x800a2d08u)              /* 0 is black, 255 is clear */
 #define VOLUME_SCALE_5 F64_AT(0x8008d650u)          /* 0.01 */
 #define VOLUME_SCALE_9 F64_AT(0x8008d658u)          /* 0.01 */
 #define VOLUME_SCALE_11 F64_AT(0x8008d660u)         /* 0.01 */

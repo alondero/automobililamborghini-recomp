@@ -47,7 +47,7 @@ s32 func_8005FB34(s32 car, s32 count, s32 kind);
 void func_80060464(void);
 s32 func_80064980(const Flat *first_corner, const Flat *second_corner, Flat *point, s32 *second_strikes);
 
-static f32 square_root(f32 value) {
+static f32 sqrt_inline(f32 value) {
     f32 root;
     __asm__("sqrt.s %0, %1" : "=f"(root) : "f"(value));
     return root;
@@ -74,7 +74,7 @@ void func_8005E660(void) {
  * backwards, whichever is nearer. When the hit turned the car the other way, it
  * goes that way round and ends up facing the opposite direction. */
 static f32 turn_to_course(s32 car, f32 z, f32 x) {
-    if (!(SLOWEST < (f64)square_root(z * z + x * x))) return 0.0f;
+    if (!(SLOWEST < (f64)sqrt_inline(z * z + x * x))) return 0.0f;
     f32 course = func_80064FA8(x, z);
     f32 heading = bodies[car].heading;
     func_8005F81C(&heading, bodies[car].forwards);

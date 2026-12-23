@@ -119,10 +119,10 @@ typedef struct {
 enum { SMALL_ROOM = 1, BIG_ROOM = 2, CHORUS = 3, FLANGE = 4, ECHO = 5, OWN = 6 };
 #define SETUP_AT(address) ((const EffectSetup *)(address))
 
-void *func_800768B0(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
+void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
 u32 func_80079950(const void *address);                                                 /* physical address */
 void func_80086A10(Stage *stage, Run *run, Set *set, s32 kind);                         /* new stage */
-#define now_sample_rate S32_AT(U32_AT(0x8008d0f0u) + 0x44)
+#define now_sample_rate S32_AT(mixer_address + 0x44)
 
 /* Fills in a low-pass filter from its cutoff. */
 SYNTH void func_80080C40(LowPass *filter) {
@@ -174,16 +174,16 @@ static void new_tap(Tap *tap, const TapSetup *setup, s32 sample_rate, void *pool
         tap->chorus_phase = 1.0f;
         tap->chorus_offset = 0;
         tap->chorus_depth = chorus_depth(setup->chorus_depth, DEPTH_UNIT, tap);
-        tap->resampler = func_800768B0(0, 0, pool, 1, sizeof(ChorusResampler));
-        tap->resampler->state = func_800768B0(0, 0, pool, 1, STATE_BYTES);
+        tap->resampler = pool_allocate(0, 0, pool, 1, sizeof(ChorusResampler));
+        tap->resampler->state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
         tap->resampler->fraction = 0.0f;
         tap->resampler->fresh = 1;
     } else {
         tap->resampler = 0;
     }
     if (setup->cutoff) {
-        tap->low_pass = func_800768B0(0, 0, pool, 1, sizeof(LowPass));
-        tap->low_pass->state = func_800768B0(0, 0, pool, 1, FILTER_STATE_BYTES);
+        tap->low_pass = pool_allocate(0, 0, pool, 1, sizeof(LowPass));
+        tap->low_pass->state = pool_allocate(0, 0, pool, 1, FILTER_STATE_BYTES);
         tap->low_pass->cutoff = (s16)setup->cutoff;
         func_80080C40(tap->low_pass);
     } else {
@@ -198,8 +198,8 @@ SYNTH void func_80080CE0(Effect *effect, const Settings *settings, void *pool) {
     const EffectSetup *setup = effect_setup(settings);
     effect->tap_count = (u8)setup->tap_count;
     effect->length = (u32)setup->length;
-    effect->taps = func_800768B0(0, 0, pool, setup->tap_count & 0xff, sizeof(Tap));
-    effect->line = func_800768B0(0, 0, pool, (s32)effect->length, sizeof(s16));
+    effect->taps = pool_allocate(0, 0, pool, setup->tap_count & 0xff, sizeof(Tap));
+    effect->line = pool_allocate(0, 0, pool, (s32)effect->length, sizeof(s16));
     effect->now = effect->line;
     /* A line of 65536 samples or more never ends this loop. */
     for (u16 i = 0; i < effect->length; ++i) effect->line[i] = 0;

@@ -7,15 +7,14 @@
  *
  * Guest patch data is not in a save state. Nothing here may hold state: every
  * record below is rebuilt from the host and menu_state before each use. */
-extern MenuS32 lambo_option_value(MenuS32 option);
-extern MenuS32 lambo_option_available(MenuS32 option);
-extern void lambo_option_step(MenuS32 option, MenuS32 direction);
-extern void func_800383A8(MenuS32 screen); /* open a screen, recording Back */
-extern void func_800454DC(const void *image, MenuS32 x, MenuS32 y, MenuS32 unknown_3,
-                          MenuS32 unknown_4, MenuS32 width, MenuS32 height, MenuS32 unknown_7);
+extern s32 lambo_option_value(s32 option);
+extern s32 lambo_option_available(s32 option);
+extern void lambo_option_step(s32 option, s32 direction);
+extern void func_800454DC(const void *image, s32 x, s32 y, s32 unknown_3,
+                          s32 unknown_4, s32 width, s32 height, s32 unknown_7);
 extern void func_800486D8(void); /* panel frame and title */
-extern void func_80049024(MenuS32 left, MenuS32 top, MenuS32 right, MenuS32 bottom);
-extern const MenuU8 menu_options_logo[];
+extern void func_80049024(s32 left, s32 top, s32 right, s32 bottom);
+extern const u8 menu_options_logo[];
 
 /* ROM words this menu reuses. */
 enum { WORD_SPARE = 72, WORD_TITLES = 72, WORD_CONTROLLERS = 36, WORD_DONE = 29,
@@ -28,7 +27,7 @@ enum { PORT_WORD = 0x400 };
 enum { ROW_CHOICE, ROW_NUMBER, ROW_SIGNED };
 typedef struct {
     const char *label;
-    MenuS16 option, style;
+    s16 option, style;
     const char *const *choices;
 } Row;
 /* The most rows that fit above DONE. It also sizes the scratch below. */
@@ -102,13 +101,13 @@ static const Page pages[NATIVE_SCREEN_COUNT] = {
  * Kept in .data because the patch image must have no .bss. */
 #define SCRATCH __attribute__((section(".data")))
 static SCRATCH MenuItem items[PAGE_ITEMS];
-static SCRATCH MenuS16 item_options[PAGE_ITEMS];
+static SCRATCH s16 item_options[PAGE_ITEMS];
 static SCRATCH const char *texts[PAGE_ROWS * 2];
 static SCRATCH char numbers[PAGE_ROWS][8];
-static SCRATCH MenuS16 item_count, text_count, word_borrowed;
+static SCRATCH s16 item_count, text_count, word_borrowed;
 static SCRATCH const char *spare_word;
 
-static MenuItem *add_item(MenuS32 kind, MenuS32 x, MenuS32 y, void (*activate)(void), MenuS32 option) {
+static MenuItem *add_item(s32 kind, s32 x, s32 y, void (*activate)(void), s32 option) {
     MenuItem *item = &items[item_count];
     item_options[item_count++] = option;
     item->kind = kind;
@@ -117,30 +116,30 @@ static MenuItem *add_item(MenuS32 kind, MenuS32 x, MenuS32 y, void (*activate)(v
     item->value = 0;
     item->x = x;
     item->y = y;
-    for (MenuS32 i = 0; i < 4; ++i) item->neighbor[i] = -1;
+    for (s32 i = 0; i < 4; ++i) item->neighbor[i] = -1;
     item->label = 0;
-    for (MenuS32 i = 0; i < 3; ++i) item->choice[i] = 0;
+    for (s32 i = 0; i < 3; ++i) item->choice[i] = 0;
     return item;
 }
 
-static MenuS16 add_text(const char *text) {
+static s16 add_text(const char *text) {
     texts[text_count] = text;
     return PORT_WORD + text_count++;
 }
 
-static MenuItem *add_plate(const char *text, MenuS32 x, MenuS32 y) {
+static MenuItem *add_plate(const char *text, s32 x, s32 y) {
     MenuItem *item = add_item(MENU_ITEM_TEXT, x, y, 0, -1);
     item->choice[0] = add_text(text);
     return item;
 }
 
-static const char *format_number(char *out, MenuS32 value, MenuS32 style) {
+static const char *format_number(char *out, s32 value, s32 style) {
     char *cursor = out;
-    MenuU32 magnitude = value < 0 ? -(MenuU32)value : (MenuU32)value;
+    u32 magnitude = value < 0 ? -(u32)value : (u32)value;
     if (magnitude > 9999) magnitude = 9999;
     if (value < 0) *cursor++ = '-';
     else if (style == ROW_SIGNED && value > 0) *cursor++ = '+';
-    MenuU32 unit = 1;
+    u32 unit = 1;
     while (magnitude / unit >= 10) unit *= 10;
     for (; unit; unit /= 10) *cursor++ = (char)('0' + magnitude / unit % 10);
     *cursor = 0;
@@ -152,14 +151,14 @@ static void step_row(void) {
                       menu_state.items[menu_state.item].kind == MENU_ITEM_LEFT ? -1 : 1);
 }
 
-static void open_display(void) { func_800383A8(NATIVE_SCREEN_FIRST); }
-static void open_graphics(void) { func_800383A8(NATIVE_SCREEN_FIRST + 1); }
-static void open_scenery(void) { func_800383A8(NATIVE_SCREEN_FIRST + 2); }
-static void open_view(void) { func_800383A8(NATIVE_SCREEN_FIRST + 3); }
-static void open_gameplay(void) { func_800383A8(NATIVE_SCREEN_FIRST + 4); }
+static void open_display(void) { change_screen(NATIVE_SCREEN_FIRST); }
+static void open_graphics(void) { change_screen(NATIVE_SCREEN_FIRST + 1); }
+static void open_scenery(void) { change_screen(NATIVE_SCREEN_FIRST + 2); }
+static void open_view(void) { change_screen(NATIVE_SCREEN_FIRST + 3); }
+static void open_gameplay(void) { change_screen(NATIVE_SCREEN_FIRST + 4); }
 
 /* DONE is item 0, so a screen opens with it selected as the ROM's do. */
-static void begin(MenuS32 done_y) {
+static void begin(s32 done_y) {
     item_count = 0;
     text_count = 0;
     add_item(MENU_ITEM_BUTTON, 0, done_y, ROM_DONE, -1)->label = WORD_DONE;
@@ -171,7 +170,7 @@ static void begin(MenuS32 done_y) {
     menu_state.bottom = 226;
 }
 
-static void link_vertical(MenuS32 upper, MenuS32 lower) {
+static void link_vertical(s32 upper, s32 lower) {
     items[upper].neighbor[1] = lower;
     items[lower].neighbor[0] = upper;
 }
@@ -180,7 +179,7 @@ static void build_options(void) {
     static const struct {
         void (*activate)(void);
         const char *text;
-        MenuS32 word;
+        s32 word;
     } links[8] = {
         {ROM_CALLBACK(0x8003eb78), 0, WORD_GAME}, {open_display, "DISPLAY", 0},
         {ROM_CALLBACK(0x8003ebc8), 0, WORD_CONTROLLERS}, {open_graphics, "GRAPHICS", 0},
@@ -188,7 +187,7 @@ static void build_options(void) {
         {open_gameplay, "GAMEPLAY", 0}, {open_view, "VIEW", 0},
     };
     begin(144);
-    for (MenuS32 i = 0; i < 8; ++i) {
+    for (s32 i = 0; i < 8; ++i) {
         MenuItem *item = add_item(MENU_ITEM_BUTTON, i & 1 ? 48 : -48, 46 + (i >> 1) * 24,
                                   links[i].activate, -1);
         item->label = links[i].text ? add_text(links[i].text) : links[i].word;
@@ -201,44 +200,44 @@ static void build_options(void) {
     items[0].neighbor[1] = 1;
 }
 
-static MenuS32 count_rows(const Page *page) {
-    MenuS32 rows = 0;
+static s32 count_rows(const Page *page) {
+    s32 rows = 0;
     while (rows < PAGE_ROWS && page->rows[rows].label) ++rows;
     return rows;
 }
 
 static void build_page(const Page *page) {
-    MenuS32 rows = count_rows(page);
+    s32 rows = count_rows(page);
     begin(48 + rows * 24);
-    MenuS32 above = 0; /* DONE, so the first row wraps up to it */
-    for (MenuS32 i = 0; i < rows; ++i) {
-        const Row *row = &page->rows[i];
-        MenuS32 y = 48 + i * 24, first;
-        MenuS32 value = lambo_option_value(row->option);
-        MenuS16 availability = lambo_option_available(row->option) ? 0 : -1;
-        if (row->style == ROW_CHOICE) {
+    s32 above = 0; /* DONE, so the first row wraps up to it */
+    for (s32 i = 0; i < rows; ++i) {
+        const Row *option_row = &page->rows[i];
+        s32 y = 48 + i * 24, first;
+        s32 value = lambo_option_value(option_row->option);
+        s16 availability = lambo_option_available(option_row->option) ? 0 : -1;
+        if (option_row->style == ROW_CHOICE) {
             first = item_count;
-            MenuItem *item = add_item(MENU_ITEM_BUTTON, -48, y, step_row, row->option);
-            item->label = add_text(row->label);
+            MenuItem *item = add_item(MENU_ITEM_BUTTON, -48, y, step_row, option_row->option);
+            item->label = add_text(option_row->label);
             item->availability = availability;
-            add_plate(row->choices[value], 48, y);
+            add_plate(option_row->choices[value], 48, y);
         } else {
             /* The arrows sit on the value plate, so it is drawn first. */
-            add_plate(format_number(numbers[i], value, row->style), 48, y);
+            add_plate(format_number(numbers[i], value, option_row->style), 48, y);
             first = item_count;
-            for (MenuS32 side = 0; side < 2; ++side) {
+            for (s32 side = 0; side < 2; ++side) {
                 MenuItem *item = add_item(side ? MENU_ITEM_RIGHT : MENU_ITEM_LEFT,
-                                          side ? 75 : 21, y, step_row, row->option);
+                                          side ? 75 : 21, y, step_row, option_row->option);
                 item->availability = availability;
                 item->neighbor[side ? 2 : 3] = first + !side;
             }
-            add_plate(row->label, -48, y);
+            add_plate(option_row->label, -48, y);
         }
         link_vertical(above, first);
-        if (row->style != ROW_CHOICE) items[first + 1].neighbor[0] = above;
+        if (option_row->style != ROW_CHOICE) items[first + 1].neighbor[0] = above;
         if (items[above].kind == MENU_ITEM_LEFT) {
             items[above + 1].neighbor[1] = first;
-            if (row->style != ROW_CHOICE) {
+            if (option_row->style != ROW_CHOICE) {
                 /* Stacked arrow rows keep the player's side. */
                 items[above + 1].neighbor[1] = first + 1;
                 items[first + 1].neighbor[0] = above + 1;
@@ -252,7 +251,7 @@ static void build_page(const Page *page) {
 }
 
 /* Item list for a port-owned screen, or null for a ROM screen. */
-MenuItem *native_options_items(MenuS32 screen) {
+MenuItem *native_options_items(s32 screen) {
     if (screen == NATIVE_SCREEN_OPTIONS) build_options();
     else if (native_options_screen(screen)) build_page(&pages[screen - NATIVE_SCREEN_FIRST]);
     else return 0;
@@ -262,7 +261,7 @@ MenuItem *native_options_items(MenuS32 screen) {
 
 /* The ROM's plates take an index into menu_words. A port string is lent the
  * empty word 72, which no ROM item uses, for the duration of the walk. */
-MenuS32 native_options_word(MenuS32 word) {
+s32 native_options_word(s32 word) {
     if (word < PORT_WORD) return word;
     if (!word_borrowed) spare_word = menu_words[WORD_SPARE];
     word_borrowed = 1;
@@ -276,7 +275,7 @@ void native_options_release_words(void) {
 }
 
 /* Left or right on a choice row. Returns whether the press was used. */
-MenuS32 native_options_adjust(MenuS32 direction) {
+s32 native_options_adjust(s32 direction) {
     if (!native_options_screen(menu_state.screen) || direction < 2 ||
         menu_state.items[menu_state.item].kind != MENU_ITEM_BUTTON ||
         item_options[menu_state.item] < 0) return 0;
@@ -286,8 +285,8 @@ MenuS32 native_options_adjust(MenuS32 direction) {
 
 /* Called before the ROM's screen switch, which has no case for these ids.
  * Repeats the ROM's OPTIONS case. Returns whether the screen was drawn. */
-MenuS32 native_options_frame(void) {
-    MenuS32 screen = menu_state.screen;
+s32 native_options_frame(void) {
+    s32 screen = menu_state.screen;
     if (!native_options_screen(screen)) return 0;
     const Page *page = &pages[screen - NATIVE_SCREEN_FIRST];
     /* A full page reaches the logo, so leave it out as the ROM's CAR and

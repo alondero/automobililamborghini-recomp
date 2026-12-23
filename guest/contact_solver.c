@@ -52,7 +52,7 @@ void func_80063950(f32 *matrix, f32 *values, s32 count);                        
 void func_80064294(f32 *matrix, f32 *values, s32 count, f32 *result);
 void func_8005ED04(s32 count, s32 contact_total, s32 *cars, f32 *z, f32 *x, s32 held_contact);
 
-static f32 square_root(f32 value) {
+static f32 sqrt_inline(f32 value) {
     f32 root;
     __asm__("sqrt.s %0, %1" : "=f"(root) : "f"(value));
     return root;
@@ -231,7 +231,7 @@ static void solve_group(s32 index) {
     for (s32 i = 0; i < count; ++i) share[i] /= most;
     /* The original compares here where a limit looks intended: the step is
      * either 0 or the whole limit. */
-    const f32 step = GROUP_START < (f64)square_root(most) * GROUP_SCALE ? GROUP_STEP : 0.0f;
+    const f32 step = GROUP_START < (f64)sqrt_inline(most) * GROUP_SCALE ? GROUP_STEP : 0.0f;
     for (s32 i = 0; i < count; ++i) {
         Body *const body = &bodies[group[i]];
         if ((f64)body->shift.y == MOVED_MARK) {

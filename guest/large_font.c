@@ -1,12 +1,11 @@
 #include "display_list.h"
 
-/* Recovered USA large font, func_8004C070, runtime 0x8004B470..0x8004C0B4
+/* Recovered USA large font, draw_large_text, runtime 0x8004B470..0x8004C0B4
  * (ROM 0x4C070..0x4CCB4). Draws a centred string at any scale, for the race
  * places, the banners and the countdown. It walks the character set and draws
  * every use of a character together, so each picture is loaded once.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define glyph_left S16S(0x8016f650u)            /* by place in the string */
 #define letter_width ((const s16 *)0x8015da20u) /* 'A' to '[' */
 #define glyph_pictures 0x8014a820u              /* 24 by 24, 32 bits: 'A' to ']', then '1' */
 #define PICTURE_BYTES 0x900
@@ -14,8 +13,8 @@
 #define DIGITS 10
 
 #define next_char row
-#define glyph_loaded D_8009870A
-#define glyph_shade U16_AT(0x80098696u)
+#define glyph_loaded fourth_index
+#define glyph_shade unsigned_index
 #define picture_offset scratch_word
 
 #define DIGIT_WIDTH 16.0f

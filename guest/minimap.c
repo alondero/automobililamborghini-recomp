@@ -24,10 +24,9 @@
 #define square_green ((const u8 *)0x80166f60u)
 #define square_blue ((const u8 *)0x80166f68u)
 
-#define frame_buffer S16_AT(0x8008c184u)
 #define FIRST_COMPUTER_CHANNEL 5
-#define square_x S16_AT(0x800987a0u)
-#define square_y S16_AT(0x800987e0u)
+#define square_x corner_a
+#define square_y corner_b
 #define MAP_SCALE_X F64_AT(0x8008e5c0u)         /* 0.061 pixels to a world unit */
 #define MAP_SCALE_Z F64_AT(0x8008e5c8u)         /* 0.061 */
 
@@ -103,7 +102,7 @@ static void draw_rectangle(s32 left, s32 top, s32 right, s32 bottom, u32 tile, u
 
 /* The leader's square flashes white on every other frame. */
 static u32 square_color(void) {
-    if (racers[counter + 1].rank == 1 && frame_buffer == 0) return WHITE;
+    if (racers[counter + 1].rank == 1 && task_index == 0) return WHITE;
     const s32 color = counter & 7;
     return (u32)square_red[color] << 24 | (u32)square_green[color] << 16 |
            (u32)square_blue[color] << 8 | 0xffu;

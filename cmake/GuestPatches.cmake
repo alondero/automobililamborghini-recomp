@@ -297,7 +297,8 @@ func_8007DEE8;func_8007DF18;func_8007DF78;func_8007E014" wide_integers)
         add_test(NAME "lambo_${test}_parity" COMMAND ${target}
             "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     endfunction()
-    file(GLOB LAMBO_LIBRARY_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guest/os/*.h")
+    file(GLOB LAMBO_LIBRARY_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guest/os/*.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/guest/types.h")
     lambo_library_parity("osAiSetFrequency;osAiSetNextBuffer;osAiGetLength;func_80080950" os_audio_device)
     lambo_library_parity("func_80079720;func_8007FFF0" os_audio_player)
     lambo_library_parity("osPiStartDma;func_8007DD20;func_8007E2A0;func_8007E390;func_8007E4E0;func_8007E524;\

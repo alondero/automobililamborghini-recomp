@@ -5,8 +5,6 @@
 
 /* The frame's display list and matrices, filled by the game thread. The RSP
  * takes an address with the top bit removed. */
-#define display_list_cursor U32_AT(0x800a39ccu)
-#define matrix_index S16_AT(0x800986b8u)
 #define matrix_at(index) (0x800a6738u + (u32)((s32)(index) * 64))
 #define rsp_address(address) ((u32)(address) - 0x80000000u)
 #define matrix_physical(index) rsp_address(matrix_at(index))

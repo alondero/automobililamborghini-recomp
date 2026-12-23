@@ -23,10 +23,7 @@ typedef struct {
 } Vertex;
 _Static_assert(sizeof(Vertex) == 0x10, "Vertex stride");
 /* One buffer for each of the two frames in flight. */
-#define cloth_vertices ((Vertex *)(0x8016f750u + (u32)((s32)S16_AT(0x8008c184u) * 0x4040)))
-
-/* Nonzero moves the cloth once; its next draw clears it. */
-#define cloth_moves S16_AT(0x800a2d0au)
+#define cloth_vertices ((Vertex *)(0x8016f750u + (u32)((s32)task_index * 0x4040)))
 
 /* Wave state, kept between frames. */
 #define wave_time F32_AT(0x80089ae0u)       /* radians */
@@ -75,7 +72,7 @@ static void move_waves(void) {
 }
 
 static f32 wave(f32 distance, f64 rate) {
-    return func_80075730((f32)((f64)distance * rate + (f64)wave_time));
+    return sine_of((f32)((f64)distance * rate + (f64)wave_time));
 }
 
 static void place_knots(const Cloth *cloth) {
@@ -85,9 +82,9 @@ static void place_knots(const Cloth *cloth) {
         for (s32 x = 0; x < width; x += cloth->step_x) {
             const f32 from_first_x = (f32)(x - 160) - first_x, from_first_y = (f32)(120 - y) - first_y;
             const f32 from_second_x = (f32)(x - 160) - second_x, from_second_y = (f32)(120 - y) - second_y;
-            const f32 first = wave(func_80075720(from_first_x * from_first_x + from_first_y * from_first_y), FIRST_RATE);
+            const f32 first = wave(square_root(from_first_x * from_first_x + from_first_y * from_first_y), FIRST_RATE);
             const f32 second =
-                wave(func_80075720(from_second_x * from_second_x + from_second_y * from_second_y), SECOND_RATE);
+                wave(square_root(from_second_x * from_second_x + from_second_y * from_second_y), SECOND_RATE);
             const f32 flat = wave(from_first_x, FLAT_RATE);
             knot->x = from_first_x + first_x;
             knot->y = from_first_y + flat * small_height + first_y;
@@ -109,7 +106,7 @@ static void set_normal(Knot *knot, const Knot *corner, const Knot *a, const Knot
     const f32 x = (ay * bz - az * by) * 4.0f;
     const f32 y = (az * bx - ax * bz) * 4.0f;
     const f32 z = ax * by - ay * bx;
-    const f32 scale = NORMAL_LENGTH / func_80075720(x * x + y * y + z * z);
+    const f32 scale = NORMAL_LENGTH / square_root(x * x + y * y + z * z);
     knot->normal_x = x * scale;
     knot->normal_y = y * scale;
     knot->normal_z = z * scale;
@@ -229,12 +226,12 @@ void func_80045BDC(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s
                          (s16)tile_width, (s16)tile_height, (s16)scenery};
     const s32 width = (s16)width_argument;
     (void)height;
-    if (cloth_moves != 0) {
+    if (cloth_waves != 0) {
         move_waves();
         place_knots(&cloth);
         light_knots(&cloth);
         build_vertices(&cloth);
-        cloth_moves = 0;
+        cloth_waves = 0;
     }
     pipe_sync();
     set_two_cycles();

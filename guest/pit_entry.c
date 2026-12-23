@@ -7,7 +7,7 @@
 #define entry_pending(player) (*(s8 *)(0x8020fbccu + (u32)(s32)(player)))
 #define pit_clocks ((RaceTime *)0x80098850u)    /* run while the pit view is on */
 #define pit_updates S32_AT(0x80229c84u)
-#define pump_voice S32_AT(0x80229c88u)          /* first argument of its sound, func_8006AE7C */
+#define pump_voice pit_voice                    /* first argument of its sound, func_8006AE7C */
 
 void func_80070E48(s32 player);     /* resets the pit display */
 

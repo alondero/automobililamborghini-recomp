@@ -26,17 +26,10 @@
 #define CHAMPIONSHIP_ITEMS items_of(0x801eae40u)
 #define FIRST_CONTROLLER_WORD 37
 
-#define connected_ports U8_AT(0x800a39d8u)
-#define progress U16_AT(0x800a4170u)
 #define REVERSE_OPEN 0x2
 #define category_open S16S(0x800985c0u)
 #define player_letter(player, index) \
     U8_AT(0x800a4819u + (u32)((s32)(player) * 13 + (s32)(index)))
-#define circuit_choice S16S(0x800ce6c0u)        /* by round */
-#define model_of_player S16S(0x800ce7e6u)       /* one-based */
-#define shown_port S16_AT(0x80089a90u)          /* of the controller screen */
-#define victory_player S16_AT(0x800985d0u)
-#define shown_vehicle S16_AT(0x800b6782u)
 
 typedef struct {
     s16 category;
@@ -52,13 +45,9 @@ _Static_assert(sizeof(CarModel) == 0x18, "CarModel stride");
 #define MENU_SHADOW 0x8013d2d8u
 
 /* Championship standings, by channel, and three- and four-player results. */
-#define standing_points S16S(0x80901200u)       /* relocated */
-#define standing_place S16S(0x80901300u)        /* relocated */
-#define points_of_place S16S(0x801ea164u)
 #define PAID_PLACES 6
-#define candidate S16_AT(0x800986c8u)
+#define candidate viewport_port
 #define COUNTED 300                             /* taken from racers already placed */
-#define race_times ((const RaceTime *)0x80098cb0u)      /* by player */
 #define place_times ((RaceTime *)0x80098ea0u)           /* by place, then gaps */
 #define place_counts(player) ((s16 *)(0x80098ed0u + (u32)((s32)(player) * 8)))
 #define NO_FINISH 60                            /* minutes of a car without a time */
@@ -84,17 +73,17 @@ static void enable(volatile MenuItem *item, s32 available) {
 
 /* Reverse tracks are earned, or opened by the port's cheat. */
 static void enable_reverse(volatile MenuItem *item) {
-    enable(item, (progress & REVERSE_OPEN) || lambo_get_reverse_tracks());
+    enable(item, (saved_progress & REVERSE_OPEN) || lambo_get_reverse_tracks());
 }
 
 static void player_screen(void) {
     panel(52, 96, 268, 224);
     counter = 0;
-    D_8009870A = 1;
-    while (connected_ports & D_8009870A) {
+    fourth_index = 1;
+    while (connected_ports & fourth_index) {
         PLAYER_ITEMS[counter].availability = 0;
         ++counter;
-        D_8009870A = (s16)(D_8009870A << 1);
+        fourth_index = (s16)(fourth_index << 1);
     }
     while (counter < 4) {
         PLAYER_ITEMS[counter].availability = -1;
@@ -115,7 +104,7 @@ static void mode_screen(void) {
 
 static void circuit_screen(void) {
     panel(56, 34, 264, 222);
-    if (player_count >= 3 && circuit_choice[0] >= 3) circuit_choice[0] = 0;
+    if (player_count >= 3 && chosen_circuit[0] >= 3) chosen_circuit[0] = 0;
     enable_reverse(&CIRCUIT_ITEMS[7]);
 }
 
@@ -123,15 +112,15 @@ static void circuit_screen(void) {
 static void championship_screen(void) {
     panel(24, 16, 296, 230);
     race_round = 1;
-    CHAMPIONSHIP_ITEMS[12].value = (volatile MenuS16 *)0x800ce6e2u;
-    CHAMPIONSHIP_ITEMS[15].value = (volatile MenuS16 *)0x800ce722u;
-    CHAMPIONSHIP_ITEMS[16].value = (volatile MenuS16 *)0x800ce722u;
-    CHAMPIONSHIP_ITEMS[17].value = (volatile MenuS16 *)0x800ce702u;
-    CHAMPIONSHIP_ITEMS[18].value = (volatile MenuS16 *)0x800ce702u;
+    CHAMPIONSHIP_ITEMS[12].value = (volatile s16 *)0x800ce6e2u;
+    CHAMPIONSHIP_ITEMS[15].value = (volatile s16 *)0x800ce722u;
+    CHAMPIONSHIP_ITEMS[16].value = (volatile s16 *)0x800ce722u;
+    CHAMPIONSHIP_ITEMS[17].value = (volatile s16 *)0x800ce702u;
+    CHAMPIONSHIP_ITEMS[18].value = (volatile s16 *)0x800ce702u;
     enable_reverse(&CHAMPIONSHIP_ITEMS[17]);
 }
 
-/* Spawns car model D_8009869C in front of a camera at the origin. */
+/* Spawns car model scratch_vehicle in front of a camera at the origin. */
 static void show_car(f32 x, f32 y, f32 z, s32 rotation_y) {
     for (counter = 0; counter < 5; ++counter) {
         camera_distance[counter] = 900;
@@ -144,10 +133,10 @@ static void show_car(f32 x, f32 y, f32 z, s32 rotation_y) {
     /* The spawner reads the number of players. */
     const s16 players = player_count;
     player_count = 1;
-    const CarModel *const model = &car_models[D_8009869C];
+    const CarModel *const model = &car_models[scratch_vehicle];
     func_80013328(model->mesh, 1, model->category, model->texture, model->reflection_mesh, NONE,
                   x, y, z, 15, rotation_y, 0, 0.0f);
-    vehicles[shown_vehicle].field_10 = 0;
+    vehicles[last_object].turns = 0;
     player_count = players;
 }
 
@@ -156,39 +145,39 @@ static void car_screen(void) {
     for (counter = 0; counter < 8; ++counter) category_open[counter] = 0;
     ++category_open[0];
     ++category_open[4];
-    if (progress & 0x04) ++category_open[1];
-    if (progress & 0x10) ++category_open[7];
-    if (progress & 0x08) ++category_open[2];
-    if (progress & 0x20) ++category_open[6];
-    if (progress & 0x01) ++category_open[5];
-    if (progress & 0x02) ++category_open[3];
+    if (saved_progress & 0x04) ++category_open[1];
+    if (saved_progress & 0x10) ++category_open[7];
+    if (saved_progress & 0x08) ++category_open[2];
+    if (saved_progress & 0x20) ++category_open[6];
+    if (saved_progress & 0x01) ++category_open[5];
+    if (saved_progress & 0x02) ++category_open[3];
     if (menu_state.screen >= 14) {
-        menu_state.port = (MenuS16)(menu_state.screen - 14);
+        menu_state.port = (s16)(menu_state.screen - 14);
         viewport = (s16)(menu_state.port + 1);
     } else {
         menu_state.port = 0;
         viewport = 1;
     }
-    CAR_ITEMS[4].value = (volatile MenuS16 *)(0x800ce7f6u + (u32)(viewport * 2));
+    CAR_ITEMS[4].value = (volatile s16 *)(0x800ce7f6u + (u32)(viewport * 2));
     CAR_ITEMS[3].value = CAR_ITEMS[4].value;
     panel(44, 32, 276, 224);
     shadow_shape = MENU_SHADOW;
-    D_8009869C = model_of_player[viewport];
+    scratch_vehicle = model_of_player[viewport];
     show_car(0.0f, 10.0f, -500.0f, 0);
 }
 
 static void victory_screen(void) {
     panel(32, 16, 288, 228);
     shadow_shape = MENU_SHADOW;
-    menu_default_port = (s16)(victory_player - 1);
-    D_8009869C = model_of_player[menu_default_port + 1];
+    menu_port = (s16)(victory_player - 1);
+    scratch_vehicle = model_of_player[menu_port + 1];
     show_car(20.0f, 0.0f, -350.0f, -30);
 }
 
 static void options_screen(void) {
     panel(36, 20, 284, 224);
-    enable(&OPTION_ITEMS[3], S16_AT(0x800a3a58u) != 0 || S16_AT(0x800a3a56u) != 0 ||
-                             S16_AT(0x800985f8u) >= 0);
+    enable(&OPTION_ITEMS[3], save_needed != 0 || records_settled != 0 ||
+                             save_port >= 0);
     if (menu_state.logo != 0) menu_state.logo_delta = -20;
 }
 
@@ -197,9 +186,9 @@ static void controller_screen(void) {
     const s16 port = shown_port;
     enable(&CONTROLLER_ITEMS[3], connected_ports & (1 << (port & 31)));
     enable(&CONTROLLER_ITEMS[6], U16_AT(0x800a3a10u + (u32)(port * 2)) == 1);
-    CONTROLLER_ITEMS[5].choice[0] = (MenuS16)(port + FIRST_CONTROLLER_WORD);
-    CONTROLLER_ITEMS[4].value = (volatile MenuS16 *)(0x800a3a10u + (u32)(port * 2));
-    CONTROLLER_ITEMS[7].value = (volatile MenuS16 *)(0x800a3a18u + (u32)(port * 2));
+    CONTROLLER_ITEMS[5].choice[0] = (s16)(port + FIRST_CONTROLLER_WORD);
+    CONTROLLER_ITEMS[4].value = (volatile s16 *)(0x800a3a10u + (u32)(port * 2));
+    CONTROLLER_ITEMS[7].value = (volatile s16 *)(0x800a3a18u + (u32)(port * 2));
 }
 
 static void name_screen(void) {
@@ -213,7 +202,7 @@ static void name_screen(void) {
 
 static void results_panel(void) {
     panel(40, 16, 280, 224);
-    S16_AT(0x800a3a28u) = 1;
+    shared_pads = 1;
 }
 
 /* Adds the points of the last round, then places every racer by points. The
@@ -226,10 +215,10 @@ static void standings_screen(void) {
             (counter <= PAID_PLACES ? points_of_place[counter] : 0));
     }
     for (counter = 1; counter <= field_size; ++counter) {
-        D_80098730 = 0;
+        third_index = 0;
         for (candidate = field_size; candidate > 0; --candidate) {
-            if (standing_points[candidate] < D_80098730) continue;
-            D_80098730 = standing_points[candidate];
+            if (standing_points[candidate] < third_index) continue;
+            third_index = standing_points[candidate];
             row = candidate;
         }
         standing_points[row] = (s16)(standing_points[row] - COUNTED);
@@ -307,7 +296,7 @@ void func_8003CD84(void) {
     case 12: circuit_screen(); break;
     case 13: case 14: case 15: case 16: case 17: car_screen(); break;
     case 18:
-        S16_AT(0x800985f0u) = 0;
+        selected_note = 0;
         /* fall through */
     case 19: case 20: panel(16, 16, 304, 228); menu_state.logo = 256; break;
     case 21: case 22: case 23: case 24: name_screen(); break;

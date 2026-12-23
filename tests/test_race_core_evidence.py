@@ -8,6 +8,7 @@ import tomllib
 import unittest
 
 from tests.build_race_core_reference import BODIES as ALL_BODIES
+from tests.guest_names import expand_services
 from tools.boundary_analysis import BoundaryAnalysis
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -278,7 +279,7 @@ class ReplacementWiringTests(unittest.TestCase):
             with self.subTest(symbol=symbol):
                 owned = {name for name, row in UNITS.items() if row[0] == unit}
                 allowed = {name for owner in owned for name in UNITS[owner][3] if name.startswith("func_")}
-                called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", guest(symbol)))
+                called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", expand_services(guest(symbol))))
                 self.assertEqual(called - owned, allowed - owned)
                 self.assertEqual(set(BODIES[symbol]["callees"]), set(calls))
 

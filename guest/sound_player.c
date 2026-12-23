@@ -98,7 +98,6 @@ typedef struct {
     u8 fixed_pitch;
 } VoiceSetup;
 
-#define mixer_now U32_AT(0x8008d0f0u)
 #define PLAYER_ENTRY 0x80075d9cu    /* runtime address of func_8007699C */
 #define IDLE_TIME 16000
 #define LONGEST 0x7fffffff
@@ -114,7 +113,7 @@ typedef struct {
 u32 osSetIntMask_recomp(u32 mask);
 void func_80079890(Link *item);                             /* takes it out of its list */
 void func_800798C0(Link *item, Link *after);
-u32 func_800768B0(u32 file, s32 line, u32 pool, s32 count, s32 item_size);
+u32 pool_allocate(u32 file, s32 line, u32 pool, s32 count, s32 item_size);
 void func_8007FDCC(EventQueue *queue, const SoundEvent *event, s32 delay);  /* posts it */
 s32 func_8007FEF0(EventQueue *queue, SoundEvent *event);    /* takes the next one */
 void func_8007FF7C(EventQueue *queue, u32 items, s32 count);
@@ -175,7 +174,7 @@ static void post(SoundPlayer *player, s32 type, SoundState *state, s32 delay) {
     func_8007FDCC(&player->queue, &event, delay);
 }
 
-static void play_sound(SoundPlayer *player, SoundState *state) {
+static void begin_sound(SoundPlayer *player, SoundState *state) {
     const Sound *const sound = state->sound;
     VoiceSetup setup;
     s32 volume, pan, attack_time;
@@ -234,7 +233,7 @@ static void run_event(SoundPlayer *player) {
     SoundState *const state = event->sound;
     switch (event->type) {
     case SOUND_PLAY:
-        play_sound(player, state);
+        begin_sound(player, state);
         break;
     case SOUND_STOP:
         stop_sound(player, state);
@@ -293,14 +292,14 @@ void func_80076EE4(SoundPlayer *player, const PlayerSetup *setup) {
     player->selected = NO_SOUND;
     player->idle_time = IDLE_TIME;
     player->sound_count = (s32)setup->sound_count;
-    player->sounds = (SoundState *)func_800768B0(0, 0, setup->pool, 1, (s32)(setup->sound_count * sizeof(SoundState)));
+    player->sounds = (SoundState *)pool_allocate(0, 0, setup->pool, 1, (s32)(setup->sound_count * sizeof(SoundState)));
     for (i = 0; i < setup->sound_count; ++i) player->sounds[i].sound = 0;
-    func_8007FF7C(&player->queue, func_800768B0(0, 0, setup->pool, 1, (s32)(setup->event_count * sizeof(QueuedEvent))),
+    func_8007FF7C(&player->queue, pool_allocate(0, 0, setup->pool, 1, (s32)(setup->event_count * sizeof(QueuedEvent))),
                   (s32)setup->event_count);
     player->next_player = 0;
     player->due_now = PLAYER_ENTRY;
     player->self = player;
-    player->mixer = mixer_now;
+    player->mixer = mixer_address;
     func_8007FFF0(player->mixer, player);
     idle.type = SOUND_IDLE;
     func_8007FDCC(&player->queue, &idle, player->idle_time);
@@ -337,7 +336,7 @@ void func_80077310(SoundPlayer *player, s32 place) {
 
 __attribute__((noinline, section(".recomp_patch")))
 void func_80077360(SoundPlayer *player) {
-    func_80080690(mixer_now, player);
+    func_80080690(mixer_address, player);
 }
 
 /* The calls below act on the sound selected here. */

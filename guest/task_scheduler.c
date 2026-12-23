@@ -18,7 +18,6 @@ enum {
     TASK_SHOWS_FRAME = 0x40,
 };
 enum { TYPE_GRAPHICS = 1, TYPE_AUDIO = 2 };
-typedef unsigned long long u64;
 
 /* What a client sends to the scheduler; see guest/task_submit.c. The RSP's own
  * task header starts at `type`. */

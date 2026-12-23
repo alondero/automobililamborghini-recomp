@@ -33,8 +33,6 @@
 #define PAD_READ_DONE 0x10e1
 
 #define pads 0x800a39e0u
-#define tasks_in_flight S16_AT(0x80098270u)
-#define pad_requests S16_AT(0x80098272u)
 enum { EVENT_SERIAL = 5 };
 enum { MESSAGE_TASK_DONE = 2, MESSAGE_PADS = 5 };
 enum { WAIT = 1 };

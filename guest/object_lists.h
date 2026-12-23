@@ -16,8 +16,6 @@
 #define PARTS 128
 #define MATRIX_BLOCKS 32
 
-#define static_tail S16_AT(0x800a5ee0u)
-#define moving_tail S16_AT(0x800a5ee2u)
 #define free_object S16_AT(0x800a6728u)
 #define free_objects S16_AT(0x800a672au)
 #define part_tail S16_AT(0x800a672cu)
@@ -60,20 +58,20 @@ static inline void link_part(s16 owner) {
 /* Returns part_index to the free list. */
 static inline void release_part(void) {
     row = parts[part_index].list_next;
-    D_800986F8 = parts[part_index].list_previous;
+    second_index = parts[part_index].list_previous;
     parts[part_index].list_previous = free_part;
     parts[part_index].list_next = NONE;
     free_part = part_index;
-    if (row == NONE) part_tail = D_800986F8;
-    else parts[row].list_previous = D_800986F8;
-    if (D_800986F8 != NONE) parts[D_800986F8].list_next = row;
+    if (row == NONE) part_tail = second_index;
+    else parts[row].list_previous = second_index;
+    if (second_index != NONE) parts[second_index].list_next = row;
     ++free_parts;
 }
 
 void func_80011ADC(s32 index);  /* free an object and its parts */
-s32 func_80012E7C(u32 mesh, s32 after, s32 object, s32 field_0c, s32 field_0e, s32 field_10,
-                  s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 field_1a,
-                  s32 height, s32 field_1e, s32 red, s32 green, s32 blue, s32 opacity);
+s32 func_80012E7C(u32 mesh, s32 after, s32 object, s32 flags, s32 field_0e, s32 field_10,
+                  s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 offset_x,
+                  s32 height, s32 offset_z, s32 red, s32 green, s32 blue, s32 opacity);
 void func_800131A8(s32 after);  /* free the part linked after this one */
 
 /* Channels from 13 are scenery, except in the port's larger race fields. */

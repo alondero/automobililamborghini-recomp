@@ -9,7 +9,6 @@
  * fixed globals. Evidence and contracts: docs/game-states-source.md. */
 
 #define DEFAULT(address, value) (S16_AT(address) = (value))
-#define television_type U32_AT(0x80000300u)
 enum { NTSC = 1, MPAL = 2 };
 
 #define SCHEDULER 0x80098f08u
@@ -24,15 +23,10 @@ enum { NTSC = 1, MPAL = 2 };
 #define THREAD_STACK_SIZE 0x2000u
 #define OS_EVENT_SI 5
 
-#define scheduler_queue U32_AT(0x80098848u)
-#define pads_present U8_AT(0x800a39d8u)         /* one bit for each port */
 #define pad_buttons(port) U16_AT(0x800a39e0u + (u32)((port) * 6))
 #define stick_x(port) S8_AT(0x800a39e2u + (u32)((port) * 6))
 #define stick_y(port) S8_AT(0x800a39e3u + (u32)((port) * 6))
 #define stick_presses(port) UHALF(0x800a3a08u, port)    /* the stick acts as buttons */
-#define shared_pads S16_AT(0x800a3a28u)                 /* every pad drives the menus */
-#define pad_state S32_AT(0x800a3a2cu)
-#define pad_requests S16_AT(0x80098272u)
 #define BUTTON_START 0x1000
 #define STICK_RIGHT 0x0100
 #define STICK_LEFT 0x0200
@@ -40,39 +34,24 @@ enum { NTSC = 1, MPAL = 2 };
 #define STICK_UP 0x0800
 #define STICK_LIMIT 50
 
-#define pak_result S32_AT(0x80098840u)
+#define pak_result scratch_word
 #define pak_present(port) U32_AT(0x80110f08u + (u32)((s32)(port) * 4))
 #define pak_flags U32_AT(0x80110f48u)
-#define saved_pak_flags S16_AT(0x800985f8u)
-#define pak_notes_allowed S32_AT(0x80111044u)
-#define pak_notes_used S32_AT(0x80111048u)
-#define pak_free_bytes S32_AT(0x8011104cu)
-#define pak_screen S16_AT(0x800985f4u)          /* message to show, 0 for none */
-#define D_800985F2 S16_AT(0x800985f2u)
-#define D_800985F6 S16_AT(0x800985f6u)
-#define D_800A3A50 S16_AT(0x800a3a50u)
-#define D_800A3A52 S16_AT(0x800a3a52u)
-#define D_800A3A54 S16_AT(0x800a3a54u)
 #define GAME_CODE 0x4e4c4345u                   /* NLCE */
 #define COMPANY_CODE 0x3630                     /* "60" */
 
-#define port_index S16_AT(0x800986d8u)
-#define port_bit S16_AT(0x8009870au)
+#define port_index counter
+#define port_bit fourth_index
 #define pak_notice(field) HALF(0x800986b0u, field)
 
-#define task_index S16_AT(0x8008c184u)
 #define frame_retraces(task) HALF(0x800981e0u, task)    /* retraces a task took */
-#define last_frame_retraces S16_AT(0x8008c188u)
-#define tasks_in_flight S16_AT(0x80098270u)
-#define retrace_count U32_AT(0x800a2d00u)
-#define task_matrices U32_AT(0x800a2bfcu)
 #define frame_buffer(task) U32_AT(TASK_SLOTS + 0x7a48u + (u32)((task) * TASK_STRIDE))
 #define frame_ready(task) S16_AT(TASK_SLOTS + 0x7a28u + (u32)((task) * TASK_STRIDE))
 #define FRAME_BUFFERS 0x8036a000u
 #define FRAME_BUFFER_SIZE 0x4b000u
 #define DEPTH_BUFFER 0x80344800u
 
-#define countdown S16_AT(0x800ce76eu)           /* seconds left, arcade race */
+#define countdown arcade_time           /* seconds left, arcade race */
 #define countdown_ticks S16_AT(0x800ce772u)
 #define RACE_CLOCK(port) (0x80098768u + (u32)((port) * 8))
 #define PIT_CLOCK(port) (0x80098850u + (u32)((port) * 8))
@@ -146,15 +125,15 @@ static void start_system(void) {
     osCreateThread_recomp(PAD_THREAD, 6, PAD_THREAD_ENTRY, 0, PAD_THREAD_STACK + THREAD_STACK_SIZE, 126);
     osStartThread_recomp(PAD_THREAD);
     osCreateMesgQueue_recomp(0x800987c8u, 0x800988e0u, 1);
-    pad_state = func_80069710(0);
-    saved_pak_flags = (s16)pak_flags;
+    pak_state = func_80069710(0);
+    save_port = (s16)pak_flags;
     osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, 4321);
     func_80074D30(PAD_MESSAGES);
 
     port_index = 0;
     port_bit = 1;
     do {
-        HALF(0x800a3a10u, port_index) = (pads_present & port_bit) != 0;
+        HALF(0x800a3a10u, port_index) = (connected_ports & port_bit) != 0;
         ++port_index;
         port_bit = (s16)(port_bit << 1);
     } while (port_index < 4);
@@ -198,49 +177,49 @@ static void set_defaults(void) {
 }
 
 static void show_pak_screen(s32 screen) {
-    pak_screen = (s16)screen;
+    pak_message = (s16)screen;
     game_state = STATE_PAK;
 }
 
 static void check_pak(void) {
     osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, S32_AT(0x80112670u));
-    pak_flags = (u32)(s32)saved_pak_flags;
+    pak_flags = (u32)(s32)save_port;
     pak_result = func_8006A0D4(U32_AT(0x80088db0u), U32_AT(0x80088db4u), COMPANY_CODE, GAME_CODE, 1);
     switch (pak_result) {
     case 1:                                         /* the save file exists */
-        ++D_800A3A50;
-        ++D_800A3A54;
+        ++save_possible;
+        ++save_file_exists;
         break;
     case 0:                                         /* it does not: is there room? */
         if (pak_free_bytes >> 8 < 7) show_pak_screen(19);
         else if (pak_notes_used >= pak_notes_allowed) show_pak_screen(21);
-        else ++D_800A3A50;
+        else ++save_possible;
         break;
     case -1:
         show_pak_screen(16);
-        D_800985F6 = 1;
+        pak_search = 1;
         break;
     case -2:
         show_pak_screen(2);
-        D_800985F6 = 1;
+        pak_search = 1;
         break;
     case -3:
         show_pak_screen(15);
-        D_800985F6 = 1;
+        pak_search = 1;
         break;
     }
     func_8000A520();
 }
 
 static void choose_first_state(void) {
-    if (pak_screen != 0) return;
-    switch (pad_state) {
+    if (pak_message != 0) return;
+    switch (pak_state) {
     case 0:
         if (menu_port >= 0) {                       /* START is held: manage the Pak */
             pressed_buttons(menu_port) &= (u16)~BUTTON_START;
             consumed_buttons(menu_port) |= BUTTON_START;
             show_pak_screen(0);
-            D_800985F2 = 0;
+            save_prompt = 0;
             break;
         }
         game_state = STATE_TITLE;
@@ -270,7 +249,7 @@ static void choose_first_state(void) {
         game_state = STATE_LOGO;
         break;
     case -2:
-        D_800985F2 = 0;
+        save_prompt = 0;
         show_pak_screen(2);
         break;
     }
@@ -283,18 +262,18 @@ static void choose_first_screen(void) {
     menu_port = -1;
     port_index = 0;
     do {
-        if ((pads_present & (1 << port_index)) != 0 && (pad_buttons(port_index) & BUTTON_START) != 0) {
+        if ((connected_ports & (1 << port_index)) != 0 && (pad_buttons(port_index) & BUTTON_START) != 0) {
             menu_port = port_index;
             break;
         }
         ++port_index;
     } while (port_index < 4);
-    D_800A3A52 = 0;
-    D_800A3A54 = 0;
-    D_800A3A50 = 0;
-    D_800985F2 = 0;
-    pak_screen = 0;
-    if (pad_state == 0) check_pak();
+    save_declined = 0;
+    save_file_exists = 0;
+    save_possible = 0;
+    save_prompt = 0;
+    pak_message = 0;
+    if (pak_state == 0) check_pak();
     choose_first_state();
 }
 
@@ -308,7 +287,7 @@ static void submit_first_frame(void) {
     display_list_cursor = task_matrices + 0x1c0;
     lambo_flow_seam(FLOW_SEAM_TASK_BEGIN);
     draw_command(0xbc000006u, 0);
-    draw_command(0xbc000406u, physical(U32_AT(0x800a39c8u)));
+    draw_command(0xbc000406u, physical(asset_segment));
     draw_command(0xbc000c06u, physical(DEPTH_BUFFER));
     draw_command(0x06000000u, 0x8011efd8u);
     draw_command(0x06000000u, 0x8011ef98u);
@@ -328,11 +307,11 @@ static void submit_first_frame(void) {
  * the next one may start while it is still being drawn. Returns nonzero when
  * the game must update. */
 static s32 on_retrace(void) {
-    ++retrace_count;
+    ++game_tick;
     ++frame_retraces(0);
     ++frame_retraces(1);
     if (pad_requests == 0) func_8006A910();
-    if (pads_present != 0 && pad_requests == 0) {
+    if (connected_ports != 0 && pad_requests == 0) {
         func_80074D30(PAD_MESSAGES);
         ++pad_requests;
     }
@@ -363,7 +342,7 @@ static void advance_countdown(void) {
     if (countdown_ticks < TICKS_PER_SECOND) return;
     countdown_ticks -= TICKS_PER_SECOND;
     if (!lambo_is_countdown_frozen()) --countdown;
-    if (countdown < WARNING_SECONDS) func_80066F84(44, 0.7f, 0x4002, 64, 0);
+    if (countdown < WARNING_SECONDS) play_sound(44, 0.7f, 0x4002, 64, 0);
     if (countdown < 0) countdown = 0;
 }
 

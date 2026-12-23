@@ -13,7 +13,6 @@ typedef struct {
 } BestRaces;
 _Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
 #define championship_bests ((BestRaces *)0x800a453au)       /* by difficulty */
-#define total_times ((const RaceTime *)0x80098e60u)         /* by player */
 
 #define SCREEN_BACK (-7)
 #define SCREEN_RECORDS 7
@@ -22,18 +21,10 @@ _Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
 #define SCREEN_SAVE 31
 #define PAGE_CHAMPIONSHIP_BESTS 16
 #define BLINK_FRAMES 180
-#define connected_ports U8_AT(0x800a39d8u)
 #define rumble_pack(port) S32_AT(0x80110f08u + (u32)((s32)(port) * 4))
-#define rounds_in_championship S16_AT(0x800ce6b6u)
-#define saved_result S16_AT(0x800ce6b8u)
-#define standing_place S16S(0x80901300u)    /* by channel, docs/race-fields.md */
-#define victory_player S16_AT(0x800985d0u)
-#define record_page S16_AT(0x800985d8u)
-#define record_blink S16S(0x800985e0u)
-#define first_place S16_AT(0x800987a0u)
-#define second_place S16_AT(0x800987e0u)
+#define first_place corner_a
+#define second_place corner_b
 
-void func_800383A8(s32 screen);             /* change screen */
 void func_80050274(void);                   /* leave the results */
 void lambo_name_save(void);                 /* host seam */
 
@@ -44,20 +35,20 @@ void func_800400EC(void) {
     lambo_name_save();
     if (viewport < player_count) {
         ++viewport;
-        func_800383A8(viewport + SCREEN_NAME);
+        change_screen(viewport + SCREEN_NAME);
         return;
     }
     counter = 0;
     do {
         if ((connected_ports & (1 << counter)) != 0 && rumble_pack(counter) == 0) {
-            S16_AT(0x800985f4u) = SCREEN_SAVE;
-            S16_AT(0x800985f6u) = 3;
-            func_800383A8(SCREEN_SAVE);
+            pak_message = SCREEN_SAVE;
+            pak_search = 3;
+            change_screen(SCREEN_SAVE);
             return;
         }
         ++counter;
     } while (counter < 4);
-    func_800383A8(SCREEN_BACK);
+    change_screen(SCREEN_BACK);
 }
 
 /* Enters one player's championship time in the best five. Returns the place
@@ -79,15 +70,15 @@ s32 func_800401F0(s32 player_argument) {
     if (counter >= PLACES) return -1;
 
     row = PLACES - 2;
-    D_800986F8 = PLACES - 1;
+    second_index = PLACES - 1;
     while (row >= counter) {
-        D_80098730 = 0;
+        third_index = 0;
         do {
-            best->name[D_800986F8][D_80098730] = best->name[row][D_80098730];
-            ++D_80098730;
-        } while (D_80098730 < NAME_STRIDE);
-        best->time[D_800986F8] = best->time[row];
-        --D_800986F8;
+            best->name[second_index][third_index] = best->name[row][third_index];
+            ++third_index;
+        } while (third_index < NAME_STRIDE);
+        best->time[second_index] = best->time[row];
+        --second_index;
         --row;
     }
     best->time[counter] = *total;
@@ -96,12 +87,12 @@ s32 func_800401F0(s32 player_argument) {
         best->name[counter][row] = player_letter(player, row);
         ++row;
     } while (row < NAME_LETTERS);
-    records_changed = 1;
+    save_needed = 1;
     return counter;
 }
 
 static void show_records(void) {
-    func_800383A8(SCREEN_RECORDS);
+    change_screen(SCREEN_RECORDS);
     record_page = (s16)(race_difficulty + PAGE_CHAMPIONSHIP_BESTS);
 }
 
@@ -109,15 +100,15 @@ static void show_records(void) {
  * last one the victory screen or the new records. */
 __attribute__((section(".recomp_patch")))
 void func_80041538(void) {
-    S16_AT(0x800a3a28u) = 0;
-    if (race_round < rounds_in_championship) {
-        func_800383A8(SCREEN_BACK);
+    shared_pads = 0;
+    if (race_round < championship_rounds) {
+        change_screen(SCREEN_BACK);
         return;
     }
     for (counter = 1; counter <= player_count; ++counter) {
         if (standing_place[counter] == 1) {
             victory_player = counter;
-            func_800383A8(SCREEN_VICTORY);
+            change_screen(SCREEN_VICTORY);
             return;
         }
     }

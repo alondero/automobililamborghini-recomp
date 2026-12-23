@@ -30,11 +30,11 @@ _Static_assert(sizeof(Puff) == 0x40, "Puff stride");
 _Static_assert(__builtin_offsetof(Puff, image) == 0x12, "Puff image");
 _Static_assert(__builtin_offsetof(Puff, scale) == 0x34, "Puff scale");
 #define puffs(list) ((Puff *)(0x800a4860u + (u32)((s32)(list) * 0x780)))
-#define free_puff S16S(0x800b6738u)             /* by list, as is the next */
-#define newest_puff S16S(0x800b6748u)
+#define free_puff free_links                    /* by list, as is the next */
+#define newest_puff used_links
 
-#define puff_index D_8009869C
-#define older_puff D_800986F8
+#define puff_index scratch_vehicle
+#define older_puff second_index
 #define newer_puff row
 #define script_now row
 #define position_now counter

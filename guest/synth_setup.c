@@ -80,7 +80,7 @@ _Static_assert(sizeof(Synthesizer) == 0x4c, "Synthesizer size");
 
 enum { SET_SOURCE = 1, ADD_SOURCE = 2 };
 
-void *func_800768B0(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
+void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
 void func_800798C0(Link *item, Link *after);        /* puts it into a list */
 void func_80080980(Output *output);                 /* new stages */
 void func_800809C4(Mixer *echo_mixer, void **sources, s32 limit);
@@ -98,7 +98,7 @@ s32 func_80082ED0(Output *output, s32 parameter, void *value);
 s32 func_80087324(Effect *effect, s32 parameter, void *value);
 
 static void *allocate(void *pool, s32 count, s32 item_size) {
-    return func_800768B0(0, 0, pool, count, item_size);
+    return pool_allocate(0, 0, pool, count, item_size);
 }
 
 /* Puts an effect after the voices of a bus and sends its result on. */

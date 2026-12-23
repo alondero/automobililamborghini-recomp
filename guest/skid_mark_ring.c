@@ -24,17 +24,15 @@ _Static_assert(__builtin_offsetof(Mark, start) == 0x10, "Mark start");
 #define MARKS 16
 #define NONE (-1)
 #define marks(trail) ((Mark *)(0x800bb080u + (u32)((s32)(trail) * 0x400)))
-#define newest_mark S16S(0x800bf080u)           /* by trail, as are the next three */
 #define free_mark S16S(0x800bf0a0u)
 #define wheel_point ((const Point *)0x800bf0e0u)
-#define wheel_triangle S16S(0x800bf1a0u)
 
-#define trail D_8009869C
-#define mark S16_AT(0x800986a4u)
-#define older_mark D_800986F8
+#define trail scratch_vehicle
+#define mark index_a
+#define older_mark second_index
 #define newer_mark row
 #define mark_index part_index
-#define vertex_index D_800986A8
+#define vertex_index block_index
 #define direction_x sine
 #define direction_z cosine
 #define HALF_WIDTH 16.0f

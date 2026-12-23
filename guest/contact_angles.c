@@ -26,7 +26,7 @@ f32 func_8006550C(f32 sine_value);
 f32 func_800655FC(s32 number);
 f32 func_80065678(f32 size, f32 sign);
 
-static f32 square_root(f32 value) {
+static f32 sqrt_inline(f32 value) {
     f32 root;
     __asm__("sqrt.s %0, %1" : "=f"(root) : "f"(value));
     return root;
@@ -85,20 +85,20 @@ f32 func_800651BC(f32 tangent) {
 /* Arc tangent of a large value through its cosine; never negative. */
 __attribute__((noinline, section(".recomp_patch")))
 f32 func_800652D0(f32 tangent) {
-    return func_80065408((f32)(1.0 / (f64)square_root((f32)((f64)(tangent * tangent) + 1.0))));
+    return func_80065408((f32)(1.0 / (f64)sqrt_inline((f32)((f64)(tangent * tangent) + 1.0))));
 }
 
 /* Arc tangent of a medium value through its sine; never negative. */
 __attribute__((noinline, section(".recomp_patch")))
 f32 func_80065344(f32 tangent) {
-    return func_8006550C(square_root((f32)(1.0 - 1.0 / ((f64)(tangent * tangent) + 1.0))));
+    return func_8006550C(sqrt_inline((f32)(1.0 - 1.0 / ((f64)(tangent * tangent) + 1.0))));
 }
 
 /* Tangent. Nothing in the game calls it. */
 __attribute__((noinline, section(".recomp_patch")))
 f32 func_800653C0(f32 turn) {
-    const f32 sine_value = func_80075730(turn);
-    return sine_value / func_800758F0(turn);
+    const f32 sine_value = sine_of(turn);
+    return sine_value / cosine_of(turn);
 }
 
 /* x + 1/2 x^3/3 + (1*3)/(2*4) x^5/5 + ... */

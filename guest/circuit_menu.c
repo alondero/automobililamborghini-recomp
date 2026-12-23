@@ -6,8 +6,7 @@
  * circuit's map. Evidence and contracts: docs/race-helpers-source.md. */
 
 #define selected_circuit S16_AT(0x800ce6c0u)
-#define players S16_AT(0x800ce6a4u)
-#define circuit_count() (players >= 3 ? 3 : 6)
+#define circuit_count() (player_count >= 3 ? 3 : 6)
 
 #define circuit_map(circuit) U32_AT(0x801265b0u + (u32)((s32)(circuit) * 4))
 #define map_alpha S16_AT(0x80098590u)

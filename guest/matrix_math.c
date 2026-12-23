@@ -7,9 +7,6 @@
 
 #define MATRIX __attribute__((noinline, section(".recomp_patch")))
 
-f32 func_80075720(f32 square);                      /* square root */
-f32 func_80075730(f32 radians);                     /* sine */
-f32 func_800758F0(f32 radians);                     /* cosine */
 void func_8007FC20(f32 *x, f32 *y, f32 *z);         /* unit vector */
 
 typedef f32 Matrix[4][4];
@@ -104,8 +101,8 @@ MATRIX void func_80075278(FixedMatrix *out, f32 x, f32 y, f32 z) {
 MATRIX void func_800752D0(Matrix m, u16 *clip_scale, f32 degrees, f32 aspect, f32 near, f32 far, f32 scale) {
     func_8007F930(m);
     const f32 half = (f32)(degrees * RADIANS_PER_DEGREE) / 2.0f;
-    const f32 half_cosine = func_800758F0(half);
-    const f32 cotangent = half_cosine / func_80075730(half);
+    const f32 half_cosine = cosine_of(half);
+    const f32 cotangent = half_cosine / sine_of(half);
     const f32 sum = near + far;
     m[0][0] = cotangent / aspect;
     m[1][1] = cotangent;
@@ -153,8 +150,8 @@ MATRIX void func_80075E90(Matrix m, f32 degrees, f32 x, f32 y, f32 z) {
     turn_unit = RADIANS_PER_DEGREE_F;
     func_8007FC20(&x, &y, &z);
     const f32 radians = degrees * turn_unit;
-    const f32 turn_sine = func_80075730(radians);
-    const f32 turn_cosine = func_800758F0(radians);
+    const f32 turn_sine = sine_of(radians);
+    const f32 turn_cosine = cosine_of(radians);
     const f32 rest = 1.0f - turn_cosine;
     const f32 xy = x * y * rest, yz = y * z * rest, zx = z * x * rest;
     func_8007F930(m);
@@ -187,7 +184,7 @@ static Vector cross(Vector a, Vector b) {
 }
 /* Sets the length to 1, or to -1 to turn the vector round. */
 static Vector with_length(Vector v, f64 length) {
-    const f32 factor = (f32)(length / func_80075720(dot(v, v)));
+    const f32 factor = (f32)(length / square_root(dot(v, v)));
     return (Vector){ v.x * factor, v.y * factor, v.z * factor };
 }
 

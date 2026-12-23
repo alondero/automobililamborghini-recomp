@@ -12,17 +12,13 @@
 #define NOTICE_LAP_RECORD 3
 #define NOTICE_OWN_BEST 5
 #define SOUND_LAP_RECORD 21
-#define leader_lap S16_AT(0x80098732u)
+#define leader_lap index_b
 /* Tables by player start at 0, tables by channel at 1. */
 #define lap_clock ((RaceTime *)0x80098768u)
 #define last_lap ((RaceTime *)0x800987a8u)
-#define lap_shown S16S(0x800987e8u)
 #define own_best ((RaceTime *)0x800987f8u)
 #define own_best_ticks(channel) S32_AT(0x8009881cu + (u32)((s32)(channel) * 4))
-#define lap_history(player, lap) \
-    ((RaceTime *)(0x800988e8u + (u32)((s32)(player) * 0xf0 + (s32)(lap) * 8)))
 #define best_lap (*(RaceTime *)0x80098838u)
-#define best_lap_ticks S32_AT(0x80098844u)
 
 /* Lap records, by direction and circuit. */
 #define DIRECTIONS 2
@@ -34,8 +30,6 @@ typedef struct {
 _Static_assert(sizeof(LapRecords) == 0x108, "LapRecords stride");
 #define race_laps ((LapRecords *)0x800a4172u)       /* by difficulty */
 #define trial_laps ((LapRecords *)0x800a4616u)
-
-void func_80066F84(s32 id, f32 pitch, s32 volume, s32 pan, s32 echo);
 
 #define racer (&racers[now_channel])
 
@@ -60,7 +54,7 @@ static void count_lap(s32 vehicle) {
 static s32 take_time(s32 player) {
     if (racer->lap < 2 || racer->lap > lap_count + 1) return 0;
     last_lap[player] = lap_clock[player];
-    *lap_history(player, racer->lap - 2) = last_lap[player];
+    *lap_time(player, racer->lap - 2) = last_lap[player];
     lap_clock[player].field[3] = 0;
     lap_clock[player].field[2] = 0;
     lap_clock[player].field[1] = 0;
@@ -76,12 +70,12 @@ static void save_record(s32 player) {
         records->name[race_reversed][race_circuit][counter] = player_letter(player, counter);
         ++counter;
     } while (counter < NAME_LETTERS);
-    records_changed = 1;
+    save_needed = 1;
 }
 
 static void time_lap(s32 player) {
     if (!take_time(player)) return;
-    if (race_mode != MODE_ARCADE) lap_shown[player] = LAP_TIME_TICKS;
+    if (race_mode != MODE_ARCADE) notice_blocked[player] = LAP_TIME_TICKS;
     scratch_word = ticks(&last_lap[player]);
 
     if (player_count < 3 && scratch_word < own_best_ticks(now_channel)) {
@@ -94,7 +88,7 @@ static void time_lap(s32 player) {
     if (scratch_word >= best_lap_ticks) return;
     if (vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL && race_mode != MODE_ARCADE) {
         show(player, NOTICE_LAP_RECORD);
-        func_80066F84(SOUND_LAP_RECORD, 0.5f, FULL_PITCH, CENTER_PAN, 0);
+        play_sound(SOUND_LAP_RECORD, 0.5f, FULL_PITCH, CENTER_PAN, 0);
     }
     lambo_name_restore(player);
     best_lap_ticks = scratch_word;

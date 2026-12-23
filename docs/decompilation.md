@@ -195,6 +195,42 @@ python -m unittest tests.test_decompilation_progress -v
 The generated interface is checked in so a reader can inspect the current map
 without Python, a ROM, or a build tree. It contains no ROM bytes.
 
+## Shared guest headers
+
+Every guest source uses one set of types, records and names:
+
+| Header | Content |
+| --- | --- |
+| [types.h](../guest/types.h) | Base types and the accessors `S16_AT(address)`, `F32S(address)` and so on |
+| [race_records.h](../guest/race_records.h) | `Vehicle`, `Racer`, `Part` and `Engine`, with size and offset assertions |
+| [guest_globals.h](../guest/guest_globals.h) | Globals and services that more than one source uses, and the bounds of the [expanded race tables](race-fields.md) |
+| [race_world.h](../guest/race_world.h) | Track records, race times and race services |
+
+- **One name for each global.** An address that two sources use is bound in
+  `guest_globals.h` only. A global that one source uses stays in that source.
+  `guest/symbols.ld` binds only what the C needs as a real symbol.
+- **Scratch globals keep neutral names.** The original keeps its locals in fixed
+  globals, and one halfword means something else in each function. `0x8009869C`
+  is a vehicle, a pit box, a smoke puff or a track segment. A source can give
+  such a slot a role with an alias, `#define trail scratch_vehicle`.
+- **Unknown stays unknown.** `D_XXXXXXXX`, `field_XX` and `unknown_XX` are names
+  that wait for evidence.
+- **Services keep their symbol.** `play_sound` is an alias of `func_80066F84`.
+  The entry, the registry and the evidence use the recomp's symbol.
+
+`tests/test_guest_globals.py` checks these rules without a ROM. A test that reads
+guest C by symbol expands the aliases with `tests/guest_names.py`.
+
+Status: **the ROM parity tests have not run on this layout.** Moving to these
+headers left 100 of the 112 guest objects byte-identical. The compiler's output
+changed for `game_flow`, `hud_dispatch`, `menu_input`, `menu_items`,
+`menu_screens`, `menu_setup`, `pit_stop`, `race_ai`, `scene_builder`,
+`vehicle_physics`, `vehicle_select` and `vehicle_update`. Those were compared
+with their previous build in an emulator, on generated RAM states with every
+service stubbed, and no difference was found. That covers most of each body but
+not all of it: least in `scene_builder` and `menu_screens`, at about three fifths of
+the basic blocks. Run the ROM parity tests for these twelve before a release.
+
 ## Applying the same interface to another static-recompilation project
 
 Keep the interface contract stable even when project details differ:

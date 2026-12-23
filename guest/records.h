@@ -12,7 +12,6 @@
 #define TICKS_PER_SECOND 60
 #define player_letter(player, letter) \
     U8_AT(0x800a4826u + (u32)((s32)(player) * NAME_LETTERS + (s32)(letter)))
-#define records_changed S16_AT(0x800a3a58u)
 
 static inline s32 ticks(const RaceTime *time) {
     return (time->field[1] * SECONDS_PER_MINUTE + time->field[2]) * TICKS_PER_SECOND + time->field[3];

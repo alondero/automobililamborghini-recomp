@@ -17,10 +17,9 @@ typedef struct {
 } Link;
 _Static_assert(sizeof(Link) == 0x40, "Link stride");
 #define link_table(list) ((Link *)0x800a4860u + (list) * LINKS)
-#define link_free S16S(0x800b6738u)
-#define link_used S16S(0x800b6748u)
+#define link_free free_links
+#define link_used used_links
 
-#define last_car S16_AT(0x800b6782u)
 #define REFLECTION_TEXTURE 0x8011f398u
 #define SHADOW_TEXTURE 0x8013d3c8u
 
@@ -73,16 +72,16 @@ __attribute__((section(".recomp_patch")))
 void func_80011ADC(s32 index_argument) {
     const s16 index = (s16)index_argument;
     Vehicle *object = &vehicles[index];
-    D_800986F8 = object->previous_object;
+    second_index = object->previous_object;
     row = object->next_object;
     scratch = (s16)object->flags;
     object->previous_object = free_object;
     object->next_object = NONE;
     free_object = index;
-    if (row != NONE) vehicles[row].previous_object = D_800986F8;
-    else if (scratch & OBJECT_MOVING) moving_tail = D_800986F8;
-    else static_tail = D_800986F8;
-    if (D_800986F8 != NONE) vehicles[D_800986F8].next_object = row;
+    if (row != NONE) vehicles[row].previous_object = second_index;
+    else if (scratch & OBJECT_MOVING) moving_tail = second_index;
+    else static_tail = second_index;
+    if (second_index != NONE) vehicles[second_index].next_object = row;
     ++free_objects;
 
     part_index = (s16)object->first_part;
@@ -91,20 +90,20 @@ void func_80011ADC(s32 index_argument) {
         part_index = parts[part_index].next_part;
     }
     if (scratch & OBJECT_MATRICES) {
-        D_800986A8 = object->field_0c;
-        next_block(D_800986A8) = free_block;
-        previous_block(free_block) = D_800986A8;
-        previous_block(D_800986A8) = NONE;
-        free_block = D_800986A8;
+        block_index = object->field_0c;
+        next_block(block_index) = free_block;
+        previous_block(free_block) = block_index;
+        previous_block(block_index) = NONE;
+        free_block = block_index;
         ++free_blocks;
     }
 }
 
 /* Returns 0, or -1 when no part is free. */
 __attribute__((section(".recomp_patch")))
-s32 func_80012E7C(u32 mesh, s32 after_argument, s32 object, s32 field_0c, s32 field_0e, s32 field_10,
-                  s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 field_1a,
-                  s32 height, s32 field_1e, s32 red, s32 green, s32 blue, s32 opacity) {
+s32 func_80012E7C(u32 mesh, s32 after_argument, s32 object, s32 flags, s32 field_0e, s32 field_10,
+                  s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 offset_x,
+                  s32 height, s32 offset_z, s32 red, s32 green, s32 blue, s32 opacity) {
     const s16 after = (s16)after_argument;
     if (free_parts == 0) return NONE;
     link_part(after);
@@ -113,20 +112,20 @@ s32 func_80012E7C(u32 mesh, s32 after_argument, s32 object, s32 field_0c, s32 fi
     parts[after].next_part = part_index;
     part->object = (s16)object;
     part->mesh = mesh;
-    part->field_0c = (s16)field_0c;
+    part->flags = (s16)flags;
     part->field_0e = (s16)field_0e;
     part->field_10 = (s16)field_10;
     part->field_12 = (s16)field_12;
     part->field_14 = (s16)field_14;
     part->steer_angle = (s16)steer_angle;
     part->roll_angle = (s16)roll_angle;
-    part->field_1a = (s16)field_1a;
+    part->offset_x = (s16)offset_x;
     part->height = (s16)height;
-    part->field_1e = (s16)field_1e;
-    part->field_20[0] = (u8)red;
-    part->field_20[1] = (u8)green;
-    part->field_20[2] = (u8)blue;
-    part->field_20[3] = (u8)opacity;
+    part->offset_z = (s16)offset_z;
+    part->color[0] = (u8)red;
+    part->color[1] = (u8)green;
+    part->color[2] = (u8)blue;
+    part->color[3] = (u8)opacity;
     return 0;
 }
 
@@ -143,22 +142,22 @@ void func_800131A8(s32 after_argument) {
 __attribute__((section(".recomp_patch")))
 s32 func_80013328(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading) {
-    last_car = (s16)func_80011F70(model, (s16)flags, 0, (s16)category, texture, (s16)parent,
+    last_object = (s16)func_80011F70(model, (s16)flags, 0, (s16)category, texture, (s16)parent,
                                   x, y, z, rotation_x, rotation_y, rotation_z);
-    func_80011F70(reflection_model, 0x26, 0, (s16)category, REFLECTION_TEXTURE, last_car,
+    func_80011F70(reflection_model, 0x26, 0, (s16)category, REFLECTION_TEXTURE, last_object,
                   x, y, z, rotation_x, rotation_y, rotation_z);
-    func_80011F70(0, OBJECT_MATRICES | OBJECT_MOVING, 0, (s16)category, SHADOW_TEXTURE, last_car,
+    func_80011F70(0, OBJECT_MATRICES | OBJECT_MOVING, 0, (s16)category, SHADOW_TEXTURE, last_object,
                   0.0f, 0.0f, 0.0f, rotation_x, rotation_y, rotation_z);
-    vehicles[last_car].yaw_sin = 0.0f;
-    vehicles[last_car].yaw_cos = 1.0f;
-    vehicles[last_car].facing_x = func_80075730(heading);
-    vehicles[last_car].facing_z = func_800758F0(heading);
-    Vehicle *car = &vehicles[last_car];
-    car->field_10 = 0x10;
+    vehicles[last_object].yaw_sin = 0.0f;
+    vehicles[last_object].yaw_cos = 1.0f;
+    vehicles[last_object].facing_x = sine_of(heading);
+    vehicles[last_object].facing_z = cosine_of(heading);
+    Vehicle *car = &vehicles[last_object];
+    car->turns = 0x10;
     for (s32 wheel = 0; wheel < WHEELS; ++wheel) {
         car->suspension_travel[wheel] = 0;
-        car->suspension_push[wheel] = 0.0f;
-        car->field_f0[wheel] = 0x2000;
+        car->suspension_rate[wheel] = 0.0f;
+        car->wheel_load[wheel] = 0x2000;
         car->wheel_rate[wheel] = 0;
     }
     car->field_e0 = 0;
@@ -169,5 +168,5 @@ s32 func_80013328(u32 model, s32 flags, s32 category, u32 texture, u32 reflectio
     car->brake_latch = 0;
     car->throttle_demand = 0;
     car->speed = 0;
-    return last_car;
+    return last_object;
 }

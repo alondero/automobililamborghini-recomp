@@ -9,6 +9,7 @@ import tomllib
 import unittest
 
 from scripts import guest_replacements
+from tests.guest_names import guest_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,7 +60,7 @@ class GuestReplacementRegistrationTests(unittest.TestCase):
                 self.assertEqual(size, 0, "a native body cannot be regenerated from the ROM")
         called = set()
         for path in (ROOT / "guest").glob("*.c"):
-            called |= set(re.findall(r"\b(func_[0-9A-F]{8})\(", path.read_text(encoding="utf-8")))
+            called |= set(re.findall(r"\b(func_[0-9A-F]{8})\(", guest_source(path)))
         self.assertIn("func_8006A8B4", called)
         available = (set(self.layout) - ignored) | set(self.registered) | set(native)
         self.assertEqual(called - available, set())

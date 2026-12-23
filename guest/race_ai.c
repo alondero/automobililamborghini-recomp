@@ -1,794 +1,514 @@
 #include "race_ai.h"
 
-/* Recovered USA race/AI control body, runtime 0x8002C77C..0x80030D58
- * (ROM 0x2D37C..0x31958). The function runs on the game thread. It selects
- * the active racer channel and vehicle, walks waypoint/range records,
- * updates steering/throttle/brake requests, and issues ordered services.
- * Unknown offsets stay uncontracted; float/double operation order and signed
- * halfword narrowing are preserved. The only host query is the optional
- * maneuver-value cap at the original 0x8002FEFC/0x8002FF14 sites. */
+/* Recovered USA computer driver, runtime 0x8002C77C..0x80030D58
+ * (ROM 0x2D37C..0x31958). It runs on the game thread once for each update of a
+ * computer car, now_channel and now_vehicle, and sets that car's steering,
+ * throttle and brake requests:
+ *
+ *   1. follow the route ahead and measure how it turns
+ *   2. choose a place across the track, `lane`
+ *   3. look for room beside the car and for a car ahead to pass
+ *   4. find the way back when the car has left its route
+ *   5. steer at a point ahead, and set the throttle or brakes for the turn
+ *
+ * The working values stay in the shared scratch globals that the original used.
+ * Float and double operation order is the original's. The only host query is the
+ * throttle cap for a car facing the wrong way.
+ * Evidence: docs/race-core-source.md. */
+
+#define SELF (&racers[now_channel])
+#define CAR (&vehicles[now_vehicle])
+#define route_index part_index
+#define LOOK_AHEAD 5
+#define SOUND_PASSED_CLOSE 0x11
+#define SOUND_PASSED 0x10
+#define SOUND_PASSED_FAST 0x14
+#define PASS_SOUND_DELAY 0xa0
+
+static inline s32 between(f64 value, f64 low, f64 high) { return value > low && value < high; }
+
+static inline f32 length(f32 x, f32 z) { return square_root((x * x) + (z * z)); }
+
+/* The waypoint after or before from_waypoint, across the end of the route. */
+static inline s16 waypoint_after(void) {
+    const s16 next = (s16)(from_waypoint + 1);
+    return routes[route_index].last < next ? routes[routes[route_index].next].first : next;
+}
+static inline s16 waypoint_before(void) {
+    const s16 previous = (s16)(from_waypoint - 1);
+    return previous < routes[route_index].first ? routes[routes[route_index].previous].last : previous;
+}
+
+static inline void enter_next_route(void) {
+    from_waypoint = (s16)(((from_waypoint - routes[route_index].last) + routes[routes[route_index].next].first) - 1);
+    route_index = routes[route_index].next;
+}
+static inline void enter_previous_route(void) {
+    from_waypoint = (s16)((from_waypoint - routes[route_index].first) + routes[routes[route_index].previous].last + 1);
+    route_index = routes[route_index].previous;
+}
+
+static inline void limit_angle(void) {
+    if ((f64)angle > 15.0) angle = 15.0f;
+    if ((f64)angle < -15.0) angle = -15.0f;
+}
+
+/* Record the direction of the track at five waypoints ahead, and how far each
+ * one turns away from the first. */
+static inline void look_ahead(void) {
+    route_index = SELF->route;
+    from_waypoint = SELF->waypoint;
+    counter = 0;
+    do {
+        path[counter].waypoint = from_waypoint;
+        to_waypoint = waypoint_after();
+        reverse_waypoint = waypoint_before();
+        delta_x = waypoints[to_waypoint].x - waypoints[reverse_waypoint].x;
+        delta_z = waypoints[to_waypoint].z - waypoints[reverse_waypoint].z;
+        work = 1.0f / length(delta_x, delta_z);
+        delta_x = delta_x * work;
+        path[counter].direction_x = delta_x;
+        delta_z = delta_z * work;
+        path[counter].direction_z = delta_z;
+        if (counter != 0) {
+            cosine = (delta_x * wall_x) + (delta_z * wall_z);
+            sine = (delta_x * wall_z) - (delta_z * wall_x);
+            angle = func_80037F5C(cosine, sine);
+            if (HALF_TURN_DEGREES < (f64)angle) angle = (f32)((f64)angle - FULL_TURN_DEGREES);
+            path[counter].turn = angle;
+            angle = angle / (f32)(1 << (counter - 1));
+            path[counter].turn_share = angle;
+        } else {
+            path[counter].turn_share = 0.0f;
+            path[counter].turn = 0.0f;
+            wall_x = delta_x;
+            wall_z = delta_z;
+        }
+        if (race_reversed == 0) {
+            from_waypoint = (s16)(from_waypoint + look_ahead_step[counter]);
+            while (routes[route_index].last < from_waypoint) enter_next_route();
+        } else {
+            from_waypoint = (s16)(from_waypoint - look_ahead_step[counter]);
+            while (from_waypoint < routes[route_index].first) enter_previous_route();
+        }
+        ++counter;
+    } while (counter < LOOK_AHEAD);
+}
+
+/* The place across the track to aim for, -1 to 1 before it is scaled by the
+ * width: the inside of the turns ahead plus a slow wander. */
+static inline f32 choose_lane(void) {
+    f32 lane = 0.0f;
+    f32 wander;
+    s32 step;
+    for (step = 1; step < LOOK_AHEAD; ++step) {
+        angle = path[step].turn_share - path[step - 1].turn_share;
+        limit_angle();
+        lane += angle * turn_weight(step - 1, race_difficulty);
+    }
+    lane *= circuit_lane_scale[race_circuit];
+    if (lane_limit(race_difficulty, race_circuit) < lane) lane = lane_limit(race_difficulty, race_circuit);
+    if (lane < -lane_limit(race_difficulty, race_circuit)) lane = -lane_limit(race_difficulty, race_circuit);
+
+    SELF->field_32 += 1;
+    if (SELF->field_32 >= 601) {
+        SELF->field_32 = 0;
+        SELF->field_34 += 1;
+        if (SELF->field_34 >= 16) SELF->field_34 = 0;
+    }
+    work = path[2].turn + path[1].turn;
+    wander = lane_wander[SELF->field_34];
+    if (between(work, -2.5, 2.5)) lane += wander * (race_difficulty == 0 ? 10.0f : 5.0f);
+    else lane += race_difficulty == 0 ? wander * 5.0f : wander;
+
+    /* Stay outside before a sharp turn that has not started. */
+    angle = path[2].turn;
+    if (SHARP_RIGHT < (f64)path[4].turn && between(angle, -6.0, 6.0))
+        lane = -lane_limit(race_difficulty, race_circuit);
+    if ((f64)path[4].turn < SHARP_LEFT && between(angle, -6.0, 6.0))
+        lane = lane_limit(race_difficulty, race_circuit);
+    SELF->field_2c = (s16)(s32)lane;
+    return lane;
+}
+
+/* Room beside this car: the nearest cars level with it on either side. */
+static inline void measure_room(f32 *left, f32 *right) {
+    *left = -40.0f;
+    *right = 40.0f;
+    route_index = SELF->route;
+    from_waypoint = SELF->waypoint;
+    to_waypoint = waypoint_after();
+    reverse_waypoint = waypoint_before();
+    delta_x = waypoints[from_waypoint].x - waypoints[reverse_waypoint].x;
+    delta_z = waypoints[from_waypoint].z - waypoints[reverse_waypoint].z;
+    work_b = length(delta_x, delta_z);
+    delta_x = waypoints[to_waypoint].x - waypoints[from_waypoint].x;
+    delta_z = waypoints[to_waypoint].z - waypoints[from_waypoint].z;
+    work = length(delta_x, delta_z) + work_b;
+    angle = SELF->along + work_b;
+    for (counter = 1; field_size >= counter; ++counter) {
+        third_index = racers[counter].waypoint;
+        if (counter == now_channel) continue;
+        if (third_index != reverse_waypoint && third_index != from_waypoint && third_index != to_waypoint) continue;
+        if (third_index == reverse_waypoint) reach = racers[counter].along - angle;
+        if (third_index == from_waypoint) reach = (racers[counter].along + work_b) - angle;
+        if (third_index == to_waypoint) reach = (racers[counter].along + work) - angle;
+        if ((f64)reach >= -5.0 && (f64)reach <= 5.0) {
+            reach = SELF->across - racers[counter].across;
+            if (reach >= 0.0f) {
+                if (reach < *right) *right = reach;
+            } else if (*left < reach) {
+                *left = reach;
+            }
+        }
+    }
+}
+
+static inline void choose_player_pan(void) {
+    if (player_count == 1) scratch = CENTER_PAN;
+    else if (viewport_port == 1) scratch = 0;
+    else scratch = 0x80;
+}
+
+/* The sound of this car passing a player's car, viewport_port. */
+static inline void play_passing_sound(void) {
+    Racer *const player = &racers[viewport_port];
+    if (race_mode == MODE_DEMO || player_count >= 3) return;
+    if (SELF->waypoint != from_waypoint && player->status == RACER_RUNNING &&
+        vehicles[vehicle_of_channel[viewport_port]].channel < FIRST_COMPUTER_CHANNEL) {
+        choose_player_pan();
+        if ((f64)work > 0.25 && (f64)work < 6.0) {
+            player->field_80 -= 1;
+            if (player->field_80 < 0) {
+                player->field_80 = PASS_SOUND_DELAY;
+                play_sound(SOUND_PASSED_CLOSE, 0.93f, FULL_PITCH, scratch, 0);
+            }
+        } else if ((f64)work < 10.0 || ((f64)reach > 4.0 && (f64)reach < 20.0)) {
+            player->field_80 -= 1;
+            if (player->field_80 < 0) {
+                player->field_80 = PASS_SOUND_DELAY;
+                play_sound(SOUND_PASSED, 0.5f, FULL_PITCH, scratch, 0);
+            }
+        }
+        return;
+    }
+    if (vehicles[vehicle_of_channel[viewport_port]].channel < FIRST_COMPUTER_CHANNEL && work > 520.0f &&
+        PASS_NEAREST < reach && reach < PASS_FARTHEST && SELF->waypoint != from_waypoint) {
+        player->field_80 -= 30;
+        if (player->field_80 < 10) {
+            choose_player_pan();
+            player->field_80 = PASS_SOUND_DELAY;
+            play_sound(SOUND_PASSED_FAST, 0.5f, FULL_PITCH, scratch, 0);
+        }
+    }
+}
+
+/* Whether viewport_port is another car at from_waypoint that this one gains on.
+ * Leaves the difference of their velocities in along_x and along_z. */
+static inline s32 gains_on_car(void) {
+    if (viewport_port == now_channel || racers[viewport_port].waypoint != from_waypoint) return 0;
+    scratch_vehicle = vehicle_of_channel[viewport_port];
+    along_x = tangent_x - vehicles[scratch_vehicle].velocity_x;
+    along_z = tangent_z - vehicles[scratch_vehicle].velocity_z;
+    return ((along_x * tangent_x) + (along_z * tangent_z)) >= 0.0f;
+}
+
+/* Aim beside the car ahead when it is in the way. */
+static inline void pass_car(f32 left, f32 right, f32 *lane, s16 *ahead) {
+    work = length(along_x, along_z);
+    if ((f64)work == 0.0) work = SMALLEST_SPEED;
+    local_x = (f32)((f64)(vehicles[scratch_vehicle].position_x - CAR->position_x) * PASS_X_SCALE);
+    local_z = (f32)((f64)(vehicles[scratch_vehicle].position_z - CAR->position_z) * PASS_Z_SCALE);
+    reach = length(local_x, local_z);
+    work_b = racers[viewport_port].across - *lane;
+    angle = racers[viewport_port].across - SELF->across;
+    if (!((f64)reach < 7.0)) {
+        work = (reach * reach) / work;
+        if (!((f64)work < PASS_TIME)) return;
+        if (!(work_b < 4.0f && work_b > -4.0f) && !(angle < 4.0f && angle > -4.0f)) return;
+    }
+    along_x = 4.0f / circuit_lane_scale[race_circuit];
+    half_width = (f32)((f64)waypoints[from_waypoint].width * 0.5);
+    {
+        const f32 other = racers[viewport_port].across;
+        const s32 passes_right = work_b >= 0.0f
+            ? along_x < half_width - other && (f64)left < (f64)angle * 1.25
+            : !(along_x < other + half_width && (f64)right < (f64)angle * 1.25);
+        *lane = (passes_right ? other + along_x : other - along_x) / half_width;
+    }
+    *ahead = steer_ahead(race_difficulty, race_circuit);
+    if (racers[viewport_port].pit_view == 0) racers[viewport_port].field_2e -= 1;
+    SELF->field_2e += 2;
+}
+
+static inline s32 watched_waypoints(void) { return (CAR->speed >> 4) + 6; }
+
+/* Look along the route for a car to pass, farther at speed. */
+static inline void look_for_cars(f32 left, f32 right, f32 *lane, s16 *ahead) {
+    tangent_x = CAR->velocity_x;
+    tangent_z = CAR->velocity_z;
+    for (counter = 0; counter < watched_waypoints(); ++counter) {
+        for (viewport_port = 1; field_size >= viewport_port; ++viewport_port) {
+            if (!gains_on_car()) continue;
+            pass_car(left, right, lane, ahead);
+            play_passing_sound();
+            counter = 100;
+            break;
+        }
+        from_waypoint = race_reversed == 0 ? waypoint_after() : waypoint_before();
+    }
+}
+
+/* Keep from_waypoint in to_waypoint when it is the nearest so far. */
+static inline void keep_nearest(void) {
+    local_x = near_x - waypoints[from_waypoint].x;
+    local_z = near_z - waypoints[from_waypoint].z;
+    work = length(local_x, local_z);
+    if (work < work_b) {
+        work_b = work;
+        to_waypoint = from_waypoint;
+    }
+}
+
+/* Take up the pit route when a car near its end is off its own route. */
+static inline void join_route(s16 *ahead, s16 *rejoined) {
+    from_waypoint = to_waypoint;
+    *ahead = 0;
+    route_index = fourth_index;
+    *rejoined += 1;
+    CAR->throttle_demand = 50;
+}
+
+static inline void find_route(s16 *ahead, s16 *rejoined) {
+    near_x = (f32)((f64)CAR->position_x * TRACK_X_SCALE);
+    near_z = (f32)((f64)CAR->position_z * TRACK_Z_SCALE);
+    route_index = SELF->route;
+    from_waypoint = SELF->waypoint;
+    delta_x = waypoints[from_waypoint].x - near_x;
+    delta_z = waypoints[from_waypoint].z - near_z;
+    *rejoined = 0;
+    reach = length(delta_x, delta_z);
+    if (!((f32)(waypoints[from_waypoint].width + 10) < reach)) return;
+
+    fourth_index = routes[route_index].pit_forward;
+    if (fourth_index >= 0 && from_waypoint - routes[route_index].first < 30) {
+        work_b = reach;
+        to_waypoint = -1;
+        if (routes[fourth_index].last < routes[fourth_index].first + 30) scratch = routes[fourth_index].last;
+        else scratch = (s16)(routes[fourth_index].first + 30);
+        for (from_waypoint = routes[fourth_index].first; from_waypoint < scratch; ++from_waypoint) keep_nearest();
+        if (to_waypoint < 0) {
+            from_waypoint = SELF->waypoint;
+        } else {
+            to_waypoint -= 2;
+            if (to_waypoint < routes[fourth_index].first) to_waypoint = routes[fourth_index].first;
+            join_route(ahead, rejoined);
+        }
+        return;
+    }
+    fourth_index = routes[route_index].pit_reverse;
+    if (fourth_index >= 0 && routes[route_index].last - from_waypoint < 30) {
+        work_b = reach;
+        to_waypoint = -1;
+        if (routes[fourth_index].last - 30 < routes[fourth_index].first) scratch = routes[fourth_index].first;
+        else scratch = (s16)(routes[fourth_index].last - 30);
+        for (from_waypoint = routes[fourth_index].last; scratch < from_waypoint; --from_waypoint) keep_nearest();
+        if (to_waypoint < 0) {
+            from_waypoint = SELF->waypoint;
+        } else {
+            to_waypoint += 2;
+            if (routes[fourth_index].last < to_waypoint) to_waypoint = routes[fourth_index].last;
+            join_route(ahead, rejoined);
+        }
+    }
+}
+
+static inline void normalize_delta(void) {
+    work = 1.0f / length(delta_x, delta_z);
+    delta_x = delta_x * work;
+    delta_z = delta_z * work;
+}
+
+/* Leave the direction from the car to its aim point in delta_x and delta_z. */
+static inline void aim_ahead(f32 lane, f32 left, f32 right, s16 ahead) {
+    if (race_reversed == 0) {
+        from_waypoint = (s16)(from_waypoint + ahead);
+        if (routes[route_index].last < from_waypoint) enter_next_route();
+    } else {
+        from_waypoint = (s16)(from_waypoint - ahead);
+        if (from_waypoint < routes[route_index].first) enter_previous_route();
+    }
+    to_waypoint = waypoint_after();
+    reverse_waypoint = waypoint_before();
+    delta_x = waypoints[to_waypoint].x - waypoints[reverse_waypoint].x;
+    delta_z = waypoints[to_waypoint].z - waypoints[reverse_waypoint].z;
+    normalize_delta();
+    lane = (f32)((f64)lane * ((f64)waypoints[from_waypoint].width * 0.5));
+    reach = SELF->across - lane;
+    if ((f64)right < 6.0 && (f64)right * 0.25 < (f64)reach) lane = (f32)((f64)lane + ((f64)reach + 4.0));
+    if ((f64)left > -6.0 && (f64)reach < (f64)left * 0.25) lane = (f32)((f64)lane + ((f64)reach - 4.0));
+    reach = aim_lead(race_difficulty, race_circuit) + SELF->along;
+    if (race_reversed == 0) {
+        local_x = (waypoints[from_waypoint].x + (delta_z * lane)) + (delta_x * reach);
+        local_z = (waypoints[from_waypoint].z - (delta_x * lane)) + (delta_z * reach);
+    } else {
+        local_x = (waypoints[from_waypoint].x + (delta_z * lane)) - (delta_x * reach);
+        local_z = (waypoints[from_waypoint].z - (delta_x * lane)) - (delta_z * reach);
+    }
+    delta_x = local_x - near_x;
+    delta_z = local_z - near_z;
+    normalize_delta();
+}
+
+/* field_2e runs down until the car makes a mistake, which then lasts field_30
+ * updates: the car aims to one side and does not brake for turns. */
+static inline void begin_mistake(void) {
+    if (SELF->field_30 != 0) return;
+    SELF->field_30 = mistake_length[race_difficulty];
+    SELF->field_2e = (s16)((SELF->rank * 16) + mistake_interval[race_difficulty]);
+}
+
+static inline void aim_aside(void) {
+    begin_mistake();
+    angle = (f32)((f64)lane_wander[SELF->field_34] * MISTAKE_ANGLE);
+    sine = sine_of(angle);
+    cosine = cosine_of(angle);
+    wall_x = delta_x;
+    wall_z = delta_z;
+    delta_z = (delta_z * cosine) + (delta_x * sine);
+    delta_x = (delta_x * cosine) - (delta_z * sine);
+}
+
+static inline void ease_throttle(void) {
+    CAR->throttle_demand -= 10;
+    if (CAR->throttle_demand < 0) CAR->throttle_demand = 0;
+}
+
+static inline void press_throttle(void) {
+    CAR->throttle_demand += 10;
+    if (SELF->pace_whole < CAR->throttle_demand) CAR->throttle_demand = SELF->pace_whole;
+}
+
+/* A finished computer car only rolls on. */
+static inline void press_race_throttle(void) {
+    if (SELF->status != RACER_FINISHED || CAR->channel < FIRST_COMPUTER_CHANNEL) {
+        press_throttle();
+    } else {
+        CAR->throttle_demand += 10;
+        if (CAR->throttle_demand >= 51) CAR->throttle_demand = 50;
+    }
+}
+
+/* Slow down, then turn on the spot until the aim point is in front. */
+static inline void turn_around(void) {
+    if (CAR->speed >= 81) {
+        ease_throttle();
+        func_80029DCC();
+        CAR->brake_demand = 8.0f;
+    } else {
+        func_8002A070();
+        if (CAR->speed < 60) {
+            CAR->throttle_demand += 10;
+            {
+                const s16 throttle = CAR->throttle_demand;
+                u32 cap = lambo_ai_maneuver_cap_query();
+                if (!((s64)throttle < (s64)(cap + 1u)))
+                    CAR->throttle_demand = (s16) lambo_ai_maneuver_cap_query();
+            }
+        } else {
+            ease_throttle();
+        }
+    }
+    steering_work = ((CAR->facing_x * path[0].direction_z) - (path[0].direction_x * CAR->facing_z)) < 0.0f ? -50 : 50;
+    if (race_reversed != 0) steering_work = (s16)-steering_work;
+}
+
+static inline void steer(void) {
+    const s16 step = steering_rate[race_difficulty];
+    scratch = (s16)(steering_work - CAR->steering_demand);
+    if (step < scratch) steering_work = (s16)(step + CAR->steering_demand);
+    if (scratch < -step) steering_work = (s16)(CAR->steering_demand - step);
+    CAR->steering_demand = steering_work;
+}
+
+static inline void drive_into_pit(void) {
+    if (CAR->speed >= 201) {
+        func_80029DCC();
+        CAR->brake_demand = 12.0f;
+        return;
+    }
+    func_8002A070();
+    if (CAR->speed >= 101) ease_throttle();
+    else press_throttle();
+}
+
+/* Brake or accelerate for the turn between the last two points of the path. */
+static inline void drive_route(void) {
+    angle = (f32)((f64)(path[4].turn + path[3].turn) * 0.5);
+    work = (f32)((f64)SELF->across / ((f64)waypoints[path[0].waypoint].width * 0.5));
+    if ((f64)angle < 0.0) {
+        angle = -angle;
+        if ((f64)work < -0.5) angle = (f32)((f64)angle * (1.0 - ((f64)work * INSIDE_LEFT)));
+    } else if ((f64)work > 0.5) {
+        angle = (f32)((f64)angle * (1.0 + ((f64)work * INSIDE_RIGHT)));
+    }
+    angle = angle - 65.0f;
+    if (!((f64)angle > 0.0)) {
+        func_8002A070();
+        press_race_throttle();
+        return;
+    }
+    work = (f32)((f64)turn_speed[race_difficulty] - ((f64)angle * 3.0));
+    work = (f32)CAR->speed - work;
+    if (BRAKE_ABOVE < (f64)work) {
+        if (SELF->field_2e < 0 || SELF->field_30 != 0) {
+            begin_mistake();
+            func_8002A070();
+        } else {
+            CAR->brake_demand = (f32)(((f64)work - 30.0) * BRAKE_SCALE);
+            func_80029DCC();
+        }
+        return;
+    }
+    func_8002A070();
+    if (EASE_ABOVE < (f64)work) ease_throttle();
+    else press_race_throttle();
+}
+
 __attribute__((section(".recomp_patch")))
 void func_8002D37C(void) {
-    s16 sp46;
-    s16 sp44;
-    f32 sp40;
-    f32 sp3C;
-    f32 sp38;
-    f32 temp_f0;
-    f32 temp_f10;
-    f32 temp_f10_2;
-    f32 temp_f10_3;
-    f32 temp_f10_4;
-    f32 temp_f10_5;
-    f32 temp_f10_6;
-    f32 temp_f16_2;
-    f32 temp_f16_3;
-    f32 temp_f16_4;
-    f32 temp_f16_5;
-    f32 temp_f18;
-    f32 temp_f18_3;
-    f32 temp_f18_4;
-    f32 temp_f18_5;
-    f32 temp_f18_7;
-    f32 temp_f4;
-    f32 temp_f4_2;
-    f32 temp_f4_3;
-    f32 temp_f4_4;
-    f32 temp_f4_5;
-    f32 temp_f4_8;
-    f32 temp_f6;
-    f32 temp_f6_3;
-    f32 temp_f6_4;
-    f32 temp_f6_5;
-    f32 temp_f6_6;
-    f32 temp_f8;
-    f32 temp_f8_3;
-    f32 temp_f8_4;
-    f32 temp_f8_5;
-    f64 temp_f16;
-    f64 temp_f16_6;
-    f64 temp_f18_2;
-    f64 temp_f18_6;
-    f64 temp_f4_6;
-    f64 temp_f4_7;
-    f64 temp_f6_2;
-    f64 temp_f8_2;
-    s16 temp_s0;
-    s16 temp_s0_10;
-    s16 temp_s0_11;
-    s16 temp_s0_12;
-    s16 temp_s0_13;
-    s16 temp_s0_14;
-    s16 temp_s0_15;
-    s16 temp_s0_2;
-    s16 temp_s0_3;
-    s16 temp_s0_4;
-    s16 temp_s0_5;
-    s16 temp_s0_6;
-    s16 temp_s0_7;
-    s16 temp_s0_8;
-    s16 temp_s0_9;
-    s16 temp_t0_3;
-    s16 temp_t1;
-    s16 temp_t1_5;
-    s16 temp_t1_6;
-    s16 temp_t1_7;
-    s16 temp_t2_2;
-    s16 temp_t3_5;
-    s16 temp_t3_6;
-    s16 temp_t5_3;
-    s16 temp_t7;
-    s16 temp_t7_2;
-    s16 temp_t7_3;
-    s16 temp_t7_4;
-    s16 temp_t7_5;
-    s16 temp_t8_2;
-    s16 temp_t9_3;
-    s16 temp_t9_4;
-    s32 temp_t0;
-    s32 temp_t0_2;
-    s32 temp_t1_2;
-    s32 temp_t1_3;
-    s32 temp_t3;
-    s32 temp_t4;
-    s32 temp_t5;
-    s32 temp_t5_2;
-    s32 temp_t5_5;
-    s32 temp_t6;
-    s32 temp_t7_6;
-    s32 temp_t8_4;
-    s32 temp_t8_5;
-    u32 temp_t0_4;
-    u32 temp_t1_10;
-    u32 temp_t1_4;
-    u32 temp_t1_8;
-    u32 temp_t1_9;
-    u32 temp_t2;
-    u32 temp_t2_3;
-    u32 temp_t3_2;
-    u32 temp_t3_3;
-    u32 temp_t3_4;
-    u32 temp_t3_7;
-    u32 temp_t3_8;
-    u32 temp_t3_9;
-    u32 temp_t4_2;
-    u32 temp_t4_3;
-    u32 temp_t5_4;
-    u32 temp_t6_2;
-    u32 temp_t7_7;
-    u32 temp_t7_8;
-    u32 temp_t8;
-    u32 temp_t8_3;
-    u32 temp_t8_6;
-    u32 temp_t9;
-    u32 temp_t9_2;
-    u32 temp_t9_5;
-    u32 temp_t9_6;
-    u32 temp_t9_7;
-    if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x30) != 0) {
-        temp_t2 = (u32)race_racer_at(race_channel);
-        GUEST_FIELD(temp_t2, s16 *, 0x30) = (s16) (GUEST_FIELD(temp_t2, s16 *, 0x30) - 1);
-    }
-    temp_t8 = (u32)race_racer_at(race_channel);
-    GUEST_FIELD(temp_t8, s16 *, 0x2E) = (s16) (GUEST_FIELD(temp_t8, s16 *, 0x2E) - GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6BFC));
-    D_800986A0 = GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xc);
-    D_800CE688 = GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xe);
-    D_800986D8 = 0;
-    do {
-        GUEST_FIELD(race_checkpoints_addr + (u32)(D_800986D8) * 0x24u, s16 *, 0x0) = (s16) D_800CE688;
-        temp_s0 = D_800CE688 + 1;
-        D_800CE68A = temp_s0;
-        if (GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < temp_s0) {
-            D_800CE68A = (s16) GUEST_FIELD((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 6) * 0x10), s16 *, race_ranges_addr);
-        }
-        temp_s0_2 = D_800CE688 - 1;
-        D_800CE68C = temp_s0_2;
-        if (temp_s0_2 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0)) {
-            D_800CE68C = (s16) GUEST_FIELD(((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 4) * 0x10) + race_ranges_addr), s16 *, 2);
-        }
-        temp_t1_2 = race_point_table;
-        D_FLT_800A2BB0 = GUEST_FIELD(temp_t1_2 + (D_800CE68A * 0x10), f32 *, 0) - GUEST_FIELD(temp_t1_2 + (D_800CE68C * 0x10), f32 *, 0);
-        temp_t3 = race_point_table;
-        D_FLT_800A2BB8 = GUEST_FIELD((temp_t3 + (D_800CE68A * 0x10)), f32 *, 4) - GUEST_FIELD((temp_t3 + (D_800CE68C * 0x10)), f32 *, 4);
-        temp_f4 = D_FLT_800A2BB0;
-        temp_f8 = D_FLT_800A2BB8;
-        D_FLT_800CE790 = 1.0f / func_80075720((temp_f4 * temp_f4) + (temp_f8 * temp_f8));
-        temp_f6 = D_FLT_800A2BB0 * D_FLT_800CE790;
-        D_FLT_800A2BB0 = temp_f6;
-        GUEST_FIELD(race_checkpoints_addr + (u32)(D_800986D8) * 0x24u, f32 *, 0x14) = temp_f6;
-        temp_f18 = D_FLT_800A2BB8 * D_FLT_800CE790;
-        D_FLT_800A2BB8 = temp_f18;
-        GUEST_FIELD(race_checkpoints_addr + (u32)(D_800986D8) * 0x24u, f32 *, 0x18) = temp_f18;
-        if (D_800986D8 != 0) {
-            D_FLT_800CE7C8 = (D_FLT_800A2BB0 * D_FLT_800988E4) + (D_FLT_800A2BB8 * D_FLT_80098CD0);
-            D_FLT_800CE7C0 = (D_FLT_800A2BB0 * D_FLT_80098CD0) - (D_FLT_800A2BB8 * D_FLT_800988E4);
-            D_FLT_800CE788 = func_80037F5C(D_FLT_800CE7C8, D_FLT_800CE7C0);
-            if (D_DBL_8008DD78 < (f64) D_FLT_800CE788) {
-                D_FLT_800CE788 = (f32) ((f64) D_FLT_800CE788 - D_DBL_8008DD80);
-            }
-            GUEST_FIELD(race_checkpoints_addr + (u32)(D_800986D8) * 0x24u, f32 *, 0x10) = (f32) D_FLT_800CE788;
-            D_FLT_800CE788 = (f32) (D_FLT_800CE788 / (f32) (s32) ((u32) 1u << (((u32) D_800986D8 + 0x1Fu) & 31u)));
-            GUEST_FIELD(race_checkpoints_addr + (u32)(D_800986D8) * 0x24u, f32 *, 0xc) = (f32) D_FLT_800CE788;
-        } else {
-            GUEST_FIELD(race_checkpoints_addr + (u32)(D_800986D8) * 0x24u, f32 *, 0xc) = 0.0f;
-            GUEST_FIELD(race_checkpoints_addr + (u32)(D_800986D8) * 0x24u, f32 *, 0x10) = 0.0f;
-            D_FLT_800988E4 = (f32) D_FLT_800A2BB0;
-            D_FLT_80098CD0 = (f32) D_FLT_800A2BB8;
-        }
-        if (D_800CE7A8 == 0) {
-            temp_s0_3 = D_800CE688 + GUEST_FIELD(((D_800986D8 * 2) + 0x80090000), s16 *, -0x6CA8);
-            D_800CE688 = temp_s0_3;
-            if ((GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < temp_s0_3) && (GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < D_800CE688)) {
-                do {
-                    temp_t9 = (D_800986A0 * 0x10) + race_ranges_addr;
-                    D_800CE688 = (s16) (((D_800CE688 - GUEST_FIELD(temp_t9, s16 *, 2)) + GUEST_FIELD((GUEST_FIELD(temp_t9, s16 *, 6) * 0x10), s16 *, race_ranges_addr)) - 1);
-                    D_800986A0 = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x6);
-                } while (GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < D_800CE688);
-            }
-        } else {
-            temp_s0_4 = D_800CE688 - GUEST_FIELD(((D_800986D8 * 2) + 0x80090000), s16 *, -0x6CA8);
-            D_800CE688 = temp_s0_4;
-            if ((temp_s0_4 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0)) && (D_800CE688 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0))) {
-                do {
-                    temp_t1_3 = D_800986A0 * 0x10;
-                    D_800CE688 = (s16) ((D_800CE688 - GUEST_FIELD(temp_t1_3, s16 *, race_ranges_addr)) + GUEST_FIELD(((GUEST_FIELD((temp_t1_3 + race_ranges_addr), s16 *, 4) * 0x10) + race_ranges_addr), s16 *, 2) + 1);
-                    D_800986A0 = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x4);
-                } while (D_800CE688 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0));
-            }
-        }
-        temp_t1 = D_800986D8 + 1;
-        D_800986D8 = temp_t1;
-    } while (temp_t1 < 5);
-    sp40 = 0.0f;
-    D_FLT_800CE788 = (f32) (GUEST_FIELD(race_checkpoints_addr, f32 *, 0x30) - GUEST_FIELD(race_checkpoints_addr, f32 *, 0xc));
-    if ((f64) D_FLT_800CE788 > 15.0) {
-        D_FLT_800CE788 = 15.0f;
-    }
-    if ((f64) D_FLT_800CE788 < -15.0) {
-        D_FLT_800CE788 = -15.0f;
-    }
-    sp40 += D_FLT_800CE788 * GUEST_FIELD(((race_difficulty * 4) + 0x80090000), f32 *, -0x6BB4);
-    D_FLT_800CE788 = (f32) (GUEST_FIELD(race_checkpoints_addr, f32 *, 0x54) - GUEST_FIELD(race_checkpoints_addr, f32 *, 0x30));
-    if ((f64) D_FLT_800CE788 > 15.0) {
-        D_FLT_800CE788 = 15.0f;
-    }
-    if ((f64) D_FLT_800CE788 < -15.0) {
-        D_FLT_800CE788 = -15.0f;
-    }
-    sp40 += D_FLT_800CE788 * GUEST_FIELD(((race_difficulty * 4) + 0x80090000), f32 *, -0x6BAC);
-    D_FLT_800CE788 = (f32) (GUEST_FIELD(race_checkpoints_addr, f32 *, 0x78) - GUEST_FIELD(race_checkpoints_addr, f32 *, 0x54));
-    if ((f64) D_FLT_800CE788 > 15.0) {
-        D_FLT_800CE788 = 15.0f;
-    }
-    if ((f64) D_FLT_800CE788 < -15.0) {
-        D_FLT_800CE788 = -15.0f;
-    }
-    sp40 += D_FLT_800CE788 * GUEST_FIELD(((race_difficulty * 4) + 0x80090000), f32 *, -0x6BA4);
-    D_FLT_800CE788 = (f32) (GUEST_FIELD(race_checkpoints_addr, f32 *, 0x9c) - GUEST_FIELD(race_checkpoints_addr, f32 *, 0x78));
-    if ((f64) D_FLT_800CE788 > 15.0) {
-        D_FLT_800CE788 = 15.0f;
-    }
-    if ((f64) D_FLT_800CE788 < -15.0) {
-        D_FLT_800CE788 = -15.0f;
-    }
-    sp40 += D_FLT_800CE788 * GUEST_FIELD(((race_difficulty * 4) + 0x80090000), f32 *, -0x6B9C);
-    sp40 *= GUEST_FIELD(((race_circuit * 4) + 0x80090000), f32 *, -0x6C54);
-    if (GUEST_FIELD(((race_difficulty * 0x18) + (race_circuit * 4) + 0x80090000), f32 *, -0x6C84) < sp40) {
-        sp40 = GUEST_FIELD(((race_difficulty * 0x18) + (race_circuit * 4) + 0x80090000), f32 *, -0x6C84);
-    }
-    if (sp40 < -GUEST_FIELD(((race_difficulty * 0x18) + (race_circuit * 4) + 0x80090000), f32 *, -0x6C84)) {
-        sp40 = -GUEST_FIELD(((race_difficulty * 0x18) + (race_circuit * 4) + 0x80090000), f32 *, -0x6C84);
-    }
-    temp_t1_4 = (u32)race_racer_at(race_channel);
-    GUEST_FIELD(temp_t1_4, s16 *, 0x32) = (s16) (GUEST_FIELD(temp_t1_4, s16 *, 0x32) + 1);
-    if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x32) >= 0x259) {
-        GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x32) = 0;
-        temp_t3_2 = (u32)race_racer_at(race_channel);
-        GUEST_FIELD(temp_t3_2, s16 *, 0x34) = (s16) (GUEST_FIELD(temp_t3_2, s16 *, 0x34) + 1);
-        if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x34) >= 0x10) {
-            GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x34) = 0;
-        }
-    }
-    D_FLT_800CE790 = (f32) (GUEST_FIELD(race_checkpoints_addr, f32 *, 0x58) + GUEST_FIELD(race_checkpoints_addr, f32 *, 0x34));
-    temp_f18_2 = (f64) D_FLT_800CE790;
-    if ((temp_f18_2 < 2.5) && (temp_f18_2 > -2.5)) {
-        if (race_difficulty == 0) {
-            sp40 += GUEST_FIELD(((GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x34) * 4) + 0x80090000), f32 *, -0x6C3C) * 10.0f;
-        } else {
-            sp40 += GUEST_FIELD(((GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x34) * 4) + 0x80090000), f32 *, -0x6C3C) * 5.0f;
-        }
-    } else if (race_difficulty == 0) {
-        sp40 += GUEST_FIELD(((GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x34) * 4) + 0x80090000), f32 *, -0x6C3C) * 5.0f;
+    f32 lane, left, right;
+    s16 ahead;          /* waypoints between the car and its aim point */
+    s16 rejoined;
+
+    if (SELF->field_30 != 0) SELF->field_30 -= 1;
+    SELF->field_2e -= mistake_step[race_difficulty];
+    look_ahead();
+    lane = choose_lane();
+    ahead = steer_ahead(race_difficulty, race_circuit);
+    second_index = (s16)(((CAR->speed + 0x20) >> 6) - 3);
+    if (second_index > 0) ahead += second_index;
+    measure_room(&left, &right);
+    look_for_cars(left, right, &lane, &ahead);
+
+    wall_x = CAR->facing_x;
+    wall_z = CAR->facing_z;
+    find_route(&ahead, &rejoined);
+    aim_ahead(lane, left, right, ahead);
+    if (SELF->field_30 != 0 || (SELF->field_2e < 0 && (f64)path[2].turn > 12.0)) aim_aside();
+
+    cosine = (wall_x * delta_x) + (wall_z * delta_z);
+    if (rejoined == 0 && cosine < 0.0f) {
+        turn_around();
     } else {
-        sp40 += GUEST_FIELD(((GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x34) * 4) + 0x80090000), f32 *, -0x6C3C);
+        sine = (delta_z * wall_x) - (delta_x * wall_z);
+        steering_work = (s16)(s32)((f32)steering_gain[race_difficulty] * sine);
+        if (steering_work > 35) steering_work = 35;
+        else if (steering_work < -35) steering_work = -35;
     }
-    D_FLT_800CE788 = (f32) GUEST_FIELD(race_checkpoints_addr, f32 *, 0x58);
-    if (D_DBL_8008DD88 < (f64) GUEST_FIELD(race_checkpoints_addr, f32 *, 0xa0)) {
-        temp_f8_2 = (f64) D_FLT_800CE788;
-        if ((temp_f8_2 < 6.0) && (temp_f8_2 > -6.0)) {
-            sp40 = -GUEST_FIELD(((race_difficulty * 0x18) + (race_circuit * 4) + 0x80090000), f32 *, -0x6C84);
-        }
-    }
-    if ((f64) GUEST_FIELD(race_checkpoints_addr, f32 *, 0xa0) < D_DBL_8008DD90) {
-        temp_f16 = (f64) D_FLT_800CE788;
-        if ((temp_f16 < 6.0) && (temp_f16 > -6.0)) {
-            sp40 = GUEST_FIELD(((race_difficulty * 0x18) + (race_circuit * 4) + 0x80090000), f32 *, -0x6C84);
-        }
-    }
-    GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x2c) = (s16) (s32) sp40;
-    sp46 = GUEST_FIELD(((race_difficulty * 0xC) + (race_circuit * 2) + 0x80090000), s16 *, -0x6C9C);
-    temp_t7 = ((s32) (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) + 0x20) >> 6) - 3;
-    D_800986F8 = temp_t7;
-    if (temp_t7 > 0) {
-        sp46 += D_800986F8;
-    }
-    sp3C = -40.0f;
-    sp38 = 40.0f;
-    D_800986A0 = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xc);
-    D_800CE688 = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xe);
-    temp_s0_5 = D_800CE688 + 1;
-    D_800CE68A = temp_s0_5;
-    if (GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < temp_s0_5) {
-        D_800CE68A = (s16) GUEST_FIELD((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 6) * 0x10), s16 *, race_ranges_addr);
-    }
-    temp_s0_6 = D_800CE688 - 1;
-    D_800CE68C = temp_s0_6;
-    if (temp_s0_6 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0)) {
-        D_800CE68C = (s16) GUEST_FIELD(((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 4) * 0x10) + race_ranges_addr), s16 *, 2);
-    }
-    temp_t5 = race_point_table;
-    D_FLT_800A2BB0 = (f32) (GUEST_FIELD(temp_t5 + (D_800CE688 * 0x10), f32 *, 0) - GUEST_FIELD(temp_t5 + (D_800CE68C * 0x10), f32 *, 0));
-    temp_t0 = race_point_table;
-    D_FLT_800A2BB8 = (f32) (GUEST_FIELD((temp_t0 + (D_800CE688 * 0x10)), f32 *, 4) - GUEST_FIELD((temp_t0 + (D_800CE68C * 0x10)), f32 *, 4));
-    temp_f18_3 = D_FLT_800A2BB0;
-    temp_f8_3 = D_FLT_800A2BB8;
-    D_FLT_800CE798 = func_80075720((temp_f18_3 * temp_f18_3) + (temp_f8_3 * temp_f8_3));
-    temp_t5_2 = race_point_table;
-    D_FLT_800A2BB0 = (f32) (GUEST_FIELD(temp_t5_2 + (D_800CE68A * 0x10), f32 *, 0) - GUEST_FIELD(temp_t5_2 + (D_800CE688 * 0x10), f32 *, 0));
-    temp_t0_2 = race_point_table;
-    D_FLT_800A2BB8 = (f32) (GUEST_FIELD((temp_t0_2 + (D_800CE68A * 0x10)), f32 *, 4) - GUEST_FIELD((temp_t0_2 + (D_800CE688 * 0x10)), f32 *, 4));
-    temp_f10 = D_FLT_800A2BB0;
-    temp_f18_4 = D_FLT_800A2BB8;
-    D_FLT_800CE790 = (f32) (func_80075720((temp_f10 * temp_f10) + (temp_f18_4 * temp_f18_4)) + D_FLT_800CE798);
-    D_FLT_800CE788 = (f32) (GUEST_FIELD(race_racer_at(race_channel), f32 *, 0x14) + D_FLT_800CE798);
-    D_800986D8 = 1;
-    if (race_field_size > 0) {
-        do {
-            D_80098730 = GUEST_FIELD(race_racer_at(D_800986D8), s16 *, 0xe);
-            if ((D_800986D8 != race_channel) && ((temp_t1_5 = D_80098730, (temp_t1_5 == D_800CE68C)) || (temp_t1_5 == D_800CE688) || (temp_t1_5 == D_800CE68A))) {
-                if (D_80098730 == D_800CE68C) {
-                    D_FLT_800CE7A0 = GUEST_FIELD(race_racer_at(D_800986D8), f32 *, 0x14) - D_FLT_800CE788;
-                }
-                if (D_80098730 == D_800CE688) {
-                    D_FLT_800CE7A0 = (f32) ((GUEST_FIELD(race_racer_at(D_800986D8), f32 *, 0x14) + D_FLT_800CE798) - D_FLT_800CE788);
-                }
-                if (D_80098730 == D_800CE68A) {
-                    D_FLT_800CE7A0 = (f32) ((GUEST_FIELD(race_racer_at(D_800986D8), f32 *, 0x14) + D_FLT_800CE790) - D_FLT_800CE788);
-                }
-                temp_f6_2 = (f64) D_FLT_800CE7A0;
-                if ((temp_f6_2 >= -5.0) && (temp_f6_2 <= 5.0)) {
-                    temp_f4_2 = GUEST_FIELD(race_racer_at(race_channel), f32 *, 0x18) - GUEST_FIELD(race_racer_at(D_800986D8), f32 *, 0x18);
-                    D_FLT_800CE7A0 = temp_f4_2;
-                    if (temp_f4_2 >= 0.0f) {
-                        if (D_FLT_800CE7A0 < sp38) {
-                            sp38 = D_FLT_800CE7A0;
-                        }
-                    } else if (sp3C < D_FLT_800CE7A0) {
-                        sp3C = D_FLT_800CE7A0;
-                    }
-                }
-            }
-            temp_t8_2 = D_800986D8 + 1;
-            D_800986D8 = temp_t8_2;
-        } while (race_field_size >= temp_t8_2);
-    }
-    D_FLT_80098EF0 = GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x6c);
-    D_FLT_80099190 = GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x74);
-    D_800986D8 = 0;
-    if ((((s32) GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) >> 4) + 6) > 0) {
-        do {
-            D_800986C8 = 1;
-            if (race_field_size > 0) {
-loop_89:
-                temp_t5_3 = D_800986C8;
-                if ((temp_t5_3 != race_channel) && (GUEST_FIELD(race_racer_at(temp_t5_3), s16 *, 0xe) == D_800CE688) && (D_8009869C = race_body_map[D_800986C8], D_FLT_800A2BBC = D_FLT_80098EF0 - GUEST_FIELD(race_vehicle_at(D_8009869C), f32 *, 0x6c), D_FLT_800A2BC4 = D_FLT_80099190 - GUEST_FIELD(race_vehicle_at(D_8009869C), f32 *, 0x74), (((D_FLT_800A2BBC * D_FLT_80098EF0) + (D_FLT_800A2BC4 * D_FLT_80099190)) >= 0.0f))) {
-                    temp_f10_2 = D_FLT_800A2BBC;
-                    temp_f4_3 = D_FLT_800A2BC4;
-                    D_FLT_800CE790 = func_80075720((temp_f10_2 * temp_f10_2) + (temp_f4_3 * temp_f4_3));
-                    if ((f64) D_FLT_800CE790 == 0.0) {
-                        D_FLT_800CE790 = (f32) D_FLT_8008DD98;
-                    }
-                    D_FLT_8009884C = (f32) ((f64) (GUEST_FIELD(race_vehicle_at(D_8009869C), f32 *, 0x14) - GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x14)) * D_DBL_8008DDA0);
-                    D_FLT_800988D8 = (f32) ((f64) (GUEST_FIELD(race_vehicle_at(D_8009869C), f32 *, 0x1C) - GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x1C)) * D_DBL_8008DDA8);
-                    temp_f16_2 = D_FLT_8009884C;
-                    temp_f10_3 = D_FLT_800988D8;
-                    D_FLT_800CE7A0 = func_80075720((temp_f16_2 * temp_f16_2) + (temp_f10_3 * temp_f10_3));
-                    D_FLT_800CE798 = (f32) (GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18) - sp40);
-                    D_FLT_800CE788 = (f32) (GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18) - GUEST_FIELD(race_racer_at(race_channel), f32 *, 0x18));
-                    temp_f6_3 = D_FLT_800CE7A0;
-                    if (((f64) temp_f6_3 < 7.0) || ((temp_f4_4 = (temp_f6_3 * temp_f6_3) / D_FLT_800CE790, D_FLT_800CE790 = temp_f4_4, ((f64) temp_f4_4 < D_DBL_8008DDB0)) && (((temp_f6_4 = D_FLT_800CE798, (temp_f6_4 < 4.0f)) && (temp_f6_4 > -4.0f)) || ((temp_f4_5 = D_FLT_800CE788, (temp_f4_5 < 4.0f)) && (temp_f4_5 > -4.0f))))) {
-                        D_FLT_800A2BBC = (f32) (4.0f / GUEST_FIELD(((race_circuit * 4) + 0x80090000), f32 *, -0x6C54));
-                        D_FLT_800A2BD4 = (f32) ((f64) GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), s16 *, 8) * 0.5);
-                        if (D_FLT_800CE798 >= 0.0f) {
-                            if ((D_FLT_800A2BBC < (D_FLT_800A2BD4 - GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18))) && ((f64) sp3C < ((f64) D_FLT_800CE788 * 1.25))) {
-                                sp40 = (GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18) + D_FLT_800A2BBC) / D_FLT_800A2BD4;
-                            } else {
-                                sp40 = (GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18) - D_FLT_800A2BBC) / D_FLT_800A2BD4;
-                            }
-                        } else if ((D_FLT_800A2BBC < (GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18) + D_FLT_800A2BD4)) && ((f64) sp38 < ((f64) D_FLT_800CE788 * 1.25))) {
-                            sp40 = (GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18) - D_FLT_800A2BBC) / D_FLT_800A2BD4;
-                        } else {
-                            sp40 = (GUEST_FIELD(race_racer_at(D_800986C8), f32 *, 0x18) + D_FLT_800A2BBC) / D_FLT_800A2BD4;
-                        }
-                        sp46 = GUEST_FIELD(((race_difficulty * 0xC) + (race_circuit * 2) + 0x80090000), s16 *, -0x6C9C);
-                        if (GUEST_FIELD(race_racer_at(D_800986C8), s16 *, 0x50) == 0) {
-                            temp_t9_2 = (u32)race_racer_at(D_800986C8);
-                            GUEST_FIELD(temp_t9_2, s16 *, 0x2E) = (s16) (GUEST_FIELD(temp_t9_2, s16 *, 0x2E) - 1);
-                        }
-                        temp_t8_3 = (u32)race_racer_at(race_channel);
-                        GUEST_FIELD(temp_t8_3, s16 *, 0x2E) = (s16) (GUEST_FIELD(temp_t8_3, s16 *, 0x2E) + 2);
-                    }
-                    if ((D_800CE6B4 != 4) && (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xE) != D_800CE688) && (temp_t7_3 = D_800986C8, (GUEST_FIELD(race_racer_at(temp_t7_3), s16 *, 2) == 0)) && (GUEST_FIELD(race_vehicle_at(race_body_map[temp_t7_3]), s16 *, 0xe) < 5) && (D_800CE6A4 < 3)) {
-                        if (D_800CE6A4 == 1) {
-                            D_80098830 = 0x40;
-                        } else if (D_800986C8 == 1) {
-                            D_80098830 = 0;
-                        } else {
-                            D_80098830 = 0x80;
-                        }
-                        temp_f4_6 = (f64) D_FLT_800CE790;
-                        if ((temp_f4_6 > 0.25) && (temp_f4_6 < 6.0)) {
-                            temp_t3_3 = (u32)race_racer_at(D_800986C8);
-                            GUEST_FIELD(temp_t3_3, s16 *, 0x80) = (s16) (GUEST_FIELD(temp_t3_3, s16 *, 0x80) - 1);
-                            if (GUEST_FIELD(race_racer_at(D_800986C8), s16 *, 0x80) < 0) {
-                                GUEST_FIELD(race_racer_at(D_800986C8), s16 *, 0x80) = 0xA0;
-                                func_80066F84(0x11, 0.93f, 0x7FFF, D_80098830, 0);
-                            }
-                        } else if (((f64) D_FLT_800CE790 < 10.0) || ((temp_f4_7 = (f64) D_FLT_800CE7A0, (temp_f4_7 > 4.0)) && (temp_f4_7 < 20.0))) {
-                            temp_t3_4 = (u32)race_racer_at(D_800986C8);
-                            GUEST_FIELD(temp_t3_4, s16 *, 0x80) = (s16) (GUEST_FIELD(temp_t3_4, s16 *, 0x80) - 1);
-                            if (GUEST_FIELD(race_racer_at(D_800986C8), s16 *, 0x80) < 0) {
-                                GUEST_FIELD(race_racer_at(D_800986C8), s16 *, 0x80) = 0xA0;
-                                func_80066F84(0x10, 0.5f, 0x7FFF, D_80098830, 0);
-                            }
-                        }
-                    } else if ((D_800CE6B4 != 4) && (D_800CE6A4 < 3)) {
-                        temp_t9_3 = D_800986C8;
-                        if ((GUEST_FIELD(race_vehicle_at(race_body_map[temp_t9_3]), s16 *, 0xe) < 5) && (D_FLT_800CE790 > 520.0f)) {
-                            temp_f16_3 = D_FLT_800CE7A0;
-                            if ((D_FLT_8008DDB8 < temp_f16_3) && (temp_f16_3 < D_FLT_8008DDBC) && (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xe) != D_800CE688)) {
-                                GUEST_FIELD(race_racer_at(temp_t9_3), s16 *, 0x80) = (s16) (GUEST_FIELD(race_racer_at(temp_t9_3), s16 *, 0x80) - 0x1E);
-                                if (GUEST_FIELD(race_racer_at(D_800986C8), s16 *, 0x80) < 0xA) {
-                                    if (D_800CE6A4 == 1) {
-                                        D_80098830 = 0x40;
-                                    } else if (D_800986C8 == 1) {
-                                        D_80098830 = 0;
-                                    } else {
-                                        D_80098830 = 0x80;
-                                    }
-                                    GUEST_FIELD(race_racer_at(D_800986C8), s16 *, 0x80) = 0xA0;
-                                    func_80066F84(0x14, 0.5f, 0x7FFF, D_80098830, 0);
-                                }
-                            }
-                        }
-                    }
-                    D_800986D8 = 0x64;
-                } else {
-                    temp_t2_2 = D_800986C8 + 1;
-                    D_800986C8 = temp_t2_2;
-                    if (race_field_size >= temp_t2_2) {
-                        goto loop_89;
-                    }
-                }
-            }
-            if (D_800CE7A8 == 0) {
-                temp_t9_4 = D_800CE688 + 1;
-                D_800CE688 = temp_t9_4;
-                if (GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < temp_t9_4) {
-                    D_800CE688 = (s16) GUEST_FIELD((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 6) * 0x10), s16 *, race_ranges_addr);
-                }
-            } else {
-                temp_t0_3 = D_800CE688 - 1;
-                D_800CE688 = temp_t0_3;
-                if (temp_t0_3 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0)) {
-                    D_800CE688 = (s16) GUEST_FIELD(((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 4) * 0x10) + race_ranges_addr), s16 *, 2);
-                }
-            }
-            temp_t7_2 = D_800986D8 + 1;
-            D_800986D8 = temp_t7_2;
-        } while (temp_t7_2 < (((s32) GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) >> 4) + 6));
-    }
-    D_FLT_800988E4 = (f32) GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x40);
-    D_FLT_80098CD0 = (f32) GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x44);
-    D_FLT_80098E58 = (f32) ((f64) GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x14) * D_DBL_8008DDC0);
-    D_FLT_80098EC0 = (f32) ((f64) GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0x1c) * D_DBL_8008DDC8);
-    D_800986A0 = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xc);
-    D_800CE688 = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xe);
-    D_FLT_800A2BB0 = (f32) (GUEST_FIELD(race_point_table + (D_800CE688 * 0x10), f32 *, 0) - D_FLT_80098E58);
-    D_FLT_800A2BB8 = (f32) (GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), f32 *, 4) - D_FLT_80098EC0);
-    sp44 = 0;
-    temp_f6_5 = D_FLT_800A2BB0;
-    temp_f10_4 = D_FLT_800A2BB8;
-    temp_f0 = func_80075720((temp_f6_5 * temp_f6_5) + (temp_f10_4 * temp_f10_4));
-    D_FLT_800CE7A0 = temp_f0;
-    if ((f32) (GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), s16 *, 8) + 0xA) < temp_f0) {
-        temp_t6 = D_800986A0 * 0x10;
-        temp_t3_5 = GUEST_FIELD((temp_t6 + race_ranges_addr), s16 *, 8);
-        D_8009870A = temp_t3_5;
-        if ((temp_t3_5 >= 0) && ((D_800CE688 - GUEST_FIELD(temp_t6, s16 *, race_ranges_addr)) < 0x1E)) {
-            D_FLT_800CE798 = (f32) D_FLT_800CE7A0;
-            D_800CE68A = -1;
-            temp_t8_4 = D_8009870A * 0x10;
-            if (GUEST_FIELD((temp_t8_4 + race_ranges_addr), s16 *, 2) < (GUEST_FIELD(temp_t8_4, s16 *, race_ranges_addr) + 0x1E)) {
-                D_80098830 = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x2);
-            } else {
-                D_80098830 = (s16) (GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x0) + 0x1E);
-            }
-            temp_t7_4 = GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x0);
-            D_800CE688 = temp_t7_4;
-            if (temp_t7_4 < D_80098830) {
-                do {
-                    D_FLT_8009884C = (f32) (D_FLT_80098E58 - GUEST_FIELD(race_point_table + (D_800CE688 * 0x10), f32 *, 0));
-                    D_FLT_800988D8 = (f32) (D_FLT_80098EC0 - GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), f32 *, 4));
-                    temp_f8_4 = D_FLT_8009884C;
-                    temp_f18_5 = D_FLT_800988D8;
-                    D_FLT_800CE790 = func_80075720((temp_f8_4 * temp_f8_4) + (temp_f18_5 * temp_f18_5));
-                    if (D_FLT_800CE790 < D_FLT_800CE798) {
-                        D_FLT_800CE798 = (f32) D_FLT_800CE790;
-                        D_800CE68A = (s16) D_800CE688;
-                    }
-                    temp_t1_6 = D_800CE688 + 1;
-                    D_800CE688 = temp_t1_6;
-                } while (temp_t1_6 < D_80098830);
-            }
-            if (D_800CE68A < 0) {
-                D_800CE688 = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xe);
-            } else {
-                temp_s0_7 = D_800CE68A - 2;
-                D_800CE68A = temp_s0_7;
-                if (temp_s0_7 < GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x0)) {
-                    D_800CE68A = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x0);
-                }
-                D_800CE688 = (s16) D_800CE68A;
-                sp46 = 0;
-                D_800986A0 = (s16) D_8009870A;
-                sp44 += 1;
-                GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0x32;
-            }
-        } else {
-            temp_t5_4 = (D_800986A0 * 0x10) + race_ranges_addr;
-            temp_t3_6 = GUEST_FIELD(temp_t5_4, s16 *, 0xA);
-            D_8009870A = temp_t3_6;
-            if ((temp_t3_6 >= 0) && ((GUEST_FIELD(temp_t5_4, s16 *, 2) - D_800CE688) < 0x1E)) {
-                D_FLT_800CE798 = (f32) D_FLT_800CE7A0;
-                D_800CE68A = -1;
-                temp_t8_5 = D_8009870A * 0x10;
-                if ((GUEST_FIELD((temp_t8_5 + race_ranges_addr), s16 *, 2) - 0x1E) < GUEST_FIELD(temp_t8_5, s16 *, race_ranges_addr)) {
-                    D_80098830 = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x0);
-                } else {
-                    D_80098830 = (s16) (GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x2) - 0x1E);
-                }
-                temp_t7_5 = GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x2);
-                D_800CE688 = temp_t7_5;
-                if (D_80098830 < temp_t7_5) {
-                    do {
-                        D_FLT_8009884C = (f32) (D_FLT_80098E58 - GUEST_FIELD(race_point_table + (D_800CE688 * 0x10), f32 *, 0));
-                        D_FLT_800988D8 = (f32) (D_FLT_80098EC0 - GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), f32 *, 4));
-                        temp_f4_8 = D_FLT_8009884C;
-                        temp_f16_4 = D_FLT_800988D8;
-                        D_FLT_800CE790 = func_80075720((temp_f4_8 * temp_f4_8) + (temp_f16_4 * temp_f16_4));
-                        if (D_FLT_800CE790 < D_FLT_800CE798) {
-                            D_FLT_800CE798 = (f32) D_FLT_800CE790;
-                            D_800CE68A = (s16) D_800CE688;
-                        }
-                        temp_t1_7 = D_800CE688 - 1;
-                        D_800CE688 = temp_t1_7;
-                    } while (D_80098830 < temp_t1_7);
-                }
-                if (D_800CE68A < 0) {
-                    D_800CE688 = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0xe);
-                } else {
-                    temp_s0_8 = D_800CE68A + 2;
-                    D_800CE68A = temp_s0_8;
-                    if (GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x2) < temp_s0_8) {
-                        D_800CE68A = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_8009870A) * 0x10u, s16 *, 0x2);
-                    }
-                    D_800CE688 = (s16) D_800CE68A;
-                    sp46 = 0;
-                    D_800986A0 = (s16) D_8009870A;
-                    sp44 += 1;
-                    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0x32;
-                }
-            }
-        }
-    }
-    if (D_800CE7A8 == 0) {
-        temp_s0_9 = D_800CE688 + sp46;
-        D_800CE688 = temp_s0_9;
-        if (GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < temp_s0_9) {
-            temp_t9_5 = (D_800986A0 * 0x10) + race_ranges_addr;
-            D_800CE688 = (s16) (((D_800CE688 - GUEST_FIELD(temp_t9_5, s16 *, 2)) + GUEST_FIELD((GUEST_FIELD(temp_t9_5, s16 *, 6) * 0x10), s16 *, race_ranges_addr)) - 1);
-            D_800986A0 = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x6);
-        }
-    } else {
-        temp_s0_10 = D_800CE688 - sp46;
-        D_800CE688 = temp_s0_10;
-        if (temp_s0_10 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0)) {
-            temp_t7_6 = D_800986A0 * 0x10;
-            D_800CE688 = (s16) ((D_800CE688 - GUEST_FIELD(temp_t7_6, s16 *, race_ranges_addr)) + GUEST_FIELD(((GUEST_FIELD((temp_t7_6 + race_ranges_addr), s16 *, 4) * 0x10) + race_ranges_addr), s16 *, 2) + 1);
-            D_800986A0 = (s16) GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x4);
-        }
-    }
-    temp_s0_11 = D_800CE688 + 1;
-    D_800CE68A = temp_s0_11;
-    if (GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x2) < temp_s0_11) {
-        D_800CE68A = (s16) GUEST_FIELD((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 6) * 0x10), s16 *, race_ranges_addr);
-    }
-    temp_s0_12 = D_800CE688 - 1;
-    D_800CE68C = temp_s0_12;
-    if (temp_s0_12 < GUEST_FIELD(race_ranges_addr + (u32)(D_800986A0) * 0x10u, s16 *, 0x0)) {
-        D_800CE68C = (s16) GUEST_FIELD(((GUEST_FIELD(((D_800986A0 * 0x10) + race_ranges_addr), s16 *, 4) * 0x10) + race_ranges_addr), s16 *, 2);
-    }
-    temp_t5_5 = race_point_table;
-    D_FLT_800A2BB0 = (f32) (GUEST_FIELD(temp_t5_5 + (D_800CE68A * 0x10), f32 *, 0) - GUEST_FIELD(temp_t5_5 + (D_800CE68C * 0x10), f32 *, 0));
-    temp_t4 = race_point_table;
-    D_FLT_800A2BB8 = (f32) (GUEST_FIELD((temp_t4 + (D_800CE68A * 0x10)), f32 *, 4) - GUEST_FIELD((temp_t4 + (D_800CE68C * 0x10)), f32 *, 4));
-    temp_f16_5 = D_FLT_800A2BB0;
-    temp_f8_5 = D_FLT_800A2BB8;
-    D_FLT_800CE790 = (f32) (1.0f / func_80075720((temp_f16_5 * temp_f16_5) + (temp_f8_5 * temp_f8_5)));
-    D_FLT_800A2BB0 = (f32) (D_FLT_800A2BB0 * D_FLT_800CE790);
-    D_FLT_800A2BB8 = (f32) (D_FLT_800A2BB8 * D_FLT_800CE790);
-    sp40 = (f32) ((f64) sp40 * ((f64) GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), s16 *, 8) * 0.5));
-    D_FLT_800CE7A0 = (f32) (GUEST_FIELD(race_racer_at(race_channel), f32 *, 0x18) - sp40);
-    temp_f16_6 = (f64) sp38;
-    if ((temp_f16_6 < 6.0) && ((temp_f16_6 * 0.25) < (f64) D_FLT_800CE7A0)) {
-        sp40 = (f32) ((f64) sp40 + ((f64) D_FLT_800CE7A0 + 4.0));
-    }
-    temp_f18_6 = (f64) sp3C;
-    if ((temp_f18_6 > -6.0) && ((f64) D_FLT_800CE7A0 < (temp_f18_6 * 0.25))) {
-        sp40 = (f32) ((f64) sp40 + ((f64) D_FLT_800CE7A0 - 4.0));
-    }
-    D_FLT_800CE7A0 = (f32) (GUEST_FIELD(((race_difficulty * 0x18) + (race_circuit * 4) + 0x80090000), f32 *, -0x6BF0) + GUEST_FIELD(race_racer_at(race_channel), f32 *, 0x14));
-    if (D_800CE7A8 == 0) {
-        D_FLT_8009884C = (f32) (GUEST_FIELD(race_point_table + (D_800CE688 * 0x10), f32 *, 0) + (D_FLT_800A2BB8 * sp40) + (D_FLT_800A2BB0 * D_FLT_800CE7A0));
-        D_FLT_800988D8 = (f32) ((GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), f32 *, 4) - (D_FLT_800A2BB0 * sp40)) + (D_FLT_800A2BB8 * D_FLT_800CE7A0));
-    } else {
-        D_FLT_8009884C = (f32) ((GUEST_FIELD(race_point_table + (D_800CE688 * 0x10), f32 *, 0) + (D_FLT_800A2BB8 * sp40)) - (D_FLT_800A2BB0 * D_FLT_800CE7A0));
-        D_FLT_800988D8 = (f32) ((GUEST_FIELD((race_point_table + (D_800CE688 * 0x10)), f32 *, 4) - (D_FLT_800A2BB0 * sp40)) - (D_FLT_800A2BB8 * D_FLT_800CE7A0));
-    }
-    D_FLT_800A2BB0 = (f32) (D_FLT_8009884C - D_FLT_80098E58);
-    D_FLT_800A2BB8 = (f32) (D_FLT_800988D8 - D_FLT_80098EC0);
-    temp_f6_6 = D_FLT_800A2BB0;
-    temp_f18_7 = D_FLT_800A2BB8;
-    D_FLT_800CE790 = (f32) (1.0f / func_80075720((temp_f6_6 * temp_f6_6) + (temp_f18_7 * temp_f18_7)));
-    D_FLT_800A2BB0 = (f32) (D_FLT_800A2BB0 * D_FLT_800CE790);
-    D_FLT_800A2BB8 = (f32) (D_FLT_800A2BB8 * D_FLT_800CE790);
-    temp_t9_6 = (u32)race_racer_at(race_channel);
-    if ((GUEST_FIELD(temp_t9_6, s16 *, 0x30) != 0) || ((GUEST_FIELD(temp_t9_6, s16 *, 0x2E) < 0) && ((f64) GUEST_FIELD(race_checkpoints_addr, f32 *, 0x58) > 12.0))) {
-        if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x30) == 0) {
-            GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x30) = (s16) GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6BF8);
-            temp_t1_8 = (u32)race_racer_at(race_channel);
-            GUEST_FIELD(temp_t1_8, s16 *, 0x2E) = (s16) ((GUEST_FIELD(temp_t1_8, s16 *, 4) * 0x10) + GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6BF4));
-        }
-        D_FLT_800CE788 = (f32) ((f64) GUEST_FIELD(((GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x34) * 4) + 0x80090000), f32 *, -0x6C3C) * D_DBL_8008DDD0);
-        D_FLT_800CE7C0 = func_80075730(D_FLT_800CE788);
-        D_FLT_800CE7C8 = func_800758F0(D_FLT_800CE788);
-        D_FLT_800988E4 = (f32) D_FLT_800A2BB0;
-        D_FLT_80098CD0 = (f32) D_FLT_800A2BB8;
-        D_FLT_800A2BB8 = (f32) ((D_FLT_800A2BB8 * D_FLT_800CE7C8) + (D_FLT_800A2BB0 * D_FLT_800CE7C0));
-        D_FLT_800A2BB0 = (f32) ((D_FLT_800A2BB0 * D_FLT_800CE7C8) - (D_FLT_800A2BB8 * D_FLT_800CE7C0));
-    }
-    D_FLT_800CE7C8 = (f32) ((D_FLT_800988E4 * D_FLT_800A2BB0) + (D_FLT_80098CD0 * D_FLT_800A2BB8));
-    if ((sp44 == 0) && (D_FLT_800CE7C8 < 0.0f)) {
-        if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) >= 0x51) {
-            temp_t0_4 = (u32)race_vehicle_at(update_vehicle_index);
-            GUEST_FIELD(temp_t0_4, s16 *, 0xAA) = (s16) (GUEST_FIELD(temp_t0_4, s16 *, 0xAA) - 0xA);
-            if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) < 0) {
-                GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0;
-            }
-            func_80029DCC();
-            GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0xa0) = 8.0f;
-        } else {
-            func_8002A070();
-            if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) < 0x3C) {
-                temp_t7_7 = (u32)race_vehicle_at(update_vehicle_index);
-                GUEST_FIELD(temp_t7_7, s16 *, 0xAA) = (s16) (GUEST_FIELD(temp_t7_7, s16 *, 0xAA) + 0xA);
-                {
-                    s16 throttle_candidate = GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa);
-                    u32 cap = lambo_ai_maneuver_cap_query();
-                    if (!((s64) throttle_candidate < (s64) (cap + 1u))) {
-                        GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = (s16) lambo_ai_maneuver_cap_query();
-                    }
-                }
-            } else {
-                temp_t7_8 = (u32)race_vehicle_at(update_vehicle_index);
-                GUEST_FIELD(temp_t7_8, s16 *, 0xAA) = (s16) (GUEST_FIELD(temp_t7_8, s16 *, 0xAA) - 0xA);
-                if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) < 0) {
-                    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0;
-                }
-            }
-        }
-        temp_t4_2 = (u32)race_vehicle_at(update_vehicle_index);
-        if (((GUEST_FIELD(temp_t4_2, f32 *, 0x40) * GUEST_FIELD(race_checkpoints_addr, f32 *, 0x18)) - (GUEST_FIELD(race_checkpoints_addr, f32 *, 0x14) * GUEST_FIELD(temp_t4_2, f32 *, 0x44))) < 0.0f) {
-            steering_work = -0x32;
-        } else {
-            steering_work = 0x32;
-        }
-        if (D_800CE7A8 != 0) {
-            steering_work = (s16) -steering_work;
-        }
-    } else {
-        D_FLT_800CE7C0 = (f32) ((D_FLT_800A2BB8 * D_FLT_800988E4) - (D_FLT_800A2BB0 * D_FLT_80098CD0));
-        steering_work = (s16) (s32) ((f32) GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6BC0) * D_FLT_800CE7C0);
-        if (steering_work >= 0) {
-            if (steering_work >= 0x24) {
-                steering_work = 0x23;
-            }
-        } else if (steering_work < -0x23) {
-            steering_work = -0x23;
-        }
-    }
-    D_80098830 = (s16) (steering_work - GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xb2));
-    if (GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6E90) < D_80098830) {
-        steering_work = (s16) (GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6E90) + GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xb2));
-    }
-    if (D_80098830 < -GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6E90)) {
-        steering_work = (s16) (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xb2) - GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6E90));
-    }
-    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xb2) = (s16) steering_work;
-    temp_t3_7 = (u32)race_vehicle_at(update_vehicle_index);
-    GUEST_FIELD(temp_t3_7, s16 *, 0xAC) = (s16) (GUEST_FIELD(temp_t3_7, s16 *, 0xAC) & 0x7FFF);
-    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xae) = 0;
-    if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x2) == 3) {
-        if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) >= 0xC9) {
-            func_80029DCC();
-            GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0xa0) = 12.0f;
-        } else {
-            func_8002A070();
-            if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) >= 0x65) {
-                temp_t4_3 = (u32)race_vehicle_at(update_vehicle_index);
-                GUEST_FIELD(temp_t4_3, s16 *, 0xAA) = (s16) (GUEST_FIELD(temp_t4_3, s16 *, 0xAA) - 0xA);
-                if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) < 0) {
-                    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0;
-                }
-            } else {
-                temp_t8_6 = (u32)race_vehicle_at(update_vehicle_index);
-                temp_s0_13 = GUEST_FIELD(temp_t8_6, s16 *, 0xAA) + 0xA;
-                GUEST_FIELD(temp_t8_6, s16 *, 0xAA) = temp_s0_13;
-                if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x44) < temp_s0_13) {
-                    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x44);
-                }
-            }
-        }
-    } else {
-        D_FLT_800CE788 = (f32) ((f64) (GUEST_FIELD(race_checkpoints_addr, f32 *, 0xa0) + GUEST_FIELD(race_checkpoints_addr, f32 *, 0x7c)) * 0.5);
-        D_FLT_800CE790 = (f32) ((f64) GUEST_FIELD(race_racer_at(race_channel), f32 *, 0x18) / ((f64) GUEST_FIELD((race_point_table + (GUEST_FIELD(race_checkpoints_addr, s16 *, 0x0) * 0x10)), s16 *, 8) * 0.5));
-        if ((f64) D_FLT_800CE788 < 0.0) {
-            D_FLT_800CE788 = (f32) -D_FLT_800CE788;
-            if ((f64) D_FLT_800CE790 < -0.5) {
-                D_FLT_800CE788 = (f32) ((f64) D_FLT_800CE788 * (1.0 - ((f64) D_FLT_800CE790 * D_DBL_8008DDD8)));
-            }
-        } else if ((f64) D_FLT_800CE790 > 0.5) {
-            D_FLT_800CE788 = (f32) ((f64) D_FLT_800CE788 * (1.0 + ((f64) D_FLT_800CE790 * D_DBL_8008DDE0)));
-        }
-        temp_f10_5 = D_FLT_800CE788 - 65.0f;
-        D_FLT_800CE788 = temp_f10_5;
-        if ((f64) temp_f10_5 > 0.0) {
-            D_FLT_800CE790 = (f32) ((f64) GUEST_FIELD(((race_difficulty * 4) + 0x80090000), f32 *, -0x6BBC) - ((f64) D_FLT_800CE788 * 3.0));
-            temp_f10_6 = (f32) GUEST_FIELD(race_vehicle_at(update_vehicle_index), s32 *, 0x90) - D_FLT_800CE790;
-            D_FLT_800CE790 = temp_f10_6;
-            if (D_DBL_8008DDE8 < (f64) temp_f10_6) {
-                temp_t6_2 = (u32)race_racer_at(race_channel);
-                if ((GUEST_FIELD(temp_t6_2, s16 *, 0x2E) < 0) || (GUEST_FIELD(temp_t6_2, s16 *, 0x30) != 0)) {
-                    if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x30) == 0) {
-                        GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x30) = (s16) GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6BF8);
-                        temp_t2_3 = (u32)race_racer_at(race_channel);
-                        GUEST_FIELD(temp_t2_3, s16 *, 0x2E) = (s16) ((GUEST_FIELD(temp_t2_3, s16 *, 4) * 0x10) + GUEST_FIELD(((race_difficulty * 2) + 0x80090000), s16 *, -0x6BF4));
-                    }
-                    func_8002A070();
-                } else {
-                    GUEST_FIELD(race_vehicle_at(update_vehicle_index), f32 *, 0xa0) = (f32) (((f64) D_FLT_800CE790 - 30.0) * D_DBL_8008DDF0);
-                    func_80029DCC();
-                }
-            } else {
-                func_8002A070();
-                if (D_DBL_8008DDF8 < (f64) D_FLT_800CE790) {
-                    temp_t9_7 = (u32)race_vehicle_at(update_vehicle_index);
-                    GUEST_FIELD(temp_t9_7, s16 *, 0xAA) = (s16) (GUEST_FIELD(temp_t9_7, s16 *, 0xAA) - 0xA);
-                    if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) < 0) {
-                        GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0;
-                    }
-                } else if ((GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x2) != 1) || (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xe) < 5)) {
-                    temp_t3_8 = (u32)race_vehicle_at(update_vehicle_index);
-                    temp_s0_14 = GUEST_FIELD(temp_t3_8, s16 *, 0xAA) + 0xA;
-                    GUEST_FIELD(temp_t3_8, s16 *, 0xAA) = temp_s0_14;
-                    if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x44) < temp_s0_14) {
-                        GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x44);
-                    }
-                } else {
-                    temp_t1_9 = (u32)race_vehicle_at(update_vehicle_index);
-                    GUEST_FIELD(temp_t1_9, s16 *, 0xAA) = (s16) (GUEST_FIELD(temp_t1_9, s16 *, 0xAA) + 0xA);
-                    if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) >= 0x33) {
-                        GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0x32;
-                    }
-                }
-            }
-        } else {
-            func_8002A070();
-            if ((GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x2) != 1) || (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xe) < 5)) {
-                temp_t3_9 = (u32)race_vehicle_at(update_vehicle_index);
-                temp_s0_15 = GUEST_FIELD(temp_t3_9, s16 *, 0xAA) + 0xA;
-                GUEST_FIELD(temp_t3_9, s16 *, 0xAA) = temp_s0_15;
-                if (GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x44) < temp_s0_15) {
-                    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = (s16) GUEST_FIELD(race_racer_at(race_channel), s16 *, 0x44);
-                }
-            } else {
-                temp_t1_10 = (u32)race_vehicle_at(update_vehicle_index);
-                GUEST_FIELD(temp_t1_10, s16 *, 0xAA) = (s16) (GUEST_FIELD(temp_t1_10, s16 *, 0xAA) + 0xA);
-                if (GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) >= 0x33) {
-                    GUEST_FIELD(race_vehicle_at(update_vehicle_index), s16 *, 0xaa) = 0x32;
-                }
-            }
-        }
-    }
+    steer();
+    CAR->brake_latch &= 0x7fff;
+    CAR->clutch = 0;
+    if (SELF->status == RACER_ENTERING_PIT) drive_into_pit();
+    else drive_route();
 }
