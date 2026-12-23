@@ -6,19 +6,14 @@
  * into view, then the place stays with the total time and the best lap.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define banner_phase S16S(0x80098718u)          /* by player */
-#define banner_clock S16S(0x80098728u)
 enum { BANNER_TITLE, BANNER_PLACE, BANNER_TIMES };
 
-#define hud_text ((s8 *)0x801797e0u)
-#define LIST_SMALL_FONT 0x80166ff0u
 #define word_winner U32_AT(0x8013e6d4u)
 #define word_finish U32_AT(0x8013e6dcu)
 #define word_ordinal ((const u32 *)0x8013e70cu) /* ST, ND, RD, TH */
 #define word_place U32_AT(0x8013e71cu)
 #define word_total_time U32_AT(0x8013e778u)
 #define word_best_lap U32_AT(0x8013e7a4u)
-#define race_time ((const RaceTime *)0x80098cb0u)       /* by player */
 #define best_lap ((const RaceTime *)0x800987f8u)
 
 #define TITLE_FRAMES 30
@@ -33,11 +28,9 @@ enum { BANNER_TITLE, BANNER_PLACE, BANNER_TIMES };
 #define OPAQUE 255
 
 #define suffix scratch
-#define suffix_x D_800986F8
+#define suffix_x second_index
 
-void func_8004C070(u32 string, s32 x, s32 y, f32 scale, s32 opacity);   /* large font, centred */
-void func_8004D468(u32 string, s32 x, s32 y, s32 flag);                 /* small font, centred */
-void func_8005464C(s32 minutes, s32 seconds, s32 ticks);                /* a time into hud_text */
+void func_8005464C(s32 minutes, s32 seconds, s32 ticks);                /* a time into text_buffer_signed */
 
 typedef struct {
     s16 player, side_by_side, x, y;
@@ -45,8 +38,8 @@ typedef struct {
 } Banner;
 
 static void place_digit(const Banner *banner) {
-    hud_text[0] = (s8)(racers[banner->player + 1].place + '0');
-    hud_text[1] = 0;
+    text_buffer_signed[0] = (s8)(racers[banner->player + 1].place + '0');
+    text_buffer_signed[1] = 0;
 }
 
 /* ST is narrower, and sits further from the digit. */
@@ -69,7 +62,7 @@ static void title(const Banner *banner) {
     else
         scratch = OPAQUE;
     work = work * banner->scale;
-    func_8004C070(racers[banner->player + 1].place == 1 ? word_winner : word_finish,
+    draw_large_text(racers[banner->player + 1].place == 1 ? word_winner : word_finish,
                   banner->x, banner->y, work, scratch);
 }
 
@@ -85,20 +78,20 @@ static void place(const Banner *banner) {
         scratch = OPAQUE;
     work = work * scale;
     place_digit(banner);
-    func_8004C070((u32)hud_text, (s32)((f32)banner->x - 60.0f * scale), banner->y, work, scratch);
+    draw_large_text((u32)text_buffer_signed, (s32)((f32)banner->x - 60.0f * scale), banner->y, work, scratch);
     find_suffix(banner);
     if (!banner->side_by_side) {
-        func_8004C070(word_ordinal[suffix], suffix_x, (s32)((f32)banner->y - 10.0f * scale), scale, OPAQUE);
-        func_8004C070(word_place,
+        draw_large_text(word_ordinal[suffix], suffix_x, (s32)((f32)banner->y - 10.0f * scale), scale, OPAQUE);
+        draw_large_text(word_place,
                       (s32)((f32)((PLACE_CLOCK - banner_clock[banner->player]) * 8) +
                             ((f32)banner->x + 50.0f * scale)),
                       (s32)((f32)banner->y + 10.0f * scale), scale, OPAQUE);
     } else {
         /* The original reads player 1's clock here for both players. */
-        func_8004C070(word_ordinal[suffix], suffix_x,
+        draw_large_text(word_ordinal[suffix], suffix_x,
                       (s32)((f32)banner->y - 10.0f * scale -
                             (f32)((PLACE_CLOCK - banner_clock[0]) * 4)), scale, OPAQUE);
-        func_8004C070(word_place, (s32)((f32)banner->x + 40.0f * scale),
+        draw_large_text(word_place, (s32)((f32)banner->x + 40.0f * scale),
                       (s32)((f32)((PLACE_CLOCK - banner_clock[banner->player]) * 8) +
                             ((f32)banner->y + 10.0f * scale)), scale, OPAQUE);
     }
@@ -112,26 +105,26 @@ static void times(const Banner *banner) {
     const f32 scale = banner->scale;
     const s32 x = banner->x, y = banner->y;
     place_digit(banner);
-    func_8004C070((u32)hud_text, (s32)((f32)x - 60.0f * scale), y, (f32)((f64)scale * 2.0), OPAQUE);
+    draw_large_text((u32)text_buffer_signed, (s32)((f32)x - 60.0f * scale), y, (f32)((f64)scale * 2.0), OPAQUE);
     find_suffix(banner);
-    func_8004C070(word_ordinal[suffix], suffix_x, (s32)((f32)y - 10.0f * scale), scale, OPAQUE);
-    func_8004C070(word_place, (s32)((f32)x + (banner->side_by_side ? 40.0f : 50.0f) * scale),
+    draw_large_text(word_ordinal[suffix], suffix_x, (s32)((f32)y - 10.0f * scale), scale, OPAQUE);
+    draw_large_text(word_place, (s32)((f32)x + (banner->side_by_side ? 40.0f : 50.0f) * scale),
                   (s32)((f32)y + 10.0f * scale), scale, OPAQUE);
 
     draw_command(0x06000000u, LIST_SMALL_FONT);
-    write_time(&race_time[banner->player]);
+    write_time(&race_times[banner->player]);
     if (!banner->side_by_side) {
-        func_8004D468(word_total_time, x - 44, y + 70, 1);
-        func_8004D468((u32)hud_text, x + 44, y + 70, 1);
+        draw_small_text(word_total_time, x - 44, y + 70, 1);
+        draw_small_text((u32)text_buffer_signed, x + 44, y + 70, 1);
         write_time(&best_lap[banner->player]);
-        func_8004D468(word_best_lap, x - 44, y + 86, 1);
-        func_8004D468((u32)hud_text, x + 36, y + 86, 1);
+        draw_small_text(word_best_lap, x - 44, y + 86, 1);
+        draw_small_text((u32)text_buffer_signed, x + 36, y + 86, 1);
     } else {
-        func_8004D468(word_total_time, x, y + 85, 1);
-        func_8004D468((u32)hud_text, x, y + 97, 1);
+        draw_small_text(word_total_time, x, y + 85, 1);
+        draw_small_text((u32)text_buffer_signed, x, y + 97, 1);
         write_time(&best_lap[banner->player]);
-        func_8004D468(word_best_lap, x, y + 117, 1);
-        func_8004D468((u32)hud_text, x, y + 129, 1);
+        draw_small_text(word_best_lap, x, y + 117, 1);
+        draw_small_text((u32)text_buffer_signed, x, y + 129, 1);
     }
 }
 

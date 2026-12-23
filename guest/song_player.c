@@ -180,7 +180,6 @@ typedef struct {
     u8 fixed_pitch;
 } VoiceSetup;
 
-#define mixer_now U32_AT(0x8008d0f0u)
 #define PLAYER_ENTRY 0x80077a7cu    /* runtime address of func_8007867C */
 #define IDLE_TIME 16000
 #define DEFAULT_TICK_TIME 488       /* 1024 ticks a beat at 120 beats a minute */
@@ -204,7 +203,7 @@ enum { CONTROL_VOLUME = 7, CONTROL_PAN = 10, CONTROL_PRIORITY = 16, CONTROL_PEDA
 
 void func_80079890(Link *item);                             /* takes it out of its list */
 void func_800798C0(Link *item, Link *after);
-u32 func_800768B0(u32 file, s32 line, u32 pool, s32 count, s32 item_size);
+u32 pool_allocate(u32 file, s32 line, u32 pool, s32 count, s32 item_size);
 void func_8007FCB0(EventQueue *queue, s32 type);            /* drops the events of a type */
 void func_8007FDCC(EventQueue *queue, const SongEvent *event, s32 delay);   /* posts it */
 s32 func_8007FEF0(EventQueue *queue, SongEvent *event);     /* takes the next one */
@@ -829,7 +828,7 @@ void func_80078E14(SongPlayer *player, const PlayerSetup *setup) {
     player->wait = 0;
     player->state = SONG_STOPPED;
     player->volume = 0x7fff;
-    player->mixer = mixer_now;
+    player->mixer = mixer_address;
     player->idle_time = IDLE_TIME;
     player->time = 0;
     player->unknown_35 = setup->unknown_09;
@@ -841,9 +840,9 @@ void func_80078E14(SongPlayer *player, const PlayerSetup *setup) {
     player->loop_count = 0;
     player->event.type = SONG_IDLE;
     player->channel_count = setup->channel_count;
-    player->channels = (Channel *)func_800768B0(0, 0, pool, setup->channel_count, sizeof(Channel));
+    player->channels = (Channel *)pool_allocate(0, 0, pool, setup->channel_count, sizeof(Channel));
     func_80078DA4(player);
-    notes = (Note *)func_800768B0(0, 0, pool, setup->note_count, sizeof(Note));
+    notes = (Note *)pool_allocate(0, 0, pool, setup->note_count, sizeof(Note));
     player->free_notes = 0;
     for (i = 0; i < setup->note_count; ++i) {
         notes[i].next = player->free_notes;
@@ -851,12 +850,12 @@ void func_80078E14(SongPlayer *player, const PlayerSetup *setup) {
     }
     player->first_note = 0;
     player->last_note = 0;
-    func_8007FF7C(&player->queue, func_800768B0(0, 0, pool, setup->event_count, sizeof(QueuedEvent)),
+    func_8007FF7C(&player->queue, pool_allocate(0, 0, pool, setup->event_count, sizeof(QueuedEvent)),
                   setup->event_count);
     player->next_player = 0;
     player->due_now = PLAYER_ENTRY;
     player->self = player;
-    func_8007FFF0(mixer_now, player);
+    func_8007FFF0(mixer_address, player);
 }
 
 /* --- The game's calls. Each posts an event for the player's next turn. ---- */

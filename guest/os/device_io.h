@@ -3,8 +3,6 @@
 #pragma once
 #include "thread.h"
 
-typedef float f32;
-
 #define REGISTER(address) (*(volatile u32 *)(u32)(address))
 #define UNCACHED(address) REGISTER((u32)(address) | 0xa0000000u)
 #define PHYSICAL_MASK 0x1fffffffu

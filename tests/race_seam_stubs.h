@@ -32,8 +32,6 @@ int lambo_field_roster(uint8_t* rdram) {
     return parity::reply(8) == 0;
 }
 void lambo_mod_scene_reset(uint8_t* rdram, recomp_context*) { parity::record("scene reset", rdram, {}); }
-void lambo_flare_ws_aspect_stretch(uint8_t* rdram) { parity::record("flare begin", rdram, {}); }
-void lambo_flare_ws_aspect_reset(uint8_t* rdram) { parity::record("flare end", rdram, {}); }
 void lambo_sky_panorama_start(uint8_t* rdram) { parity::record("sky begin", rdram, {}); }
 void lambo_sky_extend_panorama(uint8_t* rdram) { parity::record("sky end", rdram, {}); }
 // Queries of the minimap and the large font, whose tests answer them directly.

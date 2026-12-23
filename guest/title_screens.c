@@ -10,41 +10,24 @@
 
 #define ENTRY __attribute__((noinline, section(".recomp_patch")))
 
-#define task_index S16_AT(0x8008c184u)
 #define task_slot (0x800bf1d8u + (u32)((s32)task_index * 0x7a50))
 #define task_picture U32_AT(task_slot + 0x7a48u)
-#define task_matrices U32_AT(0x800a2bfcu)
-#define asset_segment U32_AT(0x800a39c8u)
 #define physical(address) ((u32)(address) + 0x80000000u)
 
-#define television_type U32_AT(0x80000300u)
 enum { NTSC = 1, MPAL = 2 };
 #define VIDEO_MODE_NTSC 0x8008c540u
 #define VIDEO_MODE_MPAL 0x8008ce00u
 
-#define game_state S16_AT(0x800ce6acu)
 enum { STATE_TITLE = 3, STATE_MENU = 5, STATE_MENU_RUNNING = 6 };
 
 /* The fade of the whole screen, stepped by the state machine. */
-#define fade_step S16_AT(0x800a2d04u)
-#define fade_delay S16_AT(0x800a2d06u)
-#define fade_level S16_AT(0x800a2d08u)          /* 0 is black, 255 is clear */
 
 #define screen_updates S16_AT(0x800985acu)      /* updates a title screen still stays */
 #define FADE_OUT_AT 50
-#define menu_port S16_AT(0x800a39dau)
-#define save_needed S16_AT(0x800a3a58u)
 #define D_800985AE S16_AT(0x800985aeu)
 
 /* The open menu screen, the next one, and the way back. */
-#define menu_screen S16_AT(0x80098560u)
-#define menu_next S16_AT(0x80098562u)
-#define menu_depth S16_AT(0x80098564u)
-#define menu_history S16S(0x80098568u)
 #define menu_can_return S16S(0x80089a94u)       /* by screen; 0 is never returned to */
-#define transition S16_AT(0x80098592u)
-#define transition_out_step S16_AT(0x80098596u)
-#define transition_step S16_AT(0x80098598u)
 enum { SCREEN_RACE_RESULTS = 25, SCREEN_STATISTICS = 27, SCREEN_SPLIT_RESULTS = 28 };
 
 /* Controller Pak notices for the first screen, as text numbers, or -1. */
@@ -56,13 +39,11 @@ enum { SCREEN_RACE_RESULTS = 25, SCREEN_STATISTICS = 27, SCREEN_SPLIT_RESULTS = 
 #define MENU_DATA_SIZE 0xfb70u
 
 #define LOGO_PICTURE 0x801ebbc0u
-#define LIST_SMALL_FONT 0x80166ff0u
 #define OPAQUE 256
 
 void func_80008E08(u32 rom, u32 target, u32 size);
 void func_800389A4(void);                       /* loads the menu's data and scene */
 void func_8003CD84(void);                       /* prepares the next menu screen */
-void func_8004D468(u32 text, s32 x, s32 y, s32 centered);       /* small font */
 void func_80050274(void);                       /* leaves the results or saves */
 void func_80073DD0(s32 black);
 void func_80075C60(u32 video_mode);
@@ -104,9 +85,9 @@ ENTRY void func_800383A8(s32 screen_argument) {
         fade_delay = 0;
     }
     menu_next = screen;
-    transition_out_step = -32;
-    transition_step = 0;
-    transition = 0;
+    menu_screen_step = -32;
+    menu_highlight_step = 0;
+    menu_highlight = 0;
 }
 
 /* Sets the picture format of the menus. */
@@ -157,7 +138,7 @@ ENTRY void func_80038598(void) {
     func_80038110();
     draw_logo();
     for (s32 i = 0; i < PAK_NOTICES; ++i)
-        if (pak_notice[i] >= 0) func_8004D468(menu_text[pak_notice[i]], 160, 110 + 12 * i, 1);
+        if (pak_notice[i] >= 0) draw_small_text(menu_text[pak_notice[i]], 160, 110 + 12 * i, 1);
     count_down(-32, STATE_TITLE);
 }
 
@@ -174,12 +155,12 @@ ENTRY void func_80038794(void) {
 ENTRY void func_80038818(void) {
     func_80038110();
     draw_logo();
-    func_8004D468(0x8008dff0u, 160, 100, 1);    /* THE TRADEMARKS */
-    func_8004D468(0x8008e000u, 160, 111, 1);    /* AUTOMOBILI LAMBORGHINI */
-    func_8004D468(0x8008e018u, 160, 122, 1);    /* AND DIABLO ARE OWNED BY, */
-    func_8004D468(0x8008e034u, 160, 133, 1);    /* AND USED UNDER LICENSE FROM, */
-    func_8004D468(0x8008e054u, 160, 144, 1);    /* AUTOMOBILI LAMBORGHINI S.P.A., ITALY */
-    func_8004D468(0x8008e07cu, 160, 190, 1);    /* LICENSED BY NINTENDO */
+    draw_small_text(0x8008dff0u, 160, 100, 1);    /* THE TRADEMARKS */
+    draw_small_text(0x8008e000u, 160, 111, 1);    /* AUTOMOBILI LAMBORGHINI */
+    draw_small_text(0x8008e018u, 160, 122, 1);    /* AND DIABLO ARE OWNED BY, */
+    draw_small_text(0x8008e034u, 160, 133, 1);    /* AND USED UNDER LICENSE FROM, */
+    draw_small_text(0x8008e054u, 160, 144, 1);    /* AUTOMOBILI LAMBORGHINI S.P.A., ITALY */
+    draw_small_text(0x8008e07cu, 160, 190, 1);    /* LICENSED BY NINTENDO */
     count_down(-5, STATE_MENU);
 }
 
@@ -191,7 +172,7 @@ ENTRY void func_80038BD8(void) {
     func_80050274();
     if (menu_next >= 0) {
         func_8003CD84();
-        transition_out_step = 32;
+        menu_screen_step = 32;
     } else if (game_state == STATE_MENU) {
         game_state = STATE_MENU_RUNNING;
         fade_level = 0;

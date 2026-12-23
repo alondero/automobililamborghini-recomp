@@ -11,6 +11,18 @@ extern "C" {
 void lambo_field_grid_begin(uint8_t*) { std::abort(); }
 void lambo_field_grid_end(uint8_t*) { std::abort(); }
 int lambo_field_start_record(uint8_t*, int, int) { std::abort(); }
+
+// Only the oracle calls these, at the former hook sites. The guest source writes
+// the same RT64 commands itself, so the RAM comparison covers their words and place.
+static void rect_aspect(uint8_t* rdram, uint32_t aspect) {
+    for (const uint32_t value : {0x00525464u, 0x10000064u, 0x64000033u, aspect}) {
+        const uint32_t cursor = static_cast<uint32_t>(MEM_W(0, address(0x800a39cc)));
+        word(rdram, cursor, value);
+        word(rdram, 0x800a39cc, cursor + 4);
+    }
+}
+void lambo_flare_ws_aspect_stretch(uint8_t* rdram) { rect_aspect(rdram, 1); }
+void lambo_flare_ws_aspect_reset(uint8_t* rdram) { rect_aspect(rdram, 0); }
 }
 
 static std::vector<uint32_t> view(uint8_t* rdram, Random& random, unsigned index) {

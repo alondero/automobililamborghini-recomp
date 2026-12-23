@@ -17,7 +17,6 @@ enum {
 };
 
 /* What the transfer buffer was last used for. */
-#define last_request U8_AT(0x8011c680u)
 enum { REQUEST_PAK_READ = 2, REQUEST_PAK_WRITE = 3 };
 
 /* A transfer buffer is 64 bytes: the requests, and in its last word 1 when the

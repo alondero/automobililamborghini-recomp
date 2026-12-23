@@ -26,7 +26,7 @@ _Static_assert(sizeof(Puff) == 0x40, "Puff stride");
 _Static_assert(__builtin_offsetof(Puff, palette) == 0x18, "Puff palette");
 _Static_assert(__builtin_offsetof(Puff, scale) == 0x34, "Puff scale");
 #define puffs(list) ((const Puff *)(0x800a4860u + (u32)((s32)(list) * 0x780)))
-#define newest_puff S16S(0x800b6748u)           /* by list */
+#define newest_puff used_links                  /* by list */
 
 /* A texture as the RDP commands describe it. */
 typedef struct {
@@ -49,7 +49,7 @@ typedef union {
 } Matrix;
 _Static_assert(sizeof(Matrix) == 0x40, "Matrix stride");
 
-#define puff_index D_8009869C
+#define puff_index scratch_vehicle
 #define view_matrix hits
 #define BEHIND 1000.0f                          /* the cone starts behind the camera */
 #define FARTHEST F32_AT(0x8008d8d0u)            /* 6000 */
@@ -135,7 +135,7 @@ static void draw_list(s32 list) {
         if (puff->life == -1) return;
         delta_x = (f32)puff->x - eye_x;
         delta_z = (f32)puff->z - eye_z;
-        reach = func_80075720(delta_x * delta_x + delta_z * delta_z);
+        reach = square_root(delta_x * delta_x + delta_z * delta_z);
         cosine = (camera_forward_z[viewport] * delta_z + delta_x * camera_forward_x[viewport]) / reach;
         if (reach < FARTHEST && NEAREST < reach && VIEW_CONE < (f64)cosine) draw_puff(puff, &loaded);
         puff_index = puff->next;

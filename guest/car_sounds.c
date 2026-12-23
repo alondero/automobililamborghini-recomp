@@ -10,10 +10,9 @@
 #define NONE (-1)
 #define surface_sound S16S(0x8008932cu)     /* player 1's; the next players follow */
 #define sound S16_AT(0x800a2be6u)
-#define rate F32_AT(0x800a2be8u)
-#define spin F32_AT(0x800983b8u)
-#define first_surface S16_AT(0x800987a0u)
-#define second_surface S16_AT(0x800987e0u)
+#define spin wheel_spin
+#define first_surface corner_a
+#define second_surface corner_b
 #define SPIN_RATE F64_AT(0x8008dc10u)       /* 0.05 */
 #define SPIN_LIMIT F64_AT(0x8008dc18u)      /* 0.1 */
 #define SPIN_CAPPED F32_AT(0x8008dc20u)     /* 0.1 */
@@ -25,7 +24,6 @@
 #define CHANGE_DELAY 4                      /* updates between two sounds */
 #define PITCH_ONLY 1
 
-void func_80066F84(s32 id, f32 pitch, s32 volume, s32 pan, s32 echo);   /* start */
 void func_800671F8(s32 id, s32 fields, f32 pitch, s32 volume, s32 pan); /* change */
 void func_80067328(s32 id, s32 echo);
 void func_800673A0(s32 id);                                             /* stop */
@@ -52,10 +50,10 @@ static void play(f32 pitch, s32 volume) {
     if (racer->tire_sound_delay != 0) return;
     func_800673A0(racer->tire_sound);
     if (racer->in_tunnel != 0) {
-        func_80066F84(sound, rate, volume, CENTER_PAN, TUNNEL_ECHO);
+        play_sound(sound, pitch_rate, volume, CENTER_PAN, TUNNEL_ECHO);
         racer->tire_echo = 1;
     } else {
-        func_80066F84(sound, rate, volume, CENTER_PAN, 0);
+        play_sound(sound, pitch_rate, volume, CENTER_PAN, 0);
         racer->tire_echo = 0;
     }
     racer->tire_sound = sound;
@@ -73,23 +71,23 @@ static void play_spin(void) {
         select(first_surface);
         spin = racer->spin_amount[0];
     }
-    rate = (f32)(SPIN_RATE / (f64)spin);
-    if ((f64)rate > SPIN_LIMIT) rate = SPIN_CAPPED;
-    play((f32)(SPIN_PITCH - (f64)rate), SPIN_VOLUME);
+    pitch_rate = (f32)(SPIN_RATE / (f64)spin);
+    if ((f64)pitch_rate > SPIN_LIMIT) pitch_rate = SPIN_CAPPED;
+    play((f32)(SPIN_PITCH - (f64)pitch_rate), SPIN_VOLUME);
 }
 
 static void play_slide(s32 vehicle) {
-    D_800986F8 = NONE;
+    second_index = NONE;
     counter = 0;
     do {
         scratch = racer->slide_surface[counter];
-        if (scratch != NONE && (D_800986F8 < 0 || scratch < D_800986F8)) D_800986F8 = scratch;
+        if (scratch != NONE && (second_index < 0 || scratch < second_index)) second_index = scratch;
         ++counter;
     } while (counter < WHEELS);
-    if (D_800986F8 != NONE) {
-        select(D_800986F8);
-        rate = (f32)((f64)vehicles[vehicle].speed * SLIDE_PITCH + 0.5);
-        play(rate, SLIDE_VOLUME);
+    if (second_index != NONE) {
+        select(second_index);
+        pitch_rate = (f32)((f64)vehicles[vehicle].speed * SLIDE_PITCH + 0.5);
+        play(pitch_rate, SLIDE_VOLUME);
     } else if (racer->tire_sound_delay == 0 && racer->tire_sound != NONE) {
         func_800673A0(racer->tire_sound);
         racer->tire_sound = NONE;

@@ -7,6 +7,7 @@ import struct
 import tomllib
 import unittest
 
+from tests.guest_names import guest_source
 from tools.boundary_analysis import BoundaryAnalysis
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,7 +43,7 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertFalse([i for i in patches.get("instruction", []) if i.get("func") == NAME])
 
     def test_guest_build_compiles_the_source_without_a_new_host_call(self):
-        source = read("guest/vehicle_physics.c")
+        source = guest_source("guest/vehicle_physics.c")
         called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", source)) - {NAME}
         self.assertEqual(called, set(CALLS))
         self.assertNotIn("lambo_", source)

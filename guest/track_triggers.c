@@ -30,7 +30,6 @@ enum {
 #define D_80098726 S16S(0x80098726u)
 #define D_800CE7B8 S16_AT(0x800ce7b8u)
 
-
 /* Channels of the computer cars that hold the two pit boxes; 0 is free. */
 #define pit_box_a S16_AT(0x80098efcu)
 #define pit_box_b S16_AT(0x80098f00u)
@@ -40,12 +39,6 @@ enum {
 #define arcade_award(circuit, checkpoint, column) \
     S16_AT(0x801212d0u + (u32)((s32)(circuit) * 0x20 + (s32)(checkpoint) * 8 + (s32)(column) * 2))
 #define checkpoint_count S16S(0x800894d8u)
-
-/* The result table has 0x60 bytes for each channel and one record for each
- * championship round. */
-#define total_time(racer_index) ((RaceTime *)(0x80098cb0u + (u32)((s32)(racer_index) * 8)))
-#define result_time(racer_index, round) \
-    ((RaceTime *)(0x80098cd8u + (u32)((s32)(racer_index) * 0x60 + (s32)(round) * 8)))
 
 #define FORWARD_X_SCALE F64_AT(0x8008dd58u) /* 0.01 */
 #define FORWARD_Z_SCALE F64_AT(0x8008dd60u) /* 0.01 */
@@ -68,13 +61,13 @@ static void end_race(s16 updates) {
 /* Stop the clock for the current channel and file its time. */
 static void file_time(s32 round) {
     func_8005482C(now_channel - 1);
-    *result_time(now_channel - 1, round) = *total_time(now_channel - 1);
+    *round_time(now_channel - 1, round) = race_times[now_channel - 1];
 }
 
 static void take_place(void) {
     racers[now_channel].place = racers[now_channel].rank;
     if (racers[now_channel].rank == 1) {
-        func_80066F84(SOUND_WINNER, 0.5f, FULL_PITCH, CENTER_PAN, 0);
+        play_sound(SOUND_WINNER, 0.5f, FULL_PITCH, CENTER_PAN, 0);
     }
 }
 
@@ -85,7 +78,7 @@ static void clear_signs(void) {
 }
 
 static void announce_checkpoint(void) {
-    func_80066F84(SOUND_CHECKPOINT, 0.5f, FULL_PITCH, CENTER_PAN, 0);
+    play_sound(SOUND_CHECKPOINT, 0.5f, FULL_PITCH, CENTER_PAN, 0);
     notice[viewport_port + 1] = NOTICE_CHECKPOINT;
     notice_ticks[viewport_port + 1] = 30;
 }
@@ -96,8 +89,8 @@ static void cross_arcade_line(void) {
 
     if (checkpoint_index != 0 || racer->checkpoint_lap != checkpoint_lap_now) return;
     if (racer->lap <= lap_count) {
-        D_8009870A = (s16)(race_difficulty * 2 + race_reversed);
-        arcade_time += arcade_award(race_circuit, 0, D_8009870A);
+        fourth_index = (s16)(race_difficulty * 2 + race_reversed);
+        arcade_time += arcade_award(race_circuit, 0, fourth_index);
         if (race_reversed == 0) checkpoint_index += 1;
         else checkpoint_index = 3;
         announce_checkpoint();
@@ -177,8 +170,8 @@ static void cross_checkpoint(s32 event) {
     scratch = (s16)(event - (EVENT_CHECKPOINT_FIRST - 1));
     if (race_mode != MODE_ARCADE || !is_player() || checkpoint_index != scratch ||
         racers[now_channel].checkpoint_lap != checkpoint_lap_now) return;
-    D_8009870A = (s16)(race_difficulty * 2 + race_reversed);
-    arcade_time += arcade_award(race_circuit, scratch, D_8009870A);
+    fourth_index = (s16)(race_difficulty * 2 + race_reversed);
+    arcade_time += arcade_award(race_circuit, scratch, fourth_index);
     if (race_reversed == 0) {
         checkpoint_index += 1;
         if (checkpoint_index == checkpoint_count[race_circuit]) {
@@ -229,7 +222,7 @@ static void stop_in_pit(s32 reversed) {
                     (f64)waypoints[from_waypoint].x);
     delta_z = (f32)((f64)vehicle->position_z * (reversed ? REVERSE_Z_SCALE : FORWARD_Z_SCALE) -
                     (f64)waypoints[from_waypoint].z);
-    work = func_80075720(delta_x * delta_x + delta_z * delta_z);
+    work = square_root(delta_x * delta_x + delta_z * delta_z);
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL) {
         if ((f64)waypoints[from_waypoint].width * 0.5 < (f64)work) return;
         func_8006AB20(now_channel - 1);
@@ -249,8 +242,8 @@ static void stop_in_pit(s32 reversed) {
     racer->pit_view += 1;
     place = pit_place(race_circuit, counter);
     angle = place->heading;
-    sine = func_80075730(angle);
-    cosine = func_800758F0(angle);
+    sine = sine_of(angle);
+    cosine = cosine_of(angle);
     heading_x = reversed ? -sine : sine;
     heading_z = reversed ? -cosine : cosine;
     vehicle->position_x = place->x - 1000.0f * heading_x;

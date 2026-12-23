@@ -55,8 +55,8 @@ int main() {
     expect(lambo_view_cone_cos(authored_cone_cos, 40.0, 40.0) == authored_cone_cos,
            "stock FOV must keep the authored view-cone constant bit-for-bit");
     // Pipeline invariant: the identity result's double bits must equal the ROM
-    // constant at 0x8008D8C0 exactly (0x3FEC5A1CAC083127), so the per-frame
-    // RDRAM rewrite is a byte-stable no-op at stock FOV.
+    // constant at 0x8008D8C0 exactly (0x3FEC5A1CAC083127), so the
+    // scene builder gets the original cone at stock FOV.
     {
         const double identity = lambo_view_cone_cos(authored_cone_cos, 40.0, 40.0);
         std::uint64_t bits = 0;

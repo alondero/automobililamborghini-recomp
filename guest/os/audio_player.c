@@ -2,8 +2,7 @@
  * 0x80078B20. Reference only, never linked into the game: the port runs its
  * own versions, which also give other threads a turn. Evidence:
  * docs/system-library-source.md. */
-typedef signed int s32;
-typedef unsigned int u32;
+#include "../types.h"
 
 /* The part of an effect or song player that the mixer knows. */
 typedef struct Player {

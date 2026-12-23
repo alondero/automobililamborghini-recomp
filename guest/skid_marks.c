@@ -22,16 +22,13 @@ _Static_assert(__builtin_offsetof(Mark, end) == 0x28, "Mark end");
 
 #define TRAILS 16                               /* four wheels for each player */
 #define marks(trail) ((Mark *)(0x800bb080u + (u32)((s32)(trail) * 0x400)))
-#define newest_mark S16S(0x800bf080u)           /* by trail, as are the next three */
-#define trail_state S16S(0x800bf0c0u)
 #define wheel_point ((const Point *)0x800bf0e0u)
-#define wheel_triangle S16S(0x800bf1a0u)
 enum { TRAIL_IDLE, TRAIL_START, TRAIL_DRAW, TRAIL_FINISH, TRAIL_STATE_MASK = 3 };
-#define triangle U32_AT(0x800ce684u)
+#define triangle triangle_address
 
-#define trail D_8009869C
-#define car S16_AT(0x800986a0u)
-#define mark S16_AT(0x800986a4u)
+#define trail scratch_vehicle
+#define car part_index
+#define mark index_a
 #define direction_x sine
 #define direction_z cosine
 #define middle_x wall_x
@@ -45,11 +42,8 @@ typedef struct {
     u8 unknown_06[10];
 } Vertex;
 _Static_assert(sizeof(Vertex) == 0x10, "Vertex stride");
-#define frame_buffer S16_AT(0x8008c184u)
-#define vertex_count S16_AT(0x800bb078u)
-#define next_vertex ((Vertex *)(0x801675d0u + (u32)((s32)frame_buffer * 0x4000 + (s32)vertex_count * 0x10)))
+#define next_vertex ((Vertex *)(0x801675d0u + (u32)((s32)task_index * 0x4000 + (s32)skid_vertex_count * 0x10)))
 #define VERTICES 1024
-#define WORLD_SCALE_MATRIX 0x800a2cc0u
 #define EMITTER 0x800159fcu
 #define NEWEST_OPACITY 160
 #define FARTHEST 8000.0f
@@ -68,7 +62,7 @@ void func_800161AC(void);                       /* starts it at the wheel */
 static void find_direction(void) {
     direction_x = vehicles[car].velocity_x;
     direction_z = vehicles[car].velocity_z;
-    work = func_80075720(direction_x * direction_x + direction_z * direction_z);
+    work = square_root(direction_x * direction_x + direction_z * direction_z);
     if (!(1.0f <= work)) {
         direction_x = vehicles[car].facing_x;
         direction_z = vehicles[car].facing_z;
@@ -84,7 +78,7 @@ static void find_direction(void) {
         direction_x = delta_x - direction_x * work;
         direction_z = delta_z - direction_z * work;
     }
-    work = 1.0f / func_80075720(direction_x * direction_x + direction_z * direction_z);
+    work = 1.0f / square_root(direction_x * direction_x + direction_z * direction_z);
     direction_x = direction_x * work;
     direction_z = direction_z * work;
 }
@@ -113,7 +107,7 @@ static void draw_trail(void) {
     stretch_mark();
     triangle = (u32)&sectors[wheel_triangle[trail]];
     if (((const Sector *)triangle)->field_0e != 0) {
-        trail_state[trail] = TRAIL_IDLE;
+        tire_trails[trail] = TRAIL_IDLE;
         return;
     }
     const Mark *const piece = &marks(trail)[mark];
@@ -121,7 +115,7 @@ static void draw_trail(void) {
     middle_z = (f32)((f64)(piece->start[1].z + piece->start[0].z) * 0.5);
     delta_x = near_x - middle_x;
     delta_z = near_z - middle_z;
-    work = func_80075720(delta_x * delta_x + delta_z * delta_z);
+    work = square_root(delta_x * delta_x + delta_z * delta_z);
     if (LONGEST < work) {
         next_mark();
         return;
@@ -139,17 +133,17 @@ void func_800152BC(void) {
     for (trail = 0; trail < TRAILS; ++trail) {
         car = vehicle_of_channel[(trail >> 2) + 1];
         find_direction();
-        switch (trail_state[trail] & TRAIL_STATE_MASK) {
+        switch (tire_trails[trail] & TRAIL_STATE_MASK) {
         case TRAIL_START:
             next_mark();
-            ++trail_state[trail];
+            ++tire_trails[trail];
             break;
         case TRAIL_DRAW:
             draw_trail();
             break;
         case TRAIL_FINISH:
             stretch_mark();
-            trail_state[trail] = TRAIL_IDLE;
+            tire_trails[trail] = TRAIL_IDLE;
             break;
         }
     }
@@ -160,7 +154,7 @@ static void add_vertex(f32 x, f32 y, f32 z) {
     vertex->x = (s16)(s32)x;
     vertex->y = (s16)(s32)y;
     vertex->z = (s16)(s32)z;
-    ++vertex_count;
+    ++skid_vertex_count;
 }
 
 /* The vertices are relative to the piece's first corner. */
@@ -190,12 +184,12 @@ static s32 draw_marks(f32 eye_x, f32 eye_z) {
         near_z = piece->start[0].z;
         delta_x = near_x - eye_x;
         delta_z = near_z - eye_z;
-        work = func_80075720(delta_x * delta_x + delta_z * delta_z);
+        work = square_root(delta_x * delta_x + delta_z * delta_z);
         cosine = (camera_forward_z[now_channel] * delta_z + delta_x * camera_forward_x[now_channel]) / work;
         if (work < FARTHEST && 0.5 < (f64)cosine) draw_piece(piece, opacity);
         opacity = (u8)(opacity - 8);
         mark = piece->older;
-        if (vertex_count >= VERTICES) return 0;
+        if (skid_vertex_count >= VERTICES) return 0;
     } while (mark != -1);
     return 1;
 }

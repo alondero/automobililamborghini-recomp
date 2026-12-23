@@ -7,14 +7,9 @@
  * display list and submits the graphics task.
  * Evidence and contracts: docs/game-states-source.md. */
 
-#define game_state S16_AT(0x800ce6acu)
-#define music_volume S16_AT(0x800a2be0u)            /* from the options */
-#define song S16_AT(0x800a2be4u)
+#define song music_track
 #define song_source(index) U32_AT(0x80088e20u + (u32)((s32)(index) * 4))
 #define song_level(index) S16_AT(0x80088e3cu + (u32)((s32)(index) * 2))
-#define fade_step S16_AT(0x800a2d04u)
-#define fade_delay S16_AT(0x800a2d06u)
-#define fade_level S16_AT(0x800a2d08u)              /* 0 is black, 255 is clear */
 #define VOLUME_SCALE_5 F64_AT(0x8008d650u)          /* 0.01 */
 #define VOLUME_SCALE_9 F64_AT(0x8008d658u)          /* 0.01 */
 #define VOLUME_SCALE_11 F64_AT(0x8008d660u)         /* 0.01 */
@@ -26,12 +21,14 @@
 #define SONG_BANK 0x34cc60u
 #define SONG_BANK_END 0x34f980u
 #define ATTRACT_MODE 4
+#define ROUNDS 8
 
 enum {
     LOGO = 1, TITLE = 3, MENU = 5, RACE = 7, RACE_RESULT = 9, SEASON_RESULT = 11, RACE_MENU = 13, ENDING = 15,
     RUNNING = 1
 };
 
+void func_80008ECC(void);                                   /* stops the sound effects */
 void func_80009008(void);
 void func_80038520(void);
 void func_80038598(void);
@@ -50,9 +47,6 @@ s32 func_80067658(s32 volume);                              /* starts it */
 void func_800676B4(void);                                   /* stops it */
 void func_80067720(s32 volume);
 void func_80006018(void);
-s32 lambo_frame_begin(void);
-void lambo_car_card(void);
-void lambo_frame_end(void);
 
 static void play_song(f64 scale) {
     func_800674C0(song_source(song), SONG_BANK, SONG_BANK_END);
@@ -174,14 +168,54 @@ static __attribute__((noinline)) void step_fade(void) {
     }
 }
 
-/* lambo_frame_begin() can load a save state, which overwrites all guest RAM and
+/* Starts the race that the developer warp asks for, as the menu does: it stores
+ * the players' choices, stops the sound and enters the race state. Race setup
+ * then reads them. The circuit, laps and direction are those of round 0. */
+static __attribute__((noinline)) void launch_race(void) {
+    const s32 difficulty = lambo_launch_option(LAUNCH_DIFFICULTY);
+    const s32 reversed = lambo_launch_option(LAUNCH_REVERSED);
+    if (difficulty != LAUNCH_KEEP) chosen_difficulty = (s16)difficulty;
+    if (reversed != LAUNCH_KEEP) {
+        race_reversed = (s16)reversed;
+        for (s32 round = 0; round < ROUNDS; ++round) chosen_reversed[round] = (s16)reversed;
+    }
+    player_count = (s16)lambo_launch_option(LAUNCH_PLAYERS);
+    viewport = 1;
+    race_mode = (s16)lambo_launch_option(LAUNCH_MODE);
+    race_round = 0;
+    chosen_circuit[0] = (s16)lambo_launch_option(LAUNCH_CIRCUIT);
+    chosen_laps[0] = (s16)lambo_launch_option(LAUNCH_LAPS);
+    func_800676B4();
+    func_80008ECC();
+    const s32 model = lambo_launch_option(LAUNCH_MODEL);
+    for (s32 player = 0; player < player_count; ++player) chosen_models[player] = (s16)model;
+    game_state = RACE;
+}
+
+/* The race state replaces the menu's assets while up to two of its frames may
+ * still be queued for drawing. The main loop must keep receiving their
+ * completion messages, so the update is skipped, not blocked. The original game
+ * does not wait. docs/sky-panorama.md. */
+static s32 must_wait_for_menu_frames(void) {
+#ifdef LAMBO_GUEST_VANILLA
+    return 0;
+#else
+    return game_state == RACE && tasks_in_flight > 0;
+#endif
+}
+
+/* lambo_frame_run() can load a save state, which overwrites all guest RAM and
  * so this function's own stack frame. It therefore keeps no value across a call
  * and must save no register but the return address, which recompiled code does
  * not use. The steps stay out of line, and scripts/build_guest_patches.py turns the
  * frame pointer off, for that reason. */
 __attribute__((section(".recomp_patch")))
 void func_800028D0(void) {
-    if (lambo_frame_begin()) return;
+    const s32 order = lambo_frame_begin();
+    if (order == FRAME_SKIP) return;
+    if (order == FRAME_LAUNCH) launch_race();
+    if (must_wait_for_menu_frames()) return;
+    lambo_frame_run();
     step_state();
     step_fade();
     lambo_car_card();

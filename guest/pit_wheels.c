@@ -22,8 +22,8 @@ void func_8006CEC8(s32 value, s32 far_side, s32 port);
 void func_8006DA84(s32 value, s32 far_side, s32 port);
 
 static void push_station(s32 port, s32 wheel, f32 degrees) {
-    D_8009869C = (s16)vehicles[vehicle_of_channel[(u8)port + 1]].category;
-    const WheelPlaces *places = &wheel_places[D_8009869C];
+    scratch_vehicle = (s16)vehicles[vehicle_of_channel[(u8)port + 1]].category;
+    const WheelPlaces *places = &wheel_places[scratch_vehicle];
     func_80075278(matrix_at(matrix_index), places->x[wheel], 0.0f, places->z[wheel]);
     draw_command(PUSH_MATRIX, matrix_physical(matrix_index));
     matrix_index += 1;
@@ -66,7 +66,7 @@ void func_8006E450(s32 value, s32 port) {
 
 #define DISPLAY_RATE F64_AT(0x8008eb50u)
 #define FUEL_SCALE F64_AT(0x8008eb58u)
-#define frame_rate U32_AT(0x801e9eb4u)
+#define frame_rate pit_table_word
 #define per_channel(type, address, index) (*(type *)((address) + (u32)(index) * sizeof(type)))
 
 static f32 unsigned_to_float(u32 value) {

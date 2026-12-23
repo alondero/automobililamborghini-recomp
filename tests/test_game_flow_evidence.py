@@ -8,6 +8,7 @@ import sys
 import tomllib
 import unittest
 
+from tests.guest_names import guest_source, service_names
 from tools.boundary_analysis import BoundaryAnalysis
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,7 +79,7 @@ class ReplacementWiringTests(unittest.TestCase):
         # own order is tested by tests/test_frame_seams.cpp.
         source = text("guest/game_states.c")
         body = source[source.index(f"void {DISPATCHER}(void)"):]
-        order = [body.index(call) for call in ("lambo_frame_begin()", "step_state()", "lambo_frame_end()")]
+        order = [body.index(call) for call in ("lambo_frame_begin()", "lambo_frame_run()", "step_state()", "lambo_frame_end()")]
         self.assertEqual(order, sorted(order))
 
     def test_guest_build_and_manual_calls_are_registered(self):
@@ -93,10 +94,10 @@ class ReplacementWiringTests(unittest.TestCase):
             self.assertIn(f"void {name}(uint8_t*, recomp_context*);", calls)
 
     def test_guest_calls_every_original_service_and_no_other(self):
-        source, header = text("guest/game_flow.c"), text("guest/game_flow.h")
+        source, header = guest_source("guest/game_flow.c"), guest_source("guest/game_flow.h")
         called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", source)) - {SYMBOL}
         self.assertEqual(called, set(CALL_EDGES))
-        declared = set(re.findall(r"^\w+ (func_[0-9A-F]{8})\(", header, re.M))
+        declared = set(re.findall(r"^\w+ (func_[0-9A-F]{8})\(", header, re.M)) | set(service_names().values()) & called
         self.assertEqual(declared, set(CALL_EDGES))
         self.assertEqual(set(re.findall(r"\b(lambo_\w+)\(", source)),
                          {"lambo_flow_seam", "lambo_flow_fov", "lambo_flow_sky_visible"})

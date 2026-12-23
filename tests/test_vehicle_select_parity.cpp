@@ -37,6 +37,9 @@ int main() {
             // Stock all-locked state does not terminate. Test it only enabled
             // or toggling on during the call; reachable menu states unlock 0/4.
             if (mask == 0 && mode == 0) continue;
+#ifdef LAMBO_GUEST_VANILLA
+            if (mask == 0) continue;    // nothing unlocks the extra cars here
+#endif
             enabled = mode == 1;
             enable_after_first = mode == 2;
             for (int category = 0; category < 8; ++category)

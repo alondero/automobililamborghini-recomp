@@ -24,12 +24,10 @@
 #define ENGINE_SOUND_BASE 62
 
 /* Engine working values shared with the physics body. */
-#define revs S16_AT(0x800983a4u)
-#define rev_limit S16_AT(0x800983a6u)
 #define engine_torque S32_AT(0x800983b0u)
 #define drive_force F32_AT(0x800983b4u)
-#define pitch F32_AT(0x800a2be8u)
-#define wheel_steering S16_AT(0x80098694u)
+#define pitch pitch_rate
+#define wheel_steering steering_work
 #define reflection_u S16_AT(0x80098390u)
 #define reflection_v S16_AT(0x80098392u)
 
@@ -56,57 +54,57 @@ static void advance_sputter(Racer *racer) {
     }
 }
 
-/* Neutral, or clutch down: the engine revs without load. */
+/* Neutral, or clutch down: the engine gear_speed without load. */
 static void rev_freely(Vehicle *vehicle, const Racer *racer) {
     if (vehicle->throttle_demand == 0 || is_cutting_out(racer)) {
-        revs = vehicle->engine_speed;
-        revs -= 400;
-        if (revs < engines[row].idle_speed) revs = engines[row].idle_speed;
-        vehicle->engine_speed = revs;
+        gear_speed = vehicle->engine_speed;
+        gear_speed -= 400;
+        if (gear_speed < engines[row].idle_speed) gear_speed = engines[row].idle_speed;
+        vehicle->engine_speed = gear_speed;
     } else {
-        revs = vehicle->engine_speed;
-        rev_limit = engines[row].top_speed;
-        work = (f32)(rev_limit - revs) / (f32)rev_limit * 1000.0f;
+        gear_speed = vehicle->engine_speed;
+        gear_limit = engines[row].top_speed;
+        work = (f32)(gear_limit - gear_speed) / (f32)gear_limit * 1000.0f;
         work = (f32)((f64)work * ((f64)(f32)vehicle->throttle_demand * FREE_THROTTLE_PERCENT));
-        revs = (s16)(s32)((f32)revs + work);
-        if (rev_limit < revs) revs = rev_limit;
-        vehicle->engine_speed = revs;
-        if (engines[row].idle_speed < revs && vehicle->gear <= 0) vehicle->gear += 1;
+        gear_speed = (s16)(s32)((f32)gear_speed + work);
+        if (gear_limit < gear_speed) gear_speed = gear_limit;
+        vehicle->engine_speed = gear_speed;
+        if (engines[row].idle_speed < gear_speed && vehicle->gear <= 0) vehicle->gear += 1;
     }
     drive_force = 0.0f;
 }
 
 static void shift_automatically(Vehicle *vehicle) {
     row = (s16)vehicle->category;
-    if (revs < engines[row].shift_speed - 2200 && vehicle->gear >= 3) vehicle->gear -= 1;
-    if (revs < engines[row].idle_speed + 1000 && vehicle->gear >= 2) vehicle->gear -= 1;
-    if (engines[row].shift_speed + 50 < revs && vehicle->gear < engines[row].top_gear) {
+    if (gear_speed < engines[row].shift_speed - 2200 && vehicle->gear >= 3) vehicle->gear -= 1;
+    if (gear_speed < engines[row].idle_speed + 1000 && vehicle->gear >= 2) vehicle->gear -= 1;
+    if (engines[row].shift_speed + 50 < gear_speed && vehicle->gear < engines[row].top_gear) {
         /* Do not shift up while the driven wheels spin faster than the car. */
         work = (f32)((f64)vehicle->driven_rate / RATE_PER_SPEED * SPEED_SCALE);
         if (work - (f32)vehicle->speed < 5.0f) vehicle->gear += 1;
     }
 }
 
-/* In gear: wheel rate sets the revs, and the torque curve sets the force. */
+/* In gear: wheel rate sets the gear_speed, and the torque curve sets the force. */
 static void drive_wheels(Vehicle *vehicle, const Racer *racer) {
     s16 *curve;
 
     work = racer->pace_ratio * engines[row].final_ratio * engines[row].gear_ratio[vehicle->gear];
     work = work * vehicle->driven_rate;
-    if (work < (f32)engines[row].idle_speed) revs = engines[row].idle_speed;
-    else revs = (s16)(s32)work;
+    if (work < (f32)engines[row].idle_speed) gear_speed = engines[row].idle_speed;
+    else gear_speed = (s16)(s32)work;
     curve = S16S(engines[row].torque_curve);
     if (is_cutting_out(racer)) {
         engine_torque = 0;
     } else {
         engine_torque = (s32)((f64)(f32)vehicle->throttle_demand * THROTTLE_PERCENT *
-                              (f64)curve[revs >> 6]);
+                              (f64)curve[gear_speed >> 6]);
     }
     if (work < (f32)engines[row].idle_speed) engine_torque = (s32)((f64)engine_torque * 0.5);
     if (50.0f < vehicle->driven_rate) {
-        drive_force = (f32)(revs * engine_torque) / vehicle->driven_rate;
+        drive_force = (f32)(gear_speed * engine_torque) / vehicle->driven_rate;
     } else {
-        drive_force = (f32)(revs * engine_torque / 50);
+        drive_force = (f32)(gear_speed * engine_torque / 50);
     }
     if (vehicle->manual_gearbox == 0) shift_automatically(vehicle);
 }
@@ -117,7 +115,7 @@ static void warn_low_fuel(Racer *racer) {
     racer->fuel_warning_delay = 1200;
     racer->tire_warning_delay += 600;
     if ((f64)racer->fuel < 15.0) {
-        func_80066F84(SOUND_LOW_FUEL, 0.5f, FULL_PITCH, CENTER_PAN, 0);
+        play_sound(SOUND_LOW_FUEL, 0.5f, FULL_PITCH, CENTER_PAN, 0);
         notice[now_channel] = NOTICE_NO_FUEL;
     } else {
         notice[now_channel] = NOTICE_LOW_FUEL;
@@ -127,7 +125,7 @@ static void warn_low_fuel(Racer *racer) {
 
 static void burn_fuel(const Vehicle *vehicle, Racer *racer) {
     if (pit_stops_enabled == 0 || racer->status == RACER_FINISHED) return;
-    work = engines[row].fuel_rate * ((f32)revs / (f32)engines[row].top_speed);
+    work = engines[row].fuel_rate * ((f32)gear_speed / (f32)engines[row].top_speed);
     racer->fuel = racer->fuel - work;
     if ((f64)racer->fuel < EMPTY_TANK) racer->fuel = 2.0f;
     if (!((f64)racer->fuel < 30.0)) return;
@@ -147,12 +145,12 @@ static void sound_engine(const Vehicle *vehicle, Racer *racer) {
     if (scratch < 4) {
         scratch += ENGINE_SOUND_BASE;
         pitch = (f32)(1.5 / (f64)(8000 - engines[vehicle->category].idle_speed));
-        pitch = (f32)((f64)((f32)revs * pitch) + PLAYER_PITCH_BASE);
+        pitch = (f32)((f64)((f32)gear_speed * pitch) + PLAYER_PITCH_BASE);
         func_800671F8(scratch, 3, pitch, 0x4650, 255);
         func_80067328(scratch, racer->in_tunnel != 0 ? 80 : 0);
     } else {
         pitch = (f32)(1.5 / (f64)(8000 - engines[vehicle->category].idle_speed));
-        racer->engine_pitch = (f32)((f64)((f32)revs * pitch) + COMPUTER_PITCH_BASE);
+        racer->engine_pitch = (f32)((f64)((f32)gear_speed * pitch) + COMPUTER_PITCH_BASE);
     }
 }
 
@@ -198,8 +196,8 @@ static void turn_wheels(const Vehicle *vehicle) {
 static void scroll_reflection(const Vehicle *vehicle) {
     Vehicle *reflection;
 
-    D_800986F8 = vehicle->linked_object;
-    reflection = &vehicles[D_800986F8];
+    second_index = vehicle->linked_object;
+    reflection = &vehicles[second_index];
     reflection_u = reflection->texture_u;
     reflection_v = reflection->texture_v;
     near_x = (f32)((f64)vehicle->velocity_x * 0.0625);
@@ -225,7 +223,7 @@ void func_8002622C(void) {
     row = (s16)vehicle->category;
     if (vehicle->clutch != 0 || vehicle->gear == 0) rev_freely(vehicle, racer);
     else drive_wheels(vehicle, racer);
-    vehicle->engine_speed = revs;
+    vehicle->engine_speed = gear_speed;
     vehicle->torque = (s16)engine_torque;
     vehicle->wheel_force = drive_force;
     burn_fuel(vehicle, racer);
@@ -234,12 +232,12 @@ void func_8002622C(void) {
     racer->sector = (s16)func_80014100(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
     func_8001EC1C(now_vehicle);
     func_800170C4(now_vehicle);
-    vehicle->field_bc = func_80010ED4(now_channel);
+    vehicle->light_scale = func_80010ED4(now_channel);
     set_wheel_heights(vehicle);
     func_80037BC0(now_vehicle);
     row = vehicles[vehicle->linked_object].linked_object;
-    D_800986A8 = vehicles[row].field_0c;
-    func_80014D50(now_vehicle, D_800986A8);
+    block_index = vehicles[row].field_0c;
+    func_80014D50(now_vehicle, block_index);
     turn_wheels(vehicle);
     scroll_reflection(vehicle);
 }

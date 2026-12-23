@@ -12,7 +12,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build(output, recompiler, clang="clang", linker="ld.lld", distro=None, zig=None):
+def build(output, recompiler, clang="clang", linker="ld.lld", distro=None, zig=None, vanilla=False):
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
 
@@ -41,7 +41,8 @@ def build(output, recompiler, clang="clang", linker="ld.lld", distro=None, zig=N
         run_tool(clang, ["-target", "mips-freestanding" if zig else "mips", f"-mcpu={cpu}", "-mabi=32", "-O2", "-G0",
         "-mno-abicalls", "-mno-odd-spreg", "-mno-check-zero-division", "-fno-pic",
         "-ffreestanding", "-fno-builtin", "-fno-strict-aliasing", "-ffp-contract=off",
-        "-fno-jump-tables", "-fomit-frame-pointer", "-Wall", "-Wextra", "-Werror", "-c",
+        "-fno-jump-tables", "-fomit-frame-pointer", "-Wall", "-Wextra", "-Werror",
+        *(["-DLAMBO_GUEST_VANILLA"] if vanilla else []), "-c",
         path(source), "-o", path(obj)])
     run_tool(linker, ["-nostdlib", "-T", path(ROOT / "guest/patches.ld"),
         "-T", path(ROOT / "guest/symbols.ld"), "--emit-relocs",
@@ -73,10 +74,13 @@ def main():
     parser.add_argument("--linker", default="ld.lld")
     parser.add_argument("--wsl-distro")
     parser.add_argument("--zig", help="Use Zig's bundled Clang and LLD on the host")
+    parser.add_argument("--vanilla", action="store_true",
+                        help="Compile the original behavior in place of every host call")
     args = parser.parse_args()
     if args.zig and args.wsl_distro:
         parser.error("--zig and --wsl-distro are mutually exclusive")
-    build(args.output, args.recompiler.resolve(), args.clang, args.linker, args.wsl_distro, args.zig)
+    build(args.output, args.recompiler.resolve(), args.clang, args.linker, args.wsl_distro, args.zig,
+          args.vanilla)
 
 
 if __name__ == "__main__":

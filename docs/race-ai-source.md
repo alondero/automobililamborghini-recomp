@@ -26,19 +26,20 @@ source replacement keeps the original entry for indirect callers and runtime
 mod hooks. `tests/test_race_ai_evidence.py` checks the ROM hash, body bytes,
 frame evidence, caller/callee inventory, and replacement wiring.
 
-M2C assisted control-flow recovery; its unresolved type and byte-offset
-expressions were replaced with byte-explicit `GUEST_FIELD` guest accesses and
-named address bindings. The body keeps offsets explicit in the source instead
-of declaring unused C structs for the same records. The independent ROM oracle
-is the behavioral check.
+M2C assisted the first control-flow recovery. The current source is a rewrite
+of that body in named steps, over the records and globals that every guest
+source shares. It keeps the original's order of float and double operations,
+stores and service calls. The independent ROM oracle is the behavioral check;
+[its last run](#verification) was on the body before the rewrite.
 
 ## Guest data contract
 
-[guest/race_ai.h](../guest/race_ai.h) declares the byte-explicit `GUEST_FIELD`
-accessor, relocated table bases, and named guest/global bindings. All accesses
-compile for the big-endian MIPS guest and are never cast over host RDRAM.
-Unknown fields remain unnamed raw offsets. The recovered record layouts and
-consumed fields are documented below.
+The racer, vehicle, route and waypoint records and the globals come from the
+[shared guest headers](decompilation.md#shared-guest-headers).
+[guest/race_ai.h](../guest/race_ai.h) adds the tuning tables and the five path
+points. All accesses compile for the big-endian MIPS guest and are never cast
+over host RDRAM. A `field_XX` name has a recovered offset and width only.
+The consumed fields are documented below.
 
 The body runs synchronously on the game thread. It reads the active channel
 s16 at `0x800CE6AA`, the live vehicle index s16 at `0x80098398`, race field size
@@ -59,14 +60,17 @@ The port's expanded race layouts are used directly:
   speed s32 `+0x90`, brake demand `+0xA0`, throttle s16 `+0xAA`, latch `+0xAC`,
   field `+0xAE`, channel s16 `+0x0E`, and steering demand `+0xB2`.
 - The racer-to-body map is the expanded s16 table at `0x80901100`.
-- Five `0x24`-byte checkpoint records at `0x800983C0` hold intermediate steering
-  scratch. Their unknowns remain neutral.
+- Five `0x24`-byte path points at `0x800983C0` hold the waypoint, turn and
+  direction of the track ahead: a waypoint number at `+0x00`, the turn from the
+  first direction in degrees at `+0x10`, the same divided by 1, 2, 4 and 8 with
+  distance at `+0x0C`, and a unit direction at `+0x14/+0x18`. The other bytes
+  are unknown.
 - Sixteen `0x10`-byte range records at `0x80121750` hold first/last waypoint and
   previous/next range halfwords at `+0/+2/+4/+6`, plus linked range selectors at
   `+8/+0xA` used by the distance-triggered scan. Waypoint coordinates and each
   point's `+0x08` scalar come through the native pointer at `0x800BF1C8`; point
   records also carry the documented `+0x0A` event code field.
-- The remaining native globals are named in the header with `D_` bindings. The
+- The remaining native globals are the shared scratch globals. The
   tuning tables and float/double constants keep their USA ROM addresses.
 
 The relocation relationships required by the body are: racers
@@ -93,6 +97,13 @@ waypoint, counter, event-timer, and service-call ordering changes happen in
 guest RAM through the existing guest bindings.
 
 ## Verification
+
+The parity numbers below are for the body before the shared-record rewrite. The
+rewrite was compared with that body, both compiled for MIPS, on generated RAM
+states in an emulator with every service stubbed: persistent RAM, ordered calls
+and arguments were equal. The ROM oracle has **not** been run on the rewrite,
+because the machine that made it had no cartridge image. Run it before a
+release.
 
 [The oracle builder](../tests/build_race_ai_reference.py) checks the ROM and
 body digests, rebuilds the complete original body independently with only the

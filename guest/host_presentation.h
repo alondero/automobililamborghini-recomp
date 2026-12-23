@@ -1,0 +1,40 @@
+#ifndef LAMBO_GUEST_HOST_PRESENTATION_H
+#define LAMBO_GUEST_HOST_PRESENTATION_H
+
+#include "host_seam.h"
+#include "flow_seam.h"
+#include "hud_anchor.h"
+
+/* Requests around what the game draws and plays. The host may append commands
+ * at display_list_cursor. Requests cross in a0 as numbers that never change
+ * their meaning, and the host ignores one it does not know. */
+
+/* Wide-screen brackets and overlays of the race frame and the 2D dispatcher. */
+HOST_EVENT(void lambo_flow_seam(s32 request))   /* enum flow_seam */
+HOST_EVENT(void lambo_hud_anchor(s32 request))  /* enum hud_anchor */
+
+/* Display list spans of one emitter, named by its USA entry address. */
+HOST_EVENT(void lambo_emitter_begin(u32 entry))
+HOST_EVENT(void lambo_emitter_end(u32 entry))
+HOST_EVENT(void lambo_scene_begin(void))
+HOST_EVENT(void lambo_scene_end(void))
+HOST_EVENT(void lambo_scene_object_begin(u32 object))
+HOST_EVENT(void lambo_scene_object_end(void))
+
+/* Rain on a road segment and behind a wheel. */
+HOST_EVENT(void lambo_scene_road(u32 segment))
+HOST_EVENT(void lambo_scene_spray(u32 object))
+
+/* Menu overlays. */
+HOST_EVENT(void lambo_car_card(void))
+HOST_EVENT(void lambo_wdc_draw_name(s32 circuit))
+
+/* Engine sounds; requests in guest/sound_effects.c. Nonzero when the host plays
+ * the sound and the cartridge's must stay silent. */
+HOST_ANSWER(s32 lambo_engine_sound(s32 request, s32 sound, f32 pitch, s32 volume, s32 pan, s32 fields, s32 delay), 0)
+HOST_EVENT(void lambo_engine_sound_reset(void))
+
+/* Read-only measurements for diagnostics and rumble. */
+HOST_EVENT(void lambo_vehicle_observe(u32 kind, s32 authored, u32 snapshot))
+
+#endif

@@ -22,7 +22,6 @@
 
 /* Sound effects. A slot is the sound player's number for a sound, or -1. */
 #define sound_count S32_AT(0x8008c1a0u)
-#define sound_player U32_AT(0x8008c1acu)
 #define sound_slot(sound) S16_AT(0x8010e270u + (u32)(sound) * 2)
 #define NO_SLOT (-1)
 typedef struct {
@@ -68,7 +67,7 @@ void func_80067770(u32 scheduler, u32 task_queue, SynthesizerSetup *synthesizer,
                    const AudioFrameSetup *frame);
 s32 func_80068390(u32 rom, u32 target, s32 limit);      /* unpacks; the unpacked size */
 void func_80076870(u32 heap, u32 memory, s32 size);
-u32 func_800768B0(u32 source_name, s32 source_line, u32 heap, s32 count, s32 size);
+u32 pool_allocate(u32 source_name, s32 source_line, u32 heap, s32 count, s32 size);
 /* Turns the offsets in a bank file into addresses. */
 void func_80077124(u32 bank_file, u32 samples_rom);
 /* The sound player works on one selected sound at a time. */
@@ -95,9 +94,9 @@ ENTRY void func_80066C10(u32 scheduler, u32 task_queue, s32 priority, s32 frame_
     SynthesizerSetup synthesizer = {.virtual_voices = 32, .voices = 32, .updates = 50, .heap = HEAP, .effect = 2};
     const AudioFrameSetup frame = {22050, frame_retraces, 0x1000};
     func_80067770(scheduler, task_queue, &synthesizer, priority, &frame);
-    effect_bank = func_800768B0(SOURCE_NAME(0), 68, HEAP, 1, EFFECT_BANK_SIZE);
-    song_bank = func_800768B0(SOURCE_NAME(1), 70, HEAP, 1, SONG_SIZE);
-    song_data = func_800768B0(SOURCE_NAME(2), 71, HEAP, 1, SONG_SIZE);
+    effect_bank = pool_allocate(SOURCE_NAME(0), 68, HEAP, 1, EFFECT_BANK_SIZE);
+    song_bank = pool_allocate(SOURCE_NAME(1), 70, HEAP, 1, SONG_SIZE);
+    song_data = pool_allocate(SOURCE_NAME(2), 71, HEAP, 1, SONG_SIZE);
 }
 
 /* Boot: unpacks the bank of the sound effects and gives every sound a slot. */
@@ -107,31 +106,31 @@ ENTRY void func_80066D48(u32 bank_rom, u32 samples_rom) {
     sound_player_setup.sounds = 86;
     sound_player_setup.events = 50;
     sound_player_setup.heap = HEAP;
-    func_80076EE4(sound_player, &sound_player_setup);
+    func_80076EE4(sound_player_address, &sound_player_setup);
     func_80077124(effect_bank, samples_rom);
 
     const u32 bank = U32_AT(effect_bank + 4);
     const u32 instrument = U32_AT(bank + 12);
     const s32 sounds = S16_AT(instrument + 14);
     for (s32 sound = 0; (u32)sound < (u32)sounds; ++sound) {
-        sound_slot(sound) = (s16)func_80077270(sound_player, ((const u32 *)(instrument + 16))[sound]);
+        sound_slot(sound) = (s16)func_80077270(sound_player_address, ((const u32 *)(instrument + 16))[sound]);
         if (sound_slot(sound) != NO_SLOT) ++sound_count;
     }
 }
 
 static s32 select_sound(s32 sound) {
     if (sound_slot(sound) == NO_SLOT) return 0;
-    func_80077390(sound_player, sound_slot(sound));
+    func_80077390(sound_player_address, sound_slot(sound));
     return 1;
 }
 
 ENTRY void func_80067328(s32 sound, s32 echo) {
-    if (select_sound(sound)) func_80077430(sound_player, (u8)echo);
+    if (select_sound(sound)) func_80077430(sound_player_address, (u8)echo);
 }
 
 /* Is the sound in use? */
 ENTRY s32 func_80067428(s32 sound) {
-    return select_sound(sound) && func_800773B0(sound_player) != 0;
+    return select_sound(sound) && func_800773B0(sound_player_address) != 0;
 }
 
 /* Unpacks a song and prepares it to play over and over. The first one also

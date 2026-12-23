@@ -19,9 +19,7 @@ enum {
 #define pad_queue_messages 0x80112678u
 #define pad_status 0x80110d50u
 #define pak_queue U32_AT(0x80110d60u)
-#define connected_ports 0x800a39d8u
-#define save_port S16_AT(0x800985f8u)
-#define pak_port S32_AT(0x80110f48u)
+#define connected_ports_address 0x800a39d8u
 
 /* Driver records: one for each port's Rumble Pak, one for the Pak in use and
  * one for the first look at a port. */
@@ -99,7 +97,7 @@ static void start_scanner(void) {
     scan_ready = 1;
     osCreateMesgQueue_recomp(pad_queue, pad_queue_messages, 10);
     osSetEventMesg_recomp(OS_EVENT_SI, 0x80098278u, S32_AT(0x80112670u));
-    func_8007A170(pad_queue, connected_ports, pad_status);
+    func_8007A170(pad_queue, connected_ports_address, pad_status);
     pak_queue = pad_queue;
 }
 

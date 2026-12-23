@@ -21,8 +21,8 @@ typedef struct {
 _Static_assert(sizeof(ModelPart) == 0x20, "ModelPart stride");
 _Static_assert(__builtin_offsetof(ModelPart, field_1a) == 0x1a, "field_1a");
 
-#define spawned D_8009869C
-#define entry D_800986F8
+#define spawned scratch_vehicle
+#define entry second_index
 #define last_part hits
 
 static void link_object(s16 *tail) {
@@ -41,25 +41,25 @@ static void link_object(s16 *tail) {
 static void link_parent(s16 parent) {
     if (parent == NONE) return;
     if (vehicles[parent].linked_object != NONE) {
-        D_800986F8 = vehicles[parent].linked_object;
-        while (D_800986F8 != NONE) {
-            parent = D_800986F8;
-            D_800986F8 = vehicles[parent].linked_object;
+        second_index = vehicles[parent].linked_object;
+        while (second_index != NONE) {
+            parent = second_index;
+            second_index = vehicles[parent].linked_object;
         }
     }
     vehicles[parent].linked_object = spawned;
 }
 
 static void take_matrix_block(void) {
-    D_800986A8 = free_block;
-    vehicles[spawned].field_0c = D_800986A8;
-    free_block = next_block(D_800986A8);
+    block_index = free_block;
+    vehicles[spawned].field_0c = block_index;
+    free_block = next_block(block_index);
     counter = 0;
     row = MATRIX_ROWS;
     do {
         const MatrixRow source = default_rows[counter];
-        *matrix_row(D_800986A8, row) = source;
-        *matrix_row(D_800986A8, counter) = source;
+        *matrix_row(block_index, row) = source;
+        *matrix_row(block_index, counter) = source;
         ++counter;
         ++row;
     } while (counter != MATRIX_ROWS);
@@ -70,17 +70,17 @@ static void fill_part(const ModelPart *model) {
     Part *part = &parts[part_index];
     part->object = spawned;
     part->mesh = model->mesh;
-    part->field_0c = model->field_02;
+    part->flags = model->field_02;
     part->field_0e = model->field_08;
     part->field_10 = model->field_0a;
     part->field_12 = model->field_0c;
     part->field_14 = model->field_0e;
     part->steer_angle = model->field_10;
     part->roll_angle = model->field_12;
-    part->field_1a = model->field_14;
+    part->offset_x = model->field_14;
     part->height = model->field_16;
-    part->field_1e = model->field_18;
-    for (s32 i = 0; i < 4; ++i) part->field_20[i] = model->field_1a[i];
+    part->offset_z = model->field_18;
+    for (s32 i = 0; i < 4; ++i) part->color[i] = model->field_1a[i];
 }
 
 /* Returns the object, or -1 when the parts ran out and it was freed again. */
@@ -118,7 +118,7 @@ s32 func_80011F70(u32 model, s32 flags_argument, s32 channel, s32 category, u32 
     vehicle->flags = (u16)flags;
     vehicle->channel = (s16)channel;
     vehicle->category = (u16)category;
-    vehicle->texture = texture;
+    vehicle->model = texture;
     vehicle->linked_object = NONE;
     vehicle->parent_object = (s16)parent;
     link_parent((s16)parent);
@@ -136,12 +136,12 @@ s32 func_80011F70(u32 model, s32 flags_argument, s32 channel, s32 category, u32 
     vehicle->rotation_x = (s16)(rotation_x * 64);
     vehicle->rotation_y = (s16)(rotation_y * 64);
     vehicle->rotation_z = (s16)(rotation_z * 64);
-    vehicle->field_10 = 0;
+    vehicle->turns = 0;
     vehicle->velocity_z = 0.0f;
     vehicle->velocity_y = 0.0f;
     vehicle->velocity_x = 0.0f;
-    vehicle->field_b6 = player_count < 3 ? 0 : 2;
-    vehicle->field_bc = 1.0f;
+    vehicle->light = player_count < 3 ? 0 : 2;
+    vehicle->light_scale = 1.0f;
     if (flags & OBJECT_MATRICES) take_matrix_block();
     if (model == 0) {
         vehicle->first_part = 0xffff;

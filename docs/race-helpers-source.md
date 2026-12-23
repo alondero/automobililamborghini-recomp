@@ -116,7 +116,7 @@ features below.
 | Repeated racer colours on the map in larger fields | Hook on the palette index | A mask in [minimap.c](../guest/minimap.c) |
 | Map scale of imported courses | Two hooks | `lambo_get_map_percent()` |
 | Lens flare hidden by rain | Hook at the entry | `lambo_is_sun_hidden()` |
-| Widescreen lens flare and sky | Four hooks | `FLARE_BEGIN`, `FLARE_END`, `SKY_BEGIN` and `SKY_END` requests |
+| Widescreen lens flare and sky | Four hooks | The flare writes its own bracket ([extended_gbi.h](../guest/extended_gbi.h)); the sky sends the `SKY_BEGIN` and `SKY_END` requests |
 | [Emitter spans](rt-provenance.md) for the shadow probe | Six hooks | `lambo_emitter_begin()` and `lambo_emitter_end()` |
 | Imported courses in the circuit selector | Hooks at three entries | `lambo_course_step()` and `lambo_wdc_draw_name()` |
 | No points after sixth place in larger fields | Hook on the table read | A comparison in [menu_setup.c](../guest/menu_setup.c) |

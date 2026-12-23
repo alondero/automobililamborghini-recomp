@@ -13,6 +13,7 @@ import struct
 import tomllib
 import unittest
 
+from tests.guest_names import guest_source
 from tools.boundary_analysis import BoundaryAnalysis
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,7 +61,7 @@ class RecoveredWiringTests(unittest.TestCase):
             files.setdefault((entry["source"], entry["documentation"]), []).append(symbol)
         for (source, page), symbols in files.items():
             with self.subTest(source=source):
-                text = (ROOT / source).read_text(encoding="utf-8")
+                text = guest_source(source)
                 self.assertIn(page, text)
                 if source.endswith(".s"):
                     continue

@@ -33,11 +33,10 @@
 
 f32 func_80065678(f32 size, f32 sign);      /* copies a sign */
 void func_8005E660(void);                   /* find and resolve contacts */
-void func_80066F84(s32 id, f32 pitch, s32 volume, s32 pan, s32 echo);
 
 #define body (&bodies[counter])
 
-static f32 square_root(f32 value) {
+static f32 sqrt_inline(f32 value) {
     f32 root;
     __asm__("sqrt.s %0, %1" : "=f"(root) : "f"(value));
     return root;
@@ -57,17 +56,17 @@ static void enter_car(s32 object) {
     if (body->turned == 0) body->yaw = func_80064FA8(-vehicle->yaw_sin, vehicle->yaw_cos);
 
     hits = (s16)vehicle->category;
-    D_800986A8 = 0;
+    block_index = 0;
     do {
-        local_x = wheel_x(hits, D_800986A8);
+        local_x = wheel_x(hits, block_index);
         local_y = 0.0f;
-        local_z = wheel_z(hits, D_800986A8);
+        local_z = wheel_z(hits, block_index);
         func_80037780(object);
-        body->corner[WHEELS - 1 - D_800986A8].z = vehicle->position_z + local_z;
-        body->corner[WHEELS - 1 - D_800986A8].x = vehicle->position_x + local_x;
-        body->corner[WHEELS - 1 - D_800986A8].y = 0.0f;
-        ++D_800986A8;
-    } while (D_800986A8 < WHEELS);
+        body->corner[WHEELS - 1 - block_index].z = vehicle->position_z + local_z;
+        body->corner[WHEELS - 1 - block_index].x = vehicle->position_x + local_x;
+        body->corner[WHEELS - 1 - block_index].y = 0.0f;
+        ++block_index;
+    } while (block_index < WHEELS);
     body->mass = 1000.0f;
     body->field_98 = 0.0f;
     body->field_9c = 0.0f;
@@ -84,12 +83,12 @@ static void crash_sound(s32 index) {
     if (!((f64)level > QUIETEST)) return;
     delta_x = bodies[index].position.x - camera_x[1];
     delta_z = bodies[index].position.z - camera_z[1];
-    work = square_root(delta_x * delta_x + delta_z * delta_z);
+    work = sqrt_inline(delta_x * delta_x + delta_z * delta_z);
     if (work != 0.0f)
         sine = (delta_z * camera_forward_x[1] - camera_forward_z[1] * delta_x) / work;
     else
         sine = 0.0f;
-    func_80066F84(SOUND_CRASH, 0.5f, (s32)level, to_unsigned(64.0f * sine + 64.0f), 0);
+    play_sound(SOUND_CRASH, 0.5f, (s32)level, to_unsigned(64.0f * sine + 64.0f), 0);
     crash_delay = CRASH_DELAY;
 }
 
@@ -98,9 +97,9 @@ static void rumble(void) {
     if (!((f64)work > RUMBLE_START)) return;
     if ((f64)work < 0.5) work = 0.5f;
     if ((f64)work > RUMBLE_LIMIT) work = RUMBLE_FULL;
-    D_80098730 = (s16)(s32)(work * 60.0f);
-    if (rumble_intensity(scratch) < D_80098730) {
-        rumble_intensity(scratch) = D_80098730;
+    third_index = (s16)(s32)(work * 60.0f);
+    if (rumble_intensity(scratch) < third_index) {
+        rumble_intensity(scratch) = third_index;
         rumble_ticks(scratch) = (f64)work < 2.0 ? 15 : 20;
     } else {
         rumble_ticks(scratch) = 10;
@@ -121,8 +120,8 @@ static void leave_car(s32 object) {
         body->yaw = func_80065678(YAW_CAPPED, body->yaw);
     else
         body->yaw = (f32)((f64)body->yaw * YAW_SCALE);
-    vehicle->yaw_sin = -func_80075730(body->yaw);
-    vehicle->yaw_cos = func_800758F0(body->yaw);
+    vehicle->yaw_sin = -sine_of(body->yaw);
+    vehicle->yaw_cos = cosine_of(body->yaw);
     body->turned = 0;
     body->yaw = 0.0f;
 }

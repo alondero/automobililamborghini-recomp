@@ -103,18 +103,20 @@ at most 12.
 
 The twenty generated hooks and 88 relocation instruction hooks that used to
 sit inside the body are removed from the generation inputs. The guest source
-performs the relocated accesses directly and calls fourteen named host
+performs the relocated accesses directly and calls fifteen named host
 functions at the retired hook positions. Each wrapper in
 [src/lambo_scene_seams.cpp](../src/lambo_scene_seams.cpp) forwards to the
 native that the old hook called, so enhancement behavior is re-seated, not
-changed. Arguments are o32 words; results are sign-extended words.
+changed. Arguments follow o32. Results are
+sign-extended words, or a float or double in `f0`.
 
 | Guest call | Manual address | Position | Native and effect |
 | --- | --- | --- | --- |
 | `lambo_scene_begin()` / `lambo_scene_end()` | `0x8F000018` / `0x8F00001C` | entry and exit | Diagnostic display-list span for the renderer probes, keyed by `0x80009AC0` |
 | `lambo_scene_object_begin(object)` / `lambo_scene_object_end()` | `0x8F000020` / `0x8F000024` | around each list object, the end before the next link is read | [Interpolation](interpolation.md) tags |
 | `lambo_scene_object_distance(distance)` | `0x8F000028` | after the 3P/4P scaling, before any reader | Returns the distance, or zero with no-LOD on so cars keep their nearest model |
-| `lambo_scene_visibility_begin()` | `0x8F00002C` | track root, before the first table read | No-LOD rewrites the radius table and cone cosines each walk |
+| `lambo_scene_radius(authored, circuit, players)` | `0x8F00013C` | track root, once before the row walk | Returns the ROM's radius for the circuit and player count, scaled by the draw distance with no-LOD on. World units |
+| `lambo_scene_cone(authored)` | `0x8F000130` | the same place, once for each of the two cone tests | Returns the cosine that fits the current field of view. `f64` in and out |
 | `lambo_scene_road(segment)` | `0x8F000030` | after each road list, before the walls | [Rain](rain.md) road layer and imported-track actors |
 | `lambo_scene_scenery(authored)` | `0x8F000034` | per segment with a scenery list | Returns `authored` (`players < 2`), or true with no-LOD on |
 | `lambo_scene_row_entry(authored, slot)` | `0x8F000038` | each visibility-row read | Returns the authored entry, or the widened row's entry |
@@ -129,12 +131,15 @@ The first append of the camera's own segment is not routed through
 
 Several natives still take the guest RAM base, as they did as hooks: the
 interpolation, rain and probe natives append to the display list, and the
-no-LOD natives rewrite the radius table and read the visibility rows. That is
-existing enhancement behavior carried across unchanged, and narrowing it is
-separate work. `lambo_scene_object_distance` is the one seam that changed
-shape: the old hook zeroed the halfword at `0x80098720` in place, and the
-guest now stores the value the query returns. The result in guest RAM is the
-same in both settings.
+no-LOD natives read the visibility rows. Two seams changed shape. The old hook
+zeroed the halfword at `0x80098720` in place, and the guest now stores the value
+that `lambo_scene_object_distance` returns. The old hook also rewrote the radius
+table and both cone constants in guest RAM on every walk. The guest now asks for
+the three values, keeps them for that walk, and leaves the table and constants as
+the ROM has them.
+
+The host scales its own copy of the authored table and does not trust the value it
+is given. Save states of older versions can hold a rewritten table.
 
 With every enhancement off, each seam returns its authored argument or does
 nothing, and the body is retail behavior. No file parsing, renderer policy or

@@ -6,8 +6,7 @@
  * circuit's map. Evidence and contracts: docs/race-helpers-source.md. */
 
 #define selected_circuit S16_AT(0x800ce6c0u)
-#define players S16_AT(0x800ce6a4u)
-#define circuit_count() (players >= 3 ? 3 : 6)
+#define circuit_count() (player_count >= 3 ? 3 : 6)
 
 #define circuit_map(circuit) U32_AT(0x801265b0u + (u32)((s32)(circuit) * 4))
 #define map_alpha S16_AT(0x80098590u)
@@ -16,8 +15,6 @@ void func_800751E4(u32 matrix, f32 x, f32 y, f32 z);                    /* scale
 
 /* Imported courses follow the cartridge's circuits in the selector. The host
  * moves its own selection, and sets the circuit that the step below ends on. */
-void lambo_course_step(s32 step);
-void lambo_wdc_draw_name(s32 circuit);
 
 __attribute__((section(".recomp_patch")))
 void func_8003E998(void) {

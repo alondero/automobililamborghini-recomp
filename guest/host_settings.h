@@ -1,0 +1,58 @@
+#ifndef LAMBO_GUEST_HOST_SETTINGS_H
+#define LAMBO_GUEST_HOST_SETTINGS_H
+
+#include "host_seam.h"
+
+/* Player settings, cheats and imported content. The host answers from its own
+ * state and writes no guest memory. An `authored` argument is the game's own
+ * value, which is also the answer when the feature is off. */
+
+/* Driving. Kinds and bits of the input sample: guest/vehicle_update.c. Kind 2,
+ * the steering settings, holds the original dead zone of 4. */
+HOST_ANSWER(u32 lambo_vehicle_input(u32 port, u32 kind), kind == 2 ? 4 : 0)
+/* The throttle cap of a computer car that faces the wrong way. */
+HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)
+HOST_ANSWER(s32 lambo_get_automatic_pit_stops(void), 0)
+
+/* Cheats. */
+HOST_ANSWER(s32 lambo_get_extra_vehicles(void), 0)
+HOST_ANSWER(s32 lambo_get_reverse_tracks(void), 0)
+HOST_ANSWER(s32 lambo_is_countdown_frozen(void), 0)
+HOST_ANSWER(s32 lambo_is_race_clock_frozen(void), 0)
+
+/* Menus. Options are listed in option_ids.h. */
+HOST_ANSWER(double lambo_get_menu_stick_sensitivity(void), 1.0)
+HOST_ANSWER(s32 lambo_option_value(s32 option), 0)
+HOST_ANSWER(s32 lambo_option_available(s32 option), 0)
+HOST_EVENT(void lambo_option_step(s32 option, s32 direction))
+
+/* The start grid. */
+HOST_ANSWER(s32 lambo_race_grid_slot(s32 entrant, s32 authored), authored)
+
+/* Cameras, in degrees and world units. */
+HOST_ANSWER(f32 lambo_flow_fov(f32 authored), authored)
+HOST_ANSWER(f32 lambo_race_camera_distance(f32 authored), authored)
+HOST_ANSWER(f32 lambo_race_camera_height(f32 authored), authored)
+
+/* What the world draws. The radius is in world units and the cone is the cosine
+ * of its half angle. docs/scene-builder-source.md. */
+HOST_ANSWER(f32 lambo_scene_radius(f32 authored, s32 circuit, s32 players), authored)
+HOST_ANSWER(double lambo_scene_cone(double authored), authored)
+HOST_ANSWER(s32 lambo_scene_object_distance(s32 distance), distance)
+HOST_ANSWER(u32 lambo_scene_scenery(u32 authored), authored)
+HOST_ANSWER(s32 lambo_scene_row_entry(s32 authored, s32 slot), authored)
+HOST_ANSWER(u32 lambo_scene_row_more(u32 authored, s32 next_slot), authored)
+HOST_ANSWER(u32 lambo_scene_drawn_slot(u32 count), count)
+HOST_ANSWER(s32 lambo_flow_sky_visible(s32 authored), authored)
+HOST_ANSWER(s32 lambo_is_sun_hidden(void), 0)
+
+/* Imported courses. */
+HOST_ANSWER(s32 lambo_scene_row_residual(u32 segment, u32 axis), 0)
+HOST_ANSWER(u32 lambo_scene_near_row(void), 0)
+HOST_ANSWER(s32 lambo_get_map_percent(void), 100)
+
+/* Heads-up display. */
+HOST_ANSWER(s32 lambo_hud_blue_bar_removed(void), 0)
+HOST_ANSWER(u32 lambo_get_digit_texture(s32 digit, u32 address), address)
+
+#endif

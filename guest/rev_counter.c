@@ -5,9 +5,7 @@
  * and gear inside it. The 2D dispatcher calls it on the game thread.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define hud_text ((s8 *)0x801797e0u)
 #define light_level(player) S16_AT(0x80098600u + (u32)((s32)(player) * 2))
-#define show_mph S16_AT(0x800ce802u)
 #define MPH_PER_KMH F64_AT(0x8008e5d0u)         /* 0.621 */
 #define DEGREES_PER_REV F64_AT(0x8008e5d8u)     /* 0.0225 */
 #define NEEDLE_START F64_AT(0x8008e5e0u)        /* 45.0 */
@@ -17,9 +15,6 @@
 #define LIGHT_FALL 40
 #define TOP_GEAR_PICTURE 3
 #define FULL_SIZE 0x04000400u   /* texture step of one texel for each pixel */
-
-void func_8004D468(u32 string, s32 x, s32 y, s32 flag);     /* small font */
-void func_8004DB08(s32 value, s32 digits, s32 flag);        /* into hud_text */
 
 /* How the RDP loads one picture and samples it. */
 typedef struct {
@@ -144,7 +139,7 @@ static void draw_needle(s32 x, s32 y, f32 revs) {
 }
 
 static void add_character(s32 character) {
-    hud_text[scratch] = (s8)character;
+    text_buffer_signed[scratch] = (s8)character;
     ++scratch;
 }
 
@@ -166,8 +161,8 @@ void func_80056318(s32 player_argument, s32 x_argument, s32 y_argument, f32 spee
     x >>= 2;
     y >>= 2;
     draw_needle(x, y, revs);
-    func_8004DB08((s32)speed, 3, 0);
-    func_8004D468((u32)hud_text, x + 51, y + 38, 0);
+    write_number((s32)speed, 3, 0);
+    draw_small_text((u32)text_buffer_signed, x + 51, y + 38, 0);
     scratch = 0;
     if (gear != 0) {
         add_character(gear + '0');
@@ -175,6 +170,6 @@ void func_80056318(s32 player_argument, s32 x_argument, s32 y_argument, f32 spee
         add_character(' ');
         add_character('N');
     }
-    hud_text[scratch] = 0;
-    func_8004D468((u32)hud_text, x + 28, y + 58, 0);
+    text_buffer_signed[scratch] = 0;
+    draw_small_text((u32)text_buffer_signed, x + 28, y + 58, 0);
 }

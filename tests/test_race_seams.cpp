@@ -40,8 +40,6 @@ NATIVE(lambo_field_grid_end)
 NATIVE(lambo_track_patch_on_track_loaded)
 NATIVE(lambo_wdc_on_track_loaded)
 NATIVE(lambo_rt_probe_sun_art)
-NATIVE(lambo_flare_ws_aspect_stretch)
-NATIVE(lambo_flare_ws_aspect_reset)
 NATIVE(lambo_sky_panorama_start)
 NATIVE(lambo_sky_extend_panorama)
 #undef NATIVE
@@ -96,8 +94,7 @@ int main() {
         {RACE_SEAM_GRID_END, {"lambo_field_grid_end"}},
         {RACE_SEAM_CAMERA_DONE, {"lambo_rt_probe_sun_art"}},
         {RACE_SEAM_SCENE_RESET, {"lambo_mod_scene_reset"}},
-        {RACE_SEAM_FLARE_BEGIN, {"lambo_flare_ws_aspect_stretch"}},
-        {RACE_SEAM_FLARE_END, {"lambo_flare_ws_aspect_reset"}},
+        {7, {}}, {8, {}},      // retired: the flare bracket
         {RACE_SEAM_SKY_BEGIN, {"lambo_sky_panorama_start"}},
         {RACE_SEAM_SKY_END, {"lambo_sky_extend_panorama"}},
     };
@@ -108,7 +105,7 @@ int main() {
         ran.clear();
         seen = nullptr;
         lambo_race_seam(memory, &ctx);
-        require(ran == natives && seen == memory, "a request ran the wrong natives");
+        require(ran == natives && (natives.empty() || seen == memory), "a request ran the wrong natives");
     }
     ran.clear();
     for (int request : {-1, static_cast<int>(RACE_SEAM_COUNT), 0x7fffffff}) {

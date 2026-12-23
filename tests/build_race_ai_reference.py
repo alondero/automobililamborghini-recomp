@@ -13,8 +13,9 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 from race_field_patches import ROM_SHA256, references  # noqa: E402
+from reference_hooks import oracle_hooks  # noqa: E402
 
 BODY_SHA256 = "19ac91a9c8736901a6a6e6623da8ce2019ef2f2c20b01886d1166c99db8a1594"
 VRAM = 0x8002C77C
@@ -62,14 +63,14 @@ def build(recompiler, output):
     for _, pc, _, code in relocation:
         text += f'[[patches.instruction]]\nfunc="{name}"\nvram={pc}\nvalue=0\n'
         text += f'[[patches.hook]]\nfunc="{name}"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
-    for pc, code in (
+    for pc, code in oracle_hooks((
         (0x8002FEFC,
          "{ extern unsigned int race_reference_cap(uint8_t*); "
          "ctx->r1 = SIGNED(ctx->r24) < (int64_t)(race_reference_cap(rdram) + 1u); }"),
         (0x8002FF14,
          "{ extern unsigned int race_reference_cap(uint8_t*); "
          "ctx->r8 = race_reference_cap(rdram); }"),
-    ):
+    )):
         text += f'[[patches.hook]]\nfunc="{name}"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
     config = output / "race_ai_reference.toml"
     config.write_text(text, encoding="utf-8")

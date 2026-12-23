@@ -6,10 +6,10 @@
  * Evidence and contracts: docs/track-geometry-source.md. */
 
 /* The other two sides of the test, from the edge's first corner. */
-#define inner_x F32_AT(0x800a2bc8u)
-#define inner_z F32_AT(0x800a2bd0u)
-#define point_x F32_AT(0x800a2bd4u)
-#define point_z F32_AT(0x800a2bdcu)
+#define inner_x point_b_x
+#define inner_z point_b_z
+#define point_x point_c_x
+#define point_z point_c_z
 
 /* One halving of the angle: rotate by it when the vector is steeper. */
 typedef struct {

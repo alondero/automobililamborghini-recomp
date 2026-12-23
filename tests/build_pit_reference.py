@@ -11,8 +11,9 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 from race_field_patches import references  # noqa: E402
+from reference_hooks import vanilla  # noqa: E402
 
 
 def build(recompiler, output):
@@ -47,6 +48,8 @@ def build(recompiler, output):
         text += f'[[patches.instruction]]\nfunc="{name}"\nvram={pc}\nvalue=0\n'
         text += f'[[patches.hook]]\nfunc="{name}"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
     for pc, kind in [(0x8006aad8, "start"), (0x8006ac8c, "fuel"), (0x8006b610, "tyres")]:
+        if vanilla():
+            continue
         code = f'{{ extern void pit_reference_{kind}(uint8_t*, recomp_context*); pit_reference_{kind}(rdram, ctx); }}'
         text += f'[[patches.hook]]\nfunc="func_8006B470"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
     config = output / "pit_reference.toml"

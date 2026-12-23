@@ -36,8 +36,6 @@ _Static_assert(sizeof(Pad) == 6, "Pad stride");
 #define BLOCK_WORDS 16
 #define pad_block ((u32 *)0x8011c640u)
 #define pad_records ((PadRecord *)0x8011c640u)
-#define last_request U8_AT(0x8011c680u)
-#define pad_ports U8_AT(0x8011c681u)
 
 /* Writes one request per port. */
 PADS void func_80074E9C(void) {
@@ -45,7 +43,7 @@ PADS void func_80074E9C(void) {
     for (s32 i = 0; i < BLOCK_WORDS; ++i) pad_block[i] = 0;
     pad_block[BLOCK_WORDS - 1] = 1;
     s32 port;
-    for (port = 0; port < pad_ports; ++port) pad_records[port] = request;
+    for (port = 0; port < pad_port_count; ++port) pad_records[port] = request;
     pad_records[port].filler = END_OF_BLOCK;
 }
 
@@ -67,7 +65,7 @@ PADS s32 func_80074D30(void *queue) {
 }
 
 PADS void func_80074DF4(Pad *pads) {
-    for (s32 port = 0; port < pad_ports; ++port) {
+    for (s32 port = 0; port < pad_port_count; ++port) {
         const PadRecord reply = pad_records[port];
         pads[port].error = (reply.bytes_wanted & FAILED) >> 4;
         if (pads[port].error) continue;

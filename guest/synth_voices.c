@@ -69,7 +69,7 @@ enum {
 #define SET_VOICE_MIXER ((Set *)0x800821c0u)
 #define SET_OUTPUT_STAGE ((Set *)0x800822d0u)
 
-void *func_800768B0(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
+void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
 u32 func_80079950(void *address);                                                       /* physical address */
 
 /* Copies bytes. */
@@ -134,8 +134,8 @@ _Static_assert(sizeof(Reader) == 0x48, "Reader size");
 
 SYNTH void func_80080AF4(Reader *reader, NewFetch *new_fetch, void *pool) {
     func_80086A10(&reader->stage, RUN_READER, SET_READER, KIND_READER);
-    reader->state = func_800768B0(0, 0, pool, 1, STATE_BYTES);
-    reader->loop_state = func_800768B0(0, 0, pool, 1, STATE_BYTES);
+    reader->state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
+    reader->loop_state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
     reader->fetch = new_fetch(&reader->context);
     reader->frame_used = 0;
     reader->fresh = 1;
@@ -367,7 +367,7 @@ _Static_assert(sizeof(Resampler) == 0x34, "Resampler size");
 
 SYNTH void func_80080A6C(Resampler *resampler, void *pool) {
     func_80086A10(&resampler->stage, RUN_RESAMPLER, SET_RESAMPLER, KIND_RESAMPLER);
-    resampler->state = func_800768B0(0, 0, pool, 1, STATE_BYTES);
+    resampler->state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
     resampler->fresh = 1;
     resampler->started = 0;
     resampler->fixed_pitch = 0;

@@ -2,13 +2,7 @@
  * are proven by guest/os/exceptions.s, which saves and loads the same thread.
  * Evidence: docs/system-library-source.md. */
 #pragma once
-
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed int s32;
-typedef unsigned int u32;
-typedef signed long long s64;
-typedef unsigned long long u64;
+#include "../types.h"
 
 typedef struct Thread Thread;
 

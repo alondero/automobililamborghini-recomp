@@ -31,11 +31,10 @@ typedef struct {
     f32 x, y, z;
 } TirePoint;
 #define tire_points ((TirePoint *)0x800bf0e0u)
-#define tire_surfaces S16S(0x800bf1a0u)
 
 /* Set by the ground query func_80014390: the triangle and its edge. */
-#define ground_triangle U32_AT(0x800ce684u)
-#define ground_surface S16_AT(0x800986a4u)
+#define ground_triangle triangle_address
+#define ground_surface index_a
 #define ground_material(block, surface) \
     S16_AT(U32_AT(0x800bf1d0u) + (u32)((s32)(block) * 64 + (s32)(surface) * 2 + 20))
 
@@ -48,34 +47,31 @@ typedef struct {
 
 #define touching S16S(0x80098380u)          /* wheels on the ground, in order */
 #define touching_count row
-#define wheel D_800986A8
-#define wheel_bit D_8009870A
-#define first S16_AT(0x800987a0u)
-#define pivot S16_AT(0x800987e0u)
-#define last S16_AT(0x800987f0u)
-#define opposite S16_AT(0x80098818u)
+#define wheel block_index
+#define wheel_bit fourth_index
+#define first corner_a
+#define pivot corner_b
+#define last corner_c
+#define opposite corner_d
 
 /* Scratch vectors, reused for several quantities in turn. */
 #define old_height F32_AT(0x800ce680u)
 #define normal_x tangent_x
-#define normal_y F32_AT(0x80098ef8u)
+#define normal_y tangent_y
 #define normal_z tangent_z
-#define edge_x F32_AT(0x8009b198u)
-#define edge_y F32_AT(0x8009b1a8u)
-#define edge_z F32_AT(0x8009b1d0u)
-#define side_x F32_AT(0x8009b1d4u)
-#define side_y F32_AT(0x8009b1d8u)
-#define side_z F32_AT(0x8009b1dcu)
-#define body_x F32_AT(0x8009b1e0u)
-#define body_y F32_AT(0x800a2ba8u)
-#define body_z F32_AT(0x800a2bacu)
+#define edge_x frame_x
+#define edge_y frame_y
+#define edge_z frame_z
+#define side_x frame_side_x
+#define side_y frame_side_y
+#define side_z frame_side_z
 #define pivot_x wall_x
-#define pivot_y F32_AT(0x80098ca8u)
+#define pivot_y vector_y
 #define pivot_z wall_z
-#define other_x F32_AT(0x800a2bc8u)
-#define other_z F32_AT(0x800a2bd0u)
-#define lean_x F32_AT(0x800a2bd4u)
-#define lean_z F32_AT(0x800a2bdcu)
+#define other_x point_b_x
+#define other_z point_b_z
+#define lean_x point_c_x
+#define lean_z point_c_z
 
 /* Constants stay at their ROM addresses, one for each use. */
 #define UPRIGHT_LIMIT F64_AT(0x8008d940u)       /* 0.766 */
@@ -101,7 +97,7 @@ static void apply_velocity(Vehicle *vehicle) {
 
 /* Pitch and roll of the body whose up vector is near_x, near_y, near_z. */
 static void set_pitch_and_roll(Vehicle *vehicle) {
-    work = func_80075720(near_z * near_z + near_y * near_y);
+    work = square_root(near_z * near_z + near_y * near_y);
     if ((f64)work != 0.0 && (f64)near_z != 0.0) {
         angle = 1.0f / work;
         vehicle->pitch_sin = near_z * angle;
@@ -112,7 +108,7 @@ static void set_pitch_and_roll(Vehicle *vehicle) {
         vehicle->pitch_cos = 1.0f;
         side_y = near_y;
     }
-    work = func_80075720(near_x * near_x + side_y * side_y);
+    work = square_root(near_x * near_x + side_y * side_y);
     if ((f64)work != 0.0 && (f64)near_x != 0.0) {
         work = 1.0f / work;
         vehicle->roll_sin = near_x * work;
@@ -143,7 +139,7 @@ static void turn_body(Vehicle *vehicle) {
     side_x = normal_y * edge_z - edge_y * normal_z;
     side_y = normal_z * edge_x - edge_z * normal_x;
     side_z = normal_x * edge_y - edge_x * normal_y;
-    work = 1.0f / func_80075720(side_x * side_x + side_y * side_y + side_z * side_z);
+    work = 1.0f / square_root(side_x * side_x + side_y * side_y + side_z * side_z);
     side_x = side_x * work;
     side_y = side_y * work;
     side_z = side_z * work;
@@ -166,11 +162,11 @@ static void turn_body(Vehicle *vehicle) {
 static void compress_suspension(Vehicle *vehicle) {
     work = -delta_y;
     if (48.0f < work) work = 48.0f;
-    vehicle->suspension_push[wheel] = work;
+    vehicle->suspension_rate[wheel] = work;
     work_b = (f32)((f64)work_b + (f64)work * 0.25);
     if (12.0f <= work_b) {
         work_b = 12.0f;
-        vehicle->suspension_push[wheel] = 0.0f;
+        vehicle->suspension_rate[wheel] = 0.0f;
     }
     if (work_b <= -12.0f) work_b = -12.0f;
     vehicle->suspension_travel[wheel] = (s16)(s32)(work_b * 512.0f);
@@ -183,26 +179,26 @@ static void place_wheel(s16 index) {
     local_y = 0.0f;
     local_z = wheel_z(hits, wheel);
     func_80037780(index);
-    local_x = local_x + body_x;
+    local_x = local_x + frame_up_x;
     point->x = local_x;
-    local_y = local_y + body_y;
+    local_y = local_y + frame_up_y;
     point->y = local_y;
-    local_z = local_z + body_z;
+    local_z = local_z + frame_up_z;
     point->z = local_z;
     point->y = point->y - 8.0f;
 }
 
 static void find_ground(const Vehicle *vehicle) {
-    D_800986F8 = (s16)((now_channel - 1) * 4 + wheel);
+    second_index = (s16)((now_channel - 1) * 4 + wheel);
     if (!(vehicle->channel < FIRST_COMPUTER_CHANNEL)) {
         func_80014390();
         return;
     }
-    tire_points[D_800986F8].x = local_x;
-    tire_points[D_800986F8].z = local_z;
+    tire_points[second_index].x = local_x;
+    tire_points[second_index].z = local_z;
     func_80014390();
-    tire_points[D_800986F8].y = local_y;
-    tire_surfaces[D_800986F8] = ground_surface;
+    tire_points[second_index].y = local_y;
+    wheel_triangle[second_index] = ground_surface;
 }
 
 static void test_wheel(s16 index) {
@@ -222,9 +218,9 @@ static void test_wheel(s16 index) {
         ++touching_count;
         vehicle->contact |= contact_bit[wheel];
     }
-    D_80098730 = S16_AT(ground_triangle + 12);
+    third_index = S16_AT(ground_triangle + 12);
     ground_surface = S16_AT(ground_triangle + 14);
-    vehicle->wheel_surface[wheel] = ground_material(D_80098730, ground_surface);
+    vehicle->wheel_surface[wheel] = ground_material(third_index, ground_surface);
 }
 
 static void stand_on_ground(s16 index) { wheels[index].y = wheels[index].ground; }
@@ -358,7 +354,7 @@ static void solve_plane(Vehicle *vehicle) {
 
 /* Chooses how far the body turns toward the new normal in the next update. */
 static void set_tilt(Vehicle *vehicle) {
-    work = 1.0f / func_80075720(normal_x * normal_x + normal_y * normal_y + normal_z * normal_z);
+    work = 1.0f / square_root(normal_x * normal_x + normal_y * normal_y + normal_z * normal_z);
     normal_x = -normal_x * work;
     normal_y = normal_y * work;
     normal_z = normal_z * work;
@@ -380,13 +376,13 @@ static void set_tilt(Vehicle *vehicle) {
         vehicle->tilt_sin = LARGEST_TURN_SIN;
         vehicle->tilt_cos = LARGEST_TURN_COS;
     } else {
-        vehicle->tilt_sin = func_80075720(1.0f - cosine * cosine);
+        vehicle->tilt_sin = square_root(1.0f - cosine * cosine);
         vehicle->tilt_cos = cosine;
     }
     edge_x = normal_y * near_z - near_y * normal_z;
     edge_y = normal_z * near_x - near_z * normal_x;
     edge_z = normal_x * near_y - near_x * normal_y;
-    work = func_80075720(edge_x * edge_x + edge_y * edge_y + edge_z * edge_z);
+    work = square_root(edge_x * edge_x + edge_y * edge_y + edge_z * edge_z);
     if (!(SHORTEST_AXIS < (f64)work)) return;
     work = 1.0f / work;
     vehicle->tilt_x = edge_x * work;
@@ -403,9 +399,9 @@ void func_800170C4(s32 index_argument) {
     func_8005AC84(index);
 
     vehicle->contact &= 0xf0;
-    body_x = wheels[BODY_POINT].x = vehicle->position_x;
-    body_y = wheels[BODY_POINT].y = vehicle->position_y;
-    body_z = wheels[BODY_POINT].z = vehicle->position_z;
+    frame_up_x = wheels[BODY_POINT].x = vehicle->position_x;
+    frame_up_y = wheels[BODY_POINT].y = vehicle->position_y;
+    frame_up_z = wheels[BODY_POINT].z = vehicle->position_z;
     hits = (s16)vehicle->category;
     touching_count = 0;
     wheel_bit = 1;

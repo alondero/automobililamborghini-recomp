@@ -80,9 +80,9 @@ remain intact. Guest logic has no measured hotspot justifying decompilation.
    Validation uses the frozen producer and the repeated comparison below.
 
 2. **Bound visibility — configuration alternative, not a code speedup.**
-   `src/lambo_no_lod.cpp`: `lambo_no_lod_draw_distance` at hook `0x8000CD3C`
-   updates the `float[6][5]` radius table at `0x80088FD0`; the same world
-   builder tests it at `0x8000D370` and `0x8000D568`. Visibility expansion
+   `src/lambo_no_lod.cpp`: `lambo_no_lod_radius` supplies the radius that the
+   world builder uses in place of its `float[6][5]` table at `0x80088FD0`, in the
+   tests at `0x8000D370` and `0x8000D568`. Visibility expansion
    replaces row reads at `0x8000D058` and the loop bound at `0x8000D904`.
    Returning Circuit 4 to its normal visibility row and a 1.5 distance setting
    avoids processing many distant road segments and their rain lists. The

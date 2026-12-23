@@ -167,6 +167,7 @@ unsigned rom_parity(const std::vector<uint8_t>& initial) {
     return count;
 }
 
+#ifndef LAMBO_GUEST_VANILLA
 struct Item {
     int kind, availability; uint32_t activate; int x, y; std::array<int, 4> neighbor; int label, choice;
 };
@@ -306,6 +307,7 @@ void port_screens(const std::vector<uint8_t>& initial) {
     set_half(ram.data(), kState, 37);
     require(call(native_options_frame, ram).r2 == 0 && calls.empty(), "an unknown screen was claimed by the port");
 }
+#endif
 }
 
 int main(int argc, char** argv) {
@@ -318,6 +320,12 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < sizeof(guest_patch_data); ++i) set_byte(rdram, 0x80801000 + uint32_t(i), int8_t(guest_patch_data[i]));
     for (uint32_t i = 0; i < kAssetSize; ++i) set_byte(rdram, kAsset + i, int8_t(rom[kAssetRom + i]));
     const unsigned count = rom_parity(initial);
+#ifndef LAMBO_GUEST_VANILLA
     port_screens(initial);
-    std::cout << "PASS menu item ROM parity: " << count << " frames; port option screens laid out\n";
+#endif
+    std::cout << "PASS menu item ROM parity: " << count << " frames"
+#ifndef LAMBO_GUEST_VANILLA
+              << "; port option screens laid out"
+#endif
+              << '\n';
 }

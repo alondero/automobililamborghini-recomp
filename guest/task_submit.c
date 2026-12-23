@@ -40,13 +40,10 @@ _Static_assert(__builtin_offsetof(TaskMessage, reply) == 0x54, "reply");
 #define RDP_OUTPUT 0x80112ac0u
 #define YIELD_BUFFER 0x8011a7d0u
 #define REPLY_QUEUE 0x80098788u
-#define scheduler_queue U32_AT(0x80098848u)
-#define tasks_sent S16_AT(0x80098270u)
 #define WAIT 1
 
 void func_80075A60(u32 address, s32 size);      /* write back the data cache */
 s32 osSendMesg_recomp(u32 queue, u32 message, s32 wait);
-void lambo_task_publish(u32 task);              /* host seam, before the send */
 
 #define slot (TASK_SLOTS + (u32)((s32)task_index * TASK_STRIDE))
 
@@ -83,6 +80,6 @@ void func_80006018(void) {
 
     lambo_task_publish((u32)message + __builtin_offsetof(TaskMessage, type));
     osSendMesg_recomp(scheduler_queue, (u32)message, WAIT);
-    ++tasks_sent;
+    ++tasks_in_flight;
     task_index ^= 1;
 }

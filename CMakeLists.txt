@@ -344,6 +344,12 @@ if(BUILD_TESTING)
     add_executable(lambo_reset_tests tests/test_reset.c src/lambo_reset.c)
     target_include_directories(lambo_reset_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_reset COMMAND lambo_reset_tests)
+    add_executable(lambo_warp_tests tests/test_warp.c src/lambo_warp.c)
+    target_include_directories(lambo_warp_tests PRIVATE src ${N64MR}/N64Recomp/include)
+    add_test(NAME lambo_warp COMMAND lambo_warp_tests)
+    add_executable(lambo_extended_gbi_tests tests/test_extended_gbi.c)
+    target_include_directories(lambo_extended_gbi_tests PRIVATE lib/rt64/include)
+    add_test(NAME lambo_extended_gbi COMMAND lambo_extended_gbi_tests)
 
     add_executable(lambo_reset_observation_tests tests/test_reset_observation.cpp)
     target_include_directories(lambo_reset_observation_tests PRIVATE src)
@@ -384,6 +390,11 @@ if(BUILD_TESTING)
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
     add_test(NAME lambo_no_lod_policy COMMAND lambo_no_lod_policy_tests)
+    add_executable(lambo_no_lod_radius_tests tests/test_no_lod_radius.cpp
+        src/lambo_no_lod.cpp src/lambo_no_lod_policy.cpp)
+    target_include_directories(lambo_no_lod_radius_tests PRIVATE src
+        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_no_lod_radius COMMAND lambo_no_lod_radius_tests)
 
     add_executable(lambo_no_lod_row_benchmark EXCLUDE_FROM_ALL
         tests/benchmark_no_lod_row.cpp src/lambo_no_lod_policy.cpp)
@@ -1061,7 +1072,6 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     src/lambo_race_seams.cpp   # host seams of the guest race setup and race cameras
         src/lambo_frame_seams.cpp  # host seams of the guest main loop and state dispatcher
         src/lambo_car_card.cpp     # optional car-select info card
-        src/lambo_flare_widescreen.c  # extended-GBI aspect policy for lens flares
         src/lambo_fog_widescreen.cpp  # wider fog policy for three/four-player views
         src/lambo_graphics_task.cpp
         src/lambo_hud_texture_bounds.cpp

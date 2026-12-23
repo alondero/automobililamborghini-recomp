@@ -73,7 +73,7 @@ were not visually checked in this session.
 | Minimap track outline and its shadow | `func_80054FFC` ([guest/minimap.c](../guest/minimap.c)), jal `0x80050588`; two textured quads. a2/a3 = cos/sin of the CAR HEADING, which turns the map. Each quad has a pool `G_MTX LOAD` whose translate is `((x−158)·10, (119−y)·10)`, exactly 10 units per game px | left (issue #41: −533-unit matrix shift at 16:9) |
 | Minimap car squares and player numbers | the same function; texrects | left (issue #41: LEFT bracket) |
 | Top translucent bar | static DL `0x80167170` (one 296×6 texrect, teal prim color) via projection MTX at `0x800A2C40` | centered |
-| Sun lens flare | `func_80036854` (race path, BEFORE the HUD): chain of 10 translucent "ghost" texrects (alphas 0x82–0xDD, pastel prim tints) traced from the sun's projected screen pos; loop ≈ `0x800361C0`..`0x80036A58` | tracks the sun (issue #40: `gEXSetRectAspect(STRETCH)` bracket, the `FLARE_BEGIN` and `FLARE_END` requests of [guest/sun_flare.c](../guest/sun_flare.c) → `invRatioScale=1.0`, un-squished + full-width scissor; natives in `src/lambo_flare_widescreen.c`; no-op at 4:3) |
+| Sun lens flare | `func_80036854` (race path, BEFORE the HUD): chain of 10 translucent "ghost" texrects (alphas 0x82–0xDD, pastel prim tints) traced from the sun's projected screen pos; loop ≈ `0x800361C0`..`0x80036A58` | tracks the sun (issue #40: `gEXSetRectAspect(STRETCH)` bracket that [guest/sun_flare.c](../guest/sun_flare.c) writes itself → `invRatioScale=1.0`, un-squished + full-width scissor; no-op at 4:3) |
 
 Traps discovered the hard way:
 - `func_800717E0` (0x80070BE0) is a DIAL ORCHESTRATOR for an **alternate dial style /

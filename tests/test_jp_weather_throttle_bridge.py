@@ -23,8 +23,8 @@ class ThrottleBridgeTests(unittest.TestCase):
         self.assertEqual(source.count('lambo_ai_maneuver_cap_query()'), 2)
         self.assertIn('u32 cap = lambo_ai_maneuver_cap_query();', source)
         self.assertIn('(s16) lambo_ai_maneuver_cap_query();', source)
-        header = (ROOT / 'guest/race_ai.h').read_text(encoding='utf-8')
-        self.assertIn('u32 lambo_ai_maneuver_cap_query(void);', header)
+        header = (ROOT / 'guest/host_settings.h').read_text(encoding='utf-8')
+        self.assertIn('HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)', header)
         symbols = (ROOT / 'guest/symbols.ld').read_text(encoding='utf-8')
         self.assertIn('lambo_ai_maneuver_cap_query = 0x8F000014;', symbols)
 

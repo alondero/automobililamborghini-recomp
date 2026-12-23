@@ -15,7 +15,6 @@
 #define SHADOW_CORNERS 15
 #define SHADOW_LIFT 8.0f
 #define shadow_shape ((MatrixRow *)0x8013d2d8u)
-#define frame_buffer S16_AT(0x8008c184u)
 #define light_x F32_AT(0x800a2fa8u)
 #define light_z F32_AT(0x800a2facu)
 #define light_along_x F32_AT(0x800a2fb0u)
@@ -32,7 +31,7 @@ __attribute__((section(".recomp_patch")))
 void func_80029DCC(void) {
     if (vehicles[now_vehicle].brake_latch & LATCH_COUNT) {
         next_part_of(WHEELS);
-        if (parts[part_index].field_20[3] < 255) parts[part_index].field_20[3] += BRAKE_STEP;
+        if (parts[part_index].color[3] < 255) parts[part_index].color[3] += BRAKE_STEP;
         return;
     }
     next_part_of(0);
@@ -47,8 +46,8 @@ void func_8002A070(void) {
     if (!(vehicles[now_vehicle].brake_latch & LATCH_COUNT)) return;
     next_part_of(WHEELS - 1);
     hits = parts[part_index].next_part;
-    parts[hits].field_20[3] -= BRAKE_STEP;
-    if (parts[hits].field_20[3] < BRAKE_STEP) {
+    parts[hits].color[3] -= BRAKE_STEP;
+    if (parts[hits].color[3] < BRAKE_STEP) {
         func_800131A8(part_index);
         vehicles[now_vehicle].brake_latch &= (s16)LATCH_KEEP;
     }
@@ -64,8 +63,8 @@ void func_8002807C(void) {
         if (!is_car(now_vehicle)) continue;
         now_channel = scratch < FIRST_COMPUTER_CHANNEL ? scratch : (s16)(scratch - 4);
         row = vehicles[vehicles[now_vehicle].linked_object].linked_object;
-        D_800986A8 = vehicles[row].field_0c;
-        func_80014D50(now_vehicle, D_800986A8);
+        block_index = vehicles[row].field_0c;
+        func_80014D50(now_vehicle, block_index);
     }
 }
 
@@ -74,7 +73,7 @@ void func_8002807C(void) {
 __attribute__((section(".recomp_patch")))
 void func_80014D50(s32 vehicle_argument, s32 block_argument) {
     const s16 vehicle = (s16)vehicle_argument, block = (s16)block_argument;
-    row = (s16)(frame_buffer * MATRIX_ROWS);
+    row = (s16)(task_index * MATRIX_ROWS);
     counter = 0;
     do {
         local_x = (f32)half_of(&default_rows[counter])[0];

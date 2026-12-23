@@ -275,7 +275,7 @@ The builder applies more than one visibility test:
 3. The authored cone threshold is a double `0.886` at `0x8008D8C0` and
    `0x8008D8C8`, approximately a 27.6-degree half-angle.
 
-The port's camera-FOV hook rewrites the cone constants per frame so the cone
+The port answers the scene builder's cone query (`lambo_scene_cone`) so the cone
 tracks an expanded projection. The draw-distance hook scales the authored
 radii; `0` means effectively unlimited. These fixes are useful for capture,
 but the cone tests remain meaningful and do not implement occlusion.

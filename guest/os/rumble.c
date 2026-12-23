@@ -3,16 +3,14 @@
  * functions (src/libultra_stubs.c). It records what the ROM does.
  * Evidence: docs/system-library-source.md. */
 
-typedef signed int s32;
-typedef unsigned int u32;
-#define WORD_AT(address) (*(u32 *)(address))
+#include "../types.h"
 
 #define PORTS 4
 #define rumble_present ((s32 *)0x80110f08u)
 #define motor_running ((s32 *)0x80110f18u)
 #define strength ((u32 *)0x80110f28u)       /* requested, 0 to 80 */
 #define pulse ((u32 *)0x80110f38u)          /* a full one starts the motor */
-#define pak_queue WORD_AT(0x80110d60u)
+#define pak_queue U32_AT(0x80110d60u)
 #define rumble_record(port) (0x80110d68u + (u32)((s32)(port) * 0x68))
 
 #define STRONGEST 80u
@@ -69,7 +67,7 @@ static void drive_motor(s32 port) {
 /* Every update: the motor has one strength, so short pulses make the weaker
  * ones. A stronger request fills the pulse counter faster. */
 void func_8006A910(void) {
-    osSetEventMesg(OS_EVENT_SI, RUMBLE_QUEUE, (s32)WORD_AT(0x80112670u));
+    osSetEventMesg(OS_EVENT_SI, RUMBLE_QUEUE, (s32)U32_AT(0x80112670u));
     for (s32 port = 0; port < PORTS; ++port)
         if (rumble_present[port] != 0 && strength[port] != 0) drive_motor(port);
     osSetEventMesg(OS_EVENT_SI, PAD_QUEUE, PAD_MESSAGE);

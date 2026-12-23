@@ -6,32 +6,18 @@
  * drifting pattern, and draws a flag that waves on its pole.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define task_index S16_AT(0x8008c184u)
 #define TASK_BYTES 0x7a50
 #define task_slot (0x800bf1d8u + (u32)((s32)task_index * TASK_BYTES))
 #define task_picture U32_AT(0x800c6c20u + (u32)((s32)task_index * TASK_BYTES))
-#define task_matrices U32_AT(0x800a2bfcu)
-#define task_view S16_AT(0x800a2dbeu)
 #define view_matrix (task_matrices + (u32)((s32)task_view * 64) + 192u)
-#define perspective_scale U16_AT(0x800a2dbcu)
-#define asset_segment U32_AT(0x800a39c8u)
 #define SHARED_SEGMENT 0x80344800u
 
-#define fog_near S16_AT(0x800a39c0u)
-#define fog_far S16_AT(0x800a39c2u)
-#define fog_red U8_AT(0x800a39c4u)
-#define fog_green U8_AT(0x800a39c5u)
-#define fog_blue U8_AT(0x800a39c6u)
-#define cached_light S16_AT(0x800a2fa0u)
-#define cached_light_scale F32_AT(0x800a2fa4u)
 #define MENU_LIGHTS 0x801ea178u
 #define shine_directions (0x801f9a20u + (u32)((s32)task_index * 32))
 #define SHINE_X F32_AT(0x8008e31cu)             /* -2.05, where the flag is */
 #define SHINE_Y F32_AT(0x8008e320u)             /* -2.35 */
 
-#define pattern_offset F32_AT(0x800a2f8cu)      /* texels, 0 to 256 */
-#define WORLD_SCALE_MATRIX 0x800a2cc0u
-#define flag_waves S16_AT(0x800a2d0au)
+#define pattern_offset sky_heading              /* texels, 0 to 256 */
 
 void func_80075500(u32 matrix, u32 perspective, f32 fov, f32 aspect, f32 near, f32 far, f32 scale);
 void func_80076338(u32 matrix, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
@@ -148,6 +134,6 @@ void func_8004384C(void) {
     place(-2.05f, -2.4f);
     draw_command(0x06000000u, 0x801f5540u);
     place(0.0f, 0.04f);
-    flag_waves = 1;
+    cloth_waves = 1;
     func_80045BDC(0x801f1bc8u, 0x801f4c30u, 13, 9, 32, 32, 192, 129, 16, 16, 0);
 }

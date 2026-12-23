@@ -1,5 +1,4 @@
 #include "display_list.h"
-#include "race_seam.h"
 
 /* Recovered USA sky, func_800102D8, runtime 0x8000F6D8..0x800102D4
  * (ROM 0x102D8..0x10ED4). Drawn before the world, once a view: three tiles wide
@@ -12,15 +11,11 @@
 #define TILE_UNITS 128.0f
 #define UNITS_PER_DEGREE F64_AT(0x8008d910u)    /* 2.8444: 1024 to a turn */
 
-#define sky_heading F32_AT(0x800a2f8cu)
-#define sky_pitch F32_AT(0x800a2f90u)
-#define sky_roll F32_AT(0x800a2f98u)            /* degrees */
-#define track_header U32_AT(0x80098238u)
 #define tile_offset near_x
-#define left_tile S16_AT(0x800987a0u)
-#define middle_tile S16_AT(0x800987e0u)
-#define right_tile S16_AT(0x800987f0u)
-#define first_vertex D_800986F8
+#define left_tile corner_a
+#define middle_tile corner_b
+#define right_tile corner_c
+#define first_vertex second_index
 
 #define sky_texture(at_row, tile) \
     U32_AT(track_header + 0x254u + (u32)((s32)(at_row) * TILES * 4 + (s32)(tile) * 4))
@@ -30,8 +25,6 @@
 #define SKY_STATE_LIST 0x8011f418u
 #define TILE_VERTICES 0x8011f450u
 #define MIRRORED_VERTICES 0x8011f5d0u
-
-void lambo_race_seam(s32 request);
 
 static void place_sky(void) {
     sky_heading = 360.0f - func_80037F5C(camera_forward_z[viewport], camera_forward_x[viewport]);

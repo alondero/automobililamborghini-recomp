@@ -10,35 +10,30 @@
 
 #define track_object S16_AT(0x800ce67cu)
 #define track_rows U32_AT(0x800bf1d0u)
-#define triangle_address U32_AT(0x800ce684u)
 #define triangle ((const Sector *)triangle_address)
-#define now_sector S16_AT(0x800986a4u)
-#define now_row D_80098730
-#define vertex_a S16_AT(0x800987a0u)
-#define vertex_b S16_AT(0x800987e0u)
-#define vertex_c S16_AT(0x800987f0u)
+#define now_sector index_a
+#define now_row third_index
+#define vertex_a corner_a
+#define vertex_b corner_b
+#define vertex_c corner_c
 #define query_x F32_AT(0x80098ec4u)
 #define query_z F32_AT(0x80098eccu)
-#define plane_x F32_AT(0x8009b198u)
-#define plane_y F32_AT(0x8009b1a8u)
-#define plane_z F32_AT(0x8009b1d0u)
+#define plane_x frame_x
+#define plane_y frame_y
+#define plane_z frame_z
 #define normal_x tangent_x
-#define normal_y F32_AT(0x80098ef8u)
+#define normal_y tangent_y
 #define normal_z tangent_z
 #define corner_distance normal_y
-#define second_x F32_AT(0x800a2bc8u)
 #define second_y F32_AT(0x800a2bccu)
-#define second_z F32_AT(0x800a2bd0u)
-#define third_x F32_AT(0x800a2bd4u)
 #define third_y F32_AT(0x800a2bd8u)
-#define third_z F32_AT(0x800a2bdcu)
 
 #define COLOR_SCALE 0.001953125     /* 1 / 512 */
 #define RIDE_HEIGHT 5.0f
 #define INSIDE -1
 
 static void use_track_rows(void) {
-    track_rows = vehicles[track_object].texture;
+    track_rows = vehicles[track_object].model;
 }
 
 /* A row's x (axis 0) or z (axis 1) origin. The host adds what an imported
@@ -109,20 +104,20 @@ f32 func_80010ED4(s32 channel_argument) {
 
     along_x = (f32)track_vertices[vertex_a].x;
     along_z = (f32)track_vertices[vertex_a].z;
-    second_x = (f32)track_vertices[vertex_b].x;
-    second_z = (f32)track_vertices[vertex_b].z;
-    third_x = (f32)track_vertices[vertex_c].x;
-    third_z = (f32)track_vertices[vertex_c].z;
-    D_8009869C = vehicle_of_channel[channel];
+    point_b_x = (f32)track_vertices[vertex_b].x;
+    point_b_z = (f32)track_vertices[vertex_b].z;
+    point_c_x = (f32)track_vertices[vertex_c].x;
+    point_c_z = (f32)track_vertices[vertex_c].z;
+    scratch_vehicle = vehicle_of_channel[channel];
     now_row = sectors[now_sector].track_row;
-    local_x = vehicles[D_8009869C].position_x - row_origin(0) - along_x;
-    local_z = vehicles[D_8009869C].position_z - row_origin(1) - along_z;
+    local_x = vehicles[scratch_vehicle].position_x - row_origin(0) - along_x;
+    local_z = vehicles[scratch_vehicle].position_z - row_origin(1) - along_z;
 
-    tangent_x = third_x - second_x;
-    tangent_z = third_z - second_z;
-    work = 1.0f / func_80075720(tangent_x * tangent_x + tangent_z * tangent_z);
-    delta_x = second_x - along_x;
-    delta_z = second_z - along_z;
+    tangent_x = point_c_x - point_b_x;
+    tangent_z = point_c_z - point_b_z;
+    work = 1.0f / square_root(tangent_x * tangent_x + tangent_z * tangent_z);
+    delta_x = point_b_x - along_x;
+    delta_z = point_b_z - along_z;
     reach = (delta_z * tangent_x - delta_x * tangent_z) * work;
     work_b = (local_z * tangent_x - local_x * tangent_z) * work;
     f32 outward = work_b / reach;
@@ -130,9 +125,9 @@ f32 func_80010ED4(s32 channel_argument) {
 
     near_x = local_x / outward + along_x;
     near_z = local_z / outward + along_z;
-    tangent_x = near_x - second_x;
-    tangent_z = near_z - second_z;
-    corner_distance = func_80075720(tangent_x * tangent_x + tangent_z * tangent_z);
+    tangent_x = near_x - point_b_x;
+    tangent_z = near_z - point_b_z;
+    corner_distance = square_root(tangent_x * tangent_x + tangent_z * tangent_z);
     f32 across = corner_distance * work;
     if (1.0 < (f64)across) across = 1.0f;
     shade_b = shade_b - (shade_b - shade_c) * across;
@@ -171,15 +166,15 @@ void func_80014390(void) {
     normal_x = (f32)track_vertices[vertex_b].x;
     normal_y = (f32)track_vertices[vertex_b].y;
     normal_z = (f32)track_vertices[vertex_b].z;
-    second_x = plane_x - normal_x;
+    point_b_x = plane_x - normal_x;
     second_y = plane_y - normal_y;
-    second_z = plane_z - normal_z;
-    third_x = (f32)track_vertices[vertex_c].x - normal_x;
+    point_b_z = plane_z - normal_z;
+    point_c_x = (f32)track_vertices[vertex_c].x - normal_x;
     third_y = (f32)track_vertices[vertex_c].y - normal_y;
-    third_z = (f32)track_vertices[vertex_c].z - normal_z;
-    normal_x = second_z * third_y - second_y * third_z;
-    normal_y = second_x * third_z - second_z * third_x;
-    normal_z = second_y * third_x - second_x * third_y;
+    point_c_z = (f32)track_vertices[vertex_c].z - normal_z;
+    normal_x = point_b_z * third_y - second_y * point_c_z;
+    normal_y = point_b_x * point_c_z - point_b_z * point_c_x;
+    normal_z = second_y * point_c_x - point_b_x * third_y;
     now_row = triangle->track_row;
     plane_x += row_origin(0);
     plane_z += row_origin(1);
@@ -212,7 +207,7 @@ s32 func_8005A7B0(s32 sector) {
     wall_z = (f32)track_vertices[vertex_a].z;
     along_x = (f32)track_vertices[vertex_b].x - wall_x;
     along_z = (f32)track_vertices[vertex_b].z - wall_z;
-    work = 1.0f / func_80075720(along_x * along_x + along_z * along_z);
+    work = 1.0f / square_root(along_x * along_x + along_z * along_z);
     along_x *= work;
     along_z *= work;
     wall_x += row_origin(0);

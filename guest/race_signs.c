@@ -13,20 +13,16 @@
 #define SLASH_CHROME 0x8008e550u
 #define SLASH_SMALL 0x8008e554u
 
-void func_8004CCB4(u32 string, s32 x, s32 y, s32 centered);     /* chrome font */
-void func_8004D468(u32 string, s32 x, s32 y, s32 centered);     /* small font */
-void func_8004DB08(s32 value, s32 digits, s32 trim);            /* into hud_text */
-
 /* Only the small one stops at the last lap. After it, this one counts on. */
 __attribute__((noinline, section(".recomp_patch")))
 void func_80058464(s32 lap, s32 x_argument, s32 y_argument) {
     const s16 x = (s16)x_argument, y = (s16)y_argument, below = (s16)(y + 15);
-    func_8004CCB4(word_lap, x + 2, y, 1);
-    func_8004DB08((s16)lap, 2, 1);
-    func_8004CCB4(hud_text, x - 16, below, 1);
-    func_8004CCB4(SLASH_CHROME, x, below, 1);
-    func_8004DB08(lap_count, 2, 1);
-    func_8004CCB4(hud_text, x + 16, below, 1);
+    draw_chrome_text(word_lap, x + 2, y, 1);
+    write_number((s16)lap, 2, 1);
+    draw_chrome_text(hud_text, x - 16, below, 1);
+    draw_chrome_text(SLASH_CHROME, x, below, 1);
+    write_number(lap_count, 2, 1);
+    draw_chrome_text(hud_text, x + 16, below, 1);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
@@ -34,12 +30,12 @@ void func_80058530(s32 lap_argument, s32 x_argument, s32 y_argument) {
     const s16 x = (s16)x_argument, y = (s16)y_argument;
     s16 lap = (s16)lap_argument;
     if (lap > lap_count) lap = lap_count;
-    func_8004D468(word_lap, x, y, 1);
-    func_8004DB08(lap, 2, 1);
-    func_8004D468(hud_text, x + 24, y, 1);
-    func_8004D468(SLASH_SMALL, x + 35, y, 1);
-    func_8004DB08(lap_count, 2, 1);
-    func_8004D468(hud_text, x + 48, y, 1);
+    draw_small_text(word_lap, x, y, 1);
+    write_number(lap, 2, 1);
+    draw_small_text(hud_text, x + 24, y, 1);
+    draw_small_text(SLASH_SMALL, x + 35, y, 1);
+    write_number(lap_count, 2, 1);
+    draw_small_text(hud_text, x + 48, y, 1);
 }
 
 typedef struct {

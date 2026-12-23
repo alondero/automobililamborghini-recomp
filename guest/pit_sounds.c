@@ -11,7 +11,6 @@
 #define pit_steps(player) pit_byte(0x8020fbd4u, player)
 #define pit_finished(player) pit_byte(0x8020fbdcu, player)
 #define LAST_STEP 4
-#define retrace_count U32_AT(0x800a2d00u)
 
 /* Keys of a camera path around the pit stop. The table has 37, but the count
  * next to it says 43. */
@@ -33,9 +32,9 @@ _Static_assert(sizeof(Key) == 0x20, "Key stride");
 
 /* The engine of the car that pulls away. */
 #define engine_state U32_AT(0x801e9eb0u)
-#define engine_gear U32_AT(0x801e9eb4u)
+#define engine_gear pit_table_word
 #define engine_ticks U32_AT(0x80229c84u)
-#define engine_sound S32_AT(0x80229c88u)
+#define engine_sound pit_voice
 #define engine_pitch F32_AT(0x80229c8cu)
 #define pitch_sent F32_AT(0x80229c90u)
 #define pitch_step F32_AT(0x80229c94u)
@@ -81,8 +80,8 @@ void func_8006ABD8(s32 player) {
     }
     const f32 progress = (f32)key_ticks(player) / (f32)duration;
     const f32 roll = (key[1].roll - key[0].roll) * progress + key[0].roll;
-    func_80075730((f32)((f64)(roll * 2.0f) * PI_A / FULL_TURN_A));
-    func_800758F0((f32)((f64)(roll * 2.0f) * PI_B / FULL_TURN_B));
+    sine_of((f32)((f64)(roll * 2.0f) * PI_A / FULL_TURN_A));
+    cosine_of((f32)((f64)(roll * 2.0f) * PI_B / FULL_TURN_B));
     if (key->time == HOLD_TIME && pit_finished(player) == 0) {
         key_ticks(player) = 0;
         --key_index(player);
@@ -116,7 +115,7 @@ static void drive(void) {
 __attribute__((noinline, section(".recomp_patch")))
 void func_8006AE7C(s32 player_argument) {
     const u32 player = (u8)player_argument;
-    const u32 phase = retrace_count & 0x1ff;
+    const u32 phase = game_tick & 0x1ff;
     if (pit_steps(player) >= LAST_STEP && engine_ticks < TICKS_LIMIT) ++engine_ticks;
     /* A driver who waits revs the engine now and then. */
     if (phase >= 288 && phase < 305 && engine_state == ENGINE_DRIVE) engine_state = ENGINE_REV;
@@ -163,5 +162,5 @@ void func_8006B320(s32 player_argument) {
     case 5: pit_sound = 0; break;
     case 6: pit_sound = 31; break;
     }
-    if (pit_sound != 0) func_80066F84((s32)pit_sound, 0.5f, 24000, CENTER_PAN, 0);
+    if (pit_sound != 0) play_sound((s32)pit_sound, 0.5f, 24000, CENTER_PAN, 0);
 }

@@ -39,7 +39,8 @@ constexpr std::pair<size_t, size_t> kDirty[] = {
     {0x098000, 0x09c000}, {0x0a2000, 0x0a7000}, {0x0b6000, 0x0b7000}, {0x0bb000, 0x0d0000},
     {0x900000, 0x903000}, {0x910000, 0x912000}};
 
-using Call = std::array<uint32_t, 11>;
+// Id, arguments, digest of the shared state and display-list position.
+using Call = std::array<uint32_t, 12>;
 std::vector<Call> calls;
 std::array<unsigned, 64> hits{};
 uint64_t frame_seed = 0;
@@ -108,6 +109,7 @@ Random service(int id, unsigned shape, uint8_t* rdram, recomp_context* ctx) {
     if (shape & S14) e[8] = static_cast<uint32_t>(MEM_W(0x14, ctx->r29));
     if (shape & S18) e[9] = static_cast<uint32_t>(MEM_W(0x18, ctx->r29));
     e[10] = state_digest(rdram);
+    e[11] = static_cast<uint32_t>(word(rdram, kCursor));
     calls.push_back(e);
     ++hits[static_cast<size_t>(id)];
     Random r{frame_seed * 0x9e3779b97f4a7c15ull + calls.size() * 1000003ull + static_cast<uint64_t>(id)};
@@ -546,6 +548,9 @@ struct Script {
         ok = false;
     }
     void expect_calls(int id, int count) {
+#ifdef LAMBO_GUEST_VANILLA
+        if (id > 28) return;    // host requests and queries
+#endif
         const auto seen = std::count_if(calls.begin(), calls.end(),
             [id](const Call& c) { return c[0] == static_cast<uint32_t>(id); });
         if (!ok || seen == count) return;
@@ -734,17 +739,33 @@ bool sequences(Harness& h, unsigned& count) {
 
 // A zero fog range must stop at the divide guard with the task half built. The
 // machine-translated original cannot run this case: its host division faults
-// before its own guard. The oracle supplies the call order for a valid range,
-// and the guest must have made exactly the calls that precede the fog command.
+// before its own guard. The oracle's frame with a valid range supplies the
+// rest: the guest must have made the same calls and written the same commands
+// as that frame up to the fog command, and nothing after it.
 bool divide_guard(Harness& h) {
+    constexpr uint32_t kFogCommand = 0xbc000008u;
+    constexpr int kPoison = 0x5a5a5a5a;
     Fixture f;
     f.seed = 5150;
     f.players = 4;
     h.load(f);
     if (!h.step(5150)) return false;
     const auto complete = calls;
+    auto frame = h.reference;    // loading a fixture clears the display list
+    const uint32_t start = static_cast<uint32_t>(word(frame.data(), 0x800a2bfc)) + 0x1c0u;
+    const uint32_t end = static_cast<uint32_t>(word(frame.data(), kCursor));
+    uint32_t command = start;
+    while (command < end && static_cast<uint32_t>(word(frame.data(), command)) != kFogCommand) command += 8;
+    const auto prefix = static_cast<size_t>(std::count_if(complete.begin(), complete.end(),
+        [&](const Call& c) { return c[11] <= command; }));
+    if (command == end || prefix == 0 || prefix == complete.size()) {
+        std::cerr << "The frame with a valid fog range has no fog command between its calls\n";
+        return false;
+    }
+
     h.load(f);
     h.set(0x800a39c2, h.get(0x800a39c0));
+    for (uint32_t at = start; at < end; at += 4) word(h.guest.data(), at) = kPoison;
     frame_seed = 5150;
     calls.clear();
     recomp_context ctx = fresh_context();
@@ -754,13 +775,15 @@ bool divide_guard(Harness& h) {
     if (setjmp(break_target) == 0) func_800030F8(h.guest.data(), &ctx);
     else stopped = true;
     break_expected = false;
-    const auto split = std::find_if(complete.begin(), complete.end(),
-        [](const Call& c) { return c[0] == 32u + FLOW_SEAM_SPLIT_WIDE_BEGIN; });
-    const size_t prefix = static_cast<size_t>(split - complete.begin()) + 1;
-    const uint32_t command = static_cast<uint32_t>(word(h.guest.data(), kCursor)) - 8u;
+
     bool same = stopped && calls.size() == prefix &&
-        static_cast<uint32_t>(word(h.guest.data(), command)) == 0xbc000008u;
-    for (size_t i = 0; same && i < prefix; ++i) same = calls[i][0] == complete[i][0];
+        static_cast<uint32_t>(word(h.guest.data(), kCursor)) == command + 8;
+    // The state digest differs, because it covers the fog range itself.
+    for (size_t i = 0; same && i < prefix; ++i)
+        same = std::equal(calls[i].begin(), calls[i].begin() + 10, complete[i].begin()) && calls[i][11] == complete[i][11];
+    for (uint32_t at = start; same && at <= command; at += 4)
+        same = word(h.guest.data(), at) == word(frame.data(), at);
+    for (uint32_t at = command + 4; same && at < end; at += 4) same = word(h.guest.data(), at) == kPoison;
     if (!same) std::cerr << "Zero fog range did not stop at the divide guard\n";
     h.load(f);
     return same;
@@ -912,6 +935,9 @@ int main(int argc, char** argv) {
     // Every service, request and query must have run, or the matrix above no
     // longer covers the body.
     for (int id = 1; id <= 42; ++id) {
+#ifdef LAMBO_GUEST_VANILLA
+        if (id > 28) break;     // host requests and queries
+#endif
         if ((id > 28 && id < 32) || hits[static_cast<size_t>(id)]) continue;
         std::cerr << "service " << id << " was never called\n";
         return 1;

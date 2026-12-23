@@ -51,30 +51,48 @@ All of these run on the game thread. The natives are in
 | `lambo_pads_read()` | `0x8F0000C0` | The pads have been read and not used yet | `0x8000193C` |
 | `lambo_main_loop_wait()` | `0x8F0000C4` | Both queues have been polled | `0x80001CA4` |
 | `lambo_frame_begin()` | `0x8F0000B0` | Before the state word is read | `0x80001CD0`, `0x80001CD4`, `0x80001CD8` |
+| `lambo_launch_option(option)` | `0x8F000134` | Once for each choice of a race that the warp starts | none |
+| `lambo_frame_run()` | `0x8F000138` | The update will run | the same three |
 | `lambo_car_card()` | `0x8F0000B4` | Before the two closing display list commands | `0x80002480` |
 | `lambo_frame_end()` | `0x8F0000B8` | The frame has been submitted | `0x800024E8` |
 
-`lambo_frame_begin()` runs these in order, and returns nonzero to skip the update:
+An update starts in this order:
 
-1. A pending reset. It skips the update.
-2. A developer warp.
-3. The wait before a race loads. State 7 replaces memory that queued menu frames
-   still use, so the update is skipped until they are drawn. The main loop keeps
-   receiving their completion messages. See [sky panorama](sky-panorama.md).
-4. Capture or restore of a save state.
-5. Replay, measurement traces and the mod frame event.
+1. `lambo_frame_begin()` handles a pending reset, then a developer warp. It returns
+   an order from [launch_request.h](../guest/launch_request.h): run, skip, or launch.
+2. For a launch, the guest starts the race. See below.
+3. The guest waits before a race loads. State 7 replaces memory that queued menu
+   frames still use, so the update is skipped until they are drawn. The main loop
+   keeps receiving their completion messages. See [sky panorama](sky-panorama.md).
+4. `lambo_frame_run()` captures or restores a save state, then runs replay, the
+   measurement traces and the mod frame event.
 
-[tests/test_frame_seams.cpp](../tests/test_frame_seams.cpp) checks this order, each
-early exit, and that the driving assists see the pads before a replay does.
+[tests/test_frame_seams.cpp](../tests/test_frame_seams.cpp) checks the host half of this order, and that the driving assists see the pads before a replay does.
 
 The main thread also calls the runtime's message and thread functions, through their
 `_recomp` register adapters at `0x8F0000D0` to `0x8F0000E0`.
+
+## The race launch
+
+`launch_race()` in [game_states.c](../guest/game_states.c) is the only code that
+starts a race for the port. The host decides when, and checks the ranges
+([lambo_warp.c](../src/lambo_warp.c)); the guest owns every store and the order.
+
+1. Difficulty and direction, unless the request keeps the player's choice. The
+   direction goes to the current race and to all eight rounds.
+2. Players, viewport 1, race mode, round 0, and the circuit and laps of round 0.
+3. It stops the music and the sound effects, while the old state is still set.
+4. The requested model for each player.
+5. State 7. The game's own race setup does the rest.
+
+[tests/test_race_launch.cpp](../tests/test_race_launch.cpp) checks each store, that
+nothing else changes, and the wait after it.
 
 ## A restored save state replaces the stack
 
 A save state holds all of guest RAM, including the stack of the thread that restores
 it. The state may come from another build of the port, whose functions have other
-stack frames. A value that a caller of `lambo_frame_begin()` kept on its stack would
+stack frames. A value that a caller of `lambo_frame_run()` kept on its stack would
 come back changed.
 
 So both outer functions keep no value across a call. The main loop returns from its

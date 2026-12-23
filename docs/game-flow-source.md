@@ -57,7 +57,8 @@ before the table read, not in this body:
 
 | Call | Host action |
 |---|---|
-| `lambo_frame_begin()` | Reset, then developer warp, then the state-7 wait for queued graphics tasks. Reset and the wait can skip the whole dispatch. Then save-state capture or restore, replay input, measurement traces and the mod frame event. |
+| `lambo_frame_begin()` | A pending reset, which skips the update, then a developer warp, which the guest carries out. |
+| `lambo_frame_run()` | Save-state capture or restore, replay input, measurement traces and the mod frame event. |
 | `lambo_frame_end()` | End of dispatch, after this function returned. |
 
 A warp, reset or restore therefore never lands in the middle of a race frame.
@@ -162,8 +163,8 @@ oracle runs synchronously and does not test them:
 
 - Reuse of a task slot while the renderer still reads it. The original
   scheduler's completion messages own that rule.
-- State 7 replacing asset memory that a queued task still uses. The host wait
-  in `lambo_frame_begin()` owns that rule; see [sky panorama](sky-panorama.md).
+- State 7 replacing asset memory that a queued task still uses. `func_800028D0()`
+  waits for the task before it runs state 7; see [sky panorama](sky-panorama.md).
 - Sound requests (`func_80066F84`, `func_800671F8`, `func_80067328`,
   `func_800673A0`, `func_800676B4`) hand work to the audio side. The oracle
   checks their order and arguments, not playback.
@@ -252,8 +253,9 @@ development.
 
 The zero fog range is checked on the guest only. The recompiled original faults
 in the host's own division before it reaches the ROM's guard, so the oracle
-cannot run that input. The guest must stop at the fog command after exactly the
-calls the oracle makes for a valid range.
+cannot run that input. The guest must stop at the fog command, after exactly the
+calls and display-list commands of the oracle's frame with a valid range. This runs
+on the normal and the vanilla build.
 
 Limits: the services' own output, the rendered picture, sound playback and
 thread timing are outside this fixture. Environment variants 0 and 2 are the

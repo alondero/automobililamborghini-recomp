@@ -6,9 +6,7 @@
  *   func_80009008  runtime 0x80008408  stops the race sounds outside a race
  * Evidence and contracts: docs/track-geometry-source.md. */
 
-#define game_state S16_AT(0x800ce6acu)
 enum { STATE_RACE_LEFT = 5 };
-#define nearest_car_sound S16_AT(0x800a2bf4u)   /* hold counter; 0 when it may start */
 
 /* Each player has one sound of the first four groups. */
 enum {
@@ -41,9 +39,9 @@ STOP void func_80008ECC(void) {
         func_800673A0(counter + SOUND_PLAYER_C);
         ++counter;
     } while (counter < PORTS);
-    if (nearest_car_sound != 0) {
+    if (nearest_sound != 0) {
         func_800673A0(SOUND_NEAREST_CAR);
-        nearest_car_sound = 0;
+        nearest_sound = 0;
     }
     func_800673A0(SOUND_FUEL_ONE);
     func_800673A0(SOUND_FUEL_TWO);
@@ -69,9 +67,9 @@ STOP void func_80009008(void) {
         stop_if_used(counter + SOUND_PLAYER_C);
         ++counter;
     } while (counter < PORTS);
-    if (nearest_car_sound != 0) {
+    if (nearest_sound != 0) {
         stop_if_used(SOUND_NEAREST_CAR);
-        nearest_car_sound = 0;
+        nearest_sound = 0;
     }
     stop_if_used(SOUND_FUEL_ONE);
     stop_if_used(SOUND_FUEL_TWO);

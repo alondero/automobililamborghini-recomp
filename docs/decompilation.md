@@ -195,6 +195,37 @@ python -m unittest tests.test_decompilation_progress -v
 The generated interface is checked in so a reader can inspect the current map
 without Python, a ROM, or a build tree. It contains no ROM bytes.
 
+## Shared guest headers
+
+Every guest source uses one set of types, records and names:
+
+| Header | Content |
+| --- | --- |
+| [types.h](../guest/types.h) | Base types and the accessors `S16_AT(address)`, `F32S(address)` and so on |
+| [race_records.h](../guest/race_records.h) | `Vehicle`, `Racer`, `Part` and `Engine`, with size and offset assertions |
+| [guest_globals.h](../guest/guest_globals.h) | Globals and services that more than one source uses, and the bounds of the [expanded race tables](race-fields.md) |
+| [race_world.h](../guest/race_world.h) | Track records, race times and race services |
+| `host_settings.h`, `host_presentation.h`, `host_lifecycle.h` | [Every call to the port](guest-host-seams.md) |
+
+- **One name for each global.** An address that two sources use is bound in
+  `guest_globals.h` only. A global that one source uses stays in that source.
+  `guest/symbols.ld` binds only what the C needs as a real symbol.
+- **Scratch globals keep neutral names.** The original keeps its locals in fixed
+  globals, and one halfword means something else in each function. `0x8009869C`
+  is a vehicle, a pit box, a smoke puff or a track segment. A source can give
+  such a slot a role with an alias, `#define trail scratch_vehicle`.
+- **Unknown stays unknown.** `D_XXXXXXXX`, `field_XX` and `unknown_XX` are names
+  that wait for evidence.
+- **Services keep their symbol.** `play_sound` is an alias of `func_80066F84`.
+  The entry, the registry and the evidence use the recomp's symbol.
+
+`tests/test_guest_globals.py` checks these rules without a ROM. A test that reads
+guest C by symbol expands the aliases with `tests/guest_names.py`.
+
+Status: every ROM parity test passes on this layout. Moving to these headers left
+100 of the 112 guest objects byte-identical. The other twelve were also compared
+with their previous build in an emulator, and no difference was found.
+
 ## Applying the same interface to another static-recompilation project
 
 Keep the interface contract stable even when project details differ:

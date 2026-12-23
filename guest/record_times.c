@@ -16,12 +16,6 @@ enum { HOURS, MINUTES, SECONDS, TICKS };        /* fields of a RaceTime */
 #define SIXTY 60
 
 /* Results, by player from 0. */
-#define race_time(player) (&((RaceTime *)0x80098cb0u)[player])
-#define total_time(player) (&((RaceTime *)0x80098e60u)[player])
-#define lap_time(player, lap) \
-    ((const RaceTime *)(0x800988e8u + (u32)((s32)(player) * 0xf0 + (s32)(lap) * 8)))
-#define round_time(player, round) \
-    ((const RaceTime *)(0x80098cd8u + (u32)((s32)(player) * 0x60 + (s32)(round) * 8)))
 #define place_counts(player) S16S(0x80098ed0u + (u32)((s32)(player) * 8))
 
 /* Best races, by table and difficulty: circuits 0 to 4, circuit 5, and
@@ -35,18 +29,14 @@ typedef struct {
 _Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
 #define best_races ((BestRaces (*)[2])0x800a4382u)
 
-#define text_buffer ((u8 *)0x801797e0u)
 #define no_time_text ((const u8 *)0x80089b30u)  /* --'--"-- */
 #define place_words ((const u32 *)0x8013e794u)  /* 1ST to 4TH, with dots */
-
-void func_8004D468(u32 text, s32 x, s32 y, s32 centered);       /* small font */
-void func_8004DB08(s32 value, s32 digits, s32 trim);            /* into text_buffer */
 
 /* Enters one player's total time in the best five. Returns the place from 0,
  * or -1 when the time is not good enough or the player did not finish. */
 ENTRY s32 func_80040868(s32 player_argument) {
     const s16 player = (s16)player_argument;
-    const RaceTime *const total = total_time(player);
+    const RaceTime *const total = &total_times[player];
     if (total->field[MINUTES] >= SIXTY || total->field[MINUTES] < 0) return -1;
     scratch_word = ticks(total);
 
@@ -59,15 +49,15 @@ ENTRY s32 func_80040868(s32 player_argument) {
     if (counter >= PLACES) return -1;
 
     row = PLACES - 2;
-    D_800986F8 = PLACES - 1;
+    second_index = PLACES - 1;
     while (row >= counter) {
-        D_80098730 = 0;
+        third_index = 0;
         do {
-            best->name[D_800986F8][D_80098730] = best->name[row][D_80098730];
-            ++D_80098730;
-        } while (D_80098730 < NAME_STRIDE);
-        best->time[D_800986F8] = best->time[row];
-        --D_800986F8;
+            best->name[second_index][third_index] = best->name[row][third_index];
+            ++third_index;
+        } while (third_index < NAME_STRIDE);
+        best->time[second_index] = best->time[row];
+        --second_index;
         --row;
     }
     best->time[counter] = *total;
@@ -76,19 +66,19 @@ ENTRY s32 func_80040868(s32 player_argument) {
         best->name[counter][row] = player_letter(player, row);
         ++row;
     } while (row < NAME_LETTERS);
-    records_changed = 1;
+    save_needed = 1;
     return counter;
 }
 
 /* The player's name, and how often they took each of the four places. */
 ENTRY void func_80041C14(s32 player_argument, s32 x_argument, s32 y_argument) {
     const s16 player = (s16)player_argument, x = (s16)x_argument, y = (s16)y_argument;
-    func_8004D468((u32)&player_letter(player, 0), x, y, 1);
+    draw_small_text((u32)&player_letter(player, 0), x, y, 1);
     for (s32 place = 0; place < 4; ++place)
-        func_8004D468(place_words[place], x - 46, y + 12 + 11 * place, 0);
+        draw_small_text(place_words[place], x - 46, y + 12 + 11 * place, 0);
     for (s32 place = 0; place < 4; ++place) {
-        func_8004DB08(place_counts(player)[place], 3, 1);
-        func_8004D468((u32)text_buffer, x + 42, y + 12 + 11 * place, 1);
+        write_number(place_counts(player)[place], 3, 1);
+        draw_small_text((u32)text_buffer, x + 42, y + 12 + 11 * place, 1);
     }
 }
 
@@ -121,8 +111,8 @@ ENTRY void func_80041E04(s32 minutes, s32 seconds, s32 fraction, s32 x_argument,
     number[3] = (s16)((digit[6] << 6) + (digit[7] << 3) + digit[0] + a +
                       (bits_set(a) + bits_set(b) + bits_set(c)) * 7 + 179);
     for (s32 i = 0; i < 4; ++i) {
-        func_8004DB08(number[i], 3, 0);
-        func_8004D468((u32)text_buffer, x + 28 * i, y, 1);
+        write_number(number[i], 3, 0);
+        draw_small_text((u32)text_buffer, x + 28 * i, y, 1);
     }
 }
 
@@ -163,10 +153,10 @@ static void add_field(RaceTime *sum, const RaceTime *time, s32 field) {
 /* The race time is the sum of the laps; ten hours and more count as no time. */
 ENTRY void func_8005482C(s32 player_argument) {
     const s16 player = (s16)player_argument;
-    RaceTime *const sum = race_time(player);
+    RaceTime *const sum = &race_times[player];
     set_fields(sum, 0);
-    for (D_80098730 = 0; D_80098730 < lap_count; ++D_80098730) {
-        const RaceTime *const lap = lap_time(player, D_80098730);
+    for (third_index = 0; third_index < lap_count; ++third_index) {
+        const RaceTime *const lap = lap_time(player, third_index);
         add_field(sum, lap, TICKS);
         add_field(sum, lap, SECONDS);
         add_field(sum, lap, MINUTES);
@@ -182,10 +172,10 @@ ENTRY void func_8005482C(s32 player_argument) {
  * finish, or an hour in all, leaves no time. */
 ENTRY void func_80054BCC(s32 player_argument) {
     const s16 player = (s16)player_argument;
-    RaceTime *const sum = total_time(player);
+    RaceTime *const sum = &total_times[player];
     set_fields(sum, 0);
-    for (D_80098730 = 1; D_80098730 <= race_round; ++D_80098730) {
-        const RaceTime *const time = round_time(player, D_80098730);
+    for (third_index = 1; third_index <= race_round; ++third_index) {
+        const RaceTime *const time = round_time(player, third_index);
         if (time->field[MINUTES] < 0) {
             set_fields(sum, -1);
             return;

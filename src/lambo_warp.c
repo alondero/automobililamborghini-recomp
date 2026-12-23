@@ -1,27 +1,17 @@
 // Developer warp menu: jump straight to a race on any circuit without driving
-// the menus. The stores below mirror the measured menu transition.
+// the menus.
 //
-// The ROM funnels every race start through one path: menu screens park their
-// selections in a cursor cluster at 0x800CE6xx, the RACE menu action quiesces audio
-// (func_800676B4 stop-and-drain + func_80008ECC) and stores 7 into the game-state
-// halfword 0x800CE6AC, and the state-7 handler (splat boot_pad_apply_calibration,
-// runtime 0x80005A24) copies the cursors into the live race config keyed by mode.
-// The warp performs exactly those menu-side stores and the same state write -- the
-// ROM's own finalizer does everything else, so nothing about the race is invented.
+// This file owns the request: it parses the options, checks the ranges and decides
+// when the game can take it. guest/game_states.c starts the race. It stores the
+// choices where the menus keep them, stops the sound and enters the race state, and
+// the game's own race setup does the rest, so nothing about the race is invented.
 //
-// Trigger paths (both consumed on the game thread by lambo_warp_tick, called at the
-// start of the top-level state dispatcher, guest/game_states.c):
+// Trigger paths (both consumed on the game thread by lambo_warp_tick, at the start
+// of a game update):
 //   - Ctrl+Shift+1..6 (SDL keyboard, published from input_sample in main.cpp): warp to that
 //     circuit as a 1-player single race with the current defaults below.
 //   - LAMBO_WARP=circuit[:laps[:car[:players]]] (env, circuit 1-6): one-shot boot
 //     warp, fired at the first frame the game is in a warpable state.
-//
-// Cluster map (all halfwords; MEM_H handles guest byte order):
-//   0x800CE6A4 players (1-4)          0x800CE6C0 track cursor (0-5; 0-2 if 3+ players)
-//   0x800CE6A6 track-select-entered   0x800CE6E0 laps cursor (menu range 3-30)
-//   0x800CE6B4 mode (2 = SINGLE RACE) 0x800CE7E8 player model cursors (0-23, +2 per player)
-//   0x800CE7A4 difficulty (0 = NOVICE, 1 = EXPERT), NOT a car selector
-//   0x800CE6BA race counter (0)       0x800CE6AC game state (7 = load race)
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -31,20 +21,8 @@
 #include "lambo_log.h"
 #include "recomp.h"
 #include "lambo_vehicle.h"
+#include "../guest/launch_request.h"
 
-// Audio quiesce pair the ROM runs before every state->7 write (menu RACE action,
-// pause-restart, championship next-race). Recompiled bodies; safe to call at
-// the start of func_800028D0 (that function is argument-free and both callees keep
-// the guest stack balanced).
-void func_800676B4(uint8_t* rdram, recomp_context* ctx);
-void func_80008ECC(uint8_t* rdram, recomp_context* ctx);
-
-#define WARP_PLAYERS    0x800CE6A4u
-#define WARP_TRACK_FLAG 0x800CE6A6u
-#define WARP_MODE       0x800CE6B4u
-#define WARP_COUNTER    0x800CE6BAu
-#define WARP_TRACK_CUR  0x800CE6C0u
-#define WARP_LAPS_CUR   0x800CE6E0u
 #define MODE_SINGLE_RACE 2
 
 // The game's circuits are unnamed (menu shows "CIRCUIT" + a numbered map preview;
@@ -183,26 +161,34 @@ static int warpable(int state) {
     return state >= 3 && state <= 8 && state != 7;
 }
 
-// Per-frame tick, called by lambo_frame_begin (src/lambo_frame_seams.cpp) on the game
-// thread.
 extern void lambo_slip_rumble_reset(void);
 
-void lambo_warp_tick(uint8_t* rdram, recomp_context* ctx) {
+// The race that the guest is starting. Game thread only.
+static int g_launch[LAUNCH_OPTION_COUNT];
+
+// One enum launch_option, asked by the guest while it starts the race.
+int lambo_warp_option(int option) {
+    return option >= 0 && option < LAUNCH_OPTION_COUNT ? g_launch[option] : LAUNCH_KEEP;
+}
+
+// Called by lambo_frame_begin (src/lambo_frame_seams.cpp) on the game thread.
+// Returns 1 when the guest must start the race that lambo_warp_option() describes.
+int lambo_warp_tick(uint8_t* rdram) {
     if (!g_warp_options_parsed) {
         g_warp_options_parsed = 1;
         parse_env_options();
         parse_env_request();
     }
-    if (!g_warp_options_valid) return;
+    if (!g_warp_options_valid) return 0;
     uint32_t req = atomic_load_explicit(&g_warp_request, memory_order_relaxed);
-    if (!(req & 0x80000000u)) return;
+    if (!(req & 0x80000000u)) return 0;
 
     int state = (int16_t)MEM_H(0, (gpr)(int32_t)LAMBO_GUEST_GAME_STATE_ADDR);
-    if (!warpable(state)) return;
+    if (!warpable(state)) return 0;
     if (!atomic_compare_exchange_strong_explicit(&g_warp_request, &req, 0,
                                                  memory_order_relaxed,
                                                  memory_order_relaxed)) {
-        return;
+        return 0;
     }
 
     lambo_slip_rumble_reset();
@@ -216,41 +202,26 @@ void lambo_warp_tick(uint8_t* rdram, recomp_context* ctx) {
     if (laps < 1) laps = 1;
     if (laps > 30) laps = 30;                        // menu lap range tops out at 30
 
-    // 0x800CE6B4 selects the race mode the state-7 finalizer builds: 2 = single race
-    // (LAP/RANK HUD), 0 = time trial (PREVIOUS/RECORD/BEST-LAP HUD, no rank). Overridable
-    // for testing the non-arcade HUD variants; defaults to single race.
+    // The race mode selects what race setup builds: 2 = single race (LAP/RANK HUD),
+    // 0 = time trial (PREVIOUS/RECORD/BEST-LAP HUD, no rank). Overridable for testing
+    // the non-arcade HUD variants; defaults to single race.
     const int mode = g_warp_mode_option;
-    // The retail difficulty callback XORs this halfword with 1. Keep the
-    // existing setting unless explicitly overridden for a controlled run.
-    if (g_warp_difficulty >= 0)
-        MEM_H(0, (gpr)(int32_t)LAMBO_GUEST_MENU_DIFFICULTY_ADDR) = (int16_t)g_warp_difficulty;
-    // Explicit regression override for the native DIRECTION menu halfword.
-    // CE7B0 is pit-stops, not direction. Championship uses per-round cursors.
+    // Regression override for the DIRECTION menu.
     const char* reverse = getenv("LAMBO_WARP_REVERSE");
-    if (reverse && (strcmp(reverse, "0") == 0 || strcmp(reverse, "1") == 0)) {
-        MEM_H(0, (gpr)(int32_t)0x800CE7A8) = reverse[0] - '0';
-        for (int round = 0; round < 8; ++round)
-            MEM_H(round * 2, (gpr)(int32_t)0x800CE700) = reverse[0] - '0';
-    }
-    MEM_H(0, (gpr)(int32_t)WARP_PLAYERS)    = (int16_t)players;
-    MEM_H(0, (gpr)(int32_t)WARP_TRACK_FLAG) = 1;
-    MEM_H(0, (gpr)(int32_t)WARP_MODE)       = (int16_t)mode;
-    MEM_H(0, (gpr)(int32_t)WARP_COUNTER)    = 0;
-    MEM_H(0, (gpr)(int32_t)WARP_TRACK_CUR)  = (int16_t)circuit0;
-    if (g_wdc_course && circuit0 == 0) lambo_wdc_select_course(g_wdc_course, mode);
-    MEM_H(0, (gpr)(int32_t)WARP_LAPS_CUR)   = (int16_t)laps;
-    func_800676B4(rdram, ctx);
-    func_80008ECC(rdram, ctx);
-    // The menu maintains one model cursor per player.  A warp request carries a
-    // single model selector, so mirror it to every requested player rather than
-    // silently leaving players 2-4 on stale menu selections.
-    for (int player = 0; player < players; ++player) {
-        MEM_H(0, (gpr)(int32_t)(LAMBO_GUEST_PLAYER_MODEL_CURSOR_ADDR +
-                                (uint32_t)player * LAMBO_GUEST_PLAYER_MODEL_CURSOR_STRIDE)) =
-            (int16_t)car;
-    }
+    const int reversed = reverse && (strcmp(reverse, "0") == 0 || strcmp(reverse, "1") == 0)
+        ? reverse[0] - '0' : LAUNCH_KEEP;
 
-    MEM_H(0, (gpr)(int32_t)LAMBO_GUEST_GAME_STATE_ADDR) = 7;
+    // A request names one model, and the guest gives it to every requested player
+    // rather than leave players 2-4 on their last menu choice. The difficulty stays
+    // as it is unless a controlled run sets it.
+    g_launch[LAUNCH_PLAYERS] = players;
+    g_launch[LAUNCH_CIRCUIT] = circuit0;
+    g_launch[LAUNCH_LAPS] = laps;
+    g_launch[LAUNCH_MODEL] = car;
+    g_launch[LAUNCH_MODE] = mode;
+    g_launch[LAUNCH_DIFFICULTY] = g_warp_difficulty >= 0 ? g_warp_difficulty : LAUNCH_KEEP;
+    g_launch[LAUNCH_REVERSED] = reversed;
+    if (g_wdc_course && circuit0 == 0) lambo_wdc_select_course(g_wdc_course, mode);
 
     atomic_store_explicit(&g_warp_circuit, circuit0 + 1, memory_order_relaxed);
     atomic_store_explicit(&g_warp_laps, laps, memory_order_relaxed);
@@ -263,4 +234,5 @@ void lambo_warp_tick(uint8_t* rdram, recomp_context* ctx) {
                             mode == MODE_SINGLE_RACE ? "single race" : "custom mode";
     LAMBO_LOG("warp", "%s: %s (mode %d), %d lap(s), car %d, %d player(s) (from state %d)\n",
             lambo_scene_table[circuit0], mode_name, mode, laps, car, players, state);
+    return 1;
 }

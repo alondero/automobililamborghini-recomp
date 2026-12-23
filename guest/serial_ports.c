@@ -6,7 +6,6 @@
  * 0x80082500..0x8008260C. The transfer itself, func_8007F780, is a host
  * function in the port. Evidence: docs/device-code-source.md. */
 
-typedef unsigned long long u64;
 #define SERIAL __attribute__((noinline, section(".recomp_patch")))
 /* The original reads some locals that nothing has set. The compiler must take
  * their contents as they are. */
@@ -18,9 +17,7 @@ typedef unsigned long long u64;
 
 #define ports_started S32_AT(0x8008d110u)
 #define clock_rate (*(const u64 *)0x8008d080u)  /* counts per second */
-#define port_count U8_AT(0x8011c681u)
 /* What the accessory transfer buffer was last used for. */
-#define last_request U8_AT(0x8011c680u)
 enum { REQUEST_STATUS = 0 };
 
 /* A transfer buffer is 64 bytes: the requests, and in its last word 1 when the
@@ -95,7 +92,7 @@ static void stage_status_requests(u32 buffer, s32 command) {
     StatusRequest *request = (StatusRequest *)buffer;
     for (s32 i = 0; i < BUFFER_WORDS; ++i) words[i] = 0;
     words[BUFFER_WORDS - 1] = RUN_REQUESTS;
-    for (s32 port = 0; port < port_count; ++port, ++request) {
+    for (s32 port = 0; port < pad_port_count; ++port, ++request) {
         *request = blank;
         request->command = (u8)command;
     }
@@ -107,7 +104,7 @@ static void stage_status_requests(u32 buffer, s32 command) {
 static void read_status_answers(u32 buffer, u8 *connected, PortStatus *ports) {
     const StatusRequest *answer = (const StatusRequest *)buffer;
     u8 answered = 0;
-    for (s32 port = 0; port < port_count; ++port, ++answer, ++ports) {
+    for (s32 port = 0; port < pad_port_count; ++port, ++answer, ++ports) {
         ports->error = ANSWER_ERROR(answer->answer_size);
         if (ports->error != 0) continue;
         ports->type = (u16)(answer->type_high << 8 | answer->type_low);
@@ -165,7 +162,7 @@ SERIAL s32 func_8007A170(void *queue, u8 *connected, PortStatus *ports) {
         osRecvMesg_recomp(&wake_queue, &message, WAIT);
     }
 
-    port_count = PORTS;
+    pad_port_count = PORTS;
     func_8007A438(REQUEST_STATUS);
     const s32 result = exchange(queue, PAD_BUFFER);
     func_8007A368(connected, ports);
@@ -189,15 +186,15 @@ SERIAL s32 func_8007A530(void *queue, u8 *accessories) {
         func_8007A6D0(REQUEST_STATUS);
         result = exchange(queue, ACCESSORY_BUFFER);
         func_8007A7CC(&connected, ports);
-        for (port = 0; port < port_count; ++port) {
+        for (port = 0; port < pad_port_count; ++port) {
             if (ports[port].status & ADDRESS_ERROR) continue;
             --tries;
             break;
         }
-        if (port == port_count) tries = 0;
+        if (port == pad_port_count) tries = 0;
     } while (tries > 0);
 
-    for (port = 0; port < port_count; ++port)
+    for (port = 0; port < pad_port_count; ++port)
         if (ports[port].error == 0 && (ports[port].status & ACCESSORY_PRESENT)) found |= (u8)(1 << port);
     func_8007F754();
     *accessories = found;

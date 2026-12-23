@@ -8,37 +8,31 @@
  *   func_80058770  runtime 0x80057B70  gear, and the shift gate
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define hud_text ((s8 *)0x801797e0u)
 #define position_label U32_AT(0x8013e720u)
 #define kmh_label U32_AT(0x8013e734u)
 #define mph_label U32_AT(0x8013e738u)
-#define show_mph S16_AT(0x800ce802u)
 #define MPH_PER_KMH F64_AT(0x8008e5e8u)     /* 0.621 */
-
-void func_8004CCB4(u32 string, s32 x, s32 y, s32 flag);
-void func_8004D468(u32 string, s32 x, s32 y, s32 flag);
-void func_8004DB08(s32 value, s32 digits, s32 flag);    /* into hud_text */
 
 __attribute__((section(".recomp_patch")))
 void func_800583B8(s32 place, s32 x, s32 y) {
-    func_8004CCB4(position_label, (s16)x, (s16)y, 1);
-    s8 *end = hud_decimal(hud_text, (s16)place);
+    draw_chrome_text(position_label, (s16)x, (s16)y, 1);
+    s8 *end = hud_decimal(text_buffer_signed, (s16)place);
     *end = '/';
     hud_decimal(end + 1, field_size);
-    func_8004CCB4((u32)hud_text, (s16)x, (s16)y + 15, 1);
+    draw_chrome_text((u32)text_buffer_signed, (s16)x, (s16)y + 15, 1);
 }
 
 __attribute__((section(".recomp_patch")))
 void func_80058614(s32 channel, s32 x, s32 y) {
     const s32 speed = vehicles[vehicle_of_channel[(s16)channel]].speed;
     if (show_mph) {
-        func_8004DB08((s32)((f64)(f32)speed * MPH_PER_KMH), 3, 0);
-        func_8004D468((u32)hud_text, (s16)x, (s16)y, 0);
-        func_8004D468(mph_label, (s16)x + 42, (s16)y, 1);
+        write_number((s32)((f64)(f32)speed * MPH_PER_KMH), 3, 0);
+        draw_small_text((u32)text_buffer_signed, (s16)x, (s16)y, 0);
+        draw_small_text(mph_label, (s16)x + 42, (s16)y, 1);
     } else {
-        func_8004DB08(speed, 3, 0);
-        func_8004D468((u32)hud_text, (s16)x, (s16)y, 0);
-        func_8004D468(kmh_label, (s16)x + 42, (s16)y, 1);
+        write_number(speed, 3, 0);
+        draw_small_text((u32)text_buffer_signed, (s16)x, (s16)y, 0);
+        draw_small_text(kmh_label, (s16)x + 42, (s16)y, 1);
     }
 }
 
@@ -50,12 +44,12 @@ void func_80058770(s32 channel_argument, s32 x_argument, s32 y_argument) {
     const s16 channel = (s16)channel_argument, x = (s16)x_argument, y = (s16)y_argument;
     scratch = vehicles[vehicle_of_channel[channel]].gear;
     if (scratch != 0) {
-        func_8004DB08(scratch, 1, 1);
+        write_number(scratch, 1, 1);
     } else {
-        hud_text[0] = 'N';
-        hud_text[1] = 0;
+        text_buffer_signed[0] = 'N';
+        text_buffer_signed[1] = 0;
     }
-    func_8004D468((u32)hud_text, x, y, 1);
+    draw_small_text((u32)text_buffer_signed, x, y, 1);
 
     /* Load the palette at 0x801651B0 and the gate texture at 0x80165028. */
     draw_command(0xe7000000u, 0);

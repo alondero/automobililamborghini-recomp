@@ -316,6 +316,11 @@ nothing modelled in between (distant track pieces "float in the sky"), and scene
 sub-DLs appear from angles their PVS rows deliberately excluded. The forward-cone
 tests can't help — they are view culling, not occlusion.
 
+**Now:** the guest builder asks `lambo_no_lod_radius` for this value once per walk, and
+nothing writes the table any more. See
+[scene builder source](scene-builder-source.md#host-seams). The text below and in §8
+describes the hook that came before it.
+
 So the §8 radius rewrite is now a dial instead of a switch: `lambo_no_lod_draw_distance`
 writes `authored_radius x draw_distance` per frame, where the authored `float[6][5]`
 values are a compiled-in copy of the ROM table (extracted from the .z64 at `0x89BD0`
@@ -353,9 +358,9 @@ audit had classified as "frame-coherent view culling, not pop-in" and left untou
 - **Fix (independent of `no_lod`, shipped with the camera knobs):** each guPerspective
   call's authored/adjusted FOV pair computes a widened cosine (`lambo_view_cone_cos`,
   src/lambo_camera_projection.h — tan-space scaling that keeps the cull boundary in
-  lockstep with the screen edge) and the existing world-draw hook rewrites both doubles
-  per frame (same savestate rationale as §8). At `camera_fov_add == 0` the stored bits
-  are bit-identical to the ROM double (C literal `0.886` == ROM bytes,
+  lockstep with the screen edge). The scene builder asks for it through
+  `lambo_scene_cone`; the ROM's doubles stay as they are. At `camera_fov_add == 0` the
+  answer's bits are bit-identical to the ROM double (C literal `0.886` == ROM bytes,
   `0x3FEC5A1CAC083127`), pinned by test.
 
 ---

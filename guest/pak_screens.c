@@ -16,13 +16,10 @@ enum {
 };
 #define pak_text(message) S32_AT(0x801e9eb0u + (u32)(message) * 4u)
 #define TEXT_NO_SIZE ((s32)0x8008e370u)         /* "." */
-#define text_buffer ((u8 *)0x801797e0u)
 #define TEXT_BUFFER ((s32)0x801797e0u)
 
 /* The question to show, 0 for none. */
-#define pak_question S16_AT(0x800985f2u)
 enum { ASK_DELETE = 1, ASK_REPAIR = 2, ASK_CREATE = 4, ASK_LOAD = 5, ASK_SAVE = 6 };
-#define pak_message S16_AT(0x800985f4u)         /* number of a message, 0 for none */
 
 /* A note of the pak that was read last. Both strings end with 0; their full
  * room is not known. The screen counts pages of 256 bytes. */
@@ -33,20 +30,15 @@ typedef struct {
 } PakNote;
 _Static_assert(sizeof(PakNote) == 0x38, "PakNote stride");
 #define pak_notes ((const PakNote *)0x80111850u)
-#define pak_port S32_AT(0x80110f48u)            /* negative for none */
-#define pak_note_count S32_AT(0x80111048u)
-#define pak_free_bytes S32_AT(0x8011104cu)
-#define pak_state S32_AT(0x800a3a2cu)
 #define PAK_DAMAGED (-2)
 #define NOTES 16
 #define NOTES_SHOWN 7
 #define NOTE_SPACING 11
 
-#define selected_note S16_AT(0x800985f0u)       /* the first one shown */
 #define remove_button S16_AT(0x801ea1c2u)       /* 0 shows the item, -1 dims it */
-#define last_note D_80098730
+#define last_note third_index
 #define note_top S16_AT(0x8009873eu)
-#define from_character D_80098730
+#define from_character third_index
 
 #define SCREEN_PAK_NOTES 18
 #define SCREEN_PAK_START 20
@@ -54,12 +46,9 @@ _Static_assert(sizeof(PakNote) == 0x38, "PakNote stride");
 #define SCREEN_PAK_MESSAGE 31
 #define MIDDLE 160
 
-#define light_vector S16S(0x800a3a08u)
-
 s32 func_800486D8(void);                                        /* panel frame and title */
 void func_80049024(s32 left, s32 top, s32 right, s32 bottom);   /* plain area */
 void func_80049894(s32 left, s32 top, s32 right, s32 bottom);   /* sunken area */
-void func_8004D468(s32 text, s32 x, s32 y, s32 centered);       /* small font */
 void func_80038498(void);
 void func_80008E08(u32 rom, u32 target, u32 size);
 
@@ -68,9 +57,9 @@ __attribute__((noinline, section(".recomp_patch")))
 void func_8004DCC0(void) {
     func_80038498();
     func_80008E08(0x00149610u, 0x801e9eb0u, 0xfb70u);
-    S16_AT(0x800a2d08u) = 0;
-    S16_AT(0x800a2d04u) = 16;
-    S16_AT(0x800a2d06u) = 15;
+    fade_level = 0;
+    fade_step = 16;
+    fade_delay = 15;
     for (s32 i = 3; i >= 0; --i) light_vector[i] = 1;
     menu_state.typing = 0;
     menu_state.screen_delta = 0;
@@ -84,8 +73,8 @@ void func_8004DCC0(void) {
     func_8003CD84();
 }
 
-static void write_centered(s32 text, s32 y) { func_8004D468(text, MIDDLE, y, 1); }
-static void write_at(s32 text, s32 x, s32 y) { func_8004D468(text, x, y, 0); }
+static void write_centered(s32 text, s32 y) { draw_small_text(text, MIDDLE, y, 1); }
+static void write_at(s32 text, s32 x, s32 y) { draw_small_text(text, x, y, 0); }
 
 static void begin_text(void) { draw_command(0x06000000u, 0x80167090u); }     /* loads the small font */
 
@@ -114,12 +103,12 @@ static void draw_note_marks(void) {
 }
 
 static void draw_note(void) {
-    func_8004DB08(counter + 1, 3, 1);
-    func_8004D468(TEXT_BUFFER, 50, note_top, 1);
-    if (counter < pak_note_count) {
+    write_number(counter + 1, 3, 1);
+    draw_small_text(TEXT_BUFFER, 50, note_top, 1);
+    if (counter < pak_notes_used) {
         write_at((s32)pak_notes[counter].name, 64, note_top);
         write_at((s32)pak_notes[counter].extension, 210, note_top);
-        func_8004DB08((s32)(pak_notes[counter].size >> 8), 4, 1);
+        write_number((s32)(pak_notes[counter].size >> 8), 4, 1);
         write_at(TEXT_BUFFER, 242, note_top);
     } else {
         write_at(pak_text(TEXT_EMPTY), 64, note_top);
@@ -130,11 +119,11 @@ static void draw_note(void) {
 static void draw_notes(void) {
     draw_note_marks();
     begin_text();
-    remove_button = selected_note < pak_note_count ? 0 : -1;
-    func_8004D468(pak_text(TEXT_PAK_FOUND), 150, 51, 1);
-    func_8004DB08(pak_port + 1, 1, 0);
+    remove_button = selected_note < pak_notes_used ? 0 : -1;
+    draw_small_text(pak_text(TEXT_PAK_FOUND), 150, 51, 1);
+    write_number(pak_port + 1, 1, 0);
     write_at(TEXT_BUFFER, 253, 51);
-    func_8004D468(pak_text(TEXT_NOTE_NAME), 128, 67, 1);
+    draw_small_text(pak_text(TEXT_NOTE_NAME), 128, 67, 1);
     write_at(pak_text(TEXT_PAGES), 232, 67);
 
     last_note = (s16)(selected_note + NOTES_SHOWN);
@@ -145,7 +134,7 @@ static void draw_notes(void) {
         note_top += NOTE_SPACING;
     }
     write_at(pak_text(TEXT_PAGES_FREE), 64, 164);
-    func_8004DB08(pak_free_bytes >> 8, 5, 1);
+    write_number(pak_free_bytes >> 8, 5, 1);
     write_at(TEXT_BUFFER, 210, 164);
 }
 
@@ -209,7 +198,7 @@ static void draw_message(void) {
 static void draw_question(void) {
     begin_text();
     remove_button = -1;
-    switch (pak_question) {
+    switch (save_prompt) {
     case ASK_DELETE: ask_delete(); break;
     case ASK_REPAIR:
         write_centered(pak_text(TEXT_REPAIR), 100);
@@ -237,7 +226,7 @@ void func_8004DDE8(void) {
     }
     func_80042270();
     if (menu_state.transition < 201 || menu_state.screen != menu_state.next_screen) return;
-    if (pak_question != 0 || pak_message != 0) draw_question();
+    if (save_prompt != 0 || pak_message != 0) draw_question();
     else if (pak_port < 0 || pak_state != 0) draw_no_pak();
     else draw_notes();
 }

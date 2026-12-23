@@ -445,6 +445,7 @@ int main(int argc, char** argv) {
             p.focused_cap = true;
             p.throttle_case = ti;
             if (!run_case(base, p, 2, updates, static_cast<int>(cases))) return 1;
+#ifndef LAMBO_GUEST_VANILLA
             if (last_case_queries == 0) {
                 std::cerr << "focused cap fixture did not reach the seam cap=" << cap
                           << " ti=" << ti << " channel=" << p.channel
@@ -452,14 +453,17 @@ int main(int argc, char** argv) {
                           << '\n';
                 return 1;
             }
+#endif
             focused_queries += last_case_queries;
             ++cases;
         }
     }
+#ifndef LAMBO_GUEST_VANILLA
     if (focused_queries == 0) {
         std::cerr << "maneuver cap seam was not exercised\n";
         return 1;
     }
+#endif
 
     // Snapshot replay: restoring RAM after a step must reproduce the next
     // step's persistent state and ordered service calls exactly.

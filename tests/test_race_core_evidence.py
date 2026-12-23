@@ -8,6 +8,7 @@ import tomllib
 import unittest
 
 from tests.build_race_core_reference import BODIES as ALL_BODIES
+from tests.guest_names import expand_services
 from tools.boundary_analysis import BoundaryAnalysis
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -207,6 +208,7 @@ SEAMS = {
     "lambo_emitter_begin": 0x8F00009C, "lambo_emitter_end": 0x8F0000A0,
     "lambo_get_map_percent": 0x8F0000A4, "lambo_get_digit_texture": 0x8F0000A8,
     "lambo_is_sun_hidden": 0x8F0000AC,
+    "lambo_launch_option": 0x8F000134, "lambo_frame_run": 0x8F000138,
     "lambo_frame_begin": 0x8F0000B0, "lambo_car_card": 0x8F0000B4, "lambo_frame_end": 0x8F0000B8,
     "lambo_mod_boot": 0x8F0000BC, "lambo_pads_read": 0x8F0000C0, "lambo_main_loop_wait": 0x8F0000C4,
     "lambo_is_countdown_frozen": 0x8F0000C8, "lambo_is_race_clock_frozen": 0x8F0000CC,
@@ -278,7 +280,9 @@ class ReplacementWiringTests(unittest.TestCase):
             with self.subTest(symbol=symbol):
                 owned = {name for name, row in UNITS.items() if row[0] == unit}
                 allowed = {name for owner in owned for name in UNITS[owner][3] if name.startswith("func_")}
-                called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", guest(symbol)))
+                called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", expand_services(guest(symbol))))
+                if unit == "game_states":
+                    called -= {"func_80008ECC"}     # the race launch of the developer warp only
                 self.assertEqual(called - owned, allowed - owned)
                 self.assertEqual(set(BODIES[symbol]["callees"]), set(calls))
 

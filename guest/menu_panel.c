@@ -11,12 +11,10 @@
  * Evidence and contracts: docs/menu-code-source.md. */
 
 #define menu_titles ((const s32 *)0x801ea0d0u)      /* by screen */
-#define text_buffer ((s32)0x801797e0u)
 #define PANEL_STEP 8                        /* pixels per frame */
 #define SETTLED_OPACITY 200                 /* of 255; buttons react from here */
 #define PAD_PRESS 0x9000                    /* A or START */
 
-void func_8004C070(s32 text, s32 x, s32 y, f32 scale, s32 opacity);     /* large font */
 void func_8004D734(s32 text, s32 x, s32 y, s32 centered);               /* plate font */
 
 /* Display lists of the ROM. Each sets a render mode and loads its picture, or
@@ -108,7 +106,7 @@ s32 func_800486D8(void) {
 
     if (left == menu_state.left && right == menu_state.right) {
         const s32 center = left + (((right & ~1) - (left & ~1)) >> 1);
-        func_8004C070(menu_titles[menu_state.screen], center - 2, top + 6, 1.0f, 255);
+        draw_large_text(menu_titles[menu_state.screen], center - 2, top + 6, 1.0f, 255);
     }
     if (menu_state.screen != menu_state.next_screen) return 0;
     if (menu_state.shown_left != menu_state.left || menu_state.shown_top != menu_state.top) return 0;
@@ -246,7 +244,7 @@ void func_8004AC90(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 v
     draw_plate(center, middle, 48, 48, 10, 11, 96);
     draw_list(LIST_PLATE_FONT);
     switch ((s16)value) {
-    case -1: text = text_buffer; break;
+    case -1: text = (s32)text_buffer; break;
     case 0: text = (s32)menu_words[(s16)choice_0]; break;
     case 1: text = (s32)menu_words[(s16)choice_1]; break;
     case 2: text = (s32)menu_words[(s16)choice_2]; break;

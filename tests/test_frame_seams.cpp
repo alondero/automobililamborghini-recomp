@@ -2,6 +2,7 @@
 // the main loop. The natives they reach are recorded, not run.
 #include "lambo_guest_calls.h"
 #include "recomp.h"
+#include "../guest/launch_request.h"
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -9,17 +10,14 @@
 
 static std::vector<std::string> calls;
 static int reset_result = 0;
-static int warp_state = 0;   // state chosen by a warp, or 0
+static int warp_result = 0;
 
 static gpr at(uint32_t address) { return static_cast<int32_t>(address); }
-constexpr uint32_t kState = 0x800ce6acu, kTasks = 0x80098270u;
 
 extern "C" {
 int lambo_reset_tick(uint8_t*, recomp_context*) { calls.push_back("reset"); return reset_result; }
-void lambo_warp_tick(uint8_t* rdram, recomp_context*) {
-    calls.push_back("warp");
-    if (warp_state) MEM_H(0, at(kState)) = static_cast<int16_t>(warp_state);
-}
+int lambo_warp_tick(uint8_t*) { calls.push_back("warp"); return warp_result; }
+int lambo_warp_option(int option) { return -option; }
 void lambo_savestate_tick(uint8_t*, recomp_context* ctx) { calls.push_back("save state"); ctx->r2 = 1; ctx->r29 = 0; }
 void lambo_replay_dispatch_begin(uint8_t*) { calls.push_back("replay begin"); }
 void lambo_replay_dispatch_end(uint8_t*) { calls.push_back("replay end"); }
@@ -41,26 +39,25 @@ int main() {
     std::vector<uint8_t> memory(0x800000);
     uint8_t* rdram = memory.data();
     recomp_context ctx{};
-    const auto begin = [&](int state, int tasks) {
-        MEM_H(0, at(kState)) = static_cast<int16_t>(state);
-        MEM_H(0, at(kTasks)) = static_cast<int16_t>(tasks);
+    const auto run = [&](void (*seam)(uint8_t*, recomp_context*)) {
         calls.clear();
         ctx.r2 = 55;
         ctx.r29 = at(0x80700000);
-        lambo_frame_begin(rdram, &ctx);
+        seam(rdram, &ctx);
         require(ctx.r29 == at(0x80700000), "a host service changed the guest's stack pointer");
-        return ctx.r2 != 0;
+        return static_cast<int>(ctx.r2);
     };
-    const Calls whole = {"reset", "warp", "save state", "replay begin", "car trace", "camera probe", "mod frame"};
-    const Calls waiting = {"reset", "warp"};
-    require(!begin(6, 2) && calls == whole, "an ordinary update runs every service in order");
-    require(!begin(7, 0) && calls == whole, "a race loads once no menu frame is queued");
-    require(begin(7, 1) && calls == waiting, "a race waits for queued menu frames and saves no state");
-    warp_state = 7;
-    require(begin(6, 1) && calls == waiting, "a warp into a race waits as well");
-    warp_state = 0;
+    require(run(lambo_frame_begin) == FRAME_RUN && calls == Calls{"reset", "warp"}, "an ordinary update runs");
+    warp_result = 1;
+    require(run(lambo_frame_begin) == FRAME_LAUNCH, "a warp makes the guest start a race");
     reset_result = 1;
-    require(begin(6, 0) && calls == Calls{"reset"}, "a pending reset skips the update before a warp");
+    require(run(lambo_frame_begin) == FRAME_SKIP && calls == Calls{"reset"},
+            "a pending reset skips the update before a warp");
+    ctx.r4 = static_cast<gpr>(LAUNCH_LAPS);
+    require(run(lambo_launch_option) == -LAUNCH_LAPS, "an option crosses in a0 and its value in v0");
+    require(run(lambo_frame_run) == 55 &&
+            calls == Calls{"save state", "replay begin", "car trace", "camera probe", "mod frame"},
+            "an update that runs calls every service in order");
 
     calls.clear();
     lambo_car_card(rdram, &ctx);

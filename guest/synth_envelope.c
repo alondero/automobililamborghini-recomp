@@ -96,12 +96,11 @@ _Static_assert(__builtin_offsetof(Envelope, right_target) == 0x2e, "Envelope ram
 _Static_assert(__builtin_offsetof(Envelope, updates) == 0x3c, "Envelope updates");
 #define STATE_BYTES 80
 
-void *func_800768B0(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
+void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
 u32 func_80079950(void *address);                                                       /* physical address */
 void func_80086A10(Stage *stage, Run *run, Set *set, s32 kind);                         /* new stage */
 void func_80079AF0(u32 mixer, u32 channel);                                             /* frees a channel */
 void func_80079B88(Update *update);                                                     /* frees an update */
-#define now_mixer U32_AT(0x8008d0f0u)
 #define CHANNEL_DELAY 0xd8
 
 /* A quarter of a cosine in 128 steps: the share of one side. The other side
@@ -115,7 +114,7 @@ static s16 times(s32 a, s32 b) { return (s16)((s32)((u32)a * (u32)b) >> 15); }
 
 SYNTH void func_80080B9C(Envelope *envelope, void *pool) {
     func_80086A10(&envelope->stage, RUN_ENVELOPE, SET_ENVELOPE, KIND_ENVELOPE);
-    envelope->state = func_800768B0(0, 0, pool, 1, STATE_BYTES);
+    envelope->state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
     envelope->changed = 1;
     envelope->started = 0;
     envelope->volume = 1;
@@ -358,7 +357,7 @@ SYNTH Command *func_8008286C(Envelope *envelope, s16 *buffer, s32 samples, s32 t
             break;
         case UPDATE_RELEASE:
             S32_AT(update->value + CHANNEL_DELAY) = 0;
-            func_80079AF0(now_mixer, update->value);
+            func_80079AF0(mixer_address, update->value);
             break;
         default:
             commands = mix_part(envelope, &input, &offset, part, time, commands);

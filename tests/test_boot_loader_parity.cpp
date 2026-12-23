@@ -61,6 +61,19 @@ static void registers(const char* name, uint8_t* rdram, recomp_context* ctx, int
     record(name, rdram, std::move(arguments));
 }
 
+static void end_turn(uint8_t* rdram) {
+    record("idle", rdram, {});
+    if (++turn == kTurns) __builtin_longjmp(leave, 1);
+    countdown_frozen = machine.chance(20);
+    clock_frozen = machine.chance(20);
+    play(rdram);
+}
+static void start_machine() {
+    machine = Random{boot_seed};
+    turn = 0;
+    countdown_frozen = clock_frozen = false;
+}
+
 extern "C" {
 #define SERVICE(name, count, stack_words) \
     void name(uint8_t* rdram, recomp_context* ctx) { registers(#name, rdram, ctx, count, stack_words); }
@@ -117,6 +130,10 @@ void func_80074DF4(uint8_t* rdram, recomp_context* ctx) {
     read_pads(rdram);
 }
 static void receive(uint8_t* rdram, recomp_context* ctx) {
+#ifdef LAMBO_GUEST_VANILLA
+    // The loop has no wait of the port to leave from: a turn ends at its message.
+    if (low(ctx->r4) == kMessages) end_turn(rdram);
+#endif
     // A message pointer is written through an address on the caller's stack.
     const bool stores = low(ctx->r5) != 0;
     record("osRecvMesg", rdram, {low(ctx->r4), stores, low(ctx->r6)});
@@ -143,9 +160,7 @@ void func_800028D0(uint8_t* rdram, recomp_context* ctx) {
 
 void lambo_mod_boot(uint8_t* rdram, recomp_context*) {
     record("mod boot", rdram, {});
-    machine = Random{boot_seed};
-    turn = 0;
-    countdown_frozen = clock_frozen = false;
+    start_machine();
 }
 void lambo_test_task_begin(uint8_t* rdram) { record("task begin", rdram, {}); }
 void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
@@ -162,17 +177,14 @@ void lambo_cheat_current_lap_timer(uint8_t*, recomp_context* ctx) { if (clock_fr
 void lambo_is_countdown_frozen(uint8_t*, recomp_context* ctx) { ctx->r2 = countdown_frozen; }
 void lambo_is_race_clock_frozen(uint8_t*, recomp_context* ctx) { ctx->r2 = clock_frozen; }
 
-void lambo_main_loop_idle(uint8_t* rdram) {
-    record("idle", rdram, {});
-    if (++turn == kTurns) __builtin_longjmp(leave, 1);
-    countdown_frozen = machine.chance(20);
-    clock_frozen = machine.chance(20);
-    play(rdram);
-}
+void lambo_main_loop_idle(uint8_t* rdram) { end_turn(rdram); }
 void lambo_main_loop_wait(uint8_t* rdram, recomp_context*) { lambo_main_loop_idle(rdram); }
 }
 
 template <Body body> __attribute__((noinline)) static void boot(uint8_t* rdram, recomp_context* ctx) {
+#ifdef LAMBO_GUEST_VANILLA
+    start_machine();    // no mod boot call does it
+#endif
     if (__builtin_setjmp(leave) == 0) body(rdram, ctx);
 }
 

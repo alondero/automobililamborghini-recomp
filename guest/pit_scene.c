@@ -14,8 +14,6 @@
  * Evidence and contracts: docs/pit-scene-source.md. */
 
 #define IDENTITY_MATRIX 0x800a2c00u
-#define WORLD_SCALE_MATRIX 0x800a2cc0u
-#define frame_buffer S16_AT(0x8008c184u)
 #define pop_matrix() draw_command(0xbd000000u, 0)
 #define draw_mesh(address) draw_command(0x06000000u, address)
 
@@ -213,13 +211,6 @@ typedef struct {
 _Static_assert(sizeof(FixedMatrix) == MATRIX_SIZE, "FixedMatrix size");
 
 /* Fixed-point scratch shared with the scene builder. */
-#define fixed_value S32_AT(0x800ce7e0u)
-#define fixed_sine_whole S16_AT(0x800ce7aeu)
-#define fixed_sine_fraction U16_AT(0x800ce7b6u)
-#define fixed_cosine_whole S16_AT(0x800ce7b2u)
-#define fixed_cosine_fraction U16_AT(0x800ce7bau)
-#define fixed_negative_whole S16_AT(0x800ce7f4u)
-#define fixed_negative_fraction U16_AT(0x800ce800u)
 
 static f32 hundredth(f32 value) {
     return (f32)((f64)value * 0.01);
@@ -228,14 +219,14 @@ static f32 hundredth(f32 value) {
 /* A turn about the vertical axis. */
 static void set_heading_matrix(FixedMatrix *matrix, f32 sine_value, f32 cosine_value) {
     fixed_value = (s32)(sine_value * 65536.0f);
-    fixed_sine_whole = (s16)(fixed_value >> 16);
-    fixed_sine_fraction = (u16)fixed_value;
+    fixed_sin_high = (s16)(fixed_value >> 16);
+    fixed_sin_low = (u16)fixed_value;
     fixed_value = (s32)(0u - (u32)fixed_value);
-    fixed_negative_whole = (s16)(fixed_value >> 16);
-    fixed_negative_fraction = (u16)fixed_value;
+    fixed_negative_high = (s16)(fixed_value >> 16);
+    fixed_negative_low = (u16)fixed_value;
     fixed_value = (s32)(cosine_value * 65536.0f);
-    fixed_cosine_whole = (s16)(fixed_value >> 16);
-    fixed_cosine_fraction = (u16)fixed_value;
+    fixed_cos_high = (s16)(fixed_value >> 16);
+    fixed_cos_low = (u16)fixed_value;
 
     for (s32 i = 0; i < 4; ++i) {
         for (s32 j = 0; j < 4; ++j) {
@@ -243,12 +234,12 @@ static void set_heading_matrix(FixedMatrix *matrix, f32 sine_value, f32 cosine_v
             matrix->fraction[i][j] = 0;
         }
     }
-    matrix->whole[0][0] = matrix->whole[2][2] = fixed_cosine_whole;
-    matrix->whole[2][0] = fixed_sine_whole;
-    matrix->whole[0][2] = fixed_negative_whole;
-    matrix->fraction[0][0] = matrix->fraction[2][2] = fixed_cosine_fraction;
-    matrix->fraction[2][0] = fixed_sine_fraction;
-    matrix->fraction[0][2] = fixed_negative_fraction;
+    matrix->whole[0][0] = matrix->whole[2][2] = fixed_cos_high;
+    matrix->whole[2][0] = fixed_sin_high;
+    matrix->whole[0][2] = fixed_negative_high;
+    matrix->fraction[0][0] = matrix->fraction[2][2] = fixed_cos_low;
+    matrix->fraction[2][0] = fixed_sin_low;
+    matrix->fraction[0][2] = fixed_negative_low;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
@@ -258,7 +249,7 @@ void func_80071148(f32 x, f32 y, f32 z, f32 sine_value, f32 cosine_value, s32 pl
     draw_command(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
     set_heading_matrix((FixedMatrix *)matrix_at(matrix_index), sine_value, cosine_value);
     add_matrix(MULTIPLY_MATRIX);
-    func_800716B8(frame_buffer, (u8)player);
+    func_800716B8(task_index, (u8)player);
 }
 
 /* The game's constant for 1/65536 is slightly large. */

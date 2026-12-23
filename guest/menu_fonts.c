@@ -10,11 +10,8 @@
 /* The string being drawn, by place in it. The fonts share these arrays. There
  * is room for 64 characters. */
 #define line_codes ((u16 *)0x8016f5d0u)     /* chrome font: characters still to draw */
-#define line_left S16S(0x8016f650u)         /* chrome font: left edges */
-#define line_glyphs S16S(0x8016f650u)       /* other fonts: pictures, then LINE_END */
 #define LINE_END 255
 
-#define text_buffer ((u8 *)0x801797e0u)
 #define powers_of_ten ((const s16 *)0x80089b0cu)    /* 0, 10, 100, 1000, 10000, then wrapped */
 #define PLACE_MAX 7
 
@@ -32,13 +29,12 @@ static void draw_glyph(s32 left, s32 top, s32 width, s32 height, s32 column) {
 /* The chrome font. Each character is a 16 by 16 colour picture, loaded once
  * and drawn at every place that uses it. */
 #define chrome_glyph ((const s16 *)0x8015da16u)     /* by character; ' ' for none */
-#define chrome_width ((const s16 *)0x8015da8au)
 #define CHROME_PICTURES 0x8013f820u                 /* 0x400 bytes each, from '0' */
 #define CHROME_SPACE 10
 #define CHROME_SIZE 16
 
 #define glyph scratch_word
-#define later D_8009870A
+#define later fourth_index
 
 static void load_chrome_glyph(u32 picture) {
     draw_command(0xfd180000u, picture);
@@ -56,8 +52,8 @@ static s32 measure_chrome(const u8 *text) {
     for (counter = 0; text[counter] != 0; ++counter) {
         const u8 code = text[counter];
         line_codes[counter] = code;
-        line_left[counter] = (s16)width;
-        width = (s16)(width + (code == ' ' ? CHROME_SPACE : chrome_width[code]));
+        glyph_left[counter] = (s16)width;
+        width = (s16)(width + (code == ' ' ? CHROME_SPACE : glyph_width[code]));
     }
     line_codes[counter] = 0;
     return width;
@@ -78,7 +74,7 @@ void func_8004CCB4(s32 string, s32 x, s32 y, s32 centered) {
     const s32 width = measure_chrome(text);
     const s32 start = (s16)centered != 0 ? (s16)x - (width >> 1) : (s16)x;
     for (counter = 0; text[counter] != 0; ++counter)
-        line_left[counter] = (s16)(line_left[counter] + start);
+        glyph_left[counter] = (s16)(glyph_left[counter] + start);
 
     counter = 0;
     for (u16 code; (code = line_codes[counter]) != 0;) {
@@ -93,12 +89,12 @@ void func_8004CCB4(s32 string, s32 x, s32 y, s32 centered) {
         }
         glyph = (glyph - '0') * 0x400;
         load_chrome_glyph(CHROME_PICTURES + (u32)glyph);
-        const s32 left = line_left[counter];
+        const s32 left = glyph_left[counter];
         ++counter;
         draw_glyph(left, top, CHROME_SIZE, CHROME_SIZE, 0);
         for (later = counter; line_codes[later] != 0; ++later) {
             if (line_codes[later] != code) continue;
-            draw_glyph(line_left[later], top, CHROME_SIZE, CHROME_SIZE, 0);
+            draw_glyph(glyph_left[later], top, CHROME_SIZE, CHROME_SIZE, 0);
             line_codes[later] = ' ';
         }
     }
@@ -125,13 +121,13 @@ void func_8004D468(s32 string, s32 x, s32 y, s32 centered) {
             if (code < 0) code = SMALL_SPACE;
             width = (s16)(width + small_width[code]);
         }
-        line_glyphs[length] = (s16)code;
+        glyph_left[length] = (s16)code;
     }
-    line_glyphs[length] = LINE_END;
+    glyph_left[length] = LINE_END;
     if ((s16)centered != 0) left = (s16)(left - (width >> 1));
 
-    for (s32 i = 0; line_glyphs[i] != LINE_END; ++i) {
-        const s32 code = line_glyphs[i];
+    for (s32 i = 0; glyph_left[i] != LINE_END; ++i) {
+        const s32 code = glyph_left[i];
         if (code != SMALL_SPACE) draw_glyph(left, top, 10, 8, code * 10);
         left = (s16)(left + small_width[code]);
     }
@@ -144,7 +140,7 @@ void func_8004D468(s32 string, s32 x, s32 y, s32 centered) {
 #define plate_width ((const s16 *)0x801e9f38u)
 #define line_width row
 #define line_shade row
-#define plate_glyph D_80098730
+#define plate_glyph third_index
 #define PLATE_DARK 0xa00000             /* 160, with 16 fraction bits */
 #define PLATE_BRIGHTER 0x600000         /* added over the whole line */
 
@@ -158,17 +154,17 @@ void func_8004D734(s32 string, s32 x, s32 y, s32 centered) {
     while ((plate_glyph = text[counter]) != 0) {
         plate_glyph = (s16)(plate_glyph - ' ');
         line_width = (s16)(line_width + plate_width[plate_glyph]);
-        line_glyphs[counter] = plate_glyph;
+        glyph_left[counter] = plate_glyph;
         ++counter;
     }
-    line_glyphs[counter] = LINE_END;
+    glyph_left[counter] = LINE_END;
     if ((s16)centered != 0) left = (s16)(left - (line_width >> 1));
 
     const s32 step = PLATE_BRIGHTER / counter;
     s32 shade = PLATE_DARK;
     counter = 0;
     for (;;) {
-        plate_glyph = line_glyphs[counter];
+        plate_glyph = glyph_left[counter];
         ++counter;
         if (plate_glyph == LINE_END) break;
         line_shade = (s16)(shade >> 16);

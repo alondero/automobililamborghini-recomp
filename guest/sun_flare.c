@@ -1,5 +1,5 @@
 #include "display_list.h"
-#include "race_seam.h"
+#include "extended_gbi.h"
 
 /* Recovered USA lens flare, func_80036854, runtime 0x80035C54..0x80036B80
  * (ROM 0x36854..0x37780). Drawn after the world in a one-player race: a row of
@@ -16,16 +16,15 @@
 #define sample_offset ((const s16 (*)[2])0x800899dcu)
 
 #define sun_heading S16_AT(0x800a2fb8u)                 /* degrees */
-#define sky_pitch F32_AT(0x800a2f90u)
 #define flare_strength F32_AT(0x800a2f9cu)
 #define sun_x wall_x                                    /* pixels from the middle */
-#define sun_y F32_AT(0x80098ca8u)
+#define sun_y vector_y
 #define ghost_x delta_x
 #define ghost_y delta_y
 #define radius tangent_x
-#define texture_step F32_AT(0x80098ef8u)
+#define texture_step tangent_y
 #define sample_x row
-#define sample_y D_800986F8
+#define sample_y second_index
 
 #define PIXELS_PER_DEGREE F64_AT(0x8008df90u)           /* 2.8444 */
 #define STRENGTH_LEFT F64_AT(0x8008df98u)               /* 1.4 */
@@ -39,11 +38,7 @@
 #define SCREEN_WIDTH 320
 #define SKY_BOTTOM 120
 #define BRIGHT 216
-#define frame_buffer S16_AT(0x8008c184u)
-#define picture ((const u8 *)U32_AT(0x800c6c20u + (u32)((s32)frame_buffer * 0x7a50)))   /* 32 bits a pixel */
-
-void lambo_race_seam(s32 request);
-s32 lambo_is_sun_hidden(void);
+#define picture ((const u8 *)U32_AT(0x800c6c20u + (u32)((s32)task_index * 0x7a50)))   /* 32 bits a pixel */
 
 static void place_on_line(f32 distance, f64 middle_y) {
     ghost_y = distance;
@@ -130,13 +125,13 @@ void func_80036854(void) {
     set_palette_mode(0);
     set_render_mode(0x00504340u);
     draw_command(0xfc1197ffu, 0xfffffe38u);
-    lambo_race_seam(RACE_SEAM_FLARE_BEGIN);
+    set_rect_aspect(RECT_ASPECT_STRETCH);       /* the ghosts follow the sun across a wide screen */
     counter = 0;
     do {
         draw_ghost();
         ++counter;
     } while (counter < GHOSTS);
-    lambo_race_seam(RACE_SEAM_FLARE_END);
+    set_rect_aspect(RECT_ASPECT_AUTO);
     pipe_sync();
     draw_command(0xba001301u, 0x00080000u);     /* perspective */
 }

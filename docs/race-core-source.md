@@ -83,8 +83,10 @@ was used.
 
 ## Guest data contract
 
-[guest/race_world.h](../guest/race_world.h) declares the records and globals
-that the sources share, with size and offset assertions. All accesses
+The records and globals come from the
+[shared guest headers](decompilation.md#shared-guest-headers), and
+[guest/race_world.h](../guest/race_world.h) adds the track, the race times and
+the race services. Sizes and offsets are asserted. All accesses
 compile for the big-endian MIPS guest and are never cast over host RDRAM. A
 `field_XX` or `D_XXXXXXXX` name has a recovered width and place only.
 
@@ -92,7 +94,7 @@ compile for the big-endian MIPS guest and are never cast over host RDRAM. A
 |---|---|
 | Vehicle | `0x80910000`, `0x10C` |
 | Racer, indexed by channel from 1 | `0x80902000`, `0x84` |
-| Wheel part | `0x80918000`, `0x40` |
+| Model part; a car's are its wheels | `0x80918000`, `0x40` |
 | Channel to vehicle map, s16 | `0x80901100` |
 | Camera tables, one entry per channel | `0x80900000`, one `0x100` page each |
 | Engine row, by car category | `0x8013E0F0`, `0x34` |

@@ -30,7 +30,7 @@ Flat func_80063F3C(Flat a, Flat b);         /* cross product */
 Flat func_8005F12C(s32 second, s32 first, s32 striker, Flat apart);
 void func_8005F524(s32 car, Flat point, f32 z, f32 x, s32 *spin);
 
-static f32 square_root(f32 value) {
+static f32 sqrt_inline(f32 value) {
     f32 root;
     __asm__("sqrt.s %0, %1" : "=f"(root) : "f"(value));
     return root;
@@ -39,7 +39,7 @@ static f32 square_root(f32 value) {
 /* Finds which way a hit turns a car; the turn itself starts at 0. */
 __attribute__((noinline, section(".recomp_patch")))
 void func_8005EBF4(s32 car, s32 contact, s32 turn, f32 z, f32 x) {
-    if (SLOWEST_TURN < (f64)square_root(z * z + x * x) && turn != 0)
+    if (SLOWEST_TURN < (f64)sqrt_inline(z * z + x * x) && turn != 0)
         func_8005F524(car, contacts[contact].point, z, x, &body_spin(car));
     bodies[car].yaw = 0.0f;
 }
@@ -131,9 +131,9 @@ void func_80062B04(s32 car, Flat *velocity, f32 yaw, Flat point) {
 /* Splits a length along a heading; a very small part becomes 0. */
 __attribute__((noinline, section(".recomp_patch")))
 void func_80062C34(f32 heading, f32 length, f32 *z, f32 *x) {
-    *z = func_800758F0(heading) * length;
+    *z = cosine_of(heading) * length;
     if ((f64)func_80064F64(*z) < SLOWEST_Z) *z = 0.0f;
-    *x = func_80075730(heading) * length;
+    *x = sine_of(heading) * length;
     if ((f64)func_80064F64(*x) < SLOWEST_X) *x = 0.0f;
 }
 

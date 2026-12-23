@@ -1,7 +1,7 @@
 /* Complete USA left/right selection handlers. See docs/guest-vehicle-select.md.
  * Game-thread menu state; the host supplies only the live cheat setting. */
-typedef signed short s16;
-typedef unsigned char u8;
+
+#include "guest_globals.h"
 
 typedef struct {
     s16 category;
@@ -9,11 +9,8 @@ typedef struct {
 } VehicleDescriptor;
 _Static_assert(sizeof(VehicleDescriptor) == 24, "USA model descriptor stride");
 
-extern s16 selection_player;
-extern s16 selection_models[4];
 extern s16 selection_availability[8];
 extern VehicleDescriptor selection_descriptors[24];
-extern int lambo_get_extra_vehicles(void);
 
 /* Each original check loads availability before sampling the cheat. Keep the
  * query inside the loop so live toggles retain the old per-check semantics.
@@ -26,7 +23,7 @@ static int selectable(s16 model) {
 
 __attribute__((section(".recomp_patch")))
 void func_8003F40C(void) {
-    s16* cursor = &selection_models[selection_player - 1];
+    s16* cursor = &chosen_models[viewport - 1];
     do {
         *cursor = (s16)(*cursor - 1);
         if (*cursor < 0) *cursor = 23;
@@ -35,7 +32,7 @@ void func_8003F40C(void) {
 
 __attribute__((section(".recomp_patch")))
 void func_8003F56C(void) {
-    s16* cursor = &selection_models[selection_player - 1];
+    s16* cursor = &chosen_models[viewport - 1];
     do {
         *cursor = (s16)(*cursor + 1);
         if (*cursor >= 24) *cursor = 0;
