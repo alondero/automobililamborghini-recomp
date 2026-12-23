@@ -598,6 +598,7 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+#ifndef LAMBO_GUEST_VANILLA
     for (int id = 0; id < 16; ++id) {
         if (!anchor_hits[static_cast<size_t>(id)]) {
             std::cerr << "presentation request " << id << " was never sent\n";
@@ -608,6 +609,7 @@ int main(int argc, char** argv) {
         std::cerr << "strip or two-digit place coverage is missing\n";
         return 1;
     }
+#endif
 
     std::cout << "HUD dispatcher parity: " << h.fixtures << " fixtures (" << structured
               << " structured, " << start_sweep << " start sequence, 2400 random), " << h.updates

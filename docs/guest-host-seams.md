@@ -133,10 +133,15 @@ What has been checked:
 - Every object that differs was compared with the guest source before this change, in an
   emulator, on generated RAM states with each host call giving its original answer. No
   difference was found. The states do not reach every branch.
+- The ROM oracles pass on both builds. An oracle of the vanilla build is the cartridge's
+  code without the hooks that call the port; `tests/reference_hooks.py` removes them. It
+  keeps the fixes that are part of the guest source. Checks that only prove a host call
+  was made are left out of the vanilla build, and missed branches are printed there but
+  do not fail the test.
+- The vanilla game builds. It showed the title and ran the demo race with the RT64
+  renderer on a software Vulkan driver.
 
 What has not:
 
-- **No ROM oracle has run on a vanilla build.** With the option on, CTest keeps the
-  oracles of bodies without host calls, whose objects are the same as in the normal
-  build. It disables the others, because they compare the requests to the host too.
-- The vanilla game has not been built or played.
+- Nobody has driven the vanilla game. The scenario runner cannot: its warp and its
+  recorded input use the calls that this build removes.

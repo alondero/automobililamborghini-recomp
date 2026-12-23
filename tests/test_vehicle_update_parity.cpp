@@ -213,9 +213,11 @@ int main(int argc, char** argv) {
             if(restore_check) {
                 const auto after=source;
                 const auto after_calls=calls;
+#ifndef LAMBO_GUEST_VANILLA
                 if(std::memcmp(saved.data()+0x901440,after.data()+0x901440,4)==0) {
                     std::cerr << "snapshot fixture did not advance the guest brake ramp\n"; return 1;
                 }
+#endif
                 source=saved; calls.clear(); c=context(first); c.f_odd=&c.f0.u32h;
                 func_80019D20(source.data(),&c);
                 if(calls!=after_calls || !compare(after,source,count) ||
@@ -226,6 +228,7 @@ int main(int argc, char** argv) {
             ++count;
         }
     }
+#ifndef LAMBO_GUEST_VANILLA
     if (slip_observations == 0) { std::cerr << "slip observer not exercised\n"; return 1; }
     if (shape_queries.empty()) { std::cerr << "compiled steering never used the host transform query\n"; return 1; }
     bool phase_error = false;
@@ -242,5 +245,6 @@ int main(int argc, char** argv) {
         std::cerr << "steering transform query phase mismatch\n";
         return 1;
     }
+#endif
     std::cout << "Vehicle update parity: " << count << " cases; guest ramp snapshot replay passed\n";
 }

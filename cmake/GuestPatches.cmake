@@ -15,6 +15,9 @@ option(LAMBO_GUEST_VANILLA "Compile guest source without port services; see docs
 if(LAMBO_GUEST_VANILLA)
     list(APPEND LAMBO_GUEST_TOOL_ARGS --vanilla)
 endif()
+# The oracles of a vanilla build leave out the hooks that call the port.
+set(LAMBO_REFERENCE_PYTHON ${CMAKE_COMMAND} -E env "LAMBO_GUEST_VANILLA=$<BOOL:${LAMBO_GUEST_VANILLA}>"
+    "${LAMBO_PYTHON_EXECUTABLE}")
 if(ANDROID)
     set(LAMBO_GUEST_RECOMPILER "${LAMBO_HOST_TOOLS}/N64Recomp${CMAKE_HOST_EXECUTABLE_SUFFIX}")
 else()
@@ -49,6 +52,9 @@ function(lambo_test_guest_functions target)
     add_dependencies(${target} GuestPatches)
     target_include_directories(${target} PRIVATE "${LAMBO_GUEST_DIR}")
     target_compile_options(${target} PRIVATE -fno-strict-aliasing)
+    if(LAMBO_GUEST_VANILLA)
+        target_compile_definitions(${target} PRIVATE LAMBO_GUEST_VANILLA)
+    endif()
 endfunction()
 
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
@@ -66,9 +72,9 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     endif()
     set(SCENE_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/scene-reference")
     add_custom_command(OUTPUT "${SCENE_REFERENCE_DIR}/scene_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_scene_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_scene_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${SCENE_REFERENCE_DIR}"
-        DEPENDS tests/build_scene_reference.py scripts/race_field_patches.py
+        DEPENDS tests/build_scene_reference.py tests/reference_hooks.py scripts/race_field_patches.py
             "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_scene_builder_parity_tests tests/test_scene_builder_parity.cpp
@@ -80,9 +86,9 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(VEHICLE_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/vehicle-reference")
     add_custom_command(OUTPUT "${VEHICLE_REFERENCE_DIR}/vehicle_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_vehicle_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_vehicle_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${VEHICLE_REFERENCE_DIR}"
-        DEPENDS tests/build_vehicle_reference.py scripts/race_field_patches.py
+        DEPENDS tests/build_vehicle_reference.py tests/reference_hooks.py scripts/race_field_patches.py
             "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_vehicle_parity_tests tests/test_vehicle_update_parity.cpp
@@ -98,9 +104,9 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(RACE_AI_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/race-ai-reference")
     add_custom_command(OUTPUT "${RACE_AI_REFERENCE_DIR}/race_ai_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_race_ai_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_race_ai_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${RACE_AI_REFERENCE_DIR}"
-        DEPENDS tests/build_race_ai_reference.py scripts/race_field_patches.py
+        DEPENDS tests/build_race_ai_reference.py tests/reference_hooks.py scripts/race_field_patches.py
             "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_race_ai_parity_tests tests/test_race_ai_parity.cpp
@@ -112,9 +118,9 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(PHYSICS_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/physics-reference")
     add_custom_command(OUTPUT "${PHYSICS_REFERENCE_DIR}/physics_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_physics_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_physics_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${PHYSICS_REFERENCE_DIR}"
-        DEPENDS tests/build_physics_reference.py scripts/race_field_patches.py
+        DEPENDS tests/build_physics_reference.py tests/reference_hooks.py scripts/race_field_patches.py
             "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_vehicle_physics_parity_tests tests/test_vehicle_physics_parity.cpp
@@ -131,9 +137,9 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         list(JOIN symbols "," names)
         set(reference "${CMAKE_CURRENT_BINARY_DIR}/race-core-reference/${test}")
         add_custom_command(OUTPUT "${reference}/reference.c"
-            COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_race_core_reference.py"
+            COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_race_core_reference.py"
                 "${names}" "${LAMBO_GUEST_RECOMPILER}" "${reference}"
-            DEPENDS tests/build_race_core_reference.py scripts/race_field_patches.py
+            DEPENDS tests/build_race_core_reference.py tests/reference_hooks.py scripts/race_field_patches.py
                 "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
             VERBATIM)
         set(target lambo_${test}_parity_tests)
@@ -335,9 +341,9 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
     add_test(NAME lambo_car_height_contact COMMAND lambo_car_height_contact_tests)
     set(HUD_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/hud-reference")
     add_custom_command(OUTPUT "${HUD_REFERENCE_DIR}/hud_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hud_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_hud_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${HUD_REFERENCE_DIR}"
-        DEPENDS tests/build_hud_reference.py scripts/race_field_patches.py
+        DEPENDS tests/build_hud_reference.py tests/reference_hooks.py scripts/race_field_patches.py
             "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     # The production widescreen natives are linked under hud_host_* names so the
@@ -365,9 +371,9 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(FLOW_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/flow-reference")
     add_custom_command(OUTPUT "${FLOW_REFERENCE_DIR}/flow_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_flow_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_flow_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${FLOW_REFERENCE_DIR}"
-        DEPENDS tests/build_flow_reference.py scripts/race_field_patches.py
+        DEPENDS tests/build_flow_reference.py tests/reference_hooks.py scripts/race_field_patches.py
             "Automobili Lamborghini (USA).z64" lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_game_flow_parity_tests tests/test_game_flow_parity.cpp
@@ -382,9 +388,9 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(MENU_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/menu-reference")
     add_custom_command(OUTPUT "${MENU_REFERENCE_DIR}/menu_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_menu_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_menu_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${MENU_REFERENCE_DIR}"
-        DEPENDS tests/build_menu_reference.py "Automobili Lamborghini (USA).z64"
+        DEPENDS tests/build_menu_reference.py tests/reference_hooks.py "Automobili Lamborghini (USA).z64"
             lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_menu_parity_tests tests/test_menu_input_parity.cpp "${MENU_REFERENCE_DIR}/menu_reference.c")
@@ -394,25 +400,27 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
     add_test(NAME lambo_menu_input_parity COMMAND lambo_menu_parity_tests)
     set(MENU_ITEMS_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/menu-items-reference")
     add_custom_command(OUTPUT "${MENU_ITEMS_REFERENCE_DIR}/menu_items_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_menu_items_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_menu_items_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${MENU_ITEMS_REFERENCE_DIR}"
-        DEPENDS tests/build_menu_items_reference.py "Automobili Lamborghini (USA).z64"
+        DEPENDS tests/build_menu_items_reference.py tests/reference_hooks.py "Automobili Lamborghini (USA).z64"
             lamborghini.syms.toml "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_menu_items_parity_tests tests/test_menu_items_parity.cpp
         "${MENU_ITEMS_REFERENCE_DIR}/menu_items_reference.c")
     target_include_directories(lambo_menu_items_parity_tests PRIVATE src guest "${LAMBO_GUEST_DIR}"
         "${MENU_ITEMS_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
-    lambo_test_guest_functions(lambo_menu_items_parity_tests func_80042270 native_options_frame
-        native_options_adjust --service func_800427D4)
+    if(NOT LAMBO_GUEST_VANILLA)
+        set(port_menus native_options_frame native_options_adjust)
+    endif()
+    lambo_test_guest_functions(lambo_menu_items_parity_tests func_80042270 ${port_menus} --service func_800427D4)
     add_test(NAME lambo_menu_items_parity COMMAND lambo_menu_items_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(SELECTOR_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/selector-reference")
     add_custom_command(OUTPUT "${SELECTOR_REFERENCE_DIR}/selector_reference.c"
         "${SELECTOR_REFERENCE_DIR}/selector_categories.inc"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_vehicle_select_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_vehicle_select_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${SELECTOR_REFERENCE_DIR}"
-        DEPENDS tests/build_vehicle_select_reference.py "Automobili Lamborghini (USA).z64"
+        DEPENDS tests/build_vehicle_select_reference.py tests/reference_hooks.py "Automobili Lamborghini (USA).z64"
             "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_selector_parity_tests tests/test_vehicle_select_parity.cpp
@@ -433,9 +441,9 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
     endif()
     set(PIT_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/pit-reference")
     add_custom_command(OUTPUT "${PIT_REFERENCE_DIR}/pit_reference.c"
-        COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_pit_reference.py"
+        COMMAND ${LAMBO_REFERENCE_PYTHON} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_pit_reference.py"
             "${LAMBO_GUEST_RECOMPILER}" "${PIT_REFERENCE_DIR}"
-        DEPENDS tests/build_pit_reference.py scripts/race_field_patches.py lamborghini.syms.toml
+        DEPENDS tests/build_pit_reference.py tests/reference_hooks.py scripts/race_field_patches.py lamborghini.syms.toml
             "Automobili Lamborghini (USA).z64" "${LAMBO_GUEST_RECOMPILER}"
         VERBATIM)
     add_executable(lambo_pit_parity_tests tests/test_pit_stop_parity.cpp "${PIT_REFERENCE_DIR}/pit_reference.c")
@@ -447,20 +455,4 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
         "${N64MR}/N64Recomp/include" "${N64MR}/ultramodern/include" "${N64MR}/thirdparty")
     lambo_test_guest_functions(lambo_pit_stop_tests func_8006B470)
     add_test(NAME lambo_automatic_pit_stops COMMAND lambo_pit_stop_tests)
-endif()
-
-# The oracles replay the requests that a body makes to the host. A vanilla build
-# makes none, so there only the oracles of bodies without host calls apply.
-if(LAMBO_GUEST_VANILLA)
-    get_property(guest_tests DIRECTORY PROPERTY TESTS)
-    foreach(test IN LISTS guest_tests)
-        string(REGEX REPLACE "^lambo_(.*)_parity$" "\\1" unit "${test}")
-        set(source "${CMAKE_CURRENT_SOURCE_DIR}/guest/${unit}.c")
-        if(NOT unit STREQUAL test AND EXISTS "${source}")
-            file(STRINGS "${source}" host_calls REGEX "(lambo|native_options)_[a-z_]+\\(")
-            if(host_calls)
-                set_tests_properties("${test}" PROPERTIES DISABLED TRUE)
-            endif()
-        endif()
-    endforeach()
 endif()

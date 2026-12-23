@@ -73,6 +73,7 @@ static std::vector<uint32_t> update(uint8_t* rdram, Random& random, unsigned ind
     return {};
 }
 
+#ifndef LAMBO_GUEST_VANILLA
 // A skipped update does nothing, and a loaded save state cannot damage the
 // caller's registers through this body's stack frame.
 static bool host_can_replace_the_stack(const std::vector<uint8_t>& base) {
@@ -100,9 +101,13 @@ static bool host_can_replace_the_stack(const std::vector<uint8_t>& base) {
     return true;
 }
 
+#endif
+
 int main(int argc, char** argv) {
     const auto rom = read_rom(argc, argv);
     const auto base = base_image(rom);
+#ifndef LAMBO_GUEST_VANILLA
     if (!host_can_replace_the_stack(base)) return 1;
+#endif
     return COMPARE_BODY(func_800028D0, base, 8000, update, {});
 }

@@ -222,17 +222,9 @@ Every guest source uses one set of types, records and names:
 `tests/test_guest_globals.py` checks these rules without a ROM. A test that reads
 guest C by symbol expands the aliases with `tests/guest_names.py`.
 
-Status: **the ROM parity tests have not run on this layout.** Moving to these
-headers left 100 of the 112 guest objects byte-identical. The compiler's output
-changed for `game_flow`, `hud_dispatch`, `menu_input`, `menu_items`,
-`menu_screens`, `menu_setup`, `pit_stop`, `race_ai`, `scene_builder`,
-`vehicle_physics`, `vehicle_select` and `vehicle_update`. Those were compared
-with their previous build in an emulator, on generated RAM states with every
-service stubbed, and no difference was found. That covers most of each body but
-not all of it: least in `scene_builder` and `menu_screens`, at about three fifths of
-the basic blocks. Run the ROM parity tests for these twelve before a release,
-and for `game_states` and `sun_flare`, which later took over the race launch and the
-flare's wide-screen bracket. The same comparison found no difference in those two.
+Status: every ROM parity test passes on this layout. Moving to these headers left
+100 of the 112 guest objects byte-identical. The other twelve were also compared
+with their previous build in an emulator, and no difference was found.
 
 ## Applying the same interface to another static-recompilation project
 

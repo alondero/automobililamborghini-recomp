@@ -10,6 +10,8 @@ import struct
 import subprocess
 import sys
 
+from reference_hooks import vanilla
+
 ROOT = Path(__file__).resolve().parents[1]
 ROM_SHA256 = "cab2467684a58bc19c787423d704a961aa497629763367d9fe691172de58591c"
 BODIES = (
@@ -45,6 +47,8 @@ def build(recompiler, output):
     for name, pc, reg in (("func_8003F40C", 0x8003E8AC, 12), ("func_8003F40C", 0x8003E954, 11),
                           ("func_8003F56C", 0x8003EA0C, 11), ("func_8003F56C", 0x8003EAB4, 25)):
         code = '{ extern int selector_reference_enabled(void); if (selector_reference_enabled()) ctx->r' + str(reg) + ' = 1; }'
+        if vanilla():
+            continue
         text += f'[[patches.hook]]\nfunc="{name}"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
     config.write_text(text, encoding="utf-8")
     subprocess.run([str(recompiler), str(config)], check=True)

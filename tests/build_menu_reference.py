@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tomllib
 
+from reference_hooks import vanilla
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -40,6 +42,8 @@ def build(recompiler, output):
     }.items()) + "\nsingle_file_output=true\n[patches]\nignored=" + json.dumps(sorted(callees)) + "\n"
     for pc, reg in [(0x80042500, 8), (0x800426e4, 9), (0x800428d4, 15), (0x8004294c, 14)]:
         code = f'{{ extern int menu_reference_scale(int); ctx->r{reg} = (gpr)(int32_t)menu_reference_scale((int32_t)ctx->r{reg}); }}'
+        if vanilla():
+            continue
         text += f'[[patches.hook]]\nfunc="func_800427D4"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
     config = output / "menu_reference.toml"
     config.write_text(text, encoding="utf-8")

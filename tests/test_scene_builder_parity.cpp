@@ -21,6 +21,11 @@ extern "C" void func_8000A6C0_reference(uint8_t*, recomp_context*);
 
 namespace {
 
+#ifdef LAMBO_GUEST_VANILLA
+constexpr bool kVanilla = true;     // the guest and the oracle make no host call
+#else
+constexpr bool kVanilla = false;
+#endif
 using Call = std::array<uint32_t, 13>;
 std::vector<Call> calls;
 
@@ -689,7 +694,7 @@ int main(int argc, char** argv) {
         run(func_8000A6C0_reference, reference, -1);
         const auto expected = calls;
         run(func_8000A6C0, guest, -1);
-        if (expected.size() != 2 || !compare_calls(expected, calls, -1, 0) || !compare_ram(reference, guest, -1, 0)) {
+        if (expected.size() != (kVanilla ? 0u : 2u) || !compare_calls(expected, calls, -1, 0) || !compare_ram(reference, guest, -1, 0)) {
             std::cerr << "scene empty-list mismatch\n";
             return 1;
         }
@@ -720,6 +725,7 @@ int main(int argc, char** argv) {
 
     // Every service and seam must have been reached by the oracle.
     for (unsigned id : {1u, 2u, 3u, 4u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u, 32u, 33u}) {
+        if (kVanilla && id >= 20) break;    // host calls
         if (totals.seen[id] == 0) {
             std::cerr << "scene fixtures never reached call " << id << '\n';
             return 1;

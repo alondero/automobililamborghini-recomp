@@ -546,6 +546,9 @@ struct Script {
         ok = false;
     }
     void expect_calls(int id, int count) {
+#ifdef LAMBO_GUEST_VANILLA
+        if (id > 28) return;    // host requests and queries
+#endif
         const auto seen = std::count_if(calls.begin(), calls.end(),
             [id](const Call& c) { return c[0] == static_cast<uint32_t>(id); });
         if (!ok || seen == count) return;
@@ -732,6 +735,7 @@ bool sequences(Harness& h, unsigned& count) {
     return ok;
 }
 
+#ifndef LAMBO_GUEST_VANILLA
 // A zero fog range must stop at the divide guard with the task half built. The
 // machine-translated original cannot run this case: its host division faults
 // before its own guard. The oracle supplies the call order for a valid range,
@@ -765,6 +769,10 @@ bool divide_guard(Harness& h) {
     h.load(f);
     return same;
 }
+#else
+// The order of the host requests locates the guard, and this build makes none.
+bool divide_guard(Harness&) { return true; }
+#endif
 
 // Restoring RAM between frames, as a save state does, must reproduce the next
 // frame exactly: the body keeps no state outside guest memory.
@@ -912,6 +920,9 @@ int main(int argc, char** argv) {
     // Every service, request and query must have run, or the matrix above no
     // longer covers the body.
     for (int id = 1; id <= 42; ++id) {
+#ifdef LAMBO_GUEST_VANILLA
+        if (id > 28) break;     // host requests and queries
+#endif
         if ((id > 28 && id < 32) || hits[static_cast<size_t>(id)]) continue;
         std::cerr << "service " << id << " was never called\n";
         return 1;

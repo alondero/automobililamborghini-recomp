@@ -23,8 +23,9 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 from race_field_patches import ROM_SHA256, references  # noqa: E402
+from reference_hooks import oracle_hooks  # noqa: E402
 
 
 def scale(register, kind="scale"):
@@ -648,7 +649,7 @@ def build(names, recompiler, output):
         relocation = references(rom, [(name, body["vram"], body["size"])])
         assert len(relocation) == body["relocations"], (name, len(relocation))
         instructions = {pc: 0 for _, pc, _, _ in relocation} | body.get("instructions", {})
-        hooks = [(pc, code) for _, pc, _, code in relocation] + list(body.get("hooks", {}).items())
+        hooks = [(pc, code) for _, pc, _, code in relocation] + oracle_hooks(body.get("hooks", {}).items())
         assert len(instructions) == len(relocation) + len(body.get("instructions", {}))
         for pc, value in instructions.items():
             text += f'[[patches.instruction]]\nfunc="{name}"\nvram={pc}\nvalue={value}\n'

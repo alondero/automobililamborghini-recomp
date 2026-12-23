@@ -13,8 +13,9 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 from race_field_patches import ROM_SHA256, references  # noqa: E402
+from reference_hooks import oracle_hooks  # noqa: E402
 
 NAME = "func_800030F8"
 BODY_SHA256 = "8e7a775cc2f875aac1e80c7117f0093e5b66f5b02c835b0f55ba7b8885120eb0"
@@ -96,7 +97,7 @@ def build(recompiler, output):
     for _, pc, _, code in relocation:
         text += f'[[patches.instruction]]\nfunc="{NAME}"\nvram={pc}\nvalue=0\n'
         text += f'[[patches.hook]]\nfunc="{NAME}"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
-    for pc, code in frozen_hooks():
+    for pc, code in oracle_hooks(frozen_hooks()):
         text += f'[[patches.hook]]\nfunc="{NAME}"\nbefore_vram={pc}\ntext={json.dumps(code)}\n'
     config = output / "flow_reference.toml"
     config.write_text(text, encoding="utf-8")
