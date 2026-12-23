@@ -63,8 +63,9 @@ extern "C" void lambo_scene_radius(uint8_t*, recomp_context* ctx) {
     ctx->f0.fl = lambo_no_lod_radius(ctx->f12.fl, static_cast<int32_t>(ctx->r5), static_cast<int32_t>(ctx->r6));
 }
 
-// The cosine to use in f0. The camera derives it from the same constant that the
-// guest passes in f12, at the field of view that it last set.
+// The cosine to use in f0. The authored value in f12 is not read: the camera has
+// its own copy of that ROM constant (kAuthoredViewConeCos) and answers with it, or
+// with the value for the field of view that it last set.
 extern "C" void lambo_scene_cone(uint8_t* rdram, recomp_context* ctx) {
     ctx->f0.u64 = lambo_camera_view_cone_cos_bits(rdram);
 }

@@ -358,9 +358,9 @@ audit had classified as "frame-coherent view culling, not pop-in" and left untou
 - **Fix (independent of `no_lod`, shipped with the camera knobs):** each guPerspective
   call's authored/adjusted FOV pair computes a widened cosine (`lambo_view_cone_cos`,
   src/lambo_camera_projection.h — tan-space scaling that keeps the cull boundary in
-  lockstep with the screen edge) and the existing world-draw hook rewrites both doubles
-  per frame (same savestate rationale as §8). At `camera_fov_add == 0` the stored bits
-  are bit-identical to the ROM double (C literal `0.886` == ROM bytes,
+  lockstep with the screen edge). The scene builder asks for it through
+  `lambo_scene_cone`; the ROM's doubles stay as they are. At `camera_fov_add == 0` the
+  answer's bits are bit-identical to the ROM double (C literal `0.886` == ROM bytes,
   `0x3FEC5A1CAC083127`), pinned by test.
 
 ---

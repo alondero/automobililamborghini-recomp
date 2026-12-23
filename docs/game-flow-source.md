@@ -253,8 +253,9 @@ development.
 
 The zero fog range is checked on the guest only. The recompiled original faults
 in the host's own division before it reaches the ROM's guard, so the oracle
-cannot run that input. The guest must stop at the fog command after exactly the
-calls the oracle makes for a valid range.
+cannot run that input. The guest must stop at the fog command, after exactly the
+calls and display-list commands of the oracle's frame with a valid range. This runs
+on the normal and the vanilla build.
 
 Limits: the services' own output, the rendered picture, sound playback and
 thread timing are outside this fixture. Environment variants 0 and 2 are the

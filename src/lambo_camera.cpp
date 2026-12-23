@@ -96,7 +96,7 @@ std::atomic<float> g_authored_sky_vertical_fov{40.0f};
 // Last-writer-wins across the five guPerspective call sites, same accepted
 // assumption as g_backdrop_projection_scale_bits: within a frame the camera
 // layout's projection is computed immediately before its scene build, so the
-// bits read by the per-frame RDRAM rewrite belong to that viewport.
+// bits that the scene builder asks for belong to that viewport.
 std::atomic<unsigned long long> g_view_cone_cos_bits{0x3FEC5A1CAC083127ull};
 
 } // namespace
@@ -131,9 +131,9 @@ extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_
     g_backdrop_projection_scale_bits.store(float_bits(backdrop_scale),
                                             std::memory_order_release);
     // Keep the scene builder's view-cone cosine in step with the rendered FOV
-    // (see lambo_no_lod.cpp for where the bits land in RDRAM). Stored as full
-    // double bits: at stock the identity path returns kAuthoredViewConeCos and
-    // the ROM constant lands back in RDRAM bit-for-bit.
+    // (lambo_scene_cone in lambo_scene_seams.cpp returns it). Stored as full
+    // double bits: at stock the identity path returns kAuthoredViewConeCos, the
+    // ROM constant bit-for-bit.
     const double cone_cos = lambo_view_cone_cos(
         kAuthoredViewConeCos, static_cast<double>(authored), out);
     unsigned long long dbits;
@@ -176,7 +176,7 @@ extern "C" float lambo_camera_sky_vertical_fov(uint8_t* rdram) {
 }
 
 // Double bits of the widened forward-view-cone cosine for the scene builder's
-// segment cull (consumed by the per-frame RDRAM rewrite in lambo_no_lod.cpp).
+// segment cull (the answer of lambo_scene_cone in lambo_scene_seams.cpp).
 extern "C" unsigned long long lambo_camera_view_cone_cos_bits(uint8_t* rdram) {
     if (!overrides_allowed(rdram)) return 0x3FEC5A1CAC083127ull;
     const unsigned long long bits = g_view_cone_cos_bits.load(std::memory_order_acquire);

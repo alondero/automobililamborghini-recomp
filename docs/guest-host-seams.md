@@ -12,13 +12,16 @@ declares one.
 A call crosses with the console's calling convention. `guest/symbols.ld` gives it an
 address, and `src/lambo_guest_patches.cpp` binds that address to a host function. The
 addresses are call identities, not memory. They are never reused.
+`0x8F00002C` is retired: it was `lambo_scene_visibility_begin`.
 
 ## Add a call
 
 1. Ask for one value, or report one event. Pass numbers, not pointers.
 2. Declare it in the header that fits, with the original behavior.
 3. Give it the next free address in `guest/symbols.ld`, and register it in
-   `src/lambo_guest_calls.h` and `src/lambo_guest_patches.cpp`.
+   `src/lambo_guest_calls.h` and `src/lambo_guest_patches.cpp`. A call that changes its
+   meaning or its arguments is a new call: retire the old address in `RETIRED` in
+   `tests/test_guest_host_seams.py`.
 4. Add it to the table below. `tests/test_guest_host_seams.py` checks these steps.
 
 These addresses are for the USA game. Do not use them, or USA memory addresses, in
@@ -46,7 +49,7 @@ guest memory.
 | `lambo_flow_fov` | `0x8F00005C` | `authored` |
 | `lambo_race_camera_distance` | `0x8F000074` | `authored` |
 | `lambo_race_camera_height` | `0x8F000078` | `authored` |
-| `lambo_scene_radius` | `0x8F00002C` | `authored` |
+| `lambo_scene_radius` | `0x8F00013C` | `authored` |
 | `lambo_scene_cone` | `0x8F000130` | `authored` |
 | `lambo_scene_object_distance` | `0x8F000028` | `distance` |
 | `lambo_scene_scenery` | `0x8F000034` | `authored` |

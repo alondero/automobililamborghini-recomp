@@ -115,7 +115,7 @@ sign-extended words, or a float or double in `f0`.
 | `lambo_scene_begin()` / `lambo_scene_end()` | `0x8F000018` / `0x8F00001C` | entry and exit | Diagnostic display-list span for the renderer probes, keyed by `0x80009AC0` |
 | `lambo_scene_object_begin(object)` / `lambo_scene_object_end()` | `0x8F000020` / `0x8F000024` | around each list object, the end before the next link is read | [Interpolation](interpolation.md) tags |
 | `lambo_scene_object_distance(distance)` | `0x8F000028` | after the 3P/4P scaling, before any reader | Returns the distance, or zero with no-LOD on so cars keep their nearest model |
-| `lambo_scene_radius(authored, circuit, players)` | `0x8F00002C` | track root, once before the row walk | Returns the ROM's radius for the circuit and player count, scaled by the draw distance with no-LOD on. World units |
+| `lambo_scene_radius(authored, circuit, players)` | `0x8F00013C` | track root, once before the row walk | Returns the ROM's radius for the circuit and player count, scaled by the draw distance with no-LOD on. World units |
 | `lambo_scene_cone(authored)` | `0x8F000130` | the same place, once for each of the two cone tests | Returns the cosine that fits the current field of view. `f64` in and out |
 | `lambo_scene_road(segment)` | `0x8F000030` | after each road list, before the walls | [Rain](rain.md) road layer and imported-track actors |
 | `lambo_scene_scenery(authored)` | `0x8F000034` | per segment with a scenery list | Returns `authored` (`players < 2`), or true with no-LOD on |

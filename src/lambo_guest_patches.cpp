@@ -32,7 +32,6 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000020, lambo_scene_object_begin},
         {0x8f000024, lambo_scene_object_end},
         {0x8f000028, lambo_scene_object_distance},
-        {0x8f00002c, lambo_scene_radius},
         {0x8f000030, lambo_scene_road},
         {0x8f000034, lambo_scene_scenery},
         {0x8f000038, lambo_scene_row_entry},
@@ -100,6 +99,7 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000130, lambo_scene_cone},
         {0x8f000134, lambo_launch_option},
         {0x8f000138, lambo_frame_run},
+        {0x8f00013c, lambo_scene_radius},
         {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

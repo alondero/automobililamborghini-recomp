@@ -246,5 +246,9 @@ int main(int argc, char** argv) {
         return 1;
     }
 #endif
-    std::cout << "Vehicle update parity: " << count << " cases; guest ramp snapshot replay passed\n";
+    std::cout << "Vehicle update parity: " << count << " cases; "
+#ifndef LAMBO_GUEST_VANILLA
+              << "guest ramp "
+#endif
+              << "snapshot replay passed\n";
 }

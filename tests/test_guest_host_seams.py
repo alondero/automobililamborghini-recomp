@@ -10,6 +10,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 GUEST = ROOT / "guest"
 HEADERS = ("host_settings.h", "host_presentation.h", "host_lifecycle.h")
+# Addresses of calls that are gone. A new call must not take one.
+RETIRED = {"0x8F00002C": "lambo_scene_visibility_begin"}
 FLAGS = ["-target", "mips", "-mcpu=mips2", "-mabi=32", "-O2", "-G0", "-mno-abicalls", "-mno-odd-spreg",
          "-mno-check-zero-division", "-fno-pic", "-ffreestanding", "-fno-builtin", "-fno-strict-aliasing",
          "-ffp-contract=off", "-fno-jump-tables", "-fomit-frame-pointer", "-Wall", "-Wextra", "-Werror"]
@@ -53,6 +55,8 @@ class SeamTests(unittest.TestCase):
                                   (GUEST / "symbols.ld").read_text(encoding="utf-8"), re.MULTILINE))
         self.assertEqual(set(symbols), set(seams()))
         self.assertEqual(len(set(symbols.values())), len(symbols))
+        self.assertEqual(set(symbols.values()) & set(RETIRED), set())
+        self.assertEqual(set(symbols) & set(RETIRED.values()), set())
         patches = (ROOT / "src/lambo_guest_patches.cpp").read_text(encoding="utf-8")
         calls = (ROOT / "src/lambo_guest_calls.h").read_text(encoding="utf-8")
         for name, address in symbols.items():

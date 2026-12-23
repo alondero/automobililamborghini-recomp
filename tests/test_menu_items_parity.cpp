@@ -323,5 +323,9 @@ int main(int argc, char** argv) {
 #ifndef LAMBO_GUEST_VANILLA
     port_screens(initial);
 #endif
-    std::cout << "PASS menu item ROM parity: " << count << " frames; port option screens laid out\n";
+    std::cout << "PASS menu item ROM parity: " << count << " frames"
+#ifndef LAMBO_GUEST_VANILLA
+              << "; port option screens laid out"
+#endif
+              << '\n';
 }
