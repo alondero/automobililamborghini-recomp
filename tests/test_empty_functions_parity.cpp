@@ -13,7 +13,7 @@ using namespace parity;
     X(func_80068284) X(func_8006A908) X(func_8006ABC0) X(func_8006ABC8) X(func_8006ABD0) X(func_800746E4)  \
     X(func_800746EC) X(func_800746F4) X(func_800746FC) X(func_8007698C) X(func_80076994) X(func_80077020)  \
     X(func_80077028) X(func_800777E8) X(func_80078FE0) X(func_80079A90)  \
-    
+
 #define DECLARE(name) PARITY_BODY(name);
 EMPTY(DECLARE)
 
