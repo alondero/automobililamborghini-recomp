@@ -81,7 +81,7 @@ static std::vector<uint32_t> empty_queue(uint8_t* rdram, Random& random, unsigne
     queue(rdram, random);
     return {kQueue, kItems, static_cast<uint32_t>(random.between(-1, kItemCount))};
 }
-static std::vector<uint32_t> unlink(uint8_t* rdram, Random& random, unsigned) {
+static std::vector<uint32_t> unlink_node(uint8_t* rdram, Random& random, unsigned) {
     queue(rdram, random);
     const uint32_t item = kItems + random.below(kItemCount) * kItemSize;
     if (random.chance(10)) word(rdram, item + 4, 0);
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
     int failed = 0;
     failed |= COMPARE_BODY(func_80076870, base, 1000, pool_start, {});
     failed |= COMPARE_BODY(func_800768B0, base, 4000, pool_take, {}, 1, kInteger);
-    failed |= COMPARE_BODY(func_80079890, base, 2000, unlink, {});
+    failed |= COMPARE_BODY(func_80079890, base, 2000, unlink_node, {});
     failed |= COMPARE_BODY(func_800798C0, base, 2000, link, {});
     failed |= COMPARE_BODY(func_8007FCB0, base, 4000, drop, {});
     failed |= COMPARE_BODY(func_8007FD5C, base, 1000, drop, {});

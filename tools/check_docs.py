@@ -3,32 +3,25 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import unquote
 
 
 ROOT = Path(__file__).resolve().parents[1]
-IGNORED_MARKDOWN_PARTS = {
-    ".git",
-    "worktrees",
-    ".venv",
-    "build",
-    "build-android",
-    "artifacts",
-    "dist",
-    "emulators",
-    "env",
-    "lib",
-    "node_modules",
-    "venv",
-}
-MARKDOWN = sorted(
-    path
-    for path in ROOT.rglob("*.md")
-    if not IGNORED_MARKDOWN_PARTS
-    & set(path.relative_to(ROOT).parts)
-)
+
+
+def markdown_files(root: Path = ROOT) -> list[Path]:
+    """Every page that Git tracks or would add; ignored checkouts and builds have their own rules."""
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"],
+        check=True, capture_output=True).stdout.decode("utf-8")
+    paths = (root / name for name in set(listed.split("\0")) if name and not name.startswith("lib/"))
+    return sorted(path for path in paths if path.is_file())
+
+
+MARKDOWN = markdown_files()
 
 LOCAL_LINK = re.compile(r"\[[^\]]*\]\(([^)\n]+)\)")
 HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")

@@ -6,6 +6,7 @@
 // compares the logs, all memory outside the stack, and the result.
 // docs/system-library-source.md says what this does and does not prove.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
