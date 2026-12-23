@@ -122,8 +122,19 @@ entry with that contract for each. Its own code calls the C bodies behind them, 
 ### Suspected original faults, kept
 
 - `func_80074AB8` reads the head of the client list before it turns interrupts off.
-- A processor interrupt while no task runs would use address 0 as the task. The test does not do this.
 - A kind 3 task with flag `0x10` stays in the list when it starts ahead of audio. If it then yields, it is linked to itself.
+
+### Save states
+
+A save state replaces all guest RAM, also this thread's stack, but not the work that the RSP and the RDP are doing.
+The port handles three results:
+
+- The state may come from another build with another stack layout. So the thread keeps nothing on its stack across the
+  wait. The test fills that stack with noise at every wait.
+- A processor may report when the restored scheduler has no task. The original then uses address 0, which crashed the
+  port. The source ignores the report.
+- The restored scheduler may wait for a task that this process never started. Then the picture freezes. The loader in
+  `src/lambo_savestate.c` sends the missing report.
 
 The test runs the thread for 40 messages in each case and leaves it with a jump out of the receive stand-in. No branch
 outcome is unreachable.

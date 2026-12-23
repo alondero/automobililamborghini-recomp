@@ -274,8 +274,11 @@ SCHEDULER void func_80074704(void) {
     on_retrace(scheduler);
 }
 
+/* A finished task can report just after a save state replaced guest RAM, when no
+ * task is recorded. The original then uses address 0; the port ignores the event. */
 static void on_rsp_done(Scheduler *scheduler) {
     Task *const task = scheduler->rsp_task;
+    if (!task) return;
     scheduler->rsp_task = 0;
     if ((task->state & STATE_YIELD_ASKED) && osSpTaskYielded_recomp(&task->type)) {
         task->state |= STATE_YIELDED;
@@ -294,23 +297,31 @@ static void on_rsp_done(Scheduler *scheduler) {
 
 static void on_rdp_done(Scheduler *scheduler) {
     Task *const task = scheduler->rdp_task;
+    if (!task) return;
     scheduler->rdp_task = 0;
     task->state &= ~(u32)RDP;
     finish_task(task);
     start_next_tasks(scheduler);
 }
 
-/* The scheduler thread. It never returns. */
+static __attribute__((noinline)) void handle_event(Scheduler *scheduler, s32 event) {
+    switch (event) {
+    case ON_RETRACE: on_retrace(scheduler); break;
+    case ON_RSP_DONE: on_rsp_done(scheduler); break;
+    case ON_RDP_DONE: on_rdp_done(scheduler); break;
+    case ON_RESET: tell_clients(scheduler, &scheduler->reset_message); break;
+    }
+}
+
+/* The scheduler thread. It never returns. A save state from another build can
+ * replace this thread's stack during the wait. So this function keeps nothing
+ * there but the event, which the wait writes, and the work is in a function of
+ * its own. */
 SCHEDULER void func_80074884(Scheduler *scheduler) {
     for (;;) {
         s32 event;
         osRecvMesg_recomp(scheduler->events, &event, WAIT);
-        switch (event) {
-        case ON_RETRACE: on_retrace(scheduler); break;
-        case ON_RSP_DONE: on_rsp_done(scheduler); break;
-        case ON_RDP_DONE: on_rdp_done(scheduler); break;
-        case ON_RESET: tell_clients(scheduler, &scheduler->reset_message); break;
-        }
+        handle_event(scheduler, event);
     }
 }
 

@@ -26,6 +26,7 @@ void ultramodern::wait_for_external_message_timed(uint8_t*, u32 millis) {
     waited_millis = millis;
 }
 
+void ultramodern::enqueue_external_message_src(PTR(OSMesgQueue), OSMesg, bool, EventMessageSource) {}
 void ultramodern::check_running_queue(uint8_t*) {
     calls.push_back("check");
 }

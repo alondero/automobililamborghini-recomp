@@ -25,6 +25,7 @@ constexpr int kMessages = 40;
 static uint32_t seed = 1, first_arrival = 0, arrival = 0;
 static Random machine{1};
 static int messages = 0;
+static bool stale_stack = false, stale_events = false;
 static void* leave[5];
 
 static uint32_t task(uint32_t index) { return kPool + index * kTaskSize; }
@@ -58,10 +59,17 @@ static void receive(uint8_t* rdram, recomp_context* ctx) {
         word(rdram, target, task(arrival++));
     } else {
         if (++messages > kMessages) __builtin_longjmp(leave, 1);
+        // A save state can replace the thread's stack while it waits.
+        if (stale_stack)
+            for (uint32_t a = low(ctx->r29); a < kGuestStack; a += 4) word(rdram, a, 0xa5a50000u ^ a);
         // A processor reports only while it has a task; the original relies on it.
         std::vector<uint32_t> events{0x29a, 0x29a, 0x29d, 0x299, 0x29e, 0};
         if (at(rdram, kRspTask)) events.insert(events.end(), 6, 0x29b);
         if (at(rdram, kRdpTask)) events.insert(events.end(), 6, 0x29c);
+        if (stale_events) {
+            if (!at(rdram, kRspTask)) events.insert(events.end(), 6, 0x29b);
+            if (!at(rdram, kRdpTask)) events.insert(events.end(), 6, 0x29c);
+        }
         word(rdram, target, events[machine.below(static_cast<unsigned>(events.size()))]);
     }
     ctx->r2 = 0;
@@ -113,6 +121,12 @@ __attribute__((noinline)) static void start(uint8_t* rdram, recomp_context* ctx)
     if (second) *saved[second - 16] = ctx->r5;
     if (third) *saved[third - 16] = ctx->r6;
     if (__builtin_setjmp(leave) == 0) body(rdram, ctx);
+}
+// The replacement with the stack of another build after every wait.
+__attribute__((noinline)) static void start_stale(uint8_t* rdram, recomp_context* ctx) {
+    stale_stack = true;
+    start<func_80074884>(rdram, ctx);
+    stale_stack = false;
 }
 #define COMPARE_STARTED(symbol, registers, ...) \
     parity::compare(#symbol, start<symbol REGISTERS_##registers>, start<symbol##_reference REGISTERS_##registers>, base, __VA_ARGS__)
@@ -202,10 +216,26 @@ int main(int argc, char** argv) {
         scene(r, random);
         return {kScheduler};
     }, {});
-    bad |= COMPARE_STARTED(func_80074884, none, 4000, [](uint8_t* r, Random& random, unsigned) -> std::vector<uint32_t> {
+    bad |= parity::compare("func_80074884", start_stale, start<func_80074884_reference>, base, 4000,
+                           [](uint8_t* r, Random& random, unsigned) -> std::vector<uint32_t> {
         scene(r, random);
         return {kScheduler};
     }, {});
+    // Not compared: the original reads address 0 when a processor without a task reports.
+    {
+        auto ram = base;
+        Random random{77};
+        stale_events = true;
+        for (int i = 0; i < 300; ++i) {
+            scene(ram.data(), random);
+            recomp_context ctx{};
+            ctx.r29 = address(kGuestStack);
+            ctx.r4 = address(kScheduler);
+            start_stale(ram.data(), &ctx);
+        }
+        stale_events = false;
+        std::printf("func_80074884: 300 runs with stale processor events\n");
+    }
     bad |= COMPARE_STARTED(func_80074AB0, none, 100, [](uint8_t* r, Random& random, unsigned) -> std::vector<uint32_t> {
         scene(r, random);
         return {random.next() & ~3u};

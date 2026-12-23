@@ -41,7 +41,7 @@ The strings give the message names. Messages 15 and 16 say that the Pak was remo
 
 ### Facts
 
-- The save file is 1,792 bytes, or seven pages. It starts with the 12-byte title `LAMBORGHINI`. The checksum
+- The save file is 1,792 bytes, or seven pages. It starts with the 12-byte title `TITUS LAM64`. The checksum
   follows, then its complement.
 - The checksum starts at `0x4321`. For each big-endian halfword `h` from the third one on, it becomes
   `h + (sum ^ h)`. Its own two fields count as `0` and `0xFFFF`. The first four title bytes are not summed, but
@@ -75,6 +75,10 @@ The strings give the message names. Messages 15 and 16 say that the Pak was remo
 
 Question 3 has no text. None of these functions sets question 3 or 4, so where question 4 is asked was not traced. Real Pak hardware was not tested.
 The test uses stand-ins for the Pak and screen functions. It is not a playthrough.
+
+The running port was also driven through the menus with scripted input. "Save" on the records page made the seven-page
+file, and it was still there after a restart. A file with ten changed bytes and a correct checksum was offered at boot.
+"Yes" copied it to the live records exactly, and no answer left them alone. A build without this source lost the file.
 
 ## Controller Pak files
 

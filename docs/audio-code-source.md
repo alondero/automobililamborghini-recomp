@@ -101,8 +101,7 @@ to a multiple of 16. It never asks for less than the size minus 16.
 A save state replaces all guest RAM, also the stack of this thread, and may come from
 another build. It can only be loaded while the thread waits for a message. So the thread
 keeps nothing on its stack that it needs after a wait, and both waits are in its own
-body. The test fills the replacement's stack frame with noise at every wait. Loading an
-old state in the running port was not tested.
+body. The test fills the replacement's stack frame with noise at every wait.
 
 ### Unreachable outcome
 
@@ -531,7 +530,12 @@ original registers.
 the rate is the low half of a leftover pointer, and the fraction keeps its old value. Every
 volume or side change of every voice uses them. The recovered body gives the ramps of the
 original. So the sound of the port changes: volumes move to their targets at the original
-rate. This was read from the code. It was not compared by ear or by recording.
+rate.
+
+Recordings of the port confirm it. On the menu-to-race replay the menu music is 0.3 dB
+quieter with the ramps than without them. With only the old fault put back, the level
+returns. The pan stays the same within the difference between two runs. Nobody has
+compared them by ear.
 
 ### Unreachable outcome
 

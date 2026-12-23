@@ -255,7 +255,8 @@ static __attribute__((noinline)) Command *decode_frames(Reader *reader, Command 
  * s6, which C cannot say. This entry moves them to where the function above
  * takes them. Only the packed reader below calls it, and that calls it directly. */
 SYNTH __attribute__((naked)) void func_80081890(void) {
-    __asm__("addiu $sp, $sp, -40\n"
+    __asm__(".set noreorder\n"
+            "addiu $sp, $sp, -40\n"
             "sw $ra, 36($sp)\n"
             "move $a0, $s2\n"           /* reader */
             "move $a1, $s0\n"           /* commands */
@@ -265,9 +266,12 @@ SYNTH __attribute__((naked)) void func_80081890(void) {
             "sw $s5, 20($sp)\n"         /* output */
             "sw $s4, 24($sp)\n"         /* flags */
             "jal %0\n"
+            " nop\n"
             "lw $ra, 36($sp)\n"
             "addiu $sp, $sp, 40\n"
-            "jr $ra" : : "i"(decode_frames));
+            "jr $ra\n"
+            " nop\n"
+            ".set reorder" : : "i"(decode_frames));
 }
 
 static s32 frames_for(s32 samples) { return (samples + FRAME_SAMPLES - 1) >> 4; }

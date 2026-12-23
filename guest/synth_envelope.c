@@ -384,21 +384,26 @@ SYNTH Command *func_8008286C(Envelope *envelope, s16 *buffer, s32 samples, s32 t
 
 /* a0 samples, f14 target, f16 start, s1 low part of the rate */
 ENTRY void func_80082354(void) {
-    __asm__("addiu $sp, $sp, -32\n"
+    __asm__(".set noreorder\n"
+            "addiu $sp, $sp, -32\n"
             "sw $ra, 28($sp)\n"
             "mov.d $f12, $f14\n"
             "mov.d $f14, $f16\n"
             "sw $a0, 16($sp)\n"
             "sw $s1, 20($sp)\n"
             "jal %0\n"
+            " nop\n"
             "lw $ra, 28($sp)\n"
             "addiu $sp, $sp, 32\n"
-            "jr $ra" : : "i"(ramp_rate));
+            "jr $ra\n"
+            " nop\n"
+            ".set reorder" : : "i"(ramp_rate));
 }
 
 /* s3 envelope, s6 input, s0 offset, s5 samples, a3 time, t0 commands */
 ENTRY void func_80082524(void) {
-    __asm__("addiu $sp, $sp, -32\n"
+    __asm__(".set noreorder\n"
+            "addiu $sp, $sp, -32\n"
             "sw $ra, 28($sp)\n"
             "sw $a3, 16($sp)\n"
             "sw $t0, 20($sp)\n"
@@ -407,20 +412,27 @@ ENTRY void func_80082524(void) {
             "move $a2, $s0\n"
             "move $a3, $s5\n"
             "jal %0\n"
+            " nop\n"
             "lw $ra, 28($sp)\n"
             "addiu $sp, $sp, 32\n"
-            "jr $ra" : : "i"(mix_part));
+            "jr $ra\n"
+            " nop\n"
+            ".set reorder" : : "i"(mix_part));
 }
 
 /* f12 start, a0 elapsed, a1 rate, a2 low part of the rate */
 ENTRY void func_800827BC(void) {
-    __asm__("addiu $sp, $sp, -32\n"
+    __asm__(".set noreorder\n"
+            "addiu $sp, $sp, -32\n"
             "sw $ra, 28($sp)\n"
             "move $a3, $a2\n"
             "move $a2, $a1\n"
             "move $a1, $a0\n"
             "jal %0\n"
+            " nop\n"
             "lw $ra, 28($sp)\n"
             "addiu $sp, $sp, 32\n"
-            "jr $ra" : : "i"(volume_after));
+            "jr $ra\n"
+            " nop\n"
+            ".set reorder" : : "i"(volume_after));
 }

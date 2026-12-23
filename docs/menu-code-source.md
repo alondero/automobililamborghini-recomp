@@ -66,7 +66,7 @@ fade delay counts is in the state machine, not here.
 - Rounds of the edited championship count from 1. The editor allows 3 to 12 rounds, and its buttons fade when a limit is reached. The default is six rounds of six laps.
 - A record page flashes the row that was just filed for 180 updates.
 - When the first player's time trial makes the page, the second player's time is not filed. This is what the original does.
-- `func_8003E704`, the two players button, was missing from the generated function table before this source existed. The ROM reaches it only through a menu item, so the port had no body to call. The effect in the game was not measured.
+- `func_8003E704`, the two players button, was missing from the generated function table before this source existed. The ROM reaches it only through a menu item, so the port had no body to call. The port then stopped with "Failed to find function at 0x8003DB04" when a player chose two players. With this source the button leads to a two-player race.
 
 Every branch outcome is reached.
 

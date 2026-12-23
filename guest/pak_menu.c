@@ -62,7 +62,7 @@ typedef struct {
 _Static_assert(sizeof(SaveFile) == 1792, "save file size");
 #define loaded (*(SaveFile *)0x800a3a60u)
 #define records (*(SaveFile *)0x800a4160u)
-#define save_title ((const u8 *)0x80089b20u)        /* "LAMBORGHINI" */
+#define save_title ((const u8 *)0x80089b20u)        /* "TITUS LAM64" */
 #define summed U16_AT(0x80098696u)
 #define SAVE_NAME U32_AT(0x80088db0u)
 #define SAVE_EXTENSION U32_AT(0x80088db4u)
