@@ -9,7 +9,6 @@
  * Evidence and contracts: docs/race-setup-source.md. */
 
 /* Rules chosen in the menus; four rounds for a championship. */
-#define chosen_difficulty S16_AT(0x800ce7a4u)
 #define chosen_manual_gearbox S16S(0x800ce7f8u)
 #define CHANNEL_ENTRIES 17                      /* the port's 16 cars, 1-based */
 

@@ -316,6 +316,11 @@ nothing modelled in between (distant track pieces "float in the sky"), and scene
 sub-DLs appear from angles their PVS rows deliberately excluded. The forward-cone
 tests can't help — they are view culling, not occlusion.
 
+**Now:** the guest builder asks `lambo_no_lod_radius` for this value once per walk, and
+nothing writes the table any more. See
+[scene builder source](scene-builder-source.md#host-seams). The text below and in §8
+describes the hook that came before it.
+
 So the §8 radius rewrite is now a dial instead of a switch: `lambo_no_lod_draw_distance`
 writes `authored_radius x draw_distance` per frame, where the authored `float[6][5]`
 values are a compiled-in copy of the ROM table (extracted from the .z64 at `0x89BD0`

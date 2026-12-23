@@ -24,7 +24,11 @@ int32_t lambo_no_lod_car_distance(int32_t distance) {
     note(5, static_cast<uint32_t>(distance));
     return static_cast<int32_t>(answer);
 }
-void lambo_no_lod_draw_distance(uint8_t*) { note(6); }
+float lambo_no_lod_radius(float authored, int circuit, int players) {
+    note(6, static_cast<uint32_t>(circuit), static_cast<uint32_t>(players));
+    return authored * 2.0f;
+}
+unsigned long long lambo_camera_view_cone_cos_bits(uint8_t* rdram) { note(15, rdram == memory); return 0x3fec5a1cac083127ull; }
 uint32_t lambo_no_lod_scenery_guard(uint8_t*, uint32_t authored) { note(7, authored); return answer; }
 uint32_t lambo_no_lod_pvs_entry(uint8_t*, uint32_t authored, uint32_t slot) { note(8, authored, slot); return answer; }
 uint32_t lambo_no_lod_pvs_more(uint8_t*, uint32_t authored, uint32_t next) { note(9, authored, next); return answer; }
@@ -65,7 +69,6 @@ int main() {
         check(lambo_scene_object_begin, {3, 0xffc0u, 0, 0}, false) &&
         check(lambo_scene_object_end, {4, 0, 0, 0}, false) &&
         check(lambo_scene_object_distance, {5, a0, 0, 0}, true) &&
-        check(lambo_scene_visibility_begin, {6, 0, 0, 0}, false) &&
         check(lambo_scene_scenery, {7, a0, 0, 0}, true) &&
         check(lambo_scene_row_entry, {8, a0, a1, 0}, true) &&
         check(lambo_scene_row_more, {9, a0, a1, 0}, true) &&
@@ -75,5 +78,17 @@ int main() {
         check(lambo_scene_near_row, {13, 0, 0, 0}, true) &&
         check(lambo_scene_row_residual, {14, a0, a1, 0}, true);
     if (!ok) return EXIT_FAILURE;
+
+    // o32: a leading float in f12 leaves a1 and a2 for the integers after it.
+    recomp_context view{};
+    view.f12.fl = 35000.0f;
+    view.r5 = 4;
+    view.r6 = 1;
+    calls.clear();
+    lambo_scene_radius(memory, &view);
+    if (calls != std::vector<Call>{{6, 4, 1, 0}} || view.f0.fl != 70000.0f) return EXIT_FAILURE;
+    calls.clear();
+    lambo_scene_cone(memory, &view);
+    if (calls != std::vector<Call>{{15, 1, 0, 0}} || view.f0.u64 != 0x3fec5a1cac083127ull) return EXIT_FAILURE;
     std::cout << "PASS scene builder guest-call o32 ABI\n";
 }

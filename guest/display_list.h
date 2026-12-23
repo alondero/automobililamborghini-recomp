@@ -51,8 +51,4 @@ static inline void load_palette(u32 palette, u32 address) {
 void func_80075278(u32 matrix, f32 x, f32 y, f32 z);                    /* translation */
 void func_80076024(u32 matrix, f32 degrees, f32 x, f32 y, f32 z);       /* rotation */
 
-/* Host seams around the display list of one emitter, named by its USA entry. */
-void lambo_emitter_begin(u32 entry);
-void lambo_emitter_end(u32 entry);
-
 #endif

@@ -1,5 +1,4 @@
 #include "display_list.h"
-#include "race_seam.h"
 
 /* Recovered USA sky, func_800102D8, runtime 0x8000F6D8..0x800102D4
  * (ROM 0x102D8..0x10ED4). Drawn before the world, once a view: three tiles wide
@@ -26,8 +25,6 @@
 #define SKY_STATE_LIST 0x8011f418u
 #define TILE_VERTICES 0x8011f450u
 #define MIRRORED_VERTICES 0x8011f5d0u
-
-void lambo_race_seam(s32 request);
 
 static void place_sky(void) {
     sky_heading = 360.0f - func_80037F5C(camera_forward_z[viewport], camera_forward_x[viewport]);

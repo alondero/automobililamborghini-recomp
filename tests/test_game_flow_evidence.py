@@ -79,7 +79,7 @@ class ReplacementWiringTests(unittest.TestCase):
         # own order is tested by tests/test_frame_seams.cpp.
         source = text("guest/game_states.c")
         body = source[source.index(f"void {DISPATCHER}(void)"):]
-        order = [body.index(call) for call in ("lambo_frame_begin()", "step_state()", "lambo_frame_end()")]
+        order = [body.index(call) for call in ("lambo_frame_begin()", "lambo_frame_run()", "step_state()", "lambo_frame_end()")]
         self.assertEqual(order, sorted(order))
 
     def test_guest_build_and_manual_calls_are_registered(self):

@@ -205,6 +205,7 @@ Every guest source uses one set of types, records and names:
 | [race_records.h](../guest/race_records.h) | `Vehicle`, `Racer`, `Part` and `Engine`, with size and offset assertions |
 | [guest_globals.h](../guest/guest_globals.h) | Globals and services that more than one source uses, and the bounds of the [expanded race tables](race-fields.md) |
 | [race_world.h](../guest/race_world.h) | Track records, race times and race services |
+| `host_settings.h`, `host_presentation.h`, `host_lifecycle.h` | [Every call to the port](guest-host-seams.md) |
 
 - **One name for each global.** An address that two sources use is bound in
   `guest_globals.h` only. A global that one source uses stays in that source.
@@ -229,7 +230,9 @@ changed for `game_flow`, `hud_dispatch`, `menu_input`, `menu_items`,
 with their previous build in an emulator, on generated RAM states with every
 service stubbed, and no difference was found. That covers most of each body but
 not all of it: least in `scene_builder` and `menu_screens`, at about three fifths of
-the basic blocks. Run the ROM parity tests for these twelve before a release.
+the basic blocks. Run the ROM parity tests for these twelve before a release,
+and for `game_states` and `sun_flare`, which later took over the race launch and the
+flare's wide-screen bracket. The same comparison found no difference in those two.
 
 ## Applying the same interface to another static-recompilation project
 

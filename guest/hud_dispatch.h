@@ -41,11 +41,4 @@ void func_80059564(s32 a, s32 x, s32 y, s32 d, f32 e);
 void func_80059C2C(s32 player, s32 b, f32 scale, s32 x, s32 y);
 void func_800717E0(s32 player);
 
-/* Host seams. lambo_hud_anchor passes one enum hud_anchor request; the host
- * may append extended display-list commands through the shared cursor.
- * lambo_hud_blue_bar_removed returns nonzero when the decorative strip is
- * disabled. Neither receives a guest pointer. */
-void lambo_hud_anchor(s32 request);
-s32 lambo_hud_blue_bar_removed(void);
-
 #endif

@@ -44,7 +44,6 @@ _Static_assert(__builtin_offsetof(TaskMessage, reply) == 0x54, "reply");
 
 void func_80075A60(u32 address, s32 size);      /* write back the data cache */
 s32 osSendMesg_recomp(u32 queue, u32 message, s32 wait);
-void lambo_task_publish(u32 task);              /* host seam, before the send */
 
 #define slot (TASK_SLOTS + (u32)((s32)task_index * TASK_STRIDE))
 

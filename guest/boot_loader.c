@@ -99,12 +99,6 @@ void func_8006A910(void);
 void func_80073DD0(s32 black);
 void func_800028D0(void);
 
-void lambo_mod_boot(void);
-void lambo_pads_read(void);
-void lambo_main_loop_wait(void);
-s32 lambo_is_countdown_frozen(void);
-s32 lambo_is_race_clock_frozen(void);
-
 static void draw_command(u32 first, u32 second) {
     u32 *const command = (u32 *)display_list_cursor;
     display_list_cursor = (u32)(command + 2);

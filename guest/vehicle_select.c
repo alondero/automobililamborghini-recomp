@@ -11,7 +11,6 @@ _Static_assert(sizeof(VehicleDescriptor) == 24, "USA model descriptor stride");
 
 extern s16 selection_availability[8];
 extern VehicleDescriptor selection_descriptors[24];
-extern int lambo_get_extra_vehicles(void);
 
 /* Each original check loads availability before sampling the cheat. Keep the
  * query inside the loop so live toggles retain the old per-check semantics.

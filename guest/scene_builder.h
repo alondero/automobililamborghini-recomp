@@ -114,21 +114,4 @@ void func_80045BDC(u32, u32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
 void func_80075278(SceneMatrix *out, f32 x, f32 y, f32 z);
 void func_80076024(SceneMatrix *out, f32 degrees, f32 x, f32 y, f32 z);
 
-/* Host seams, one per former generated hook site. Each call is synchronous
- * on the game thread at the position documented in the source page. */
-void lambo_scene_begin(void);
-void lambo_scene_end(void);
-void lambo_scene_object_begin(u32 object);
-void lambo_scene_object_end(void);
-s32 lambo_scene_object_distance(s32 distance);
-void lambo_scene_visibility_begin(void);
-void lambo_scene_road(u32 segment);
-u32 lambo_scene_scenery(u32 authored);
-s32 lambo_scene_row_entry(s32 authored, s32 slot);
-u32 lambo_scene_row_more(u32 authored, s32 next_slot);
-s32 lambo_scene_row_residual(u32 segment, u32 axis);
-u32 lambo_scene_near_row(void);
-u32 lambo_scene_drawn_slot(u32 count);
-void lambo_scene_spray(u32 object);
-
 #endif

@@ -1,15 +1,13 @@
 #include "native_options.h"
 #include "option_ids.h"
 
+#ifndef LAMBO_GUEST_VANILLA
 /* Port settings on the game's own OPTIONS screens. This file only lays out the
  * ROM's item records and calls the ROM's panel, plate, arrow and font routines.
  * The host owns every value; see docs/native-options-menu.md.
  *
  * Guest patch data is not in a save state. Nothing here may hold state: every
  * record below is rebuilt from the host and menu_state before each use. */
-extern s32 lambo_option_value(s32 option);
-extern s32 lambo_option_available(s32 option);
-extern void lambo_option_step(s32 option, s32 direction);
 extern void func_800454DC(const void *image, s32 x, s32 y, s32 unknown_3,
                           s32 unknown_4, s32 width, s32 height, s32 unknown_7);
 extern void func_800486D8(void); /* panel frame and title */
@@ -301,3 +299,4 @@ s32 native_options_frame(void) {
     func_80042270();
     return 1;
 }
+#endif

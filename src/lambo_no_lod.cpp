@@ -19,8 +19,6 @@
 #include "lambo_config.h"
 #include "lambo_no_lod_policy.h"
 
-extern "C" unsigned long long lambo_camera_view_cone_cos_bits(uint8_t* rdram);
-
 extern "C" uint32_t lambo_no_lod_scenery_guard(uint8_t* rdram, uint32_t at) {
     (void)rdram;
     return lambo::config::no_lod() ? 1u : at;
@@ -31,15 +29,17 @@ extern "C" uint32_t lambo_no_lod_scenery_guard(uint8_t* rdram, uint32_t at) {
 // from a float[6][5] table at 0x80088FD0 (coarse test 0x8000D370, fine 16-sub-point
 // test 0x8000D568). The radii are N64 fill-rate budgets -- the city circuits are
 // authored shortest (35000 vs 55000 on circuit 1), so whole blocks pop in at the
-// radius edge. Hooked per frame on the world-draw path (0x8000CD3C, before the first
-// table read) rather than once at load because a savestate restore brings the ROM
-// values back. The radii are scaled by the draw_distance config (0 = unlimited) from
-// a compiled-in copy of the authored table: the live table can't be trusted as the
-// baseline because this hook rewrites it every frame and a savestate captured while
-// it ran would restore the rewritten values. The half-plane tests and the
-// per-frame visibility walk still decide what is drawn; the forward-cone constant
-// is rewritten in this hook so it tracks camera_fov_add (see the cone block below).
-extern "C" void lambo_no_lod_draw_distance(uint8_t* rdram) {
+// radius edge. guest/scene_builder.c asks here once per walk and keeps the answer, so
+// the table in guest memory stays as the ROM has it. The half-plane tests and the
+// per-frame visibility walk still decide what is drawn.
+//
+// The scale applies to a compiled-in copy of the authored table and not to the value
+// the guest read: versions of the port that rewrote the table left the scaled values in
+// their save states, and those states still load.
+//
+// The view cone beside the radius is not an LOD reduction. It follows the field of
+// view, also with this feature off, so src/lambo_camera.cpp owns it.
+extern "C" float lambo_no_lod_radius(float authored, int circuit, int players) {
     // ROM copy of the float[6][5] at 0x80088FD0 ([circuit][player-count column]),
     // extracted from the .z64 at 0x89BD0 (= vram - 0x80000000 + 0xC00).
     // Basics: index 0-2 (1P radii 55000/50000/40000), pros 3-5 (45000/35000/35000).
@@ -54,48 +54,14 @@ extern "C" void lambo_no_lod_draw_distance(uint8_t* rdram) {
         {35000.0f, 35000.0f, 27500.0f, 25000.0f, 25000.0f},  // circuit 5 (pro 2, city)
         {35000.0f, 35000.0f, 27500.0f, 25000.0f, 25000.0f},  // circuit 6 (pro 3)
     };
-    constexpr uint32_t kTableAddr = 0x80088FD0u;
     constexpr float kUnlimited = 1e9f;  // beyond any on-track distance
-    const bool enabled = lambo::config::no_lod();
-    for (int c = 0; c < 6; c++) {
-        // This hook runs every frame, so switching the enhancement off must also
-        // put the ROM-authored radii back. An early return would leave the most
-        // recently expanded table live until the next track load.
-        const double scale = enabled ? lambo::config::draw_distance(c) : 1.0;
-        for (int p = 0; p < 5; p++) {
-            float r = scale <= 0.0 ? kUnlimited : (float)(kAuthored[c][p] * scale);
-            if (r > kUnlimited) r = kUnlimited;
-            int32_t bits;
-            std::memcpy(&bits, &r, sizeof(bits));
-            MEM_W((c * 5 + p) * 4, (gpr)(int32_t)kTableAddr) = bits;
-        }
-    }
-
-    // Forward-view-cone rewrite (the FOV-boost pop-in axis): both cull paths above
-    // are AND-ed with a forward-cone cosine stored as a ROM double at 0x8008D8C0
-    // (coarse, read at 0x8000D38C) and 0x8008D8C8 (fine sub-point test, read at
-    // 0x8000D588) -- authored 0.886, a ~27.6-degree half-angle matched to the N64
-    // frustum. These two loads are the constants' only readers in the ROM. With
-    // camera_fov_add the rendered frustum widens past the cone, so peripheral
-    // segments stay culled until they cross the authored boundary -- visible
-    // pop-in at the screen edges regardless of draw distance. The bits are
-    // computed from each guPerspective call's authored/adjusted FOV pair
-    // (lambo_camera.cpp) and rewritten here per frame, same savestate rationale
-    // as the radii: a restore brings the ROM doubles back.
-    //
-    // Deliberately NOT gated on no_lod(): the cone is an FOV-frustum coupling,
-    // not an LOD reduction -- it must track camera_fov_add even for users who
-    // keep the ROM's authored radii and PVS rows. At camera_fov_add == 0 the
-    // stored bits are the exact ROM double, so this is a byte-stable no-op then.
-    {
-        const unsigned long long dbits = lambo_camera_view_cone_cos_bits(rdram);
-        const int32_t hi = (int32_t)(uint32_t)(dbits >> 32);
-        const int32_t lo = (int32_t)(uint32_t)dbits;
-        MEM_W(0, (gpr)(int32_t)0x8008D8C0u) = hi;
-        MEM_W(4, (gpr)(int32_t)0x8008D8C0u) = lo;
-        MEM_W(0, (gpr)(int32_t)0x8008D8C8u) = hi;
-        MEM_W(4, (gpr)(int32_t)0x8008D8C8u) = lo;
-    }
+    if (circuit < 0 || circuit >= 6 || players < 0 || players >= 5) return authored;
+    const float radius = kAuthored[circuit][players];
+    if (!lambo::config::no_lod()) return radius;
+    const double scale = lambo::config::draw_distance(circuit);
+    if (scale <= 0.0) return kUnlimited;
+    const float scaled = static_cast<float>(radius * scale);
+    return scaled > kUnlimited ? kUnlimited : scaled;
 }
 
 // Full-track draw (the last pop-in axis): even with the radii lifted, the builder only

@@ -113,13 +113,4 @@ void func_8005AC84(s32 vehicle);
 void func_800671F8(s32 voice, s32 bank, f32 pitch, s32 volume, s32 priority);
 void func_80067328(s32 voice, s32 echo);
 
-/* Host seams, src/lambo_race_seams.cpp. Meaning and order:
- * docs/race-core-source.md. */
-void lambo_race_seam(s32 request);
-f32 lambo_race_camera_distance(f32 authored);
-f32 lambo_race_camera_height(f32 authored);
-s32 lambo_race_grid_slot(s32 entrant, s32 authored);
-s32 lambo_scene_row_residual(u32 row_address, u32 axis);
-s32 lambo_race_roster(void);    /* nonzero when the host filled the roster */
-
 #endif

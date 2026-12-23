@@ -6,9 +6,11 @@
 #include "lambo_main_loop_idle.h"
 #include "lambo_replay_runtime.h"
 #include "lambo_reset.h"
+#include "../guest/launch_request.h"
 
 extern "C" {
-void lambo_warp_tick(uint8_t* rdram, recomp_context* ctx);
+int lambo_warp_option(int option);
+int lambo_warp_tick(uint8_t* rdram);
 void lambo_savestate_tick(uint8_t* rdram, recomp_context* ctx);
 void lambo_car_trace_tick(uint8_t* rdram, recomp_context* ctx);
 void lambo_camera_sequence_probe(uint8_t* rdram);
@@ -16,32 +18,28 @@ void lambo_mod_frame(uint8_t* rdram, recomp_context* ctx);
 void lambo_car_card_draw(uint8_t* rdram);
 }
 
-namespace {
-constexpr int kLoadRace = 7;
-int16_t half(uint8_t* rdram, uint32_t address) { return MEM_H(0, static_cast<gpr>(static_cast<int32_t>(address))); }
-
-// State 7 replaces the menu's assets while up to two of its frames may still be
-// queued for drawing. The main loop must keep receiving their completion
-// messages, so the update is skipped, not blocked. docs/sky-panorama.md.
-bool must_wait_for_menu_frames(uint8_t* rdram) {
-    return half(rdram, 0x800ce6acu) == kLoadRace && half(rdram, 0x80098270u) > 0;
-}
-} // namespace
-
-// Nonzero in v0 to skip this update. A warp may choose state 7, so the wait is
-// checked after it. A save state is taken or loaded only for an update that runs.
+// An enum frame_order in v0. The guest starts a requested race and checks for
+// queued menu frames before it goes on to lambo_frame_run().
 extern "C" void lambo_frame_begin(uint8_t* rdram, recomp_context* ctx) {
     recomp_context host = *ctx;
-    ctx->r2 = 1;
+    ctx->r2 = FRAME_SKIP;
     if (lambo_reset_tick(rdram, &host)) return;
-    lambo_warp_tick(rdram, &host);
-    if (must_wait_for_menu_frames(rdram)) return;
+    ctx->r2 = lambo_warp_tick(rdram) ? FRAME_LAUNCH : FRAME_RUN;
+}
+
+// One enum launch_option in a0, its value in v0.
+extern "C" void lambo_launch_option(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(lambo_warp_option(static_cast<int32_t>(ctx->r4)));
+}
+
+// The update will run. A save state taken or loaded here is of a whole update.
+extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
+    recomp_context host = *ctx;
     lambo_savestate_tick(rdram, &host);
     lambo_replay_dispatch_begin(rdram);
     lambo_car_trace_tick(rdram, &host);
     lambo_camera_sequence_probe(rdram);
     lambo_mod_frame(rdram, &host);
-    ctx->r2 = 0;
 }
 
 extern "C" void lambo_car_card(uint8_t* rdram, recomp_context*) { lambo_car_card_draw(rdram); }

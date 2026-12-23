@@ -2,6 +2,9 @@
 #define LAMBO_GUEST_GLOBALS_H
 
 #include "race_records.h"
+#include "host_lifecycle.h"
+#include "host_presentation.h"
+#include "host_settings.h"
 
 /* USA globals and services that more than one guest source uses. Each address
  * has one name, and it is bound here only: tests/test_guest_globals.py fails on
@@ -140,6 +143,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define computer_models S16S(0x80901000u)
 
 /* Choices for each championship round. */
+#define chosen_difficulty S16_AT(0x800ce7a4u)   /* 0 novice, 1 expert */
 #define chosen_circuit S16S(0x800ce6c0u)
 #define chosen_laps S16S(0x800ce6e0u)
 #define chosen_reversed S16S(0x800ce700u)

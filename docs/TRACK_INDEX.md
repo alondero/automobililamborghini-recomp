@@ -4,7 +4,7 @@ Status: reference mapping from the ROM and menu captures. Keep this table
 aligned with the source warp table and menu labels.
 
 The ROM has **no track-name strings**; the menu shows "CIRCUIT 1" through "CIRCUIT 6"
-with a numbered map preview (`src/lambo_warp.c:51-55`). So the only labels on disk
+with a numbered map preview (`lambo_scene_table` in `src/lambo_warp.c`). So the only labels on disk
 are the integer index. This file maps each index to its navigation hotkey and the
 only organic category the user can read off the menu: **basic** (1-3) vs **pro**
 (4-6).
@@ -36,7 +36,7 @@ of the global multiplier so the city exactly hits N64.)
 ## Hotkeys / env var
 
 - **Ctrl+Shift+1–6** (dev-warp): jump straight to that circuit as a 1-player single race, 3 laps,
-  car 0. Active in any warpable state (3–8 except 7) — see `src/lambo_warp.c:68-72`.
+  car 0. Active in any warpable state (3–8 except 7) — see `warpable()` in `src/lambo_warp.c`.
 - **`LAMBO_WARP=N`** (env, 1-based): same launch-once warp. Use `LAMBO_WARP=5` to land
   on the city track from a cold boot.
 

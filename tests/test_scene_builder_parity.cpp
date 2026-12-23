@@ -204,7 +204,13 @@ void lambo_scene_object_end(uint8_t* rdram, recomp_context*) { seam_object_end(r
 void lambo_scene_object_distance(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = result(static_cast<uint32_t>(seam_object_distance(rdram, static_cast<int32_t>(ctx->r4))));
 }
-void lambo_scene_visibility_begin(uint8_t* rdram, recomp_context*) { seam_visibility_begin(rdram); }
+// The oracle's hook rewrites the tables that the original code then reads. The guest
+// source asks for the values instead. Rewriting here too keeps the RAM comparable.
+void lambo_scene_radius(uint8_t* rdram, recomp_context* ctx) {
+    seam_visibility_begin(rdram);
+    ctx->f0.u32l = read_word(rdram, 0x80088fd0u + arg(ctx->r5) * 20 + arg(ctx->r6) * 4);
+}
+void lambo_scene_cone(uint8_t*, recomp_context* ctx) { ctx->f0.d = seams.no_lod ? 0.75 : 0.886; }
 void lambo_scene_road(uint8_t* rdram, recomp_context* ctx) { seam_road(rdram, arg(ctx->r4)); }
 void lambo_scene_scenery(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = result(seam_scenery(rdram, arg(ctx->r4))); }
 void lambo_scene_row_entry(uint8_t* rdram, recomp_context* ctx) {

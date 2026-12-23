@@ -61,7 +61,6 @@ extern volatile s16 menu_back_enabled[];
 #define selecting_player viewport      /* 1 to 4 */
 extern volatile s16 menu_velocity_x, menu_velocity_y;
 extern volatile u8 menu_names[];
-extern double lambo_get_menu_stick_sensitivity(void);
 extern void func_8003CD84(void);
 void func_800427D4(void);
 

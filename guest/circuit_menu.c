@@ -15,8 +15,6 @@ void func_800751E4(u32 matrix, f32 x, f32 y, f32 z);                    /* scale
 
 /* Imported courses follow the cartridge's circuits in the selector. The host
  * moves its own selection, and sets the circuit that the step below ends on. */
-void lambo_course_step(s32 step);
-void lambo_wdc_draw_name(s32 circuit);
 
 __attribute__((section(".recomp_patch")))
 void func_8003E998(void) {

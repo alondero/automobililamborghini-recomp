@@ -1,5 +1,5 @@
 #include "display_list.h"
-#include "race_seam.h"
+#include "extended_gbi.h"
 
 /* Recovered USA lens flare, func_80036854, runtime 0x80035C54..0x80036B80
  * (ROM 0x36854..0x37780). Drawn after the world in a one-player race: a row of
@@ -39,9 +39,6 @@
 #define SKY_BOTTOM 120
 #define BRIGHT 216
 #define picture ((const u8 *)U32_AT(0x800c6c20u + (u32)((s32)task_index * 0x7a50)))   /* 32 bits a pixel */
-
-void lambo_race_seam(s32 request);
-s32 lambo_is_sun_hidden(void);
 
 static void place_on_line(f32 distance, f64 middle_y) {
     ghost_y = distance;
@@ -128,13 +125,13 @@ void func_80036854(void) {
     set_palette_mode(0);
     set_render_mode(0x00504340u);
     draw_command(0xfc1197ffu, 0xfffffe38u);
-    lambo_race_seam(RACE_SEAM_FLARE_BEGIN);
+    set_rect_aspect(RECT_ASPECT_STRETCH);       /* the ghosts follow the sun across a wide screen */
     counter = 0;
     do {
         draw_ghost();
         ++counter;
     } while (counter < GHOSTS);
-    lambo_race_seam(RACE_SEAM_FLARE_END);
+    set_rect_aspect(RECT_ASPECT_AUTO);
     pipe_sync();
     draw_command(0xba001301u, 0x00080000u);     /* perspective */
 }

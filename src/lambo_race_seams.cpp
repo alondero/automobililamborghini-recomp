@@ -11,8 +11,6 @@ extern "C" {
 unsigned int lambo_camera_height_bits(unsigned int authored_bits, uint8_t* rdram);
 unsigned int lambo_camera_scale_bits(unsigned int authored_bits, uint8_t* rdram);
 void lambo_field_count(uint8_t* rdram);
-void lambo_flare_ws_aspect_reset(uint8_t* rdram);
-void lambo_flare_ws_aspect_stretch(uint8_t* rdram);
 void lambo_field_grid_begin(uint8_t* rdram);
 void lambo_field_grid_end(uint8_t* rdram);
 void lambo_field_prepare(uint8_t* rdram);
@@ -43,8 +41,6 @@ extern "C" void lambo_race_seam(uint8_t* rdram, recomp_context* ctx) {
     case RACE_SEAM_GRID_END: lambo_field_grid_end(rdram); break;
     case RACE_SEAM_CAMERA_DONE: lambo_rt_probe_sun_art(rdram); break;
     case RACE_SEAM_SCENE_RESET: lambo_mod_scene_reset(rdram, ctx); break;
-    case RACE_SEAM_FLARE_BEGIN: lambo_flare_ws_aspect_stretch(rdram); break;
-    case RACE_SEAM_FLARE_END: lambo_flare_ws_aspect_reset(rdram); break;
     case RACE_SEAM_SKY_BEGIN: lambo_sky_panorama_start(rdram); break;
     case RACE_SEAM_SKY_END: lambo_sky_extend_panorama(rdram); break;
     default: break;

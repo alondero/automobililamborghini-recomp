@@ -50,6 +50,4 @@ void func_80028250(void);
 void func_80029DCC(void);
 void func_8002A070(void);
 void func_8002D37C(void);
-u32 lambo_vehicle_input(u32 port, u32 kind);
-void lambo_vehicle_observe(u32 kind, s32 authored, u32 snapshot);
 #endif

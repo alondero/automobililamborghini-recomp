@@ -26,7 +26,6 @@ _Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
 #define second_place corner_b
 
 void func_80050274(void);                   /* leave the results */
-void lambo_name_save(void);                 /* host seam */
 
 /* The Done button of name entry: the next player's name, then a warning when a
  * connected controller has no accessory, then back. */

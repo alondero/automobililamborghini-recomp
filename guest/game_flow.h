@@ -91,11 +91,4 @@ void func_8006A8B4(s32 port, s32 intensity);
 void func_80071148(f32 x, f32 y, f32 z, f32 turn_sine, f32 turn_cosine, s32 view);
 void func_80075500(u32 matrix, u32 perspective, f32 fov, f32 aspect, f32 near, f32 far, f32 scale);
 
-/* Host seams. lambo_flow_seam passes one enum flow_seam request. The two
- * queries return the value to use in place of the authored one. No seam
- * receives a guest pointer. */
-void lambo_flow_seam(s32 request);
-f32 lambo_flow_fov(f32 authored);
-s32 lambo_flow_sky_visible(s32 authored);
-
 #endif

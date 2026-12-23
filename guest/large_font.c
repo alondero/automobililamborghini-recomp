@@ -25,7 +25,6 @@
 
 /* The game has no large 0, 7, 8 or 9. The host makes them from the small font
  * and returns their address; for the other digits it returns the one given. */
-u32 lambo_get_digit_texture(s32 digit, u32 address);
 
 typedef struct {
     const u8 *text;

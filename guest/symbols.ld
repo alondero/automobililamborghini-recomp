@@ -53,7 +53,7 @@ lambo_scene_end = 0x8F00001C;
 lambo_scene_object_begin = 0x8F000020;
 lambo_scene_object_end = 0x8F000024;
 lambo_scene_object_distance = 0x8F000028;
-lambo_scene_visibility_begin = 0x8F00002C;
+lambo_scene_radius = 0x8F00002C;
 lambo_scene_road = 0x8F000030;
 lambo_scene_scenery = 0x8F000034;
 lambo_scene_row_entry = 0x8F000038;
@@ -139,3 +139,8 @@ osAiSetFrequency_recomp = 0x8F000120;
 osAiSetNextBuffer_recomp = 0x8F000124;
 osAiGetLength_recomp = 0x8F000128;
 osSetTimer_recomp = 0x8F00012C;
+
+/* Added later; docs/guest-host-seams.md lists every seam. */
+lambo_scene_cone = 0x8F000130;
+lambo_launch_option = 0x8F000134;
+lambo_frame_run = 0x8F000138;

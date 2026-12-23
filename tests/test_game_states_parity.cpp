@@ -1,5 +1,6 @@
 // USA game state machine parity against its generated ROM oracle.
 #include "race_core_parity.h"
+#include "../guest/launch_request.h"
 using namespace parity;
 
 PARITY_BODY(func_800028D0);
@@ -45,16 +46,19 @@ void lambo_car_card_draw(uint8_t* rdram) {
     word(rdram, 0x800a39cc, static_cast<uint32_t>(MEM_W(0, address(0x800a39cc))) + 0x40);     // it draws
 }
 void lambo_car_card(uint8_t* rdram, recomp_context*) { lambo_car_card_draw(rdram); }
-void lambo_frame_begin(uint8_t* rdram, recomp_context* ctx) {
+void lambo_frame_begin(uint8_t*, recomp_context* ctx) { ctx->r2 = skip ? FRAME_SKIP : FRAME_RUN; }
+void lambo_launch_option(uint8_t*, recomp_context*) { std::abort(); }      // never without a launch
+void func_80008ECC(uint8_t*, recomp_context*) { std::abort(); }
+void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     // A loaded save state replaces the whole stack, this body's frame included.
     if (overwrite_stack)
         for (uint32_t at = low(ctx->r29) - 0x200; at < kGuestStack + 0x20; at += 4) word(rdram, at, 0xdeadbeefu);
-    ctx->r2 = skip;
 }
 void lambo_frame_end(uint8_t* rdram, recomp_context*) { (void)rdram; }
 }
 
 static std::vector<uint32_t> update(uint8_t* rdram, Random& random, unsigned index) {
+    half(rdram, 0x80098270u, 0);        // no queued frame: the port waits for them, the original does not
     half(rdram, kState, index % 19 < 18 ? static_cast<int>(index % 19) : random.between(-32768, 32767));
     word(rdram, 0x800a39cc, 0x80400000u + random.below(64) * 8);
     half(rdram, kSong, random.between(0, 1));
@@ -89,7 +93,7 @@ static bool host_can_replace_the_stack(const std::vector<uint8_t>& base) {
         bool same = low(ctx.r29) == kGuestStack && calls.empty() == skipped;
         for (size_t i = 0; i < 9; ++i) same &= *kept[i] == 0x1000 + i;
         if (!same) {
-            std::cerr << "the game update depends on its stack frame across lambo_frame_begin()\n";
+            std::cerr << "the game update depends on its stack frame across lambo_frame_run()\n";
             return false;
         }
     }

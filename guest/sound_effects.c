@@ -31,8 +31,6 @@ void func_800673A0(s32 sound);
 /* The port can make the engine sounds itself. It is told of every request the
  * cartridge accepts, and answers nonzero when the cartridge must stay silent. */
 enum { ENGINE_START, ENGINE_CHANGE, ENGINE_STOP, ENGINE_START_LATER };
-s32 lambo_engine_sound(s32 request, s32 sound, f32 pitch, s32 volume, s32 pan, s32 fields, s32 delay);
-void lambo_engine_sound_reset(void);
 
 static s32 select_sound(s32 sound) {
     if (sound_slot(sound) == NO_SLOT) return 0;

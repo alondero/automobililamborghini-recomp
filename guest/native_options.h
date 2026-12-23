@@ -9,9 +9,18 @@ enum { NATIVE_SCREEN_OPTIONS = 4, NATIVE_SCREEN_FIRST = 32, NATIVE_SCREEN_COUNT 
 static inline int native_options_screen(s32 screen) {
     return screen >= NATIVE_SCREEN_FIRST && screen < NATIVE_SCREEN_FIRST + NATIVE_SCREEN_COUNT;
 }
+#ifdef LAMBO_GUEST_VANILLA
+/* The original screens only. */
+static inline MenuItem *native_options_items(s32 screen) { return 0; }
+static inline s32 native_options_word(s32 word) { return word; }
+static inline void native_options_release_words(void) {}
+static inline s32 native_options_adjust(s32 direction) { return 0; }
+static inline s32 native_options_frame(void) { return 0; }
+#else
 MenuItem *native_options_items(s32 screen);
 s32 native_options_word(s32 word);
 void native_options_release_words(void);
 s32 native_options_adjust(s32 direction);
 s32 native_options_frame(void);
+#endif
 #endif

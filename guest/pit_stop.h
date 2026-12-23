@@ -42,7 +42,4 @@ void func_800673A0(s32 sound);
 s32 func_80067428(s32 sound);
 void func_8006B320(u8 slot);
 
-/* Host setting query. No game state or guest pointer crosses this interface. */
-s32 lambo_get_automatic_pit_stops(void);
-
 #endif

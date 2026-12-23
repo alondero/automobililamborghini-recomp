@@ -61,7 +61,4 @@ _Static_assert(__builtin_offsetof(PathPoint, direction_x) == 0x14, "direction");
 void func_80029DCC(void);
 void func_8002A070(void);
 
-/* Host seam: the throttle cap of a car that faces the wrong way. */
-u32 lambo_ai_maneuver_cap_query(void);
-
 #endif

@@ -89,6 +89,7 @@ status line before relying on a historical measurement.
 | [2D dispatcher source](hud-dispatch-source.md) | Complete USA per-frame 2D dispatcher replacement, presentation seams and parity fixtures. |
 | [Race frame source](game-flow-source.md) | Complete USA race frame state machine replacement, task order, host seams, parity fixtures and the menu-setup follow-on assessment. |
 | [Main loop and game state source](game-states-source.md) | Complete USA main thread and state dispatcher replacements, host call order, and why a restored save state constrains them. |
+| [Calls from guest source to the port](guest-host-seams.md) | Every host call by purpose, and the vanilla guest build without them. |
 | [Race core source](race-core-source.md) | Shared contract, host seams, oracle method and limits of the race-core and menu-screen replacements. |
 | [Race camera source](race-camera-source.md) | Complete USA race camera replacement: intro, pit, chase and cockpit views. |
 | [Race setup source](race-setup-source.md) | Complete USA race setup replacement: rules, circuit loading, grid and triggers. |

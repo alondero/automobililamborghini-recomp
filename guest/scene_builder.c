@@ -463,7 +463,10 @@ void func_8000A6C0(s16 object) {
                  * the radius and view-cone tests. */
                 if (object_flags & 0x200) {
                     TrackSegment *segment;
-                    lambo_scene_visibility_begin();
+                    /* One answer for the whole walk. */
+                    const f32 radius = lambo_scene_radius(visible_radius(), race_circuit, player_count);
+                    const f64 segment_limit = lambo_scene_cone(segment_cone);
+                    const f64 point_limit = lambo_scene_cone(point_cone);
                     camera_segment = camera_segments[viewport];
                     drawn_segments[drawn_count] = camera_segment;
                     drawn_count += 1;
@@ -505,7 +508,7 @@ void func_8000A6C0(s16 object) {
                             scratch_z = ((f32)(segment->origin_z + lambo_scene_row_residual((u32)segment, 1)) + scratch_z) - view_z;
                             scratch_distance = square_root((scratch_x * scratch_x) + (scratch_z * scratch_z));
                             scratch_facing = ((camera_forward_z[viewport] * scratch_z) + (scratch_x * camera_forward_x[viewport])) / scratch_distance;
-                            if ((scratch_distance < visible_radius()) && (segment_cone < (f64)scratch_facing)) {
+                            if ((scratch_distance < radius) && (segment_limit < (f64)scratch_facing)) {
                                 fourth_index += 1;
                             } else {
                                 /* Fine test: any point inside the cone, or
@@ -519,7 +522,7 @@ void func_8000A6C0(s16 object) {
                                     scratch_z = ((f32)(segment->origin_z + lambo_scene_row_residual((u32)segment, 1)) + (f32)track_vertices[row].z) - view_z;
                                     scratch_distance = square_root((scratch_x * scratch_x) + (scratch_z * scratch_z));
                                     scratch_facing = ((camera_forward_z[viewport] * scratch_z) + (scratch_x * camera_forward_x[viewport])) / scratch_distance;
-                                    if ((scratch_distance < visible_radius()) && (point_cone < (f64)scratch_facing)) {
+                                    if ((scratch_distance < radius) && (point_limit < (f64)scratch_facing)) {
                                         fourth_index += 1;
                                         break;
                                     }

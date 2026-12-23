@@ -10,7 +10,8 @@ void lambo_rt_probe_emitter_end(uint8_t* rdram, uint32_t emitter);
 void lambo_interpolation_object_begin(uint8_t* rdram, uint32_t object);
 void lambo_interpolation_object_end(uint8_t* rdram);
 int32_t lambo_no_lod_car_distance(int32_t distance);
-void lambo_no_lod_draw_distance(uint8_t* rdram);
+unsigned long long lambo_camera_view_cone_cos_bits(uint8_t* rdram);
+float lambo_no_lod_radius(float authored, int circuit, int players);
 uint32_t lambo_no_lod_scenery_guard(uint8_t* rdram, uint32_t authored);
 uint32_t lambo_no_lod_pvs_entry(uint8_t* rdram, uint32_t authored, uint32_t slot);
 uint32_t lambo_no_lod_pvs_more(uint8_t* rdram, uint32_t authored, uint32_t next);
@@ -57,8 +58,15 @@ extern "C" void lambo_scene_object_distance(uint8_t*, recomp_context* ctx) {
     ctx->r2 = word(static_cast<uint32_t>(lambo_no_lod_car_distance(static_cast<int32_t>(ctx->r4))));
 }
 
-extern "C" void lambo_scene_visibility_begin(uint8_t* rdram, recomp_context*) {
-    lambo_no_lod_draw_distance(rdram);
+// Authored radius in f12, circuit in a1 and player count in a2; the radius to use in f0.
+extern "C" void lambo_scene_radius(uint8_t*, recomp_context* ctx) {
+    ctx->f0.fl = lambo_no_lod_radius(ctx->f12.fl, static_cast<int32_t>(ctx->r5), static_cast<int32_t>(ctx->r6));
+}
+
+// The cosine to use in f0. The camera derives it from the same constant that the
+// guest passes in f12, at the field of view that it last set.
+extern "C" void lambo_scene_cone(uint8_t* rdram, recomp_context* ctx) {
+    ctx->f0.u64 = lambo_camera_view_cone_cos_bits(rdram);
 }
 
 extern "C" void lambo_scene_road(uint8_t* rdram, recomp_context* ctx) {

@@ -57,8 +57,6 @@ void func_80011710(void);                       /* empty every object pool */
 s32 func_80013328(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading);
 void func_80054BCC(s32 player);                 /* a player's championship time */
-s32 lambo_get_reverse_tracks(void);             /* host seams */
-void lambo_name_seed(void);
 
 static void panel(s16 left, s16 top, s16 right, s16 bottom) {
     menu_state.left = left;

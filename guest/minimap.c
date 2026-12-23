@@ -33,7 +33,6 @@
 void func_800751E4(u32 matrix, f32 x, f32 y, f32 z);    /* scale */
 
 /* The outline scale of an imported course, 100 for the game's own. */
-s32 lambo_get_map_percent(void);
 
 typedef struct {
     f32 x, y, turn_sine, turn_cosine, zoom;
