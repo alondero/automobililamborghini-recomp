@@ -81,6 +81,11 @@ int main(void)
     hh_interp_step(1); draw(&a, 0); hh_interp_step(1); draw(&b, 1);
     same(drawn.wheel, b.wheel); assert(near(drawn.sky[3][0], 0)); same(drawn.loose, b.loose);
 
+    /* what stands still is drawn exactly as it is, also with the game's fixed-point matrices */
+    for (i = 0; i < 16; i++) a.view[i / 4][i % 4] = floorf(a.view[i / 4][i % 4] * 65536) / 65536 + (i % 4 < 3 ? 3e-5f : 0);
+    hh_interp_step(1); draw(&a, 0); hh_interp_step(1); draw(&a, 1);
+    assert(memcmp(drawn.view, a.view, sizeof(M)) == 0 && memcmp(drawn.body, a.body, sizeof(M)) == 0);
+
     b.cut = 1;
     hh_interp_step(1); draw(&a, 0); hh_interp_step(1); draw(&b, 1);
     same(drawn.body, b.body); same(drawn.sky, b.sky);

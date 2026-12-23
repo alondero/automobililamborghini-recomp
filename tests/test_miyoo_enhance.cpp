@@ -26,6 +26,8 @@ void lambo_no_lod_draw_distance(uint8_t*);
 uint32_t lambo_no_lod_pvs_entry(uint8_t*, uint32_t, uint32_t);
 uint32_t lambo_no_lod_pvs_more(uint8_t*, uint32_t, uint32_t);
 uint32_t lambo_no_lod_seg_list_clamp(uint8_t*, uint32_t);
+extern const uint8_t* hh_rom;
+const uint8_t* hh_rom;
 }
 
 namespace {
@@ -101,6 +103,12 @@ int main() {
     assert(hh_field_setting("17") == 6 && hh_field_setting("8x") == 6 && hh_field_setting("16") == 16);
     assert(hh_drawdist_setting(nullptr) == 1.0f && hh_drawdist_setting("0.5") == 1.0f && hh_drawdist_setting("nan") == 1.0f);
     assert(hh_drawdist_setting("0") == 0.0f && hh_drawdist_setting("1.5") == 1.5f && hh_drawdist_setting("99") == 10.0f);
+
+    // Without a longer distance the desktop writes the ROM's table: that is the cartridge image here.
+    std::vector<uint8_t> rom(0x90000);
+    hh_rom = rom.data();
+    lambo_no_lod_draw_distance(desk);
+    for (uint32_t a = 0x88FD0; a < 0x88FD0 + 120; ++a) rom[a - 0x400 + 0x1000] = desk[a ^ 3];
 
     constexpr uint32_t rows = 0x80210000u, segments = 0x80220000u;
     int longest = 0;

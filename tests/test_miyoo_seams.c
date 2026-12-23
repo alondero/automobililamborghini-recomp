@@ -17,6 +17,8 @@
 #define CURSOR 0x800A39CCu
 static recomp_context ctx;
 static int idles;
+static uint8_t rom[0x90000];
+const uint8_t *hh_rom = rom;
 void hh_lambo_main_loop_idle(void) { idles++; }
 
 static uint32_t call(void (*seam)(uint8_t *, recomp_context *), uint32_t a0, uint32_t a1)
@@ -26,6 +28,7 @@ static uint32_t call(void (*seam)(uint8_t *, recomp_context *), uint32_t a0, uin
     return ctx.r2;
 }
 static void wrf(uint32_t a, float f) { uint32_t u; memcpy(&u, &f, 4); hh_wr32(a, u); }
+static float rdf(uint32_t a) { const uint32_t u = hh_rd32(a); float f; memcpy(&f, &u, 4); return f; }
 static void begin_list(uint32_t list) { hh_wr32(CURSOR, list); }
 static uint32_t taken(uint32_t *at) /* the next tag of the list */
 {
@@ -62,6 +65,16 @@ int main(void)
     call(lambo_emitter_begin, 0x8000F6D8u, 0); call(lambo_emitter_end, 0x8000F6D8u, 0);
     call(lambo_scene_object_begin, 3, 0); call(lambo_scene_end, 0, 0); publish(LIST);
     assert(hh_rd32(CURSOR) == LIST && !hh_enhance_list_tagged(LIST));
+
+    rom[0x89BD0] = 0x47; rom[0x89BD1] = 0x56; rom[0x89BD2] = 0xD8; /* 55000.0f, the first radius */
+    /* the far plane follows the draw distance, and is the game's own again at 1 */
+    call(lambo_scene_visibility_begin, 0, 0); assert(rdf(0x8008D6E0u) == 550.0f && rdf(0x80088FD0u) == 55000.0f);
+    setenv("LAMBO_DRAW_DISTANCE", "1.5", 1); hh_enhance_reload();
+    call(lambo_scene_visibility_begin, 0, 0); assert(rdf(0x8008D6E0u) == 825.0f && rdf(0x80088FD0u) == 82500.0f);
+    setenv("LAMBO_DRAW_DISTANCE", "0", 1); hh_enhance_reload();
+    call(lambo_scene_visibility_begin, 0, 0); assert(rdf(0x8008D6E0u) == 2200.0f && rdf(0x80088FD0u) == 1e9f);
+    setenv("LAMBO_DRAW_DISTANCE", "1", 1); hh_enhance_reload();
+    call(lambo_scene_visibility_begin, 0, 0); assert(rdf(0x8008D6E0u) == 550.0f && rdf(0x80088FD0u) == 55000.0f);
 
     setenv("LAMBO_FPS60", "1", 1);
     hh_enhance_reload();

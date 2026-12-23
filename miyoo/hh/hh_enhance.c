@@ -71,6 +71,7 @@ SEAM(lambo_scene_visibility_begin)
     if (!loaded)
         hh_enhance_reload();
     hh_drawdist_begin(draw_distance);
+    hh_drawdist_far_plane(draw_distance);
 }
 ANSWER(lambo_scene_row_entry, hh_drawdist_row_entry((int32_t)ctx->r4, (int32_t)ctx->r5))
 ANSWER(lambo_scene_row_more, hh_drawdist_row_more((int32_t)ctx->r4, (int32_t)ctx->r5))

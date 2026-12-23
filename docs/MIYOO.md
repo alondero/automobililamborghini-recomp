@@ -56,7 +56,7 @@ kept for the next start.
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | 60 FPS | OFF, ON | Shows an extra picture between every two in a race. The race looks smoother. Its speed does not change. |
-| DRAW DISTANCE | ORIGINAL, FAR, VERY FAR, UNLIMITED | Draws more of the track ahead. |
+| DRAW DISTANCE | ORIGINAL, FAR, VERY FAR, UNLIMITED | Draws more of the track ahead and thins the distant fog. |
 | CARS PER RACE | 2 to 16 | Sets how many cars race. The original game has 6. It starts with your next new race. |
 
 All three make the Miyoo work harder. If the game slows down, turn one off.
@@ -69,7 +69,8 @@ All three make the Miyoo work harder. If the game slows down, turn one off.
 - The number of cars works in Arcade and the championships. A championship
   keeps the number it started with. Time Trial keeps its own number.
 
-These settings are new. They have **not** been tried on a real Miyoo yet.
+These settings are new. They work in the PC build, but have **not** been tried
+on a real Miyoo yet.
 
 ## Saves
 
@@ -185,6 +186,9 @@ page is their file, unchanged.
   leave room for it bring it back.
 - **Draw distance** (`hh_drawdist.c`) and **cars per race** (`hh_racefield.c`)
   are C versions of `src/lambo_no_lod.cpp` and `src/lambo_race_field.cpp`.
+  Draw distance also moves the far plane of the lens, which lies at the first
+  circuit's original radius. This renderer clips there, so a longer radius
+  alone showed nothing new. The game's fog ends at the far plane and moves too.
   Simpler models for distant cars are kept, unlike on desktop.
 
 ## Build
@@ -316,8 +320,6 @@ Checked on 2026-12-19, on a PC only:
 
 Checked on 2026-12-23, on a PC and without a ROM:
 
-- The PC and ARM builds linked with the guest C and a dummy in place of the
-  ROM's code.
 - A made-up scene of two squares was drawn through the real renderer. With
   60 FPS on, the camera and the moving square were halfway in each extra
   picture, a jump of the camera was not blended, and the other pictures and
@@ -327,13 +329,24 @@ Checked on 2026-12-23, on a PC and without a ROM:
   on, and about every 33 ms with it off.
 - The options page was drawn by the ARM build and inspected by eye.
 
-The game itself has **not** been run since it started to use the guest C, with
-the options off or on. `smoke_arm.sh` runs it both ways, but needs a ROM.
+Checked on 2026-12-23 with the USA ROM, on a PC, by scripted runs:
+
+- With the options off, the PC build printed the same picture hashes as the
+  build before the guest C: 88 samples of an arcade race to interrupt 3600.
+- 16 cars started an arcade race in both series and a championship, and 12 a
+  single race. The rank display counted them. A time trial kept one car.
+- With 60 FPS on, 13 consecutive pictures at each of four points of a race
+  changed in even steps. At the start line only the idling car moved.
+- A longer draw distance showed more scenery and thinner fog on the first
+  circuit of each series.
+- `smoke_arm.sh` passed. The ARM build under `qemu-arm` matched the PC build
+  with the options off, and with 60 FPS, unlimited distance and 16 cars on.
 
 The first device run's log showed 30 frames per second in a race, about 20 ms
 of drawing per frame, and no audio underruns.
 
-Not checked: any race with the options on, the original game with the guest C,
+Not checked: the options and their speed on a device, a full race or its
+results with 16 cars, the options on the other circuits,
 the menu frame fix on a device, how the sound sounds, the
 handheld menu, save states, Controller Pak contents after a real save, the
 other tracks and modes, and the cost of gamma correction on the device.

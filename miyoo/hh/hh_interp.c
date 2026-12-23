@@ -86,6 +86,8 @@ static void blend_model(const float before[4][4], float m[4][4])
 {
     float out[4][4];
     int r, c;
+    if (memcmp(before, m, sizeof(out)) == 0)
+        return;
     memcpy(out, m, sizeof(out));
     for (r = 0; r < 3; r++) {
         const float a = dot3(before[r], before[r]), b = dot3(m[r], m[r]);
@@ -120,12 +122,10 @@ static int is_view(const float m[4][4])
 }
 
 /* The camera halfway along its path, turned halfway. Averaging the matrices would swing it about the world's origin. */
-static void blend_view(const float before[4][4], float m[4][4])
+static int half_view(const float before[4][4], const float m[4][4], float out[4][3])
 {
     float eye[3], axis[3][3], length;
     int i, c;
-    if (!is_view(before) || !is_view((const float (*)[4])m))
-        return;
     for (i = 0; i < 3; i++)
         eye[i] = -(dot3(before[3], before[i]) + dot3(m[3], m[i])) * 0.5f;
     for (c = 0; c < 3; c++)
@@ -137,7 +137,7 @@ static void blend_view(const float before[4][4], float m[4][4])
             axis[c][i] -= c == 1 ? along * axis[2][i] : 0.0f;
         length = sqrtf(dot3(axis[c], axis[c]));
         if (length < 0.5f) /* turned by more than 150 degrees */
-            return;
+            return 0;
         for (i = 0; i < 3; i++)
             axis[c][i] /= length;
     }
@@ -145,9 +145,25 @@ static void blend_view(const float before[4][4], float m[4][4])
         axis[0][i] = axis[1][(i + 1) % 3] * axis[2][(i + 2) % 3] - axis[1][(i + 2) % 3] * axis[2][(i + 1) % 3];
     for (c = 0; c < 3; c++) {
         for (i = 0; i < 3; i++)
-            m[i][c] = axis[c][i];
-        m[3][c] = -dot3(eye, axis[c]);
+            out[i][c] = axis[c][i];
+        out[3][c] = -dot3(eye, axis[c]);
     }
+    return 1;
+}
+
+/* The game's matrix is fixed point: its axes are not quite square, and taking it apart far from the origin moves the
+ * camera by a fraction of a pixel. The same is done to the matrix itself and only the difference used, so a camera that
+ * stands still gives the very same picture. */
+static void blend_view(const float before[4][4], float m[4][4])
+{
+    float half[4][3], self[4][3];
+    int i, c;
+    if (!is_view(before) || !is_view((const float (*)[4])m) || !half_view(before, (const float (*)[4])m, half) ||
+        !half_view((const float (*)[4])m, (const float (*)[4])m, self))
+        return;
+    for (i = 0; i < 4; i++)
+        for (c = 0; c < 3; c++)
+            m[i][c] += half[i][c] - self[i][c];
 }
 
 static void record(Matrix *to, const float m[4][4], int load)

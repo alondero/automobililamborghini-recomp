@@ -13,12 +13,21 @@
 #define MAX_SEGMENTS   200
 #define LAST_DRAWN     20u         /* the drawn-segment list has 21 slots */
 #define NO_LIMIT       1e9f
+#define FAR_PLANE      0x8008D6E0u /* float, in 1/100 of the radii's unit; read when the next frame's lens is built */
+#define FAR_AUTHORED   550.0f
+#define FAR_UNLIMITED  4.0f        /* times that: past the far side of the circuits, where the fog hides all anyway */
 
-/* The ROM's table. The one in N64 RAM holds what the last frame wrote, so it cannot be the base to scale. */
-static const float radii[6][5] = {
-    { 55000, 55000, 50000, 25000, 25000 }, { 50000, 50000, 40000, 20000, 20000 }, { 40000, 40000, 30000, 20000, 20000 },
-    { 45000, 45000, 30000, 25000, 25000 }, { 35000, 35000, 27500, 25000, 25000 }, { 35000, 35000, 27500, 25000, 25000 },
-};
+/* The authored radii come from the player's cartridge image: the table in N64 RAM holds what the last frame wrote, and
+ * the executable may hold no ROM data (miyoo/tools/leak_scan.py). */
+extern const uint8_t *hh_rom; /* hh_boot.c: the whole image, in cartridge order */
+#define ROM_OFFSET(a) ((a) - 0x80000400u + 0x1000u) /* the first megabyte is loaded at the entry point */
+static float authored_radius(int index)
+{
+    const uint8_t *p = hh_rom + ROM_OFFSET(RADIUS_TABLE) + index * 4;
+    union { float f; uint32_t u; } radius;
+    radius.u = (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+    return radius.f;
+}
 
 /* Rebuilt at slot 0 of every walk, so a save state may keep them or not. */
 static int enlarged, row_length = -1; /* -1: the game's own row */
@@ -38,15 +47,21 @@ float hh_drawdist_setting(const char *text)
 
 void hh_drawdist_begin(float scale)
 {
-    int circuit, column;
+    int i;
     enlarged = scale != 1.0f;
     row_length = -1;
-    for (circuit = 0; circuit < 6; circuit++)
-        for (column = 0; column < 5; column++) {
-            union { float f; uint32_t u; } radius;
-            radius.f = scale <= 0.0f ? NO_LIMIT : radii[circuit][column] * scale;
-            hh_wr32(RADIUS_TABLE + (uint32_t)(circuit * 5 + column) * 4, radius.u);
-        }
+    for (i = 0; i < 6 * 5; i++) {
+        union { float f; uint32_t u; } radius;
+        radius.f = scale <= 0.0f ? NO_LIMIT : authored_radius(i) * scale;
+        hh_wr32(RADIUS_TABLE + (uint32_t)i * 4, radius.u);
+    }
+}
+
+void hh_drawdist_far_plane(float scale)
+{
+    union { float f; uint32_t u; } plane;
+    plane.f = FAR_AUTHORED * (scale <= 0.0f || scale > FAR_UNLIMITED ? FAR_UNLIMITED : scale);
+    hh_wr32(FAR_PLANE, plane.u);
 }
 
 static int in_ram(uint32_t a) { return a >= 0x80000000u && a < 0x80800000u; }
