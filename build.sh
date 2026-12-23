@@ -123,6 +123,8 @@ N64RECOMP=build/lib/N64ModernRuntime/librecomp/N64Recomp/N64Recomp
 RSPRECOMP=build/lib/N64ModernRuntime/librecomp/N64Recomp/RSPRecomp
 [ -x "$N64RECOMP" ] || die "missing tool: $N64RECOMP"
 [ -x "$RSPRECOMP" ] || die "missing tool: $RSPRECOMP"
+# CMake compiles every funcs_*.c here, so one left by an earlier, larger output would define its functions twice.
+rm -f RecompiledFuncs/funcs_*.c
 "$N64RECOMP" lamborghini.us.toml
 "$RSPRECOMP" aspMain.us.toml
 

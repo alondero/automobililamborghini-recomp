@@ -15,6 +15,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -129,6 +130,10 @@ inline void math(const char* name, uint8_t* rdram, recomp_context* ctx, float (*
     ctx->f0.fl = f(ctx->f12.fl);
 }
 
+// The functions a body can reach through a pointer, by guest address. A test that
+// makes such a call lists its stand-ins here; any other address stops the test.
+inline std::map<uint32_t, recomp_func_t*> indirect;
+
 // Outcomes of the original's conditional branches seen by any case.
 inline std::vector<std::array<bool, 2>> outcomes;
 
@@ -240,9 +245,11 @@ inline bool same_calls(const std::vector<Call>& expected, const std::vector<Call
 // The f12 and f14 arguments of a body that takes floats first; set by `configure`.
 inline std::array<float, 2> float_arguments{};
 
+// The result a body returns: none, v0, the v0:v1 pair, or a float or double in f0.
+enum Result { kNoResult = 0, kInteger = 1, kPair = 2, kFloat = 3, kDouble = 4 };
+
 // Passes integer arguments: four in registers, the rest on the guest stack.
-// Returns the body's integer result.
-inline uint32_t run(Body body, std::vector<uint8_t>& memory, const std::vector<uint32_t>& arguments) {
+inline uint64_t run(Body body, std::vector<uint8_t>& memory, const std::vector<uint32_t>& arguments, int result) {
     recomp_context ctx{};
     ctx.r29 = address(kGuestStack);
     ctx.r31 = address(0x80000000u);
@@ -256,20 +263,27 @@ inline uint32_t run(Body body, std::vector<uint8_t>& memory, const std::vector<u
     ctx.f14.fl = float_arguments[1];
     calls.clear();
     body(memory.data(), &ctx);
-    return low(ctx.r2);
+    switch (result) {
+    case kInteger: return low(ctx.r2);
+    case kPair: return static_cast<uint64_t>(low(ctx.r2)) << 32 | low(ctx.r3);
+    case kFloat: return ctx.f0.u32l;
+    case kDouble: return ctx.f0.u64;
+    default: return 0;
+    }
 }
 
 // Configures one case and returns the body's register arguments.
 using Configure = std::function<std::vector<uint32_t>(uint8_t* rdram, Random& random, unsigned index)>;
 
-// Runs every case, comparing the integer result when the body returns one, then requires both outcomes of every original branch except
-// the listed ones, which cannot happen and are explained in the unit's docs.
+// Runs every case, comparing the result when the body returns one, then requires
+// both outcomes of every original branch except the listed ones, which cannot
+// happen and are explained in the unit's docs.
 // Each entry is a branch address, plus 1 for the taken outcome.
 // When the name is a symbol in the oracle, only that body's branches count, so
 // one test can compare every body of a source file; see COMPARE_BODY.
 inline int compare(const char* name, Body guest, Body reference, const std::vector<uint8_t>& base,
                    unsigned cases, const Configure& configure, const std::set<uint32_t>& unreachable,
-                   unsigned steps = 1, bool returns_value = false) {
+                   unsigned steps = 1, int result_kind = kNoResult) {
     outcomes.assign(static_cast<size_t>(reference_branch_count), {});
     std::vector<uint8_t> expected = base, actual = base;
     Pages pages;
@@ -285,11 +299,11 @@ inline int compare(const char* name, Body guest, Body reference, const std::vect
             Random repeated = random;
             const std::vector<uint32_t> arguments = configure(expected.data(), random, index * steps + step);
             configure(actual.data(), repeated, index * steps + step);
-            const uint32_t expected_result = run(reference, expected, arguments);
+            const uint64_t expected_result = run(reference, expected, arguments, result_kind);
             const std::vector<Call> expected_calls = calls;
-            const uint32_t result = run(guest, actual, arguments);
+            const uint64_t result = run(guest, actual, arguments, result_kind);
             total_calls += expected_calls.size();
-            const bool result_matches = !returns_value || expected_result == result;
+            const bool result_matches = expected_result == result;
             const bool pages_match = std::all_of(pages.changing.begin(), pages.changing.end(), [&](const Range& r) {
                 return !std::memcmp(&expected[r.low], &actual[r.low], r.high - r.low);
             });
@@ -369,6 +383,8 @@ extern "C" void switch_error(const char* name, uint32_t a, uint32_t v) {
     std::abort();
 }
 extern "C" recomp_func_t* get_function(int32_t vram) {
+    const auto found = parity::indirect.find(static_cast<uint32_t>(vram));
+    if (found != parity::indirect.end()) return found->second;
     std::cerr << "Unexpected get_function " << std::hex << static_cast<uint32_t>(vram) << '\n';
     std::abort();
 }

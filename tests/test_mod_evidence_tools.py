@@ -7,7 +7,7 @@ import tempfile
 import tomllib
 import unittest
 
-from scripts.gen_mod_pool_trace import COMPANIONS, REPLACED_CALLERS, ROOT, SITES, summarize_run, trace_config
+from scripts.gen_mod_pool_trace import SITES, reset_calls, summarize_run, trace_config
 from tools.verify_dependency_trees import recorded_pin, verify_dependency
 
 
@@ -108,26 +108,38 @@ class DependencyTreeTests(unittest.TestCase):
 
 
 class PoolDiagnosticTests(unittest.TestCase):
-    def test_config_preserves_production_hooks_and_adds_only_audited_trace_sites(self):
-        source = ROOT / "lamborghini.us.toml"
-        before = source.read_bytes()
-        original = tomllib.loads(before.decode("utf-8"))
-        generated = tomllib.loads(trace_config(source))
-        old_hooks = original["patches"].get("hook", [])
-        # The callers are guest source; a ROM function next to each reports them.
-        expected = {pc: name for pc, name in SITES.items() if name not in REPLACED_CALLERS | COMPANIONS}
-        for places in (REPLACED_CALLERS | COMPANIONS).values():
-            expected |= places
-        self.assertEqual(generated["patches"]["hook"][:-len(expected)], old_hooks)
-        added = generated["patches"]["hook"][-len(expected):]
-        self.assertEqual({hook["before_vram"]: hook["func"] for hook in added}, expected)
-        self.assertEqual({int(re.search(r"caller=(0x[0-9a-f]+)", hook["text"])[1], 16)
-                          for hook in added}, set(SITES))
-        generated_functions = set(original["patches"]["ignored"] + original["patches"]["stubs"])
-        self.assertFalse(generated_functions & set(expected.values()), "a hook needs a generated body")
-        self.assertTrue(all(Path(generated["input"][key]).is_absolute()
-                            for key in ("output_func_path", "symbols_file_path", "rom_file_path")))
-        self.assertEqual(source.read_bytes(), before)
+    def guest_build(self, folder, names):
+        """A config and generated C shaped like the build's, with one reset call for each name."""
+        source = Path(folder) / "recompile.toml"
+        source.write_text(f"[input]\noutput_func_path = {json.dumps(Path(folder).as_posix())}\n", encoding="utf-8")
+        (Path(folder) / "guest_patches.c").write_text("".join(
+            f"RECOMP_FUNC void {name}(uint8_t* rdram, recomp_context* ctx) {{\n"
+            f"    // 0x{0x80801000 + 16 * index:08X}: jal         0x80801F00\n"
+            f"    // 0x{0x80801004 + 16 * index:08X}: sh          $zero, 0x0($at)\n"
+            "    MEM_H(0X0, ctx->r1) = 0;\n    func_80011710(rdram, ctx);\n}\n"
+            for index, name in enumerate(names)), encoding="utf-8")
+        return source
+
+    def test_config_adds_one_hook_before_each_audited_reset(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = self.guest_build(folder, SITES.values())
+            before = source.read_text(encoding="utf-8")
+            generated = tomllib.loads(trace_config(source))
+            self.assertEqual(generated["input"], tomllib.loads(before)["input"])
+            hooks = generated["patches"]["hook"]
+            self.assertEqual([hook["func"] for hook in hooks], list(SITES.values()))
+            self.assertEqual([hook["before_vram"] for hook in hooks], [0x80801000, 0x80801010, 0x80801020])
+            self.assertEqual([int(re.search(r"caller=(0x[0-9a-f]+)", hook["text"])[1], 16) for hook in hooks],
+                             list(SITES))
+            self.assertEqual(source.read_text(encoding="utf-8"), before)
+
+    def test_a_missing_or_new_reset_caller_stops_the_trace(self):
+        for names in (list(SITES.values())[:2], [*SITES.values(), "func_80038D6C"]):
+            with self.subTest(names=names), tempfile.TemporaryDirectory() as folder:
+                source = self.guest_build(folder, names)
+                self.assertEqual(set(reset_calls((Path(folder) / "guest_patches.c").read_text())), set(names))
+                with self.assertRaisesRegex(ValueError, "each audited caller"):
+                    trace_config(source)
 
     def test_successful_gameplay_without_diagnostic_markers_cannot_be_count_evidence(self):
         with tempfile.TemporaryDirectory() as temporary:

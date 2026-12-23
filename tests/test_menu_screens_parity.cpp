@@ -236,7 +236,7 @@ static bool tables_fit(const std::vector<uint8_t>& base) {
             half(rdram, vehicle(channel) + 0x0e, 1);
             for (uint32_t j = 0; j < 12; ++j) byte(rdram, 0x800a4819u + channel * 13 + j, 'A' + static_cast<int>(j));
         }
-        run(func_80038D6C, memory, {});
+        run(func_80038D6C, memory, {}, kNoResult);
         int rows = 0;
         for (const Call& call : calls) {
             if (call.service != "small text" || call.arguments[2] == 80) continue;

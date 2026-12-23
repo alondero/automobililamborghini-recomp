@@ -146,3 +146,20 @@ lambo_engine_sound_reset = 0x8F0000E8;
 /* Imported courses in the circuit selector; docs/race-helpers-source.md. */
 lambo_course_step = 0x8F0000EC;
 lambo_wdc_draw_name = 0x8F0000F0;
+/* The console library functions that the runtime supplies, for the recovered
+ * library and boot code. */
+__osInitialize_common_recomp = 0x8F0000F4;
+osSetThreadPri_recomp = 0x8F0000F8;
+osPiStartDma_recomp = 0x8F0000FC;
+osSetIntMask_recomp = 0x8F000100;
+osGetThreadPri_recomp = 0x8F000104;
+osViSetEvent_recomp = 0x8F000108;
+__osViInit_recomp = 0x8F00010C;
+osSpTaskLoad_recomp = 0x8F000110;
+osSpTaskStartGo_recomp = 0x8F000114;
+osSpTaskYield_recomp = 0x8F000118;
+osSpTaskYielded_recomp = 0x8F00011C;
+osAiSetFrequency_recomp = 0x8F000120;
+osAiSetNextBuffer_recomp = 0x8F000124;
+osAiGetLength_recomp = 0x8F000128;
+osSetTimer_recomp = 0x8F00012C;

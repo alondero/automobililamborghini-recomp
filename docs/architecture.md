@@ -41,8 +41,14 @@ the [scene builder](scene-builder-source.md), the
 [vehicle physics](vehicle-physics-source.md) and the
 [race core](race-core-source.md): cameras, race setup, wall collision, engine,
 track triggers, object spawner, vehicle movement, pace control and waypoint
-progress. The smaller [race helpers](race-helpers-source.md) and the [menu screens](menu-screens-source.md) are guest source too, and so are the
-[main loop and state dispatcher](game-states-source.md). Generated ROM code carries no injected host call.
+progress. The rest of the game is guest source too: the [race helpers](race-helpers-source.md), the
+[menu screens](menu-screens-source.md), the [menu code](menu-code-source.md), the
+[pit scene](pit-scene-source.md), the [contact math](contact-math-source.md), the
+[geometry and boot code](track-geometry-source.md), the [save code](save-code-source.md), the
+[audio code](audio-code-source.md), the [device managers](device-code-source.md), the [math library](math-library-source.md) and the
+[main loop and state dispatcher](game-states-source.md). The
+[system library](system-library-source.md) has recovered source as well, but the port does
+not link it. Generated ROM code carries no injected host call.
 The [decompilation approach](decompilation.md)
 defines their long-term measurement and preservation direction.
 `guest/` C is compiled to MIPS by Clang/LLD and passed through N64Recomp.
@@ -88,20 +94,20 @@ offsets into the emulated RDRAM image and use N64 byte order.
 
 force_stub.txt is also part of the generation boundary. A forced stub can keep
 the port running, but it is not proof that the original function is unneeded.
-Removing one requires a build and a behavior check.
+The list is empty now: every declared function has recovered source. The generator
+still reads it, so that a bad range can be stubbed while it is investigated.
 
 The USA symbol table describes one `.text` section, ROM `0x1000` to runtime
 `0x80000400`, and the USA image has no code overlay. A forced stub that fails
 to recompile is therefore not a mapping failure: its branch targets are already
 inside that one section.
 
-`force_stub.txt` is the record of why each forced stub is still one. Every line is
-`name disposition reason`. `pending` means the declared size is too small, and
-the reason names the lowest target the function branches to outside its own
-range, the declared symbol that covers it, and how many further targets there
-are; `overlap` means no static branch leaves the range, but the whole range sits
-inside a symbol that is emitted for real, so emitting this body would duplicate
-code. No entry is a native replacement: each is emitted with an empty body.
+Every line of `force_stub.txt` is `name disposition reason`. `pending` means the
+declared size is too small, and the reason names the lowest target the function
+branches to outside its own range, the declared symbol that covers it, and how many
+further targets there are; `overlap` means no static branch leaves the range, but the
+whole range sits inside a symbol that is emitted for real, so emitting this body would
+duplicate code.
 `tests/test_force_stub.py` checks the format, keeps the file reconciled with the
 symbol table, and recomputes every recorded reason from the ROM. Its scanner
 decodes every static branch form the VR4300 has, including the branch-likely

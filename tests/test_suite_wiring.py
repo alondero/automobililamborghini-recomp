@@ -20,7 +20,8 @@ def tracked_tests():
 def cmake_text():
     files = [ROOT / "CMakeLists.txt", *sorted((ROOT / "cmake").rglob("*.cmake"))]
     # A comment that names a file does not run it.
-    return re.sub(r"#[^\n]*", "", "\n".join(path.read_text(encoding="utf-8") for path in files))
+    text = re.sub(r"#[^\n]*", "", "\n".join(path.read_text(encoding="utf-8") for path in files))
+    return text.replace("\\\n", "")  # a quoted argument may continue on the next line
 
 
 def commands(text):

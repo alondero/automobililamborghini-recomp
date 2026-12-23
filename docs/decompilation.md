@@ -1,8 +1,7 @@
 # Decompilation approach
 
-Status: **Active direction**. The long-term target is complete, preservation-quality
-decompilation. The current replacements are complete behavioral reconstructions,
-not byte-matching builds of the original source.
+Status: **All declared USA code has recovered source**. It is behavioral source, not a
+byte-matching build of the original. The long-term target is preservation quality.
 
 This page has two parts. The first is a project-neutral approach that other
 static-recompilation ports can share. The second records how this repository
@@ -98,7 +97,7 @@ bad boundaries make later percentages meaningless.
 Recover a complete unit in readable source. Preserve unknowns explicitly.
 Compile it through the existing guest pipeline when that pipeline is still the
 production runtime. Verify it against an independent original-body oracle and
-run the normal port checks. Most current migrations are at this stage.
+run the normal port checks. All current source is at this stage.
 
 ### Stage 2: system hardening
 
@@ -133,7 +132,11 @@ registry, the symbol table, and the recompilation configuration. It reports:
   declared entries. A replacement can list non-independent split fragments in
   its `absorbs` field; those fragments are excluded from the denominator
   instead of being counted as remaining work;
-- **code bytes:** ranges covered by complete source replacements divided by
+- **reference source:** entries in a `[[reference]]` table. They have complete, proven
+  source that the port does not link, because the host supplies the service or the
+  recompiled original still runs. They count as source, and the report shows separately
+  how much of the total the game links;
+- **code bytes:** ranges covered by complete source divided by
   declared function ranges. Ranges are unioned within each code section and
   then summed, so overlays that reuse one runtime address remain distinct
   bodies;
@@ -173,6 +176,8 @@ assets, regional overlays, or native runtime integration are complete.
    preservation check exists; reserve `matching` for that stronger state. The
    runtime function table and the mod compatibility checks are generated from
    this list, and every `guest/*.c` file is compiled.
+   Use `[[reference]]` and `guest/os/` for a function that the port must not link, such
+   as device access, exceptions, or a service that the host replaces.
 4. Implement the complete replacement in guest source. Keep host settings and
    diagnostics behind narrow value-returning queries.
 5. Build an independent ROM oracle and compare persistent memory, ordered
@@ -232,7 +237,8 @@ verification = "1,024 deterministic original-body oracle cases"
 absorbs = ["func_80000200"]
 ~~~
 
-`absorbs` and `notes` are optional. Every other replacement field is required
+`absorbs`, `notes` and `size` are optional. `size` corrects a declared range that was cut
+short or padded. A `[[reference]]` table takes the same fields. Every other replacement field is required
 so the map links evidence rather than presenting an unsupported percentage.
 The symbol input is TOML with one or more `[[section]]` tables containing
 `name`, `rom`, `vram`, `size`, and a `functions` array of `name`, `vram`, and
@@ -246,28 +252,24 @@ be added later, but must not be invented just to make the map look complete.
 
 ## Current Lamborghini application
 
-The current complete replacements are the pit-stop handler, both vehicle
-selection handlers, the pre-race menu input handler and item renderer, the linked-object vehicle
-updater, the USA race/AI control body, the USA scene builder, the USA
-per-frame 2D dispatcher, the USA race frame state machine, the USA vehicle
-physics body, the USA [race core](race-core-source.md) bodies (cameras, race
-setup, wall collision, engine, track triggers, object spawner, vehicle movement,
-pace control and waypoint progress), the USA
-[race helpers](race-helpers-source.md), the USA [menu screens](menu-screens-source.md), the
-[main loop and state dispatcher](game-states-source.md) and the
-[sound-effect requests](engine-audio.md). The USA generation input has no hook and no
-instruction patch left. Their evidence pages are linked from the report and from the registry. They are behavioral source, not byte-matched
-preservation.
+Every declared function of the USA program has complete, proven source. The report
+splits it in two groups:
 
-High-value future work is not simply the next large unnamed function. The best
-candidates are clusters where several fragile mechanisms share one owner:
-scene/object iteration, visibility and interpolation, display-list emitters,
-race launch, remaining cheat gates, and gameplay state that should
-become a documented mod capability. Some fixed-address runtime work should not
-be migrated merely to raise the percentage; it needs a scheduler, threading,
-or host-service design instead.
+- **Linked source** (`[[replacement]]`): the game itself, its menus, audio code and math.
+  The game runs this source instead of the recompiled original. The USA generation input
+  has no hook and no instruction patch left.
+- **Reference source** (`[[reference]]`): the [system library](system-library-source.md),
+  which works the console's devices, threads and exceptions. The host replaces these
+  services, so linking the source would break the port. It records what the original does.
 
-The target remains 100% decompilation. The route is incremental and evidence
-led: recover complete units, prove them independently, harden the data model,
-then undertake preservation matching without mixing that baseline with port
-enhancements.
+The C source is behavioral. Tests compare it with the original on finite sets of inputs.
+Only the hand-written assembly in `guest/os/*.s` is byte-matched. So this is full
+coverage of the code, and not a matching decompilation: the original compiler, file
+layout and data files are not reconstructed. The report does not measure data. The
+Japanese program is not covered either.
+
+Useful next work is to give unknown fields names, to replace fixed addresses with
+recovered data structures, and to match bytes where the original compiler is known.
+
+The route stays incremental and evidence led: harden the data model, then undertake
+preservation matching without mixing that baseline with port enhancements.

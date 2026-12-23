@@ -101,6 +101,15 @@ status line before relying on a historical measurement.
 | [Race helper source](race-helpers-source.md) | USA race and menu functions: contact solver, rev counter, pit crew, cloth, asset unpacker, object pools, brake part, shadows, car pose, ground queries, readouts, pit stations, task submit and best times. |
 | [Waypoint progress source](route-progress-source.md) | Complete USA waypoint, wrong-way, tunnel and lap percentage replacement. |
 | [Menu screens source](menu-screens-source.md) | Complete USA menu, records, results and standings screen replacement. |
+| [Menu code source](menu-code-source.md) | USA menu buttons, text, pictures, panels, title and Controller Pak screens. |
+| [Pit scene source](pit-scene-source.md) | USA pit stop scene, animated crew and gauges. |
+| [Contact math source](contact-math-source.md) | USA contact search, response and vector math. |
+| [Geometry and race helper source](track-geometry-source.md) | USA geometry, small race helpers, boot threads and empty functions. |
+| [Save code source](save-code-source.md) | USA save menus, save data and Controller Pak file library. |
+| [Audio code source](audio-code-source.md) | USA audio thread, sequence and sound players and synthesizer. |
+| [Device manager source](device-code-source.md) | USA task scheduler, pads, serial ports and the threads between the game and the devices. |
+| [Math library source](math-library-source.md) | USA matrices, trigonometry and 64-bit integers. |
+| [System library source](system-library-source.md) | USA threads, messages, interrupts and devices. Reference source that the port does not link. |
 | [Cheats](cheats.md) | Live cheat toggles, reference review, native seams and tests. |
 | [Analog throttle](analog-throttle.md) | Throttle bridge measurements and tests. |
 | [Analog brake](analog-brake.md) | Brake bridge measurements and tests. |

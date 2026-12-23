@@ -14,10 +14,9 @@
 #            another symbol that is emitted real, so emitting this body would duplicate
 #            code.
 #
-# Measured from the ROM on 2026-12-22 over the remaining three declared ranges: all are
-# `pending` and none is `overlap`. They reach three distinct out-of-range targets, and every
-# target instance lands inside a declared symbol. No target lies outside the single .text
-# section, so none of this needs an overlay mapping.
+# No entry is left. The last three, func_8007D874, func_8007D890 and func_8007D95C, were
+# pieces of the exception and message code. decompilation.toml now records each complete
+# body as reference source in guest/os/exceptions.s.
 #
 # The Stage 0 boundary passes removed 72 earlier lines: 41 non-independent split fragments
 # absorbed into single-frame owners; 10 bogus carvings eliminated by the func_80060DE4 and
@@ -38,14 +37,7 @@
 # range violation. A scanner missing the branch-likely or COP1 forms reports no target
 # for a function that has one; tests/test_force_stub.py pins each form.
 #
-# None of these is a native replacement: measured 2026-12-20, none is in the generated
-# `ignored` list, none is renamed to a libultra symbol, and none appears in
-# src/libultra_stubs.c. Every entry is emitted with an empty body.
-#
-# These are not overlay functions. The USA image has one .text section and no code
+# None of them was an overlay function. The USA image has one .text section and no code
 # overlay; see docs/architecture.md. 20 earlier entries were removed on 2026-10-29
 # because the symbol table has no such name (a split-merge absorbed the body) and no jal
 # in the code region targets it; every jal target in that region starts a declared symbol.
-func_8007D874  pending  target 0x8007cd20 is inside func_8007D890
-func_8007D890  pending  target 0x8007cc44 is inside func_8007D660
-func_8007D95C  pending  target 0x8007ce54 is inside func_8007DA50

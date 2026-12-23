@@ -45,6 +45,10 @@ void register_overlays() {
         const FuncEntry native_overrides[] = {
             {func_8006A8B4, 0x80069cb4u, 0},
             {func_8006A910, 0x80069d10u, 0},
+            {func_80079720, 0x80078b20u, 0},
+            {func_8006A82C, 0x80069c2cu, 0},
+            {func_8007F780, 0x8007eb80u, 0},
+            {func_8007FFF0, 0x8007f3f0u, 0},
         };
         base_functions[i].assign(sec.funcs, sec.funcs + sec.num_funcs);
         const auto add_entry = [&](FuncEntry entry) {

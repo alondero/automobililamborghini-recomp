@@ -47,10 +47,11 @@ WIDE_HELPERS = [
 NATIVE += WIDE_HELPERS
 
 # Replaced on desktop by readable sources in guest/, which the handheld does
-# not build: the retail bodies are recompiled instead.
+# not build: the retail bodies are recompiled instead, except those the handheld
+# runtime replaces itself.
 RETAIL_BODIES = frozenset(
     entry["symbol"] for entry in
-    tomllib.loads((REPO / "decompilation.toml").read_text(encoding="utf-8"))["replacement"])
+    tomllib.loads((REPO / "decompilation.toml").read_text(encoding="utf-8"))["replacement"]) - frozenset(NATIVE)
 
 # Hooks the retail code needs on any host. Both mirror hooks in
 # gen_syms_toml.py's PATCH_BLOCKS.

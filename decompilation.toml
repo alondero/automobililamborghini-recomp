@@ -753,3 +753,5413 @@ source = "guest/cloth.c"
 documentation = "docs/race-helpers-source.md"
 verification = "2,000 deterministic ROM-oracle updates"
 absorbs = ["func_80047AD8", "func_80048424"]
+
+[[replacement]]
+symbol = "func_80076870"
+label = "Memory pool setup"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_80076890"]
+
+[[replacement]]
+symbol = "func_800768B0"
+label = "Memory pool allocation"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_800768F0"]
+
+[[replacement]]
+symbol = "func_80078FE8"
+label = "Read a MIDI number"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079468"
+label = "Read 32 bits"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800794B8"
+label = "Read 16 bits"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079890"
+label = "List removal"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800798C0"
+label = "List insertion"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007FCB0"
+label = "Drop events of a type"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007FD50"]
+
+[[replacement]]
+symbol = "func_8007FD5C"
+label = "Drop all events"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007FD80", "func_8007FDC4"]
+
+[[replacement]]
+symbol = "func_8007FDCC"
+label = "Post an event"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007FEF0"
+label = "Take the next event"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007FEF4"]
+
+[[replacement]]
+symbol = "func_8007FF7C"
+label = "Event queue setup"
+unit = "audio-base"
+status = "behavioral"
+source = "guest/audio_base.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007FF9C"]
+
+[[replacement]]
+symbol = "func_800798E4"
+label = "Audio library stop"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007991C"
+label = "Audio library start"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+absorbs = ["func_80079930"]
+
+[[replacement]]
+symbol = "func_80079A98"
+label = "Microseconds to samples"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+absorbs = ["func_80079AD0"]
+
+[[replacement]]
+symbol = "func_80079AF0"
+label = "Retire a voice"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079B28"
+label = "Free the retired voices"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079B88"
+label = "Return an update record"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079BA0"
+label = "Take an update record"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+absorbs = ["func_80079BCC"]
+
+[[replacement]]
+symbol = "func_80079BD8"
+label = "Audio command list"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80079CA0"]
+
+[[replacement]]
+symbol = "func_80080690"
+label = "Remove a player"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_80080710"]
+
+[[replacement]]
+symbol = "func_80080880"
+label = "Mixer stop"
+unit = "audio-mixer"
+status = "behavioral"
+source = "guest/audio_mixer.c"
+documentation = "docs/audio-code-source.md"
+verification = "100 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067770"
+label = "Audio thread setup"
+unit = "audio-thread"
+status = "behavioral"
+source = "guest/audio_thread.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_80067790"]
+
+[[replacement]]
+symbol = "func_80067B98"
+label = "Audio thread"
+unit = "audio-thread"
+status = "behavioral"
+source = "guest/audio_thread.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067CF0"
+label = "Audio frame"
+unit = "audio-thread"
+status = "behavioral"
+source = "guest/audio_thread.c"
+documentation = "docs/audio-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067F5C"
+label = "Audio underrun check"
+unit = "audio-thread"
+status = "behavioral"
+source = "guest/audio_thread.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067FB4"
+label = "Sample cache lookup"
+unit = "audio-thread"
+status = "behavioral"
+source = "guest/audio_thread.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80068230"
+label = "Sample cache callback"
+unit = "audio-thread"
+status = "behavioral"
+source = "guest/audio_thread.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006828C"
+label = "Sample cache cleanup"
+unit = "audio-thread"
+status = "behavioral"
+source = "guest/audio_thread.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080040"
+label = "Find a voice"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080128"
+label = "Borrow a voice"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080270"
+label = "Set the wave"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080300"
+label = "Set the pan"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080390"
+label = "Move the volume"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080430"
+label = "Set the pitch"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800804C0"
+label = "Set the echo"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080560"
+label = "Stop a voice"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_800805C0"]
+
+[[replacement]]
+symbol = "func_800805E0"
+label = "Return a voice"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080730"
+label = "Cents to a pitch ratio"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080780"
+label = "Start a voice"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080870"
+label = "Set the priority"
+unit = "audio-voices"
+status = "behavioral"
+source = "guest/audio_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "BootMain"
+label = "Creates the idle thread"
+unit = "boot-threads"
+status = "behavioral"
+source = "guest/boot_threads.c"
+documentation = "docs/track-geometry-source.md"
+verification = "64 deterministic ROM-oracle updates"
+size = 0x70
+absorbs = ["BootInitSegmentTable"]
+
+[[replacement]]
+symbol = "BootIdleThread"
+label = "Creates the main thread, then idles"
+unit = "boot-threads"
+status = "behavioral"
+source = "guest/boot_threads.c"
+documentation = "docs/track-geometry-source.md"
+verification = "200 deterministic ROM-oracle updates"
+size = 0xa4
+
+[[replacement]]
+symbol = "func_80008E08"
+label = "Copies data from the ROM and waits"
+unit = "boot-threads"
+status = "behavioral"
+source = "guest/boot_threads.c"
+documentation = "docs/track-geometry-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8000A520"
+label = "Empties the scheduler's messages"
+unit = "boot-threads"
+status = "behavioral"
+source = "guest/boot_threads.c"
+documentation = "docs/track-geometry-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8000A5FC"
+label = "Controller thread"
+unit = "boot-threads"
+status = "behavioral"
+source = "guest/boot_threads.c"
+documentation = "docs/track-geometry-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064EEC"
+label = "Remainder of a division"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "5,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064F64"
+label = "Absolute value"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064FA8"
+label = "Angle of a direction"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "20,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800651BC"
+label = "Arc tangent of a small value"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800652D0"
+label = "Arc tangent of a large value"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80065344"
+label = "Arc tangent of a medium value"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800653C0"
+label = "Tangent (unused)"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80065408"
+label = "Arc cosine"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006550C"
+label = "Arc sine"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800655FC"
+label = "Double factorial"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80065678"
+label = "Copies a sign"
+unit = "contact-angles"
+status = "behavioral"
+source = "guest/contact_angles.c"
+documentation = "docs/contact-math-source.md"
+verification = "5,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005ED04"
+label = "Restores the velocity of cars that do not part"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005FF48"
+label = "Place of a car in the group"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005FF9C"
+label = "Starts the walk over parting cars"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006002C"
+label = "Walks over the cars that part from a car"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_800601E4"]
+
+[[replacement]]
+symbol = "func_80062CFC"
+label = "System of equations of a held group"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80062D50", "func_80062E60"]
+
+[[replacement]]
+symbol = "func_80062E9C"
+label = "Right side of a held group, z axis"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_80062EE8", "func_80063158", "func_800631F8"]
+
+[[replacement]]
+symbol = "func_800632C8"
+label = "Right side of a held group, x axis"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_8006333C", "func_8006346C", "func_80063504", "func_80063550", "func_80063584", "func_8006364C", "func_80063694"]
+
+[[replacement]]
+symbol = "func_800636F4"
+label = "System of equations of a group"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063810"
+label = "Right side of a group, z axis"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_800638A0"]
+
+[[replacement]]
+symbol = "func_80063950"
+label = "Right side of a group, x axis"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063AE8"
+label = "Finds the contact that holds a group"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064294"
+label = "Solves a system of equations"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_800642EC", "func_80064364", "func_800643A8"]
+
+[[replacement]]
+symbol = "func_800644A0"
+label = "Determinant of a matrix"
+unit = "contact-group"
+status = "behavioral"
+source = "guest/contact_group.c"
+documentation = "docs/contact-math-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+absorbs = ["func_800645BC", "func_800646D0", "func_80064744", "func_80064808", "func_8006490C"]
+
+[[replacement]]
+symbol = "func_8005EBF4"
+label = "Starts the turn of a hit car"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_8005EC1C", "func_8005EC74", "func_8005ECD0"]
+
+[[replacement]]
+symbol = "func_8005EEA0"
+label = "Tells whether two cars approach"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8005EEBC", "func_8005EF34"]
+
+[[replacement]]
+symbol = "func_8005F12C"
+label = "Finds the side of a car that was hit"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005F524"
+label = "Finds which way a hit turns a car"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80062854"
+label = "Velocities of two cars after a hit"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80062B04"
+label = "Velocity of a point on a turning car"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_80062C10"]
+
+[[replacement]]
+symbol = "func_80062C34"
+label = "Splits a length along a heading"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063A60"
+label = "Sets the new velocity of a car"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063D58"
+label = "Moves a car in a direction"
+unit = "contact-response"
+status = "behavioral"
+source = "guest/contact_response.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_80063D80"]
+
+[[replacement]]
+symbol = "func_8005E660"
+label = "Finds and solves the car contacts of an update"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005E86C"
+label = "Turns a hit car towards its course"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "5,000 deterministic ROM-oracle updates"
+absorbs = ["func_8005E924"]
+
+[[replacement]]
+symbol = "func_8005F81C"
+label = "Heading of the leading end of a car"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+size = 0x58
+absorbs = ["func_8005F864"]
+
+[[replacement]]
+symbol = "func_8005F874"
+label = "Marks the contacts of a group"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005F8D0"
+label = "Walks over the contacts linked to a car"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005FABC"
+label = "Lists the cars of a group"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005FB34"
+label = "Walks over the cars of a group"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80060464"
+label = "Finds the cars that overlap"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "700 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064980"
+label = "Tests whether two cars overlap"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80065710"
+label = "Clears the contact state"
+unit = "contact-search"
+status = "behavioral"
+source = "guest/contact_search.c"
+documentation = "docs/contact-math-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063DF8"
+label = "Difference of two vectors"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063E68"
+label = "Sum of two vectors (unused)"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063ED8"
+label = "Difference of two vectors in memory (unused)"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80063F3C"
+label = "Cross product"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006406C"
+label = "Dot product"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064104"
+label = "Builds a vector"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064128"
+label = "Copies a vector (unused)"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064150"
+label = "Stores a vector"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064184"
+label = "Makes a vector one unit long"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006424C"
+label = "Length of a vector"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064DE0"
+label = "Distance to the farthest corner (unused)"
+unit = "contact-vectors"
+status = "behavioral"
+source = "guest/contact_vectors.c"
+documentation = "docs/contact-math-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800740E0"
+label = "Start the cartridge thread"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["osCreatePiManager"]
+
+[[replacement]]
+symbol = "func_80079950"
+label = "Virtual to physical address"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007E490"
+label = "Create the cartridge bus queue"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "100 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007ED10"
+label = "Start the video thread"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007ED30"]
+
+[[replacement]]
+symbol = "func_8007EE98"
+label = "Video thread"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007F200"
+label = "Frame buffer on the screen"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007F240"
+label = "Frame buffer for the next retrace"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007F280"
+label = "Set the next frame buffer"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80086110"
+label = "Reset the clock and timers"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+absorbs = ["func_80086118"]
+
+[[replacement]]
+symbol = "func_80086510"
+label = "Video state on the screen"
+unit = "device-managers"
+status = "behavioral"
+source = "guest/device_managers.c"
+documentation = "docs/device-code-source.md"
+verification = "100 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80008E90"
+label = "Stops everything and leaves the race"
+unit = "effect-stops"
+status = "behavioral"
+source = "guest/effect_stops.c"
+documentation = "docs/track-geometry-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80008ECC"
+label = "Stops the race sounds and the motors"
+unit = "effect-stops"
+status = "behavioral"
+source = "guest/effect_stops.c"
+documentation = "docs/track-geometry-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80009008"
+label = "Stops the race sounds outside a race"
+unit = "effect-stops"
+status = "behavioral"
+source = "guest/effect_stops.c"
+documentation = "docs/track-geometry-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80011F68"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80013198"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800131A0"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80013320"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800140F8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80014D48"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800152B4"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800165F4"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038490"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E690"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E6C8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EA2C"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EAC8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EB14"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EB60"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EC14"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EC50"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003ECCC"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003ED48"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EDC8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EE48"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EE88"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EEC8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F2FC"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F3D4"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F564"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F6C4"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FD38"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FD6C"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FE90"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FFB8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80040040"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80040858"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80040860"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800414B8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004EEC0"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004EF04"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064148"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80064FA0"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006827C"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80068284"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006A908"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006ABC0"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006ABC8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006ABD0"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800746E4"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800746EC"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800746F4"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800746FC"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007698C"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80076994"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077020"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077028"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800777E8"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80078FE0"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079A90"
+label = "Empty function"
+unit = "empty-functions"
+status = "behavioral"
+source = "guest/empty_functions.c"
+documentation = "docs/track-geometry-source.md"
+verification = "8 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075720"
+label = "Square root"
+unit = "float-math"
+status = "behavioral"
+source = "guest/float_math.c"
+documentation = "docs/math-library-source.md"
+verification = "20,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075730"
+label = "Sine"
+unit = "float-math"
+status = "behavioral"
+source = "guest/float_math.c"
+documentation = "docs/math-library-source.md"
+verification = "60,000 deterministic ROM-oracle updates"
+size = 0x1c0
+absorbs = ["func_80075738", "func_800757B0"]
+
+[[replacement]]
+symbol = "func_800758F0"
+label = "Cosine"
+unit = "float-math"
+status = "behavioral"
+source = "guest/float_math.c"
+documentation = "docs/math-library-source.md"
+verification = "60,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075C30"
+label = "Random number"
+unit = "float-math"
+status = "behavioral"
+source = "guest/float_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007FC20"
+label = "Unit vector"
+unit = "float-math"
+status = "behavioral"
+source = "guest/float_math.c"
+documentation = "docs/math-library-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007FC70", "func_8007FC80", "func_8007FC90"]
+
+[[replacement]]
+symbol = "func_80073A34"
+label = "List of turn matrices"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_80073A54"]
+
+[[replacement]]
+symbol = "func_80075190"
+label = "Float scale matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800751E4"
+label = "Scale matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075230"
+label = "Float move matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075278"
+label = "Move matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_80075290"]
+
+[[replacement]]
+symbol = "func_800752D0"
+label = "Float perspective matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80075424", "func_80075480"]
+
+[[replacement]]
+symbol = "func_80075500"
+label = "Perspective matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075560"
+label = "Float parallel-view matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800756B4"
+label = "Parallel-view matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075E90"
+label = "Float turn matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80076024"
+label = "Turn matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80076080"
+label = "Float view matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_800762E4"]
+
+[[replacement]]
+symbol = "func_80076338"
+label = "View matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800763B0"
+label = "Float view matrix with lights"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80076430", "func_80076524", "func_80076670", "func_80076710", "func_80076760", "func_80076790", "func_800767B0", "func_800767D0"]
+
+[[replacement]]
+symbol = "func_800767F0"
+label = "View matrix with lights"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_80076830"]
+
+[[replacement]]
+symbol = "func_8007F830"
+label = "Matrix to fixed point"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007F930"
+label = "Float identity matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "100 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007F9B8"
+label = "Identity matrix"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "100 deterministic ROM-oracle updates"
+absorbs = ["func_8007F9E0"]
+
+[[replacement]]
+symbol = "func_8007F9E8"
+label = "Matrix from fixed point"
+unit = "matrix-math"
+status = "behavioral"
+source = "guest/matrix_math.c"
+documentation = "docs/math-library-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007FA90"]
+
+[[replacement]]
+symbol = "func_8003E680"
+label = "Unused menu button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E698"
+label = "On/off setting button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E6D0"
+label = "One player button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E704"
+label = "Two players button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E738"
+label = "Three players button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E778"
+label = "Four players button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E7B8"
+label = "Options button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E7E0"
+label = "Records button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E874"
+label = "Arcade button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E8A8"
+label = "Single race button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E8DC"
+label = "Championship button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E910"
+label = "Time trial button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003E940"
+label = "Go to car selection"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EAD0"
+label = "More laps button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EB1C"
+label = "Fewer laps button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EB68"
+label = "First arcade circuit button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EB98"
+label = "Second arcade circuit button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EBCC"
+label = "Next round button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EC1C"
+label = "Previous round button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EC58"
+label = "Next round circuit button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003ECD4"
+label = "Previous round circuit button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003ED50"
+label = "More round laps button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EDD0"
+label = "Fewer round laps button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EE50"
+label = "Round pit stops button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EE90"
+label = "Round direction button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003EED0"
+label = "Add round button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F138"
+label = "Remove round button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F304"
+label = "Default championship"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F3DC"
+label = "Go to car selection screen"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F6CC"
+label = "Back button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F778"
+label = "Open menu screen 5"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F7A0"
+label = "Open menu screen 6"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F7C8"
+label = "Open menu screen 8"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F7F0"
+label = "Leave records button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F8A4"
+label = "Save records button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F944"
+label = "Previous record page button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003F9DC"
+label = "Next record page button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FA78"
+label = "Music volume up button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FB34"
+label = "Music volume down button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FBE4"
+label = "Effect volume up button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FC50"
+label = "Effect volume down button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+absorbs = ["func_8003FC68"]
+
+[[replacement]]
+symbol = "func_8003FCB0"
+label = "Control scheme button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FD40"
+label = "Rumble button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FD74"
+label = "Previous controller button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FE98"
+label = "Next controller button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8003FFC0"
+label = "Name entry space key"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80040048"
+label = "Name entry rub-out key"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800414C0"
+label = "Continue after a race"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004177C"
+label = "Time trial results button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800419E0"
+label = "Championship results button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80041BB4"
+label = "Results menu button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+size = 0x30
+absorbs = ["func_80041BD4"]
+
+[[replacement]]
+symbol = "func_80041BE4"
+label = "Results menu alternate button"
+unit = "menu-buttons"
+status = "behavioral"
+source = "guest/menu_buttons.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004CCB4"
+label = "Chrome font text"
+unit = "menu-fonts"
+status = "behavioral"
+source = "guest/menu_fonts.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8004CF08", "func_8004D1E8"]
+
+[[replacement]]
+symbol = "func_8004D468"
+label = "Small font text"
+unit = "menu-fonts"
+status = "behavioral"
+source = "guest/menu_fonts.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004D734"
+label = "Plate font text"
+unit = "menu-fonts"
+status = "behavioral"
+source = "guest/menu_fonts.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004DB08"
+label = "Decimal text"
+unit = "menu-fonts"
+status = "behavioral"
+source = "guest/menu_fonts.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800486D8"
+label = "Menu panel frame and title"
+unit = "menu-panel"
+status = "behavioral"
+source = "guest/menu_panel.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80048C94"]
+
+[[replacement]]
+symbol = "func_80049024"
+label = "Plain panel area"
+unit = "menu-panel"
+status = "behavioral"
+source = "guest/menu_panel.c"
+documentation = "docs/menu-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+size = 0x870
+absorbs = ["func_8004965C"]
+
+[[replacement]]
+symbol = "func_80049894"
+label = "Sunken panel area"
+unit = "menu-panel"
+status = "behavioral"
+source = "guest/menu_panel.c"
+documentation = "docs/menu-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_80049DB8", "func_8004A090"]
+
+[[replacement]]
+symbol = "func_8004A25C"
+label = "Menu button plate"
+unit = "menu-panel"
+status = "behavioral"
+source = "guest/menu_panel.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8004A3D8"]
+
+[[replacement]]
+symbol = "func_8004A9B8"
+label = "Name entry cursor"
+unit = "menu-panel"
+status = "behavioral"
+source = "guest/menu_panel.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004AC90"
+label = "Menu value plate"
+unit = "menu-panel"
+status = "behavioral"
+source = "guest/menu_panel.c"
+documentation = "docs/menu-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004AFD8"
+label = "Menu arrow button"
+unit = "menu-panel"
+status = "behavioral"
+source = "guest/menu_panel.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80066C10"
+label = "Audio startup"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80066D48"
+label = "Sound effect bank"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067328"
+label = "Echo of a sound"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_8006735C"]
+
+[[replacement]]
+symbol = "func_80067428"
+label = "Sound in use"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800674C0"
+label = "Song load"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067630"
+label = "Music unload"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067658"
+label = "Music start"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_8006768C"]
+
+[[replacement]]
+symbol = "func_800676B4"
+label = "Music stop"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80067720"
+label = "Music volume"
+unit = "music-player"
+status = "behavioral"
+source = "guest/music_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80074D30"
+label = "Start reading the controllers"
+unit = "pad-reading"
+status = "behavioral"
+source = "guest/pad_reading.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80074DF4"
+label = "Unpack controller replies"
+unit = "pad-reading"
+status = "behavioral"
+source = "guest/pad_reading.c"
+documentation = "docs/device-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+size = 0xa8
+absorbs = ["func_80074E60"]
+
+[[replacement]]
+symbol = "func_80074E9C"
+label = "Pack controller requests"
+unit = "pad-reading"
+status = "behavioral"
+source = "guest/pad_reading.c"
+documentation = "docs/device-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_80074EE0"]
+
+[[replacement]]
+symbol = "func_8007ADE4"
+label = "Rumble Pak motor request"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007AF60"
+label = "Rumble Pak opening"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80083EFC"
+label = "Pak bank switch"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80083F70"
+label = "Pak block read"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8008418C"
+label = "Pak read request"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80084210", "func_800842E0"]
+
+[[replacement]]
+symbol = "func_80084D60"
+label = "Pak address checksum"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80084E10"
+label = "Pak data checksum"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80084E1C"]
+
+[[replacement]]
+symbol = "func_80084EE0"
+label = "Pak block write"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80084F10", "func_80085010"]
+
+[[replacement]]
+symbol = "func_800850E4"
+label = "Pak write request"
+unit = "pak-blocks"
+status = "behavioral"
+source = "guest/pak_blocks.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80069710"
+label = "Scans the ports and lists a Pak's notes"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80069E7C"
+label = "Repairs a Pak"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80069ED8"
+label = "Formats a Pak"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80069F44"
+label = "ASCII to Pak characters"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006A05C"
+label = "Pak characters to ASCII"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006A0D4"
+label = "Finds a note"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006A22C"
+label = "Saves a file"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006A4BC"
+label = "Loads a file"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006A684"
+label = "Deletes a note"
+unit = "pak-files"
+status = "behavioral"
+source = "guest/pak_files.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8006A720"]
+
+[[replacement]]
+symbol = "func_8004EC98"
+label = "Leaves the note list"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004ED64"
+label = "Next Pak button"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004EE54"
+label = "Remove note button"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004EE90"
+label = "Note list up"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004EEC8"
+label = "Note list down"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004EF0C"
+label = "Yes button of the Pak questions"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004F5F0"
+label = "No and OK buttons of the Pak screens"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "8,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004FBDC"
+label = "Looks for the save file"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8004FC60"]
+
+[[replacement]]
+symbol = "func_8004FE54"
+label = "Looks for a Controller Pak"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80050274"
+label = "Saves the records and leaves the menus"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800506C8"
+label = "Checksum of a save file"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80050778"
+label = "Checks a loaded save file"
+unit = "pak-menu"
+status = "behavioral"
+source = "guest/pak_menu.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007B130"
+label = "Pak label read"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+size = 0xb4
+absorbs = ["func_8007B1E0"]
+
+[[replacement]]
+symbol = "func_8007B1F0"
+label = "Pak note count"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007B340"
+label = "Pak free space"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+absorbs = ["func_8007B3A0"]
+
+[[replacement]]
+symbol = "func_8007B490"
+label = "Pak note state"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007BDE0"
+label = "Pak note search"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007BFA0"
+label = "Pak note creation"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007C424"
+label = "Pak page allocation in a bank"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007C688"
+label = "Pak page clear"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007C750"
+label = "Next page of a Pak note"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007C84C"
+label = "Pak note read and write"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007CC50"
+label = "Pak note deletion"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007CF30"
+label = "Pak page chain release"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007D168"
+label = "Pak page sum"
+unit = "pak-notes"
+status = "behavioral"
+source = "guest/pak_notes.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004DCC0"
+label = "Controller Pak screen setup"
+unit = "pak-screens"
+status = "behavioral"
+source = "guest/pak_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8004DDE8"
+label = "Controller Pak screens"
+unit = "pak-screens"
+status = "behavioral"
+source = "guest/pak_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007A8A0"
+label = "Controller Pak opening"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "2,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007B780"
+label = "Controller Pak repair"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007B9E0"
+label = "Controller Pak format"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80083210"
+label = "Byte sum"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8008326C"
+label = "Pak identity checksums"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800832D4"
+label = "Pak identity rebuild"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_800832FC", "func_80083370", "func_8008358C"]
+
+[[replacement]]
+symbol = "func_800836EC"
+label = "Pak identity repair from a copy"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80083700"]
+
+[[replacement]]
+symbol = "func_80083884"
+label = "Pak identity check and load"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80083AE0"
+label = "Pak change check"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80083BDC"
+label = "Pak page table transfer"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80084300"
+label = "Pak file system check"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800849C4"
+label = "Pak links between banks"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80084B78"
+label = "Pak page reference count"
+unit = "pak-volume"
+status = "behavioral"
+source = "guest/pak_volume.c"
+documentation = "docs/save-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+size = 0x1e8
+absorbs = ["func_80084D34"]
+
+[[replacement]]
+symbol = "func_8006AB20"
+label = "Starts a pit stop"
+unit = "pit-entry"
+status = "behavioral"
+source = "guest/pit_entry.c"
+documentation = "docs/track-geometry-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006EC64"
+label = "Pit tire gauge"
+unit = "pit-gauges"
+status = "behavioral"
+source = "guest/pit_gauges.c"
+documentation = "docs/pit-scene-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8006F068"]
+
+[[replacement]]
+symbol = "func_8006FC68"
+label = "Pit fuel gauge"
+unit = "pit-gauges"
+status = "behavioral"
+source = "guest/pit_gauges.c"
+documentation = "docs/pit-scene-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80070248", "func_800703F8", "func_80070AB8", "func_80070BE0", "func_80070E10"]
+
+[[replacement]]
+symbol = "func_800717E0"
+label = "Pit gauge selection"
+unit = "pit-gauges"
+status = "behavioral"
+source = "guest/pit_gauges.c"
+documentation = "docs/pit-scene-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006CA74"
+label = "Pit refuelling drawing"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_8006CAC0", "func_8006CCA4", "func_8006CE84"]
+
+[[replacement]]
+symbol = "func_8006CEC8"
+label = "Pit front wheel crew drawing"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006DA84"
+label = "Pit rear wheel crew drawing"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006E630"
+label = "Pit third crew member drawing"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006E968"
+label = "Pit fourth crew member drawing"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80070FF8"
+label = "Pit car lift drawing"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80071148"
+label = "Pit scene placement"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800716B8"
+label = "Pit stop frame"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80072EF8"
+label = "Fixed-point matrix product"
+unit = "pit-scene"
+status = "behavioral"
+source = "guest/pit_scene.c"
+documentation = "docs/pit-scene-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006ABD8"
+label = "Steps the unused pit camera path"
+unit = "pit-sounds"
+status = "behavioral"
+source = "guest/pit_sounds.c"
+documentation = "docs/track-geometry-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006AE7C"
+label = "Pitch of a car that pulls away (unused)"
+unit = "pit-sounds"
+status = "behavioral"
+source = "guest/pit_sounds.c"
+documentation = "docs/track-geometry-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8006B320"
+label = "Sound of a mistake in the pits"
+unit = "pit-sounds"
+status = "behavioral"
+source = "guest/pit_sounds.c"
+documentation = "docs/track-geometry-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80014AC0"
+label = "Tests a point against a triangle's edge"
+unit = "plane-geometry"
+status = "behavioral"
+source = "guest/plane_geometry.c"
+documentation = "docs/track-geometry-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80037F5C"
+label = "Direction of a vector in degrees"
+unit = "plane-geometry"
+status = "behavioral"
+source = "guest/plane_geometry.c"
+documentation = "docs/track-geometry-source.md"
+verification = "20,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800139DC"
+label = "Starts a puff of smoke"
+unit = "puff-scripts"
+status = "behavioral"
+source = "guest/puff_scripts.c"
+documentation = "docs/track-geometry-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80013EC0"]
+
+[[replacement]]
+symbol = "func_80013F88"
+label = "Frees a puff"
+unit = "puff-scripts"
+status = "behavioral"
+source = "guest/puff_scripts.c"
+documentation = "docs/track-geometry-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80031960"
+label = "Updates the three puff lists"
+unit = "puff-scripts"
+status = "behavioral"
+source = "guest/puff_scripts.c"
+documentation = "docs/track-geometry-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80031998"
+label = "Updates one list of puffs"
+unit = "puff-scripts"
+status = "behavioral"
+source = "guest/puff_scripts.c"
+documentation = "docs/track-geometry-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80058464"
+label = "Lap counter in the chrome font"
+unit = "race-signs"
+status = "behavioral"
+source = "guest/race_signs.c"
+documentation = "docs/track-geometry-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80058530"
+label = "Lap counter in the small font"
+unit = "race-signs"
+status = "behavioral"
+source = "guest/race_signs.c"
+documentation = "docs/track-geometry-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80058C48"
+label = "Curve arrow"
+unit = "race-signs"
+status = "behavioral"
+source = "guest/race_signs.c"
+documentation = "docs/track-geometry-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_8005902C"]
+
+[[replacement]]
+symbol = "func_80059564"
+label = "Pit lane sign"
+unit = "race-signs"
+status = "behavioral"
+source = "guest/race_signs.c"
+documentation = "docs/track-geometry-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80059BB0"]
+
+[[replacement]]
+symbol = "func_80040868"
+label = "Best five race times"
+unit = "record-times"
+status = "behavioral"
+source = "guest/record_times.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80041C14"
+label = "Race results of one player"
+unit = "record-times"
+status = "behavioral"
+source = "guest/record_times.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80041E04"
+label = "Victory code"
+unit = "record-times"
+status = "behavioral"
+source = "guest/record_times.c"
+documentation = "docs/menu-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005464C"
+label = "Time as text"
+unit = "record-times"
+status = "behavioral"
+source = "guest/record_times.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8005482C"
+label = "Total race time"
+unit = "record-times"
+status = "behavioral"
+source = "guest/record_times.c"
+documentation = "docs/menu-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80054BCC"
+label = "Total championship time"
+unit = "record-times"
+status = "behavioral"
+source = "guest/record_times.c"
+documentation = "docs/menu-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007A170"
+label = "Serial port start and first query"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007A1E4", "func_8007A360"]
+
+[[replacement]]
+symbol = "func_8007A368"
+label = "Port answers of the first query"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007A438"
+label = "Port requests of the first query"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007A530"
+label = "Ports with an accessory"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007A6D0"
+label = "Accessory query requests"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007A740"]
+
+[[replacement]]
+symbol = "func_8007A7CC"
+label = "Accessory query answers"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_8007A890"]
+
+[[replacement]]
+symbol = "func_8007F6C0"
+label = "Serial lock creation"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+absorbs = ["func_8007F700"]
+
+[[replacement]]
+symbol = "func_8007F710"
+label = "Serial lock acquire"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007F754"
+label = "Serial lock release"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80083100"
+label = "Accessory status of one port"
+unit = "serial-ports"
+status = "behavioral"
+source = "guest/serial_ports.c"
+documentation = "docs/device-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80015044"
+label = "Empties every skid trail"
+unit = "skid-mark-ring"
+status = "behavioral"
+source = "guest/skid_mark_ring.c"
+documentation = "docs/track-geometry-source.md"
+verification = "200 deterministic ROM-oracle updates"
+absorbs = ["func_80015290"]
+
+[[replacement]]
+symbol = "func_80015E90"
+label = "Takes a piece for a skid trail"
+unit = "skid-mark-ring"
+status = "behavioral"
+source = "guest/skid_mark_ring.c"
+documentation = "docs/track-geometry-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800161AC"
+label = "Starts a skid piece at the wheel"
+unit = "skid-mark-ring"
+status = "behavioral"
+source = "guest/skid_mark_ring.c"
+documentation = "docs/track-geometry-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_800164C4"]
+
+[[replacement]]
+symbol = "func_80077030"
+label = "Instrument addresses"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077228"
+label = "Song file addresses"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+size = 0x40
+absorbs = ["func_8007725C"]
+
+[[replacement]]
+symbol = "func_80078FA0"
+label = "Mark a place in a track"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80078FBC"
+label = "Go to a marked place"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80078FD8"
+label = "Ticks read so far"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079034"
+label = "Next track event"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800791B8"
+label = "Find a time in a track"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800792D8"
+label = "Seconds to ticks"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800793BC"
+label = "Ticks to seconds"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079410"
+label = "Ticks to the next event"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800794E8"
+label = "Open a MIDI file"
+unit = "song-data"
+status = "behavioral"
+source = "guest/song_data.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80079570"]
+
+[[replacement]]
+symbol = "func_80077660"
+label = "Give a channel an instrument"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800776B4"
+label = "Reset a channel"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077734"
+label = "Set up channels for a bank"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800777F0"
+label = "Time left of a volume change"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077814"
+label = "Volume of a note"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007789C"
+label = "Release a note"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800779C8"
+label = "Check the end of a note"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077A70"
+label = "Free a note"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077AE0"
+label = "Post the next track event"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077BBC"
+label = "Tempo change"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077C34"
+label = "Pan of a note"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077C7C"
+label = "Find the note of a key"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077CF0"
+label = "Take a free note"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077D60"
+label = "Find the sound of a key"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077E5C"
+label = "MIDI message"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "16,000 deterministic ROM-oracle updates"
+size = 0x820
+absorbs = ["func_80078214", "func_800785B8"]
+
+[[replacement]]
+symbol = "func_8007867C"
+label = "Song player events"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80078CA0"
+label = "End the wobbles of a note"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80078DA4"
+label = "Reset the channels"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+absorbs = ["func_80078DD0"]
+
+[[replacement]]
+symbol = "func_80078E14"
+label = "Song player setup"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800795C0"
+label = "Set the loop"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079600"
+label = "Set the track"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079640"
+label = "Set the bank"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079680"
+label = "Set the song volume"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800796C0"
+label = "Play the song"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800796F0"
+label = "Stop the song"
+unit = "song-player"
+status = "behavioral"
+source = "guest/song_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "300 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80076910"
+label = "Drop the events of a sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007699C"
+label = "Effect player events"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+size = 0x548
+absorbs = ["func_80076EE0"]
+
+[[replacement]]
+symbol = "func_80076EE4"
+label = "Effect player setup"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077124"
+label = "Bank file addresses"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80077160"]
+
+[[replacement]]
+symbol = "func_80077270"
+label = "Prepare a sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077310"
+label = "Free a sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077360"
+label = "Remove the effect player"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077390"
+label = "Select a sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800773B0"
+label = "State of the selected sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800773D0"
+label = "Pitch of the selected sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077430"
+label = "Echo of the selected sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077490"
+label = "Pan of the selected sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800774F0"
+label = "Volume of the selected sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077550"
+label = "Play the selected sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800775C0"
+label = "Play the selected sound later"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80077610"
+label = "Stop the selected sound"
+unit = "sound-player"
+status = "behavioral"
+source = "guest/sound_player.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080C40"
+label = "Set the low-pass filter"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80080C90"]
+
+[[replacement]]
+symbol = "func_80080CE0"
+label = "New effect"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80086A30"
+label = "Chorus position"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80086A80"]
+
+[[replacement]]
+symbol = "func_80086AD8"
+label = "Low-pass filter"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80086B90"
+label = "Save to the delay line"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80086D18"
+label = "Load from the delay line"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80086EA4"
+label = "Load a delay tap"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800870C8"
+label = "Effect settings"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80087324"
+label = "Effect source"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8008733C"
+label = "Run the effect"
+unit = "synth-effects"
+status = "behavioral"
+source = "guest/synth_effects.c"
+documentation = "docs/audio-code-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080B9C"
+label = "New envelope"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80082160"
+label = "Scale by a power of two"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80082188"
+label = "Split a number into fraction and exponent"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_800821C0"]
+
+[[replacement]]
+symbol = "func_80082274"
+label = "Envelope settings"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_800822D0"]
+
+[[replacement]]
+symbol = "func_80082354"
+label = "Volume ramp rate"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "20,000 deterministic ROM-oracle updates"
+size = 0x1d0
+absorbs = ["func_80082390", "func_80082420", "func_80082500"]
+
+[[replacement]]
+symbol = "func_80082524"
+label = "Mix one part of a voice"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+size = 0x298
+absorbs = ["func_80082610", "func_8008266C", "func_800826D4"]
+
+[[replacement]]
+symbol = "func_800827BC"
+label = "Volume after part of a ramp"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8008286C"
+label = "Run the envelope"
+unit = "synth-envelope"
+status = "behavioral"
+source = "guest/synth_envelope.c"
+documentation = "docs/audio-code-source.md"
+verification = "20,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80079E70"
+label = "Set up the synthesizer"
+unit = "synth-setup"
+status = "behavioral"
+source = "guest/synth_setup.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80079F10", "func_8007A078"]
+
+[[replacement]]
+symbol = "func_80081120"
+label = "Add an effect"
+unit = "synth-setup"
+status = "behavioral"
+source = "guest/synth_setup.c"
+documentation = "docs/audio-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080980"
+label = "New output stage"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800809C4"
+label = "New effect mixer"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080A18"
+label = "New voice mixer"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080A6C"
+label = "New resampler"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80080AF4"
+label = "New sample decoder"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800811C0"
+label = "Effect mixer settings"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800811F0"
+label = "Run the effect mixer"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80081260"]
+
+[[replacement]]
+symbol = "func_80081310"
+label = "Sample decoder settings"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800814E4"
+label = "Run the 16-bit sample reader"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+size = 0x3ac
+absorbs = ["func_80081588", "func_80081674", "func_80081754"]
+
+[[replacement]]
+symbol = "func_80081890"
+label = "Decode sample frames"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80081924"]
+
+[[replacement]]
+symbol = "func_800819BC"
+label = "Run the ADPCM sample decoder"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "12,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80081E60"
+label = "Resampler settings"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80081F4C"
+label = "Run the resampler"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80082DC0"
+label = "Voice mixer settings"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80082DF0"
+label = "Run the voice mixer"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80082ED0"
+label = "Output stage settings"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+absorbs = ["func_80082EE0"]
+
+[[replacement]]
+symbol = "func_80082F04"
+label = "Run the output stage"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80086990"
+label = "Copy bytes"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80086A10"
+label = "New synthesizer stage"
+unit = "synth-voices"
+status = "behavioral"
+source = "guest/synth_voices.c"
+documentation = "docs/audio-code-source.md"
+verification = "200 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80074380"
+label = "Graphics task frame check"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "400 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800743D0"
+label = "Start picked tasks"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "3,000 deterministic ROM-oracle updates"
+absorbs = ["func_80074450"]
+
+[[replacement]]
+symbol = "func_80074470"
+label = "Pick the next tasks"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+absorbs = ["func_80074590", "func_800745E4"]
+
+[[replacement]]
+symbol = "func_80074654"
+label = "Finished task reply"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+absorbs = ["func_80074678", "func_800746D0"]
+
+[[replacement]]
+symbol = "func_80074704"
+label = "Scheduler retrace step"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80074884"
+label = "Scheduler thread"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80074900", "func_80074960"]
+
+[[replacement]]
+symbol = "func_80074AB0"
+label = "Scheduler task queue"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "100 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80074AB8"
+label = "Remove scheduler client"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80074B40"
+label = "Add scheduler client"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80074B90"
+label = "Start the scheduler"
+unit = "task-scheduler"
+status = "behavioral"
+source = "guest/task_scheduler.c"
+documentation = "docs/device-code-source.md"
+verification = "500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038110"
+label = "Start of a flat screen frame"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800383A8"
+label = "Change of menu screen"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038498"
+label = "Menu picture format"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038520"
+label = "Logo screen setup"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038598"
+label = "Logo screen with Controller Pak notices"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038794"
+label = "License screen setup"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038818"
+label = "License screen"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038BD8"
+label = "Main menu setup"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038C88"
+label = "Race results setup"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038CD4"
+label = "Championship statistics setup"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80038D20"
+label = "Split-screen results setup"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "1,500 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_800454DC"
+label = "Picture in pieces"
+unit = "title-screens"
+status = "behavioral"
+source = "guest/title_screens.c"
+documentation = "docs/menu-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80073DD0"
+label = "Blank the picture"
+unit = "video-clock"
+status = "behavioral"
+source = "guest/video_clock.c"
+documentation = "docs/device-code-source.md"
+verification = "2,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80075C60"
+label = "Set the video mode"
+unit = "video-clock"
+status = "behavioral"
+source = "guest/video_clock.c"
+documentation = "docs/device-code-source.md"
+verification = "1,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_80082F90"
+label = "Read the clock"
+unit = "video-clock"
+status = "behavioral"
+source = "guest/video_clock.c"
+documentation = "docs/device-code-source.md"
+verification = "4,000 deterministic ROM-oracle updates"
+absorbs = ["func_80082FDC"]
+
+[[replacement]]
+symbol = "func_8007DD80"
+label = "64-bit logical shift right"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DDAC"
+label = "64-bit remainder"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DDE8"
+label = "64-bit quotient"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DE24"
+label = "64-bit shift left"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DE50"
+label = "64-bit remainder, second copy"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DE8C"
+label = "Signed 64-bit quotient"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DEE8"
+label = "64-bit product"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DF18"
+label = "Quotient and remainder by a short"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007DF78"
+label = "Signed 64-bit modulo"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "10,000 deterministic ROM-oracle updates"
+
+[[replacement]]
+symbol = "func_8007E014"
+label = "64-bit arithmetic shift right"
+unit = "wide-integers"
+status = "behavioral"
+source = "guest/wide_integers.c"
+documentation = "docs/math-library-source.md"
+verification = "6,000 deterministic ROM-oracle updates"
+
+[[reference]]
+symbol = "osAiSetFrequency"
+label = "Set the sample rate"
+unit = "os-audio-device"
+status = "behavioral"
+source = "guest/os/audio_device.c"
+documentation = "docs/system-library-source.md"
+verification = "6,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osAiSetNextBuffer"
+label = "Queue an audio buffer"
+unit = "os-audio-device"
+status = "behavioral"
+source = "guest/os/audio_device.c"
+documentation = "docs/system-library-source.md"
+verification = "1,500 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osAiGetLength"
+label = "Audio bytes left"
+unit = "os-audio-device"
+status = "behavioral"
+source = "guest/os/audio_device.c"
+documentation = "docs/system-library-source.md"
+verification = "50 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80080950"
+label = "Audio queue full"
+unit = "os-audio-device"
+status = "behavioral"
+source = "guest/os/audio_device.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80079720"
+label = "State of the song"
+unit = "os-audio-player"
+status = "behavioral"
+source = "guest/os/audio_player.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007FFF0"
+label = "Add a player to the mixer"
+unit = "os-audio-player"
+status = "behavioral"
+source = "guest/os/audio_player.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80075A60"
+label = "Write the data cache back"
+unit = "os-caches"
+status = "matching"
+source = "guest/os/caches.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_80075CD0"
+label = "Drop the data cache"
+unit = "os-caches"
+status = "matching"
+source = "guest/os/caches.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+size = 0xac
+absorbs = ["func_80075D10"]
+
+[[reference]]
+symbol = "func_8007DC40"
+label = "Drop the code cache"
+unit = "os-caches"
+status = "matching"
+source = "guest/os/caches.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8007F2D0"
+label = "Empty the data cache"
+unit = "os-caches"
+status = "matching"
+source = "guest/os/caches.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+size = 0x28
+absorbs = ["func_8007F2F0"]
+
+[[reference]]
+symbol = "osPiStartDma"
+label = "Request a cartridge transfer"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "1,500 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007DD20"
+label = "Read a ROM word"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007E2A0"
+label = "Describe the ROM"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007E390"
+label = "Describe the disk drive"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007E470"]
+
+[[reference]]
+symbol = "func_8007E4E0"
+label = "Take the cartridge bus"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "100 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007E524"
+label = "Give back the cartridge bus"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "50 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007E570"
+label = "Start a ROM transfer"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "800 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007E650"
+label = "Start a device transfer"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "2,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007E880"
+label = "Cartridge thread"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "3,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007FAA0"
+label = "Send an urgent message"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "2,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007FBF0"
+label = "Cartridge request queue"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "100 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80085F70"
+label = "Block interrupt sources"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+absorbs = ["func_80085F90"]
+
+[[reference]]
+symbol = "func_80085FD0"
+label = "Write a device word"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "400 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086020"
+label = "Read a device word"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "400 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086070"
+label = "Allow interrupt sources"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_800860C0"
+label = "Let other threads run"
+unit = "os-cartridge"
+status = "behavioral"
+source = "guest/os/cartridge.c"
+documentation = "docs/system-library-source.md"
+verification = "100 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80085290"
+label = "Handle a disk drive interrupt"
+unit = "os-disk-interrupt"
+status = "behavioral"
+source = "guest/os/disk_interrupt.c"
+documentation = "docs/system-library-source.md"
+verification = "20,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80085934"
+label = "Stop a disk transfer"
+unit = "os-disk-interrupt"
+status = "behavioral"
+source = "guest/os/disk_interrupt.c"
+documentation = "docs/system-library-source.md"
+verification = "2,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_80085940"]
+
+[[reference]]
+symbol = "func_80085A1C"
+label = "Post the end of a disk transfer"
+unit = "os-disk-interrupt"
+status = "behavioral"
+source = "guest/os/disk_interrupt.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007D330"
+label = "Handle an exception"
+unit = "os-exceptions"
+status = "matching"
+source = "guest/os/exceptions.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+size = 0x62c
+absorbs = ["func_8007D440", "func_8007D4E0", "func_8007D500", "func_8007D520", "func_8007D660", "func_8007D874", "func_8007D890", "func_8007D950"]
+
+[[reference]]
+symbol = "func_8007D95C"
+label = "Give up the processor"
+unit = "os-exceptions"
+status = "matching"
+source = "guest/os/exceptions.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+size = 0x100
+absorbs = ["func_8007DA50"]
+
+[[reference]]
+symbol = "func_8007DA5C"
+label = "Add a thread to a list"
+unit = "os-exceptions"
+status = "matching"
+source = "guest/os/exceptions.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8007DAA4"
+label = "Take the first thread of a list"
+unit = "os-exceptions"
+status = "matching"
+source = "guest/os/exceptions.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8007DAB4"
+label = "Run the first ready thread"
+unit = "os-exceptions"
+status = "matching"
+source = "guest/os/exceptions.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+size = 0x184
+
+[[reference]]
+symbol = "osSpTaskYielded"
+label = "Check for a yield"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007F1CC"]
+
+[[reference]]
+symbol = "func_8007F300"
+label = "Copy a task with physical addresses"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007F37C", "func_8007F3F0"]
+
+[[reference]]
+symbol = "osSpTaskLoad"
+label = "Load an RSP task"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "3,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osSpTaskStartGo"
+label = "Start the loaded task"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007F5F0"
+label = "Start an RDP list"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osSpTaskYield"
+label = "Ask a task to yield"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "50 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086530"
+label = "Read the RSP status"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "50 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086850"
+label = "Write the RSP status"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "50 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086860"
+label = "Set the RSP program counter"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_800868A0"
+label = "Start an RSP transfer"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "600 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086930"
+label = "RSP transfer busy"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086960"
+label = "RDP transfer busy"
+unit = "os-graphics-task"
+status = "behavioral"
+source = "guest/os/graphics_task.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007E0E0"
+label = "Disable interrupts"
+unit = "os-interrupts"
+status = "matching"
+source = "guest/os/interrupts.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8007E100"
+label = "Restore interrupts"
+unit = "os-interrupts"
+status = "matching"
+source = "guest/os/interrupts.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+size = 0x1c
+absorbs = ["func_8007E110"]
+
+[[reference]]
+symbol = "osSetIntMask"
+label = "Set the interrupt mask"
+unit = "os-interrupts"
+status = "matching"
+source = "guest/os/interrupts.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8007E040"
+label = "Clear memory"
+unit = "os-memory-blocks"
+status = "matching"
+source = "guest/os/memory_blocks.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_80086540"
+label = "Copy memory"
+unit = "os-memory-blocks"
+status = "matching"
+source = "guest/os/memory_blocks.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "osCreateMesgQueue"
+label = "Create a message queue"
+unit = "os-messages"
+status = "behavioral"
+source = "guest/os/messages.c"
+documentation = "docs/system-library-source.md"
+verification = "200 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osSetEventMesg"
+label = "Link an event to a queue"
+unit = "os-messages"
+status = "behavioral"
+source = "guest/os/messages.c"
+documentation = "docs/system-library-source.md"
+verification = "500 deterministic interpreter cases against the ROM"
+absorbs = ["func_80074CF0"]
+
+[[reference]]
+symbol = "osRecvMesg"
+label = "Receive a message"
+unit = "os-messages"
+status = "behavioral"
+source = "guest/os/messages.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_80075060", "func_800750D0", "func_80075180"]
+
+[[reference]]
+symbol = "osSendMesg"
+label = "Send a message"
+unit = "os-messages"
+status = "behavioral"
+source = "guest/os/messages.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_80075BF0"]
+
+[[reference]]
+symbol = "__osSetSR"
+label = "Write the Status register"
+unit = "os-processor"
+status = "matching"
+source = "guest/os/processor.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8007D270"
+label = "Read the Status register"
+unit = "os-processor"
+status = "matching"
+source = "guest/os/processor.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8007D280"
+label = "Swap the floating-point control register"
+unit = "os-processor"
+status = "matching"
+source = "guest/os/processor.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_80086520"
+label = "Read the cycle counter"
+unit = "os-processor"
+status = "matching"
+source = "guest/os/processor.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_80087680"
+label = "Set the next timer interrupt"
+unit = "os-processor"
+status = "matching"
+source = "guest/os/processor.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_8006A7A0"
+label = "Starts a rumble motor"
+unit = "os-rumble"
+status = "behavioral"
+source = "guest/os/rumble.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8006A82C"
+label = "Stops a rumble motor"
+unit = "os-rumble"
+status = "behavioral"
+source = "guest/os/rumble.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_8006A870"]
+
+[[reference]]
+symbol = "func_8006A8B4"
+label = "Requests a rumble strength"
+unit = "os-rumble"
+status = "behavioral"
+source = "guest/os/rumble.c"
+documentation = "docs/system-library-source.md"
+verification = "2,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8006A910"
+label = "Pulses the rumble motors"
+unit = "os-rumble"
+status = "behavioral"
+source = "guest/os/rumble.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007D290"
+label = "Read a serial word"
+unit = "os-serial-registers"
+status = "behavioral"
+source = "guest/os/serial_registers.c"
+documentation = "docs/system-library-source.md"
+verification = "500 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007D2E0"
+label = "Write a serial word"
+unit = "os-serial-registers"
+status = "behavioral"
+source = "guest/os/serial_registers.c"
+documentation = "docs/system-library-source.md"
+verification = "500 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007D2E8"]
+
+[[reference]]
+symbol = "func_80085260"
+label = "Serial bus busy"
+unit = "os-serial-registers"
+status = "behavioral"
+source = "guest/os/serial_registers.c"
+documentation = "docs/system-library-source.md"
+verification = "500 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8007AB10"
+label = "Rumble motor off"
+unit = "os-serial-transfer"
+status = "behavioral"
+source = "guest/os/serial_transfer.c"
+documentation = "docs/system-library-source.md"
+verification = "1,500 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007AB80"]
+
+[[reference]]
+symbol = "func_8007AC78"
+label = "Rumble motor on"
+unit = "os-serial-transfer"
+status = "behavioral"
+source = "guest/os/serial_transfer.c"
+documentation = "docs/system-library-source.md"
+verification = "1,500 deterministic interpreter cases against the ROM"
+size = 0x16c
+absorbs = ["func_8007ADE0"]
+
+[[reference]]
+symbol = "func_8007F780"
+label = "Serial transfer start"
+unit = "os-serial-transfer"
+status = "behavioral"
+source = "guest/os/serial_transfer.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007F790"]
+
+[[reference]]
+symbol = "BootClearDMATable"
+label = "Program entry"
+unit = "os-start"
+status = "matching"
+source = "guest/os/start.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "__osInitialize_common"
+label = "Start the system"
+unit = "os-startup"
+status = "behavioral"
+source = "guest/os/startup.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osCreateThread"
+label = "Create a thread"
+unit = "os-threads"
+status = "behavioral"
+source = "guest/os/threads.c"
+documentation = "docs/system-library-source.md"
+verification = "500 deterministic interpreter cases against the ROM"
+absorbs = ["func_80073F40"]
+
+[[reference]]
+symbol = "osStartThread"
+label = "Start a thread"
+unit = "os-threads"
+status = "behavioral"
+source = "guest/os/threads.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+size = 0x150
+absorbs = ["func_800740C0"]
+
+[[reference]]
+symbol = "osSetThreadPri"
+label = "Set a thread's priority"
+unit = "os-threads"
+status = "behavioral"
+source = "guest/os/threads.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007429C"]
+
+[[reference]]
+symbol = "func_8007E260"
+label = "Remove a thread from a list"
+unit = "os-threads"
+status = "behavioral"
+source = "guest/os/threads.c"
+documentation = "docs/system-library-source.md"
+verification = "2,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osGetThreadPri"
+label = "Get a thread's priority"
+unit = "os-threads"
+status = "behavioral"
+source = "guest/os/threads.c"
+documentation = "docs/system-library-source.md"
+verification = "500 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80085B10"
+label = "Destroy a thread"
+unit = "os-threads"
+status = "behavioral"
+source = "guest/os/threads.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osSetTimer"
+label = "Start a timer"
+unit = "os-timers"
+status = "behavioral"
+source = "guest/os/timers.c"
+documentation = "docs/system-library-source.md"
+verification = "4,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_8008619C"
+label = "Handle a timer interrupt"
+unit = "os-timers"
+status = "behavioral"
+source = "guest/os/timers.c"
+documentation = "docs/system-library-source.md"
+verification = "6,000 deterministic interpreter cases against the ROM"
+size = 0x178
+absorbs = ["func_800862A4"]
+
+[[reference]]
+symbol = "func_80086314"
+label = "Set the next timer interrupt"
+unit = "os-timers"
+status = "behavioral"
+source = "guest/os/timers.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80086388"
+label = "Add a timer to the list"
+unit = "os-timers"
+status = "behavioral"
+source = "guest/os/timers.c"
+documentation = "docs/system-library-source.md"
+verification = "6,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "func_80074F90"
+label = "Write a translation entry"
+unit = "os-tlb"
+status = "matching"
+source = "guest/os/tlb.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+size = 0xb4
+absorbs = ["func_80075030"]
+
+[[reference]]
+symbol = "func_8007DCC0"
+label = "Write translation entry 31"
+unit = "os-tlb"
+status = "matching"
+source = "guest/os/tlb.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "func_80080890"
+label = "Translate a mapped address"
+unit = "os-tlb"
+status = "matching"
+source = "guest/os/tlb.s"
+documentation = "docs/system-library-source.md"
+verification = "Byte-identical to the ROM"
+
+[[reference]]
+symbol = "__osViInit"
+label = "Video start-up"
+unit = "os-video"
+status = "behavioral"
+source = "guest/os/video.c"
+documentation = "docs/system-library-source.md"
+verification = "1,000 deterministic interpreter cases against the ROM"
+
+[[reference]]
+symbol = "osViSetEvent"
+label = "Set the retrace message"
+unit = "os-video"
+status = "behavioral"
+source = "guest/os/video.c"
+documentation = "docs/system-library-source.md"
+verification = "300 deterministic interpreter cases against the ROM"
+absorbs = ["func_8007F0B0"]
+
+[[reference]]
+symbol = "func_80085C10"
+label = "Show the next frame"
+unit = "os-video"
+status = "behavioral"
+source = "guest/os/video.c"
+documentation = "docs/system-library-source.md"
+verification = "5,000 deterministic interpreter cases against the ROM"
+absorbs = ["func_80085C50", "func_80085C60", "func_80085CA0", "func_80085D30", "func_80085D60", "func_80085D90", "func_80085E10", "func_80085E30", "func_80085ED8"]

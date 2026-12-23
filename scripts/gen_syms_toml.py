@@ -56,14 +56,26 @@ def load_guest_source_replacements(path=DECOMPILATION):
     return [entry["symbol"] for entry in data.get("replacement", [])]
 
 
-def load_guest_source_absorbed(path=DECOMPILATION):
-    """Split fragments explicitly accounted for by a replacement owner in decompilation.toml."""
+def load_recovered_sizes(path=DECOMPILATION):
+    """Complete body sizes where the dump's split or padded range is wrong."""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    return [
-        absorbed
-        for entry in data.get("replacement", [])
+    return {entry["symbol"]: entry["size"]
+            for table in ("replacement", "reference") for entry in data.get(table, []) if "size" in entry}
+
+
+def load_fragment_owners(path=DECOMPILATION):
+    """Split fragments and the recovered body that accounts for each, from decompilation.toml."""
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return {
+        absorbed: entry["symbol"]
+        for table in ("replacement", "reference") for entry in data.get(table, [])
         for absorbed in entry.get("absorbs", [])
-    ]
+    }
+
+
+def load_guest_source_absorbed(path=DECOMPILATION):
+    """Every split fragment explicitly accounted for by a recovered owner."""
+    return list(load_fragment_owners(path))
 
 
 SPLAT_SHIFT = 0xC00          # runtime = splat - 0xC00 for addrs >= SHIFT_THRESHOLD
@@ -136,6 +148,10 @@ BOUNDARY_FIXES = [
 # tail -- valid ONLY when the tail is NOT an independent jal target (verified by grep before
 # adding; a kept-but-stubbed tail would also work but leaves a dead symbol). Splat names; format:
 #   head_name: (real_size, [absorbed_tail_names])
+# The dump starts func_80073B04 at 0x80072f04, in the zero padding before
+# __osInitialize_common (0x80072f40). Nothing refers to it.
+PADDING_SYMBOLS = {"func_80073B04"}
+
 SPLIT_MERGES = {
     # W133 (2026-07-03, #53): func_8006B470 (runtime 0x8006A870) is the game->audio FIRST-HOP
     # jtbl dispatcher (W130/W132: the gate between game logic and the audio cascade; voice
@@ -1438,7 +1454,7 @@ def main():
     funcs = [f for f in funcs if f[0] not in merge_drop]
 
     # apply delay-slot boundary corrections (drop mislabeled symbol, claim real start)
-    drop_names = {fx[0] for fx in BOUNDARY_FIXES}
+    drop_names = {fx[0] for fx in BOUNDARY_FIXES} | PADDING_SYMBOLS
     funcs = [f for f in funcs if f[0] not in drop_names]
     funcs.extend([[name, vram, size] for _, name, vram, size in BOUNDARY_FIXES])
 
@@ -1470,6 +1486,17 @@ def main():
         if canon:
             renamed.append((f[0], canon))
             f[0] = canon
+
+    # recovered bodies whose complete range is known; their split fragments end with them
+    recovered_sizes = load_recovered_sizes()
+    for f in runtime:
+        f[2] = recovered_sizes.get(f[0], f[2])
+    ranges = {name: (vram, size) for name, vram, size in runtime}
+    fragment_owners = load_fragment_owners()
+    for f in runtime:
+        if f[0] in fragment_owners:
+            owner_vram, owner_size = ranges[fragment_owners[f[0]]]
+            f[2] = min(f[2], owner_vram + owner_size - f[1])
 
     # validate bounds / alignment; compute section span
     max_end = 0
@@ -1519,7 +1546,9 @@ def main():
     race_ignored += [n for n in NATIVE_OVERRIDES if n in present and n not in race_ignored]
     # Replaced by readable MIPS source in guest/, built by CMake.
     race_ignored += [n for n in replaced if n not in race_ignored]
-    race_ignored += [n for n in replacement_absorbed if n not in race_ignored]
+    # The recompiler itself drops a fragment that carries a libultra name.
+    race_ignored += [n for n in replacement_absorbed
+                     if n not in race_ignored and not n.startswith(("os", "__os"))]
     force = list(FORCE_STUB)
     if FORCE_STUB_FILE.exists():
         force += parse_force_stub_file(FORCE_STUB_FILE)

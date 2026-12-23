@@ -109,6 +109,12 @@ BODIES = {
         },
     },
 }
+# The later units keep their measured boundaries in a data file. They have no old
+# hooks or patched immediates. Reference units are proven by build_library_code.py.
+BODIES.update({name: {**{key: row[key] for key in ("vram", "size", "relocations", "sha256")},
+                      "callees": sorted(row["calls"].keys() - {name})}
+               for name, row in json.loads((ROOT / "tests/recovered_bodies.json").read_text(encoding="utf-8")).items()
+               if not row.get("reference")})
 
 STANDINGS = {
     0x8003B430: 0, 0x8003B4E8: 1, 0x8003B578: 2, 0x8003B5CC: 3, 0x8003B3B8: 4,
@@ -617,7 +623,7 @@ def build(names, recompiler, output):
         verify(rom, sections, name)
     callees = {callee for body in bodies.values() for callee in body["callees"]} - bodies.keys()
     # The recompiler leaves the operating system's functions to the runtime itself.
-    ignored, missing = sorted(c for c in callees if not c.startswith("os")), set(callees)
+    ignored, missing = sorted(c for c in callees if not c.startswith(("os", "__os"))), set(callees)
     text = ""
     for section in sections:
         text += "[[section]]\n"

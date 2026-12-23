@@ -82,6 +82,21 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f0000e8, lambo_engine_sound_reset},
         {0x8f0000ec, lambo_course_step},
         {0x8f0000f0, lambo_wdc_draw_name},
+        {0x8f0000f4, __osInitialize_common_recomp},
+        {0x8f0000f8, osSetThreadPri_recomp},
+        {0x8f0000fc, osPiStartDma_recomp},
+        {0x8f000100, osSetIntMask_recomp},
+        {0x8f000104, osGetThreadPri_recomp},
+        {0x8f000108, osViSetEvent_recomp},
+        {0x8f00010c, __osViInit_recomp},
+        {0x8f000110, osSpTaskLoad_recomp},
+        {0x8f000114, osSpTaskStartGo_recomp},
+        {0x8f000118, osSpTaskYield_recomp},
+        {0x8f00011c, osSpTaskYielded_recomp},
+        {0x8f000120, osAiSetFrequency_recomp},
+        {0x8f000124, osAiSetNextBuffer_recomp},
+        {0x8f000128, osAiGetLength_recomp},
+        {0x8f00012c, osSetTimer_recomp},
         {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

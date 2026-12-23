@@ -7,7 +7,7 @@ import struct
 import tomllib
 import unittest
 
-from tests.build_race_core_reference import BODIES
+from tests.build_race_core_reference import BODIES as ALL_BODIES
 from tools.boundary_analysis import BoundaryAnalysis
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -215,6 +215,21 @@ SEAMS = {
     "osRecvMesg_recomp": 0x8F0000E0, "lambo_engine_sound": 0x8F0000E4,
     "lambo_engine_sound_reset": 0x8F0000E8, "lambo_course_step": 0x8F0000EC,
     "lambo_wdc_draw_name": 0x8F0000F0,
+    "__osInitialize_common_recomp": 0x8F0000F4,
+    "osSetThreadPri_recomp": 0x8F0000F8,
+    "osPiStartDma_recomp": 0x8F0000FC,
+    "osSetIntMask_recomp": 0x8F000100,
+    "osGetThreadPri_recomp": 0x8F000104,
+    "osViSetEvent_recomp": 0x8F000108,
+    "__osViInit_recomp": 0x8F00010C,
+    "osSpTaskLoad_recomp": 0x8F000110,
+    "osSpTaskStartGo_recomp": 0x8F000114,
+    "osSpTaskYield_recomp": 0x8F000118,
+    "osSpTaskYielded_recomp": 0x8F00011C,
+    "osAiSetFrequency_recomp": 0x8F000120,
+    "osAiSetNextBuffer_recomp": 0x8F000124,
+    "osAiGetLength_recomp": 0x8F000128,
+    "osSetTimer_recomp": 0x8F00012C,
 }
 # ROM offsets of the menu item records that hold a button handler's address.
 STORED_POINTERS = {"func_800400EC": [0x14A8A4], "func_80041538": [0x14A964],
@@ -231,6 +246,8 @@ HOST_CALLERS = {"race_camera", "race_setup", "object_lists", "field_roster", "tr
                 "large_font", "minimap", "game_states", "boot_loader", "sound_effects", "circuit_menu"}
 JR_RA = 0x03E00008
 
+# test_recovered_evidence.py checks the bodies listed in recovered_bodies.json.
+BODIES = {name: ALL_BODIES[name] for name in ALL_BODIES if name in UNITS}
 
 def read(path):
     return (ROOT / path).read_text(encoding="utf-8")

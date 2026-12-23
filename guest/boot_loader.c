@@ -44,8 +44,8 @@ enum { NTSC = 1, MPAL = 2 };
 #define pak_present(port) U32_AT(0x80110f08u + (u32)((s32)(port) * 4))
 #define pak_flags U32_AT(0x80110f48u)
 #define saved_pak_flags S16_AT(0x800985f8u)
-#define pak_files_used S32_AT(0x80111044u)
-#define pak_files S32_AT(0x80111048u)
+#define pak_notes_allowed S32_AT(0x80111044u)
+#define pak_notes_used S32_AT(0x80111048u)
 #define pak_free_bytes S32_AT(0x8011104cu)
 #define pak_screen S16_AT(0x800985f4u)          /* message to show, 0 for none */
 #define D_800985F2 S16_AT(0x800985f2u)
@@ -54,7 +54,7 @@ enum { NTSC = 1, MPAL = 2 };
 #define D_800A3A52 S16_AT(0x800a3a52u)
 #define D_800A3A54 S16_AT(0x800a3a54u)
 #define GAME_CODE 0x4e4c4345u                   /* NLCE */
-#define SAVE_SIZE 0x3630
+#define COMPANY_CODE 0x3630                     /* "60" */
 
 #define port_index S16_AT(0x800986d8u)
 #define port_bit S16_AT(0x8009870au)
@@ -75,8 +75,8 @@ enum { NTSC = 1, MPAL = 2 };
 #define countdown S16_AT(0x800ce76eu)           /* seconds left, arcade race */
 #define countdown_ticks S16_AT(0x800ce772u)
 #define RACE_CLOCK(port) (0x80098768u + (u32)((port) * 8))
-#define LAP_CLOCK(port) (0x80098850u + (u32)((port) * 8))
-#define racer_finish(port) S16_AT(0x809020d4u + (u32)((port) * 0x84))
+#define PIT_CLOCK(port) (0x80098850u + (u32)((port) * 8))
+#define racer_pit_view(port) S16_AT(0x809020d4u + (u32)((port) * 0x84))
 #define PHASE_RACING 3
 #define MODE_ARCADE 1
 #define TICKS_PER_SECOND 60
@@ -111,7 +111,7 @@ void func_80008E08(u32 source, u32 target, u32 size);
 void func_80066D48(u32 bank, u32 samples);
 void func_8003F304(void);
 void func_8000A520(void);
-s32 func_8006A0D4(u32 name, u32 extension, s32 size, u32 code, s32 pages);
+s32 func_8006A0D4(u32 name, u32 extension, s32 company, u32 game, s32 plain_text);
 void func_800751E4(u32 matrix, f32 x, f32 y, f32 z);
 void func_80075278(u32 matrix, f32 x, f32 y, f32 z);
 void func_800756B4(u32 matrix, f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far, f32 scale);
@@ -205,7 +205,7 @@ static void show_pak_screen(s32 screen) {
 static void check_pak(void) {
     osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, S32_AT(0x80112670u));
     pak_flags = (u32)(s32)saved_pak_flags;
-    pak_result = func_8006A0D4(U32_AT(0x80088db0u), U32_AT(0x80088db4u), SAVE_SIZE, GAME_CODE, 1);
+    pak_result = func_8006A0D4(U32_AT(0x80088db0u), U32_AT(0x80088db4u), COMPANY_CODE, GAME_CODE, 1);
     switch (pak_result) {
     case 1:                                         /* the save file exists */
         ++D_800A3A50;
@@ -213,7 +213,7 @@ static void check_pak(void) {
         break;
     case 0:                                         /* it does not: is there room? */
         if (pak_free_bytes >> 8 < 7) show_pak_screen(19);
-        else if (pak_files >= pak_files_used) show_pak_screen(21);
+        else if (pak_notes_used >= pak_notes_allowed) show_pak_screen(21);
         else ++D_800A3A50;
         break;
     case -1:
@@ -375,7 +375,7 @@ static void on_task_done(void) {
     advance_countdown();
     for (port = 0; port != 4; ++port) {
         if (race_phase >= PHASE_RACING) advance_clock(RACE_CLOCK(port));
-        if (racer_finish(port) != 0 && racer_finish(port) < 3) advance_clock(LAP_CLOCK(port));
+        if (racer_pit_view(port) != 0 && racer_pit_view(port) < 3) advance_clock(PIT_CLOCK(port));
     }
 }
 
