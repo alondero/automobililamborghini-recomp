@@ -20,6 +20,7 @@ enum class Page {
     Controls,
     Haptics,
     Mods,
+    Achievements,
 };
 
 enum class EntryPoint {
@@ -38,6 +39,7 @@ void open_graphics();
 void open_enhancements();
 void open_haptics();
 void open_mods();
+void open_achievements();
 void report_mod_load_error(const char* message);
 void close_top_page();
 // Toggles the overlay: opens Settings from gameplay, hides it outright from any
