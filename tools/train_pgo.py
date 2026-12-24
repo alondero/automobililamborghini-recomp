@@ -50,11 +50,17 @@ def train(exe, race, updates, timeout):
             "XDG_CONFIG_HOME": str(folder), "APPDATA": str(folder), "LOCALAPPDATA": str(folder),
             "SDL_AUDIODRIVER": "dummy"})
         try:
-            subprocess.run([str(exe)], cwd=ROOT, env=environment, timeout=timeout, capture_output=True)
+            process = subprocess.run([str(exe)], cwd=ROOT, env=environment, timeout=timeout, capture_output=True)
             result = json.loads((folder / "result.json").read_text(encoding="utf-8"))
         except (subprocess.TimeoutExpired, OSError, ValueError) as error:
             return f"{type(error).__name__}: {error}"
-        return None if result["outcome"] == "passed" else f"{result['outcome']}: {result.get('reason')}"
+        if result["outcome"] != "passed":
+            return f"{result['outcome']}: {result.get('reason')}"
+        # The game writes its result before the profile, so check that it also exited cleanly.
+        if process.returncode:
+            lines = process.stderr.decode(errors="replace").splitlines()
+            return f"exit code {process.returncode} after the race passed: {lines[-1] if lines else 'no error output'}"
+        return None
 
 
 def main():
