@@ -53,6 +53,13 @@ views. The host owns both, in
 - `lambo_camera_control_tick` turns the stick into angles once a game update, on
   the game thread. An update is 1/30 s at every [physics rate](physics-rate.md).
 - The guest asks for the results and writes the camera itself.
+- `route_event` asks the camera about Select before the menu toggle, which Select
+  is also bound to.
+
+A change of view by the game's own buttons shows as a view that differs from the
+host's last answer. It brings the camera back behind the car, like Select. The
+pit view has its own camera: the stick does nothing there, and the race view
+starts afresh after it. A press while paused is dropped.
 
 | Guest call | Used for |
 |---|---|

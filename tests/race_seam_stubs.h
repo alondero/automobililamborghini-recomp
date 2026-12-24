@@ -6,6 +6,7 @@
 
 namespace parity {
 inline float orbit[3];      // enum camera_orbit; zero for the oracle
+inline int asked_view = -1; // the view the host asks for; -1 for the guest's own
 inline bool steady = false; // plain answers, for a check without the oracle
 }
 
@@ -25,7 +26,7 @@ unsigned int lambo_camera_height_bits(unsigned int authored, uint8_t* rdram) {
     return parity::bits(value + static_cast<float>(parity::reply(1200)) - 600.0f);
 }
 // The player's camera movement. The oracle has none, so these are not recorded.
-int lambo_camera_control_view(uint8_t*, int, int authored) { return authored; }
+int lambo_camera_control_view(uint8_t*, int, int authored) { return parity::asked_view < 0 ? authored : parity::asked_view; }
 float lambo_camera_control_orbit(uint8_t*, int, int part) { return parity::orbit[part]; }
 void lambo_rt_probe_sun_art(uint8_t* rdram) { parity::record("camera done", rdram, {}); }
 void lambo_field_prepare(uint8_t* rdram) { parity::record("field prepare", rdram, {}); }

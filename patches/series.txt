@@ -89,6 +89,7 @@
 0073-recompfrontend-config-validation.patch
 0074-recompfrontend-keyboard-menu-actions.patch
 0076-recompfrontend-settings-sections.patch
+0079-recompfrontend-controls-migrations.patch
 
 [lib/RecompFrontend/recompui/lib/RmlUi]
 0075-rmlui-sdl-f16-f17.patch

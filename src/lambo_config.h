@@ -235,11 +235,6 @@ void set_camera_height_scale(double v);
 double camera_fov_add();
 void set_camera_fov_add(double v);
 
-// graphics.json key "handbrake_button_added": saved controller profiles got their
-// left-stick handbrake once, so a player who clears it is not asked again.
-bool handbrake_button_added();
-void set_handbrake_button_added();
-
 // Opt-in menu-navigation stick sensitivity (issue #238). Multiplies the parsed
 // pad stick byte inside the ROM's pre-race menu routine func_800427D4 only; the
 // race steering path is a different consumer and never sees it. 1.0 = the ROM's

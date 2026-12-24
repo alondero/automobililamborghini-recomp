@@ -17,8 +17,12 @@ bool sample_frontend_camera(int player);
 // Takes the view button (Select, or V on a keyboard) during a race. True when the
 // event is used up and must not reach the settings menu.
 bool handle_camera_event(const SDL_Event& event);
-// One time per installation: gives saved profiles whose handbrake is only on the
-// right stick the left-stick button that new profiles have.
+// Who gets an event, in the order that main.cpp applies. `started` is false until
+// the game runs. The camera comes before the menu toggle that Select is bound to.
+enum class EventRoute { Frontend, Used, ToggleSettings, OpenSettings };
+EventRoute route_event(const SDL_Event& event, bool started, bool overlay_open);
+// Once per controls-framework.json: gives saved profiles whose handbrake is only
+// on the right stick the left-stick button that new profiles have.
 void ensure_handbrake_binding();
 // Player one's keyboard profile owns keyboard menu actions because SDL key events
 // carry no device identity. Missing pre-fix bindings and exact F15/F16/F17 stock

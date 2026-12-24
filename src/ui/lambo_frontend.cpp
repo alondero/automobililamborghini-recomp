@@ -315,7 +315,6 @@ void install_render_hooks() {
 bool handle_event(const SDL_Event& event) {
     // SDL owns dropped text; the shared installer owns file-drop payloads.
     if (event.type == SDL_DROPTEXT) { SDL_free(event.drop.file); return true; }
-    if (handle_camera_event(event)) return true;
     SDL_Event copy = event;
     translate_keyboard_menu_event(copy);
     // RecompFrontend opens config while draining queued events in draw_hook.

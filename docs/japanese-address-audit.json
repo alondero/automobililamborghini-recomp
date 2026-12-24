@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "97e8001b5c89ecb32bd4227af01af08c874a4e5c40a5becb7f79868142c9181b",
+  "input_sha256": "f380a562dd8242dad251762007de8bc750cc3909594ba918da2e94d0eb94e383",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -1396,7 +1396,7 @@
     {
       "usa": "0x800CE6A4",
       "uses": {
-        "src/lambo_camera_control.cpp": 2,
+        "src/lambo_camera_control.cpp": 1,
         "src/lambo_hud_widescreen.c": 1,
         "src/lambo_race_field.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
@@ -2521,14 +2521,6 @@
       "uses": {
         "src/lambo_guest_patches.cpp": 1,
         "src/lambo_race_field.h": 1
-      },
-      "status": "unresolved",
-      "candidates": []
-    },
-    {
-      "usa": "0x80900100",
-      "uses": {
-        "src/lambo_camera_control.cpp": 1
       },
       "status": "unresolved",
       "candidates": []

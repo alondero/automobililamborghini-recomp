@@ -375,6 +375,10 @@ if(BUILD_TESTING)
         ${N64MR}/N64Recomp/include)
     target_link_libraries(lambo_camera_control_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_camera_control COMMAND lambo_camera_control_tests)
+    # Separate process: the environment is read once.
+    add_test(NAME lambo_camera_control_overrides COMMAND lambo_camera_control_tests --overrides)
+    set_tests_properties(lambo_camera_control_overrides PROPERTIES
+        ENVIRONMENT "LAMBO_CAMERA_ORBIT=30:10;LAMBO_CAMERA_VIEW=4")
 
     add_executable(lambo_sky_projection_tests tests/test_sky_projection.cpp)
     target_include_directories(lambo_sky_projection_tests PRIVATE

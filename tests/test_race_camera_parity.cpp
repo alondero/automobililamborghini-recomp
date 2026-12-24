@@ -239,9 +239,40 @@ static int check_orbit(const std::vector<uint8_t>& base) {
     return 0;
 }
 
+// The guest applies the host's view to its table and its distance, but only
+// while the player races and no pause menu is open.
+static int check_view(const std::vector<uint8_t>& base) {
+    for (const int guard : {0, 1, 2}) {
+        auto memory = base;
+        Random random{4242u};
+        configure(memory.data(), random, 2);
+        uint8_t* rdram = memory.data();
+        const uint32_t channel = static_cast<uint32_t>(get_half(rdram, 0x800ce6aa));
+        half(rdram, 0x800ce6b4, 0);
+        half(rdram, 0x800ce6a4, 1);
+        half(rdram, 0x800ce808, guard == 1 ? 1 : 0);
+        half(rdram, racer(channel) + 2, guard == 2 ? 1 : 0);
+        half(rdram, 0x80900000u + channel * 2, 1);
+        half(rdram, 0x80900100u + channel * 2, 900);
+        asked_view = 2;
+        steady = true;
+        run(func_80032450, memory, {}, kNoResult);
+        steady = false;
+        asked_view = -1;
+        const int shown = get_half(memory.data(), 0x80900000u + channel * 2);
+        const int distance = get_half(memory.data(), 0x80900100u + channel * 2);
+        if (shown != (guard ? 1 : 2) || distance != (guard ? 900 : 980)) {
+            std::cerr << "the host's view was applied wrongly in case " << guard << ": view " << shown << ", distance "
+                      << distance << '\n';
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
-    if (check_orbit(base)) return 1;
+    if (check_orbit(base) || check_view(base)) return 1;
     return compare("race camera", func_80032450, func_80032450_reference, base, 12000, configure,
                    {// A halfword distance is never negative as a word.
                     0x800326d8u, 0x800327b0u, 0x80033d30u, 0x80033dacu, 0x80033e2cu, 0x80033ea8u,

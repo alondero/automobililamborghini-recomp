@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdint>
+#include <optional>
 
 // The player's own camera: the right stick turns it, and one button steps
 // through the views. The main thread publishes input and settings. The game
@@ -14,6 +14,8 @@ inline constexpr int kCockpitView = 0;
 inline constexpr int kGameViews = 4;
 inline constexpr int kWideBase = 2;
 inline constexpr float kWideZoom = 0.6f;
+inline constexpr float kMinSensitivity = 0.25f;
+inline constexpr float kMaxSensitivity = 2.0f;
 
 struct Settings {
     bool stick{true};         // the right stick turns the camera
@@ -39,6 +41,14 @@ struct View {
 // the game's own view buttons.
 View next_view(View current, int players);
 
+// The capture aids in docs/configuration.md. Nothing unless the whole text is valid.
+struct Angles {
+    float yaw{};
+    float pitch{};
+};
+std::optional<Angles> parse_orbit(const char* text);
+std::optional<View> parse_view(const char* text);
+
 // Degrees from the view's own direction. One step is one game update, 1/30 s.
 class Orbit {
 public:
@@ -59,8 +69,10 @@ void publish_settings(const Settings& settings);
 Settings settings();
 void publish_stick(int player, Stick stick);
 void request_view(int player);
-// Whether this player is in a race that the camera controls act on right now.
+// Whether the right stick turns this player's camera right now.
 bool stick_active(int player);
+// Whether the view button belongs to this player's race right now. True in the
+// pit view too, where a press does nothing, so that it does not open the menu.
 bool view_active(int player);
 
 } // namespace lambo::camera

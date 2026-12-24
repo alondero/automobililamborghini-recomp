@@ -29,17 +29,20 @@ Select opens Settings everywhere else. To open Settings from a race, pause first
 and then press Select, or press Esc.
 
 The right stick used to press the C buttons. The handbrake was one of them, so it
-is now on the left stick button too. The camera leaves the stick alone when you
-steer, accelerate, brake or shift with it.
+is now on the left stick button too. With a manual gearbox, shift down with the
+right stick button; pulling the stick down no longer does it.
+
+If you steer, accelerate, brake or shift up with the right stick, it keeps that
+use and does not turn the camera.
 
 Every player has their own camera. The options are under **Driving**, **Camera**:
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | Right stick camera | On | Off gives the stick back to the C buttons. |
-| Select changes the view | On | Off makes Select open Settings at any time. |
+| Select changes the view | On | Off makes Select open Settings at any time. V then does nothing. |
 | Camera speed | 1.00 | How fast the stick turns the camera. |
-| Return behind the car | On | Off keeps the camera where you leave it until you change the view. |
+| Return behind the car | On | Off keeps the camera where you leave it until you change the view, with Select, V or the D-pad. |
 | Invert camera left and right, up and down | Off | Reverse a direction. |
 
 Status: **Experimental**. Host tests use virtual controllers. Play with a physical
