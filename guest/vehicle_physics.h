@@ -24,9 +24,7 @@ _Static_assert(sizeof(Wheel) == 0x2c, "Wheel stride");
 #define wheels ((Wheel *)0x80098478u)
 
 /* ROM tuning tables. Tables with two columns are indexed by difficulty. */
-#define wheel_offset_x ((f32 *)0x80089110u)
 #define wheel_offset_z ((f32 *)0x80089120u)
-#define tire_floor ((f32 *)0x8008930cu)
 #define front_slide_wear ((f32 *)0x80089314u)
 #define rear_slide_wear ((f32 *)0x8008931cu)
 #define rear_spin_wear ((f32 *)0x80089324u)

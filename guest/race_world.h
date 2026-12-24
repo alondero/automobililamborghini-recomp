@@ -133,6 +133,10 @@ typedef struct {
 } CarModel;
 _Static_assert(sizeof(CarModel) == 0x18, "CarModel stride");
 #define car_models ((const CarModel *)0x8013d490u)
+/* The wheels' side offset in physics, the same for every car, and the share of
+ * a new tire's grip that wear cannot go below, by difficulty. */
+#define wheel_offset_x ((f32 *)0x80089110u)
+#define tire_floor ((f32 *)0x8008930cu)
 #define surface_grip S16S(0x8008946cu)
 #define front_tire_new(row, difficulty) F32_AT(0x8013e290u + (u32)((s32)(row) * 8 + (s32)(difficulty) * 4))
 #define rear_tire_new(row, difficulty) F32_AT(0x8013e2d0u + (u32)((s32)(row) * 8 + (s32)(difficulty) * 4))

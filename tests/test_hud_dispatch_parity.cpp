@@ -121,6 +121,8 @@ void anchor(int id) {
 } // namespace
 
 namespace lambo::config {
+// The original has no such display; tests/test_tire_display.cpp covers it.
+bool tire_display() { return false; }
 bool remove_blue_hud_bar() {
     Call e{};
     e[0] = 0x200u;

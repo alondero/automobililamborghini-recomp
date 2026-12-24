@@ -1,5 +1,6 @@
 #include "hud_dispatch.h"
 #include "hud_decimal.h"
+#include "tire_display.h"
 
 /* Recovered USA per-frame 2D dispatcher, runtime 0x8004FC60..0x80053A4C
  * (ROM 0x50860..0x5464C). It runs on the game thread after the 3D scene has
@@ -8,8 +9,8 @@
  * commands through the shared cursor, advances the message timers, runs the
  * in-race menu, and advances the opening counter. Helper emitters stay outgoing
  * calls. Port presentation enters only through lambo_hud_anchor(), the
- * blue-strip query and the expanded-field rank text below; see
- * docs/hud-dispatch-source.md. */
+ * blue-strip query, the expanded-field rank text below and the optional tire
+ * display in guest/tire_display.c; see docs/hud-dispatch-source.md. */
 
 #define G_DL 0x06000000u
 #define BLUE_STRIP_DL 0x80167170u
@@ -697,6 +698,7 @@ void func_80050860(void) {
         else if (players == 3 || players == 4) hud_quad();
         lambo_hud_anchor(HUD_ANCHOR_QUAD_TEXT_END);
         if (pause_menu == 0) hud_message_timers();
+        draw_tire_display();
         if (pause_menu == 1) hud_menu();
     }
     if (race_phase >= 2 && pause_menu == 0 && D_800CE7C4 < 0x12a) hud_counter_sequence();

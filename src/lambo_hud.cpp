@@ -2,8 +2,8 @@
 #include "lambo_guest_calls.h"
 #include "../guest/hud_anchor.h"
 
-// Host side of the two presentation seams called by guest/hud_dispatch.c, the
-// source replacement for the USA 2D dispatcher func_80050860. Both run
+// Host side of the presentation seams called by guest/hud_dispatch.c, the
+// source replacement for the USA 2D dispatcher func_80050860. All run
 // synchronously on the game thread. See docs/hud-dispatch-source.md.
 extern "C" {
 void lambo_ws_split_wide_end(uint8_t*);
@@ -54,4 +54,10 @@ extern "C" void lambo_hud_anchor(uint8_t* rdram, recomp_context* ctx) {
 // neighbouring commands. Each frame asks again, so disabling restores it.
 extern "C" void lambo_hud_blue_bar_removed(uint8_t*, recomp_context* ctx) {
     ctx->r2 = lambo::config::remove_blue_hud_bar() ? 1 : 0;
+}
+
+// Returns 1 in v0 when the tire display is on. guest/tire_display.c asks each
+// frame and draws it; see docs/tire-display.md.
+extern "C" void lambo_get_tire_display(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = lambo::config::tire_display() ? 1 : 0;
 }

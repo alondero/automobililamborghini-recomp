@@ -18,7 +18,7 @@ original screens. The others hold the port's main settings:
 | GRAPHICS | Resolution, supersampling, anti-aliasing, frame rate, frame limit |
 | SCENERY | Track detail, draw distance, fog, fog and sky for 3-4 players |
 | VIEW | Camera distance, camera height, wide angle, car details, blue HUD bar |
-| GAMEPLAY | Cars per race, automatic pit stops, slip rumble, menu stick |
+| GAMEPLAY | Cars per race, automatic pit stops, slip rumble, menu stick, tyre condition display |
 
 - Press A to pick the next choice. Left and right also step through choices.
 - For a number, select an arrow and press A.

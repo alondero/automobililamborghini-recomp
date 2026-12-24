@@ -88,6 +88,7 @@ status line before relying on a historical measurement.
 | [Physics telemetry](physics-telemetry.md) | Read-only slip, load, engine and wall samples for host code and mods. |
 | [Race/AI control source](race-ai-source.md) | Complete USA race/AI body replacement, layouts, cap seam and parity fixtures. |
 | [Scene builder source](scene-builder-source.md) | Complete USA scene builder replacement, boundary evidence, layouts, host seams and parity fixtures. |
+| [Tyre condition display](tire-display.md) | Optional race display of tyre wear: use, colours, guest boundary, tests and limits. |
 | [2D dispatcher source](hud-dispatch-source.md) | Complete USA per-frame 2D dispatcher replacement, presentation seams and parity fixtures. |
 | [Race frame source](game-flow-source.md) | Complete USA race frame state machine replacement, task order, host seams, parity fixtures and the menu-setup follow-on assessment. |
 | [Main loop and game state source](game-states-source.md) | Complete USA main thread and state dispatcher replacements, host call order, and why a restored save state constrains them. |

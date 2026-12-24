@@ -132,6 +132,7 @@ int32_t value(uint32_t option) {
     case OPTION_AUTO_PIT_STOPS: return port::automatic_pit_stops();
     case OPTION_SLIP_RUMBLE: return port::slip_rumble();
     case OPTION_MENU_STICK: return percent(port::menu_stick_sensitivity());
+    case OPTION_TIRE_DISPLAY: return port::tire_display();
     default: return 0;
     }
 }
@@ -228,6 +229,7 @@ void step(uint32_t option, int32_t direction) {
     case OPTION_MENU_STICK:
         port::set_menu_stick_sensitivity(step_number(port::menu_stick_sensitivity() * 100, direction, 10, 100, 250) / 100.0);
         break;
+    case OPTION_TIRE_DISPLAY: port::set_tire_display(!port::tire_display()); break;
     default: break;
     }
     LAMBO_LOG("options", "option %u = %d\n", unsigned(option), int(value(option)));

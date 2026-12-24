@@ -57,6 +57,17 @@ function(lambo_test_guest_functions target)
     endif()
 endfunction()
 
+# Needs generated output for the guest build, but no ROM.
+if(BUILD_TESTING AND NOT LAMBO_GUEST_VANILLA)
+    add_executable(lambo_tire_display_tests tests/test_tire_display.cpp)
+    target_include_directories(lambo_tire_display_tests PRIVATE src "${N64MR}/N64Recomp/include")
+    if(NOT MSVC)
+        target_link_libraries(lambo_tire_display_tests PRIVATE m)
+    endif()
+    lambo_test_guest_functions(lambo_tire_display_tests func_80050860)
+    add_test(NAME lambo_tire_display COMMAND lambo_tire_display_tests)
+endif()
+
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     add_executable(lambo_guest_settings_tests tests/test_guest_settings.cpp src/lambo_guest_settings.cpp)
     target_include_directories(lambo_guest_settings_tests PRIVATE src "${N64MR}/N64Recomp/include")

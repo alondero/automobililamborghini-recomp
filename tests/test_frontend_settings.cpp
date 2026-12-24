@@ -704,6 +704,14 @@ int main(int argc, char** argv) {
         require(!std::get<bool>(enhancements.get_option_value("car_select_info")),
                 "car select info option must refresh from port config");
         enhancements.set_option_value("car_select_info", true);
+        require(!std::get<bool>(enhancements.get_option_value("tire_display")), "tire display must default off");
+        enhancements.set_option_value("tire_display", true);
+        require(lambo::config::tire_display(), "tire display must apply immediately");
+        lambo::config::set_tire_display(false);
+        lambo::ui::refresh_frontend_settings();
+        require(!std::get<bool>(enhancements.get_option_value("tire_display")),
+                "tire display option must refresh from port config");
+        enhancements.set_option_value("tire_display", true);
         // Rumble and menu stick feel sit with the other controller options, so
         // they follow General's Apply/Discard. graphics.json still owns them.
         for (const char* key : {"slip_rumble", "menu_stick_sensitivity"}) {
@@ -851,6 +859,7 @@ int main(int argc, char** argv) {
                 saved.at("glancing_walls") == true, "physics persistence");
         require(saved.at("remove_blue_hud_bar") == true, "blue HUD bar removal persistence");
         require(saved.at("car_select_info") == true, "car select info persistence");
+        require(saved.at("tire_display") == true, "tire display persistence");
         require(saved.at("slip_rumble") == true, "slip rumble persistence");
         require(saved.at("menu_stick_sensitivity") == 1.8, "menu stick sensitivity persistence");
         require(saved.at("rt_shadows") == true && saved.at("rt_shadow_rays") == 16 &&

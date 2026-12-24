@@ -104,6 +104,7 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000144, lambo_physics_wheel},
         {0x8f000148, lambo_physics_wall},
         {0x8f00014c, lambo_physics_publish},
+        {0x8f000150, lambo_get_tire_display},
         {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

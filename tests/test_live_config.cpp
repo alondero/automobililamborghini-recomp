@@ -121,6 +121,14 @@ int main() {
     lambo::config::flush_pending_graphics_updates();
     lambo::config::load_and_apply_graphics();
     expect(!lambo::config::car_select_info(), "car select info can be restored persistently");
+    expect(!lambo::config::tire_display(), "tire display defaults off");
+    lambo::config::set_tire_display(true);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("tire_display") == true, "tire display persists");
+    lambo::config::load_and_apply_graphics();
+    expect(lambo::config::tire_display(), "tire display reloads");
+    lambo::config::set_tire_display(false);
+    expect(!lambo::config::tire_display(), "tire display turns off live");
     expect(!lambo::config::automatic_pit_stops(), "pit assistance defaults off");
     lambo::config::set_automatic_pit_stops(true);
     lambo::config::flush_pending_graphics_updates();
@@ -541,7 +549,7 @@ int main() {
     CHECK_BOOL(developer_mode); CHECK_BOOL(show_launcher);
     CHECK_BOOL(widescreen_fog_match); CHECK_BOOL(widescreen_sky_match);
     CHECK_BOOL(automatic_pit_stops); CHECK_BOOL(remove_blue_hud_bar);
-    CHECK_BOOL(car_select_info); CHECK_BOOL(no_lod); CHECK_BOOL(rt_shadows);
+    CHECK_BOOL(tire_display); CHECK_BOOL(car_select_info); CHECK_BOOL(no_lod); CHECK_BOOL(rt_shadows);
     CHECK_BOOL(hdr);
     CHECK_BOOL(glancing_walls);
     CHECK_SET(physics_rate, port::physics_rate() == 30 ? 60 : 30);
