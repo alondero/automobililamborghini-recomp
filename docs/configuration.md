@@ -125,6 +125,7 @@ The port adds these keys:
 | camera_distance_scale | 1.0 | Chase-camera distance multiplier. |
 | camera_height_scale | 1.0 | Chase-camera height multiplier. |
 | camera_fov_add | 0 | Extra field-of-view degrees. |
+| handbrake_button_added | false | Set once saved controller profiles have the left-stick handbrake. |
 | show_launcher | false | Show the launcher instead of booting directly into the game. |
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |
 | rt_shadow_rays | 8 | Shadow quality on the Debug tab: 4, 8 or 16 rays per pixel. |
@@ -223,6 +224,8 @@ LAMBO_DRAW_DISTANCE
 LAMBO_CAMERA_DISTANCE_SCALE
 LAMBO_CAMERA_HEIGHT_SCALE
 LAMBO_CAMERA_FOV_ADD
+LAMBO_CAMERA_ORBIT
+LAMBO_CAMERA_VIEW
 LAMBO_MENU_STICK_SENSITIVITY
 LAMBO_RT_SHADOWS
 LAMBO_HDR

@@ -40,6 +40,52 @@ the sky and minimap.
 - Looking back uses the authored distance. The port's distance setting does not
   apply.
 
+## Player camera
+
+Status: **Experimental**. Host tests, guest tests and captures in both renderers
+cover it. Play with a physical controller is **Unverified**.
+
+The right stick turns the chase and cockpit cameras. Select steps through the
+views. The host owns both, in
+[src/lambo_camera_control.cpp](../src/lambo_camera_control.cpp):
+
+- The main thread publishes each player's stick and view presses.
+- `lambo_camera_control_tick` turns the stick into angles once a game update, on
+  the game thread. An update is 1/30 s at every [physics rate](physics-rate.md).
+- The guest asks for the results and writes the camera itself.
+
+| Guest call | Used for |
+|---|---|
+| `lambo_race_camera_view(channel, view)` | The new `camera_view`, before the distance is looked up. Not asked while paused, in the demo or after the finish. |
+| `lambo_race_camera_orbit(channel, part)` | Yaw and pitch in degrees, and zoom as a fraction. |
+
+Yaw adds to `camera_heading`. Pitch tilts the chase camera about the point it
+looks at. The wall and ground limits then apply as before. In the cockpit both
+turn the target about the driver; looking up stops at 4 degrees, where the sky
+artwork ends. With every part 0 the arithmetic is the
+original's, bit for bit; the parity test checks that.
+
+Looking back and pause menu 2 ignore the movement. Pause menu 2 reads the camera's
+position back into the heading, so the movement would add up.
+
+| View | Row | Distance | Height |
+|---|---|---:|---:|
+| In car | 0 | 100 | fixed to the car |
+| Close | 1 | 900 | 200 |
+| Far | 2 | 1200 | 250 |
+| High | 3 | 1000 | 300 |
+| Wide | 2, with 0.6 zoom | 1920 | 340 |
+
+These are the one-player values of the tables at `0x8013E610` and `0x8013E640`.
+The game has the first four and picks them with the D-pad. Wide is the port's. With three or four
+players the cycle is in car, far, wide, because the game has no others there.
+
+Movement stays under 20 degrees an update. The renderer takes more for a
+[camera cut](interpolation.md).
+
+`LAMBO_CAMERA_ORBIT=yaw:pitch` and `LAMBO_CAMERA_VIEW=0..4` fix the angles and the
+view for a capture.
+
 ## Port features in this function
 
 The [camera settings](configuration.md) scale the distance and height through

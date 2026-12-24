@@ -79,6 +79,7 @@
 #include "ui/lambo_frontend_input.h"
 #include "recompinput/input_events.h"
 #include "recompinput/input_binding.h"
+#include "recompinput/input_state.h"
 #include "recompui/recompui.h"
 #include "recompinput/profiles.h"
 #include "lambo_vi.h"
@@ -712,7 +713,11 @@ static void input_sample() {
         uint16_t buttons = 0;
         float x = 0, y = 0;
         const bool connected = recompinput::players::get_player_is_assigned(player);
+        // The binding reads happen on this thread only, so the framework's global
+        // right-stick filter can follow each player in turn.
+        recompinput::set_right_analog_suppressed(lambo::ui::sample_frontend_camera(player));
         if (connected) recompinput::profiles::get_n64_input(player, &buttons, &x, &y);
+        recompinput::set_right_analog_suppressed(false);
         const int8_t stick_x = int8_t(std::clamp(x, -1.0f, 1.0f) * N64_STICK_MAX);
         const int8_t stick_y = int8_t(std::clamp(y, -1.0f, 1.0f) * N64_STICK_MAX);
         const uint32_t packed = uint32_t(buttons) | (uint32_t(uint8_t(stick_x)) << 16) | (uint32_t(uint8_t(stick_y)) << 24);

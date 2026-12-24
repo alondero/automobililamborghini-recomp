@@ -97,6 +97,7 @@ std::array<double, 6> g_draw_distance_circuit{1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
 std::atomic<double> g_camera_distance_scale{1.0};
 std::atomic<double> g_camera_height_scale{1.0};
 std::atomic<double> g_camera_fov_add{0.0};
+std::atomic_bool g_handbrake_button_added{false};
 
 // Opt-in menu-navigation stick sensitivity (see lambo_config.h). 1.0 = the ROM's
 // authored behaviour (byte-for-byte no-op); only func_800427D4 consults it.
@@ -277,6 +278,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"camera_distance_scale", g_camera_distance_scale.load()},
         {"camera_height_scale", g_camera_height_scale.load()},
         {"camera_fov_add", g_camera_fov_add.load()},
+        {"handbrake_button_added", g_handbrake_button_added.load()},
         {"menu_stick_sensitivity", g_menu_stick_sensitivity.load()},
         {"rt_shadows", g_rt_shadows.load()},
         {"rt_shadow_rays", g_rt_shadow_rays.load()},
@@ -331,6 +333,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     double camera_distance_scale = g_camera_distance_scale.load();
     double camera_height_scale = g_camera_height_scale.load();
     double camera_fov_add = g_camera_fov_add.load();
+    bool handbrake_button_added = g_handbrake_button_added.load();
     double menu_stick_sensitivity = g_menu_stick_sensitivity.load();
     bool show_launcher = g_show_launcher.load();
     bool rt_shadows = g_rt_shadows.load();
@@ -359,6 +362,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "camera_distance_scale", camera_distance_scale);
     from_or_default(j, "camera_height_scale", camera_height_scale);
     from_or_default(j, "camera_fov_add", camera_fov_add);
+    from_or_default(j, "handbrake_button_added", handbrake_button_added);
     from_or_default(j, "menu_stick_sensitivity", menu_stick_sensitivity);
     from_or_default(j, "show_launcher", show_launcher);
     from_or_default(j, "rt_shadows", rt_shadows);
@@ -387,6 +391,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_camera_distance_scale.store(camera_distance_scale);
     g_camera_height_scale.store(camera_height_scale);
     g_camera_fov_add.store(camera_fov_add);
+    g_handbrake_button_added.store(handbrake_button_added);
     g_menu_stick_sensitivity.store(menu_stick_sensitivity);
     g_show_launcher.store(show_launcher);
     g_rt_shadows.store(rt_shadows);
@@ -981,6 +986,12 @@ void set_global_draw_distance(double scale) {
     g_draw_distance.store(scale <= 0.0 ? 0.0 : scale);
     lambo::settings::changed();
     save_graphics_updates({{"draw_distance", g_draw_distance.load()}});
+}
+
+bool handbrake_button_added() { return g_handbrake_button_added.load(); }
+void set_handbrake_button_added() {
+    g_handbrake_button_added.store(true);
+    save_graphics_updates({{"handbrake_button_added", true}});
 }
 
 // LAMBO_CAMERA_DISTANCE_SCALE=<float> overrides the JSON key for capture/testing.

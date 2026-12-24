@@ -18,6 +18,35 @@ Driving also holds two steering settings for player one: direct steering
 response and the game's own steering deadzone. Both defaults are the original
 game. See [Steering response](steering.md).
 
+### Camera
+
+During a race the right stick turns the camera around the car, or your view from
+inside it. It goes back behind the car a second after you let go. **Select**
+steps through five views: in car, close, far, high and wide. On a keyboard, press
+**V**. The D-pad still steps through the game's own four views.
+
+Select opens Settings everywhere else. To open Settings from a race, pause first
+and then press Select, or press Esc.
+
+The right stick used to press the C buttons. The handbrake was one of them, so it
+is now on the left stick button too. The camera leaves the stick alone when you
+steer, accelerate, brake or shift with it.
+
+Every player has their own camera. The options are under **Driving**, **Camera**:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| Right stick camera | On | Off gives the stick back to the C buttons. |
+| Select changes the view | On | Off makes Select open Settings at any time. |
+| Camera speed | 1.00 | How fast the stick turns the camera. |
+| Return behind the car | On | Off keeps the camera where you leave it until you change the view. |
+| Invert camera left and right, up and down | Off | Reverse a direction. |
+
+Status: **Experimental**. Host tests use virtual controllers. Play with a physical
+controller is **Unverified**. See [how it works](race-camera-source.md#player-camera).
+
+### Gyro steering
+
 Gyro steering uses the Android phone's gyroscope and accelerometer. Hold the
 screen upright in either landscape orientation and tilt it like a steering
 wheel. Sensors are opened while gyro steering is enabled and the app window is

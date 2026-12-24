@@ -13,6 +13,7 @@ int lambo_warp_option(int option);
 int lambo_warp_tick(uint8_t* rdram);
 void lambo_savestate_tick(uint8_t* rdram, recomp_context* ctx);
 void lambo_car_trace_tick(uint8_t* rdram, recomp_context* ctx);
+void lambo_camera_control_tick(uint8_t* rdram);
 void lambo_camera_sequence_probe(uint8_t* rdram);
 void lambo_mod_frame(uint8_t* rdram, recomp_context* ctx);
 void lambo_physics_frame(uint8_t* rdram);
@@ -40,6 +41,7 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     lambo_replay_dispatch_begin(rdram);
     lambo_car_trace_tick(rdram, &host);
     lambo_camera_sequence_probe(rdram);
+    lambo_camera_control_tick(rdram);
     lambo_physics_frame(rdram);
     lambo_mod_frame(rdram, &host);
 }

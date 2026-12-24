@@ -151,3 +151,7 @@ lambo_physics_option = 0x8F000140;
 lambo_physics_wheel = 0x8F000144;
 lambo_physics_wall = 0x8F000148;
 lambo_physics_publish = 0x8F00014C;
+
+/* Player camera control; docs/race-camera-source.md. */
+lambo_race_camera_view = 0x8F000150;
+lambo_race_camera_orbit = 0x8F000154;

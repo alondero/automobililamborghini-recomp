@@ -177,6 +177,10 @@ on the START screen. Toggle Menu defaults to Esc on keyboard and the controller 
 button. Open Controls to see or change the current keyboard and controller
 bindings.
 
+In a race, the right stick turns the camera and Select changes the view, from in
+car to wide (V on a keyboard). Pause first to open settings with Select. See
+[camera controls](docs/controllers.md#camera).
+
 Player one uses the preferred connected controller, then falls back to the
 keyboard. Players two through four must be assigned in Controls. Bindings are
 saved per controller profile.

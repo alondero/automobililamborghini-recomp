@@ -13,6 +13,8 @@
 extern "C" void lambo_race_seam(uint8_t*, recomp_context*);
 extern "C" void lambo_race_camera_distance(uint8_t*, recomp_context*);
 extern "C" void lambo_race_camera_height(uint8_t*, recomp_context*);
+extern "C" void lambo_race_camera_view(uint8_t*, recomp_context*);
+extern "C" void lambo_race_camera_orbit(uint8_t*, recomp_context*);
 extern "C" void lambo_race_grid_slot(uint8_t*, recomp_context*);
 extern "C" void lambo_race_roster(uint8_t*, recomp_context*);
 extern "C" void lambo_is_sun_hidden(uint8_t*, recomp_context*);
@@ -76,6 +78,14 @@ unsigned int lambo_camera_height_bits(unsigned int authored, uint8_t* rdram) {
     received = authored;
     return 0x43160000u; // 150
 }
+int lambo_camera_control_view(uint8_t* rdram, int channel, int authored) {
+    seen = rdram;
+    return channel == 3 && authored == 1 ? 2 : -1;
+}
+float lambo_camera_control_orbit(uint8_t* rdram, int channel, int part) {
+    seen = rdram;
+    return channel == 3 && part == 1 ? -12.5f : 0.0f;
+}
 int lambo_field_start_record(uint8_t* rdram, int entrant, int authored) {
     seen = rdram;
     return entrant == 5 && authored == 13 ? 8 : -1;
@@ -124,6 +134,16 @@ int main() {
     lambo_race_camera_height(memory, &view);
     require(received == 0x43960000u && view.f0.u32l == 0x43160000u,
             "the camera height query uses the wrong registers");
+
+    recomp_context control{};
+    control.r4 = 3;
+    control.r5 = 1;
+    seen = nullptr;
+    lambo_race_camera_view(memory, &control);
+    require(control.r2 == 2 && seen == memory, "the camera view query uses the wrong registers");
+    lambo_race_camera_orbit(memory, &control);
+    require(control.f0.fl == -12.5f && control.r4 == 3 && control.r5 == 1,
+            "the camera orbit query uses the wrong registers");
 
     recomp_context grid{};
     grid.r4 = 5;

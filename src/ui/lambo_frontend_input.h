@@ -11,6 +11,15 @@ void create_frontend_driving_settings();
 void sample_frontend_driving_assists();
 void driving_sensor_event(const SDL_Event& event);
 void configure_frontend_input_defaults();
+// Publishes this player's right stick to the camera. True while the camera owns
+// the stick, so the caller must hide it from the N64 button bindings.
+bool sample_frontend_camera(int player);
+// Takes the view button (Select, or V on a keyboard) during a race. True when the
+// event is used up and must not reach the settings menu.
+bool handle_camera_event(const SDL_Event& event);
+// One time per installation: gives saved profiles whose handbrake is only on the
+// right stick the left-stick button that new profiles have.
+void ensure_handbrake_binding();
 // Player one's keyboard profile owns keyboard menu actions because SDL key events
 // carry no device identity. Missing pre-fix bindings and exact F15/F16/F17 stock
 // bindings are repaired; custom bindings are preserved.

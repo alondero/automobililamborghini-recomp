@@ -10,6 +10,8 @@
 extern "C" {
 unsigned int lambo_camera_height_bits(unsigned int authored_bits, uint8_t* rdram);
 unsigned int lambo_camera_scale_bits(unsigned int authored_bits, uint8_t* rdram);
+int lambo_camera_control_view(uint8_t* rdram, int channel, int authored);
+float lambo_camera_control_orbit(uint8_t* rdram, int channel, int part);
 void lambo_field_count(uint8_t* rdram);
 void lambo_field_grid_begin(uint8_t* rdram);
 void lambo_field_grid_end(uint8_t* rdram);
@@ -55,6 +57,18 @@ extern "C" void lambo_race_camera_distance(uint8_t* rdram, recomp_context* ctx) 
 // Authored camera height above the car in f12, the value to use in f0.
 extern "C" void lambo_race_camera_height(uint8_t* rdram, recomp_context* ctx) {
     ctx->f0.u32l = lambo_camera_height_bits(ctx->f12.u32l, rdram);
+}
+
+// Channel 1 to 4 in a0 and the current view in a1; the view to use in v0.
+extern "C" void lambo_race_camera_view(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(lambo_camera_control_view(rdram, static_cast<int32_t>(ctx->r4),
+                                                         static_cast<int32_t>(ctx->r5)));
+}
+
+// Channel 1 to 4 in a0 and one enum camera_orbit part in a1; its value in f0.
+extern "C" void lambo_race_camera_orbit(uint8_t* rdram, recomp_context* ctx) {
+    ctx->f0.fl = lambo_camera_control_orbit(rdram, static_cast<int32_t>(ctx->r4),
+                                            static_cast<int32_t>(ctx->r5));
 }
 
 // Nonzero in v0 when the sky hides the sun.

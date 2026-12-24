@@ -10,6 +10,7 @@
 #include "lambo_settings_revision.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
+#include "lambo_camera_control.h"
 #include "lambo_steering.h"
 #include "lambo_paths.h"
 #include "ui/lambo_ui.h"
@@ -22,6 +23,7 @@
 #include "recompui/config.h"
 #include "recompinput/profiles.h"
 #include "recompinput/input_events.h"
+#include "recompinput/input_state.h"
 
 SDL_Window* window = nullptr;
 std::vector<recomp::GameEntry> supported_games;
@@ -220,6 +222,10 @@ static void check_launch_values(const std::filesystem::path& path) {
     std::cout << "PASS launch-time overrides, unrelated Apply, unnamed values and layout validation\n";
 }
 
+extern "C" void lambo_camera_control_tick(uint8_t*);
+extern "C" int lambo_camera_control_view(uint8_t*, int, int);
+extern "C" float lambo_camera_control_orbit(uint8_t*, int, int);
+
 int main(int argc, char** argv) {
     try {
         require(argc == 2 || (argc == 3 && (std::string(argv[2]) == "--benchmark" || std::string(argv[2]) == "--launch-values")),
@@ -333,6 +339,19 @@ int main(int argc, char** argv) {
                 std::get<bool>(driving.get_option_value("auto_accelerate")) &&
                 std::get<double>(driving.get_option_value("gyro_range")) == 45.0,
                 "driving options did not persist");
+        // Camera controls: on by default, and a saved change reaches the game thread.
+        driving.set_option_value("camera_view_button", false);
+        driving.set_option_value("camera_return", false);
+        driving.set_option_value("camera_invert_y", true);
+        driving.set_option_value("camera_sensitivity", 1.5);
+        require(lambo::camera::settings().stick && lambo::camera::settings().view_button, "unapplied camera change escaped");
+        require(driving.save_config() && driving.load_config(), "camera settings save failed");
+        {
+            const auto camera = lambo::camera::settings();
+            require(camera.stick && !camera.view_button && !camera.recentre && camera.invert_y && !camera.invert_x &&
+                    camera.sensitivity == 1.5f, "camera options did not persist or reach the game thread");
+        }
+        lambo::camera::publish_settings({});
         // Steering response: stock defaults, then a saved change reaches the game thread.
         require(!std::get<bool>(driving.get_option_value("steering_direct")) &&
                 std::get<double>(driving.get_option_value("steering_game_deadzone")) == 4.0 &&
@@ -1114,6 +1133,71 @@ int main(int argc, char** argv) {
             uint16_t buttons = 0; float x = 0, y = 0;
             profiles::get_n64_input(i, &buttons, &x, &y);
             require(buttons == (i == 2 ? 0 : 0x8000), "cross-player input leakage");
+        }
+        // The camera takes the right stick and Select during a race only.
+        {
+            std::vector<uint8_t> guest(0x924000);
+            const auto guest_half = [&](uint32_t address, int16_t value) {
+                std::memcpy(guest.data() + ((address - 0x80000000u) ^ 2), &value, sizeof(value));
+            };
+            guest_half(0x800CE6AC, 8);
+            guest_half(0x800CE6B0, 3);
+            guest_half(0x800CE6A4, 2);
+            const int stick_profile = profiles::get_input_profile_for_player(0, InputDevice::Controller);
+            profiles::set_input_binding(stick_profile, GameInput::C_RIGHT, 0,
+                InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTX, true));
+            auto* joystick = SDL_GameControllerGetJoystick(controllers[0]);
+            SDL_JoystickSetVirtualButton(joystick, 0, 0);
+            SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_RIGHTX, 32767);
+            SDL_JoystickUpdate();
+            const auto read_buttons = [&] {
+                set_right_analog_suppressed(lambo::ui::sample_frontend_camera(0));
+                uint16_t buttons = 0; float x = 0, y = 0;
+                profiles::get_n64_input(0, &buttons, &x, &y);
+                set_right_analog_suppressed(false);
+                return buttons;
+            };
+            SDL_Event select{};
+            select.type = SDL_CONTROLLERBUTTONDOWN;
+            select.cbutton.which = SDL_JoystickInstanceID(joystick);
+            select.cbutton.button = SDL_CONTROLLER_BUTTON_BACK;
+            require(read_buttons() == 0x0001, "the right stick lost its C button outside a race");
+            require(!lambo::ui::handle_camera_event(select), "Select must open the menu outside a race");
+            lambo_camera_control_tick(guest.data());
+            require(read_buttons() == 0, "the camera stick still presses a C button");
+            for (int i = 0; i < 5; ++i) lambo_camera_control_tick(guest.data());
+            require(lambo_camera_control_orbit(guest.data(), 1, 0) != 0.0f, "the right stick did not reach the camera");
+            require(lambo::ui::handle_camera_event(select), "Select did not change the view in a race");
+            require(lambo_camera_control_view(guest.data(), 1, 1) == 2, "the view request was lost");
+            select.type = SDL_CONTROLLERBUTTONUP;
+            require(lambo::ui::handle_camera_event(select), "the menu saw a release without its press");
+            require(!lambo::ui::handle_camera_event(select), "a second release was taken");
+            select.type = SDL_CONTROLLERBUTTONDOWN;
+            // A player who bound Select or the right stick to driving keeps both.
+            profiles::set_input_binding(stick_profile, GameInput::L, 0, InputField::controller_digital(SDL_CONTROLLER_BUTTON_BACK));
+            require(!lambo::ui::handle_camera_event(select), "the camera took a bound button");
+            profiles::clear_input_binding(stick_profile, GameInput::L);
+            profiles::set_input_binding(stick_profile, GameInput::Z, 0,
+                InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTY, false));
+            require(read_buttons() == 0x0001, "the camera took a stick that drives the car");
+            profiles::clear_input_binding(stick_profile, GameInput::Z);
+            // Pausing gives both back.
+            guest_half(0x800CE808, 1);
+            lambo_camera_control_tick(guest.data());
+            require(read_buttons() == 0x0001 && !lambo::ui::handle_camera_event(select), "pause kept the camera controls");
+
+            // Saved profiles get the second handbrake button once.
+            const auto handbrake = InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+            require(!lambo::config::handbrake_button_added(), "the handbrake button was added early");
+            lambo::ui::ensure_handbrake_binding();
+            require(profiles::get_input_binding(stick_profile, GameInput::C_RIGHT, 1) == handbrake, "no second handbrake button");
+            profiles::set_input_binding(stick_profile, GameInput::C_RIGHT, 1, InputField{});
+            lambo::ui::ensure_handbrake_binding();
+            require(profiles::get_input_binding(stick_profile, GameInput::C_RIGHT, 1).is_empty(), "a cleared handbrake button came back");
+            profiles::clear_input_binding(stick_profile, GameInput::C_RIGHT);
+            SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_RIGHTX, 0);
+            guest_half(0x800CE6AC, 6);
+            lambo_camera_control_tick(guest.data());
         }
         // Menu actions must resolve through the pressing controller's own profile.
         // An unassigned pad used to read player one's profile index, which this port

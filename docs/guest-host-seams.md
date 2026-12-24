@@ -50,6 +50,8 @@ guest memory.
 | `lambo_flow_fov` | `0x8F00005C` | `authored` |
 | `lambo_race_camera_distance` | `0x8F000074` | `authored` |
 | `lambo_race_camera_height` | `0x8F000078` | `authored` |
+| `lambo_race_camera_view` | `0x8F000150` | `authored` |
+| `lambo_race_camera_orbit` | `0x8F000154` | `0` |
 | `lambo_scene_radius` | `0x8F00013C` | `authored` |
 | `lambo_scene_cone` | `0x8F000130` | `authored` |
 | `lambo_scene_object_distance` | `0x8F000028` | `distance` |

@@ -1,4 +1,5 @@
 #include "lambo_frontend_input.h"
+#include "lambo_camera_control.h"
 #include "lambo_config.h"
 #include "lambo_driving_assists.h"
 #include "lambo_input_gate.h"
@@ -7,6 +8,7 @@
 #include "lambo_steering.h"
 #include "recompinput/profiles.h"
 #include "recompinput/input_events.h"
+#include "recompinput/input_state.h"
 #include "recompui/config.h"
 #include "recompui/recompui.h"
 #include "librecomp/game.hpp"
@@ -97,6 +99,17 @@ void read_steering() {
     steering.smoothing_release = int(std::lround(std::get<double>(page.get_option_value("steering_smoothing_release"))));
     lambo::steering::publish(steering);
 }
+void read_camera() {
+    auto& page = recompui::config::get_config("driving-controls");
+    lambo::camera::Settings camera;
+    camera.stick = std::get<bool>(page.get_option_value("camera_stick"));
+    camera.view_button = std::get<bool>(page.get_option_value("camera_view_button"));
+    camera.invert_x = std::get<bool>(page.get_option_value("camera_invert_x"));
+    camera.invert_y = std::get<bool>(page.get_option_value("camera_invert_y"));
+    camera.recentre = std::get<bool>(page.get_option_value("camera_return"));
+    camera.sensitivity = float(std::get<double>(page.get_option_value("camera_sensitivity")));
+    lambo::camera::publish_settings(camera);
+}
 using namespace recompinput;
 using recomp::config::ConfigOptionEnumOption;
 constexpr GameInput targets[] = {GameInput::A, GameInput::B, GameInput::Z, GameInput::START,
@@ -124,6 +137,48 @@ bool keyboard_binding_matches(int profile, GameInput input, SDL_Scancode key) {
         if (field.input_type == InputType::Keyboard && field.input_id == key) return true;
     }
     return false;
+}
+
+bool is_right_stick(const InputField& field) {
+    const int axis = std::abs(field.input_id) - 1;
+    return field.input_type == InputType::ControllerAnalog &&
+           (axis == SDL_CONTROLLER_AXIS_RIGHTX || axis == SDL_CONTROLLER_AXIS_RIGHTY);
+}
+
+template <class Match> bool any_binding(int profile, GameInput input, Match match) {
+    for (size_t binding = 0; binding < num_bindings_per_input; ++binding)
+        if (match(profiles::get_input_binding(profile, input, binding))) return true;
+    return false;
+}
+
+template <class Match> bool any_game_binding(int profile, Match match) {
+    for (const GameInput input : targets)
+        if (any_binding(profile, input, match)) return true;
+    for (const GameInput input : {GameInput::X_AXIS_POS, GameInput::X_AXIS_NEG,
+                                  GameInput::Y_AXIS_POS, GameInput::Y_AXIS_NEG})
+        if (any_binding(profile, input, match)) return true;
+    return false;
+}
+
+// The camera may take the right stick from the C buttons, its default use. A
+// player who steers, accelerates or shifts with it keeps it.
+bool drives_with_right_stick(int player, int profile) {
+    for (const GameInput input : targets) {
+        const bool c_button = input == GameInput::C_UP || input == GameInput::C_DOWN ||
+                              input == GameInput::C_LEFT || input == GameInput::C_RIGHT;
+        if (!c_button && any_binding(profile, input, is_right_stick)) return true;
+    }
+    for (const GameInput input : {GameInput::X_AXIS_POS, GameInput::X_AXIS_NEG,
+                                  GameInput::Y_AXIS_POS, GameInput::Y_AXIS_NEG})
+        if (any_binding(profile, input, is_right_stick)) return true;
+    if (player != 0) return false;
+    using namespace lambo::controls;
+    const auto uses = [](const PedalConfig& pedal) {
+        return pedal.mode == PedalMode::Analog && pedal.source &&
+               (pedal.source->axis == LogicalAxis::RightX || pedal.source->axis == LogicalAxis::RightY);
+    };
+    std::lock_guard lock(pedal_mutex);
+    return uses(pedal_profile.throttle) || uses(pedal_profile.brake);
 }
 
 void read_pedals() {
@@ -269,6 +324,16 @@ void create_frontend_driving_settings() {
     page.add_number_option("steering_smoothing_attack", "Steering attack rate", "Stick units per frame while turning further into a corner. Higher is faster.", lambo::steering::kMinSmoothingRate, lambo::steering::kMaxSmoothingRate, 1, 0, false, double(steering.smoothing_attack));
     page.add_number_option("steering_smoothing_release", "Steering centering rate", "Stick units per frame while returning toward center or reversing direction. Higher is faster.", lambo::steering::kMinSmoothingRate, lambo::steering::kMaxSmoothingRate, 1, 0, false, double(steering.smoothing_release));
 
+    const lambo::camera::Settings camera{};
+    page.add_bool_option("camera_stick", "Right stick camera", "Look around the car with the right stick during races. Off gives the right stick back to the C buttons.<br/><br/>The handbrake is also on the left stick button. A right stick that you drive with in Controls keeps that use.", camera.stick);
+    page.add_bool_option("camera_view_button", "Select changes the view", "During a race, Select (V on a keyboard) steps through the views: in car, close, far, high and wide. To open this menu from a race, pause first, or press Esc.<br/><br/>Off makes Select open this menu at any time.", camera.view_button);
+    page.add_number_option("camera_sensitivity", "Camera speed", "How fast the right stick turns the camera.", .25, 2, .05, 2, false, camera.sensitivity);
+    page.add_bool_option("camera_return", "Return behind the car", "The camera goes back to its place a second after you let go of the stick. Off keeps it where you leave it until you change the view.", camera.recentre);
+    page.add_bool_option("camera_invert_x", "Invert camera left and right", "Reverse the sideways direction.", camera.invert_x);
+    page.add_bool_option("camera_invert_y", "Invert camera up and down", "Reverse the up and down direction.", camera.invert_y);
+    for (const char* id : {"camera_sensitivity", "camera_return", "camera_invert_x", "camera_invert_y"})
+        page.add_option_hidden_dependency(id, "camera_stick", false);
+
     // Only Android has the phone sensors this reads, so other builds keep the saved
     // values but do not show the rows.
 #if defined(__ANDROID__)
@@ -291,6 +356,8 @@ void create_frontend_driving_settings() {
     recompui::config::set_tab_layout("driving-controls", {"How the car responds to player one's controls during races. To change which button does what, open the Controls tab.<br/><br/>Choose Apply to save your changes.", {
         {"Assists", {{"auto_accelerate"}, {"gyro"}, {"gyro_range"}, {"gyro_deadzone"}, {"gyro_invert"}}},
         {"Steering", {{"steering_sensitivity"}, {"steering_direct"}}},
+        {"Camera", {{"camera_stick"}, {"camera_view_button"}, {"camera_sensitivity"}, {"camera_return"},
+                    {"camera_invert_x"}, {"camera_invert_y"}}},
         {"Pedals", {{"throttle_mode"}, {"throttle_axis"}, {"throttle_negative"}, {"throttle_deadzone"}, {"throttle_saturation"},
                     {"brake_mode"}, {"brake_axis"}, {"brake_negative"}, {"brake_deadzone"}, {"brake_saturation"}}},
         {"advanced steering", {{"steering_game_deadzone"}, {"steering_exponent"}, {"steering_smoothing"},
@@ -300,6 +367,7 @@ void create_frontend_driving_settings() {
         read_driving_settings();
         read_pedals();
         read_steering();
+        read_camera();
     };
     page.set_load_callback(read_merged_page);
     page.set_save_callback(read_merged_page);
@@ -371,6 +439,81 @@ void sample_frontend_driving_assists() {
     }
     was_active = active;
     lambo::driving::publish(demand);
+}
+
+bool sample_frontend_camera(int player) {
+    if (!lambo::camera::stick_active(player) || lambo::input_gate::guest_input_suppressed() ||
+        !lambo::camera::settings().stick || !players::get_player_is_assigned(player) ||
+        !players::get_player(player).controller) {
+        lambo::camera::publish_stick(player, {});
+        return false;
+    }
+    const int profile = profiles::get_input_profile_for_player(player, InputDevice::Controller);
+    if (profile < 0 || drives_with_right_stick(player, profile)) {
+        lambo::camera::publish_stick(player, {});
+        return false;
+    }
+    lambo::camera::Stick stick;
+    get_right_analog(player, &stick.x, &stick.y);
+    lambo::camera::publish_stick(player, stick);
+    return true;
+}
+
+bool handle_camera_event(const SDL_Event& event) {
+    // A release belongs to whoever took the press.
+    static SDL_JoystickID held_controller = -1;
+    if (event.type == SDL_CONTROLLERBUTTONUP && event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK &&
+        event.cbutton.which == held_controller) {
+        held_controller = -1;
+        return true;
+    }
+    const bool button = event.type == SDL_CONTROLLERBUTTONDOWN && event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK;
+    const bool key = event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.scancode == SDL_SCANCODE_V;
+    if ((!button && !key) || lambo::input_gate::guest_input_suppressed() ||
+        !lambo::camera::settings().view_button) return false;
+    for (int player = 0; player < lambo::camera::kPlayers; ++player) {
+        if (!lambo::camera::view_active(player) || !players::get_player_is_assigned(player)) continue;
+        const auto& assigned = players::get_player(player);
+        InputField field;
+        if (button) {
+            if (!assigned.controller ||
+                SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(assigned.controller)) != event.cbutton.which) continue;
+            field = InputField::controller_digital(SDL_CONTROLLER_BUTTON_BACK);
+        } else {
+            if (!assigned.keyboard_enabled) continue;
+            field = InputField::keyboard(SDL_SCANCODE_V);
+        }
+        // A player who bound it to an N64 button keeps that.
+        const int profile = profiles::get_input_profile_for_player(player, button ? InputDevice::Controller : InputDevice::Keyboard);
+        if (profile >= 0 && any_game_binding(profile, [&](const InputField& bound) { return bound == field; })) return false;
+        lambo::camera::request_view(player);
+        if (button) held_controller = event.cbutton.which;
+        return true;
+    }
+    return false;
+}
+
+void ensure_handbrake_binding() {
+    if (lambo::config::handbrake_button_added()) return;
+    const InputField button = InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+    bool changed = false;
+    for (int profile = 0; profile < profiles::get_input_profile_count(); ++profile) {
+        if (profiles::get_input_profile_device(profile) != InputDevice::Controller) continue;
+        size_t empty = num_bindings_per_input;
+        bool only_right_stick = false;
+        for (size_t binding = 0; binding < num_bindings_per_input; ++binding) {
+            const auto& field = profiles::get_input_binding(profile, GameInput::C_RIGHT, binding);
+            if (field.is_empty()) { if (empty == num_bindings_per_input) empty = binding; }
+            else if (is_right_stick(field)) only_right_stick = true;
+            else { only_right_stick = false; break; }
+        }
+        if (!only_right_stick || empty == num_bindings_per_input ||
+            any_game_binding(profile, [&](const InputField& bound) { return bound == button; })) continue;
+        profiles::set_input_binding(profile, GameInput::C_RIGHT, empty, button);
+        changed = true;
+    }
+    if (changed) profiles::save_controls_config(lambo::config::app_config_dir() / "controls-framework.json");
+    lambo::config::set_handbrake_button_added();
 }
 
 void configure_frontend_input_defaults() {

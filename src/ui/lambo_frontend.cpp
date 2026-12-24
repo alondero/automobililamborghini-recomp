@@ -278,6 +278,7 @@ void install_render_hooks() {
         }
     }
     ensure_keyboard_menu_bindings();
+    ensure_handbrake_binding();
     // Paddock-split launcher: a brand rail beside numbered
     // menu rows. Player assignment stays reachable through the Controls row,
     // matching the upstream game-options menu, which opens the controls tab
@@ -314,6 +315,7 @@ void install_render_hooks() {
 bool handle_event(const SDL_Event& event) {
     // SDL owns dropped text; the shared installer owns file-drop payloads.
     if (event.type == SDL_DROPTEXT) { SDL_free(event.drop.file); return true; }
+    if (handle_camera_event(event)) return true;
     SDL_Event copy = event;
     translate_keyboard_menu_event(copy);
     // RecompFrontend opens config while draining queued events in draw_hook.
