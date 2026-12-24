@@ -145,13 +145,13 @@ lambo_scene_cone = 0x8F000130;
 lambo_launch_option = 0x8F000134;
 lambo_frame_run = 0x8F000138;
 lambo_scene_radius = 0x8F00013C;
-
 /* Physics rate, tuning and telemetry. */
 lambo_physics_option = 0x8F000140;
 lambo_physics_wheel = 0x8F000144;
 lambo_physics_wall = 0x8F000148;
 lambo_physics_publish = 0x8F00014C;
+lambo_get_tire_display = 0x8F000150;
 
 /* Player camera control; docs/race-camera-source.md. */
-lambo_race_camera_view = 0x8F000150;
-lambo_race_camera_orbit = 0x8F000154;
+lambo_race_camera_view = 0x8F000154;
+lambo_race_camera_orbit = 0x8F000158;

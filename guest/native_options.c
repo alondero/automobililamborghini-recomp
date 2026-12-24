@@ -92,7 +92,8 @@ static const Page pages[NATIVE_SCREEN_COUNT] = {
         {"CARS PER RACE", OPTION_RACE_CARS, ROW_NUMBER, 0},
         {"AUTO PITS", OPTION_AUTO_PIT_STOPS, ROW_CHOICE, off_on},
         {"SLIP RUMBLE", OPTION_SLIP_RUMBLE, ROW_CHOICE, off_on},
-        {"MENU STICK", OPTION_MENU_STICK, ROW_NUMBER, 0}}},
+        {"MENU STICK", OPTION_MENU_STICK, ROW_NUMBER, 0},
+        {"TYRE DISPLAY", OPTION_TIRE_DISPLAY, ROW_CHOICE, off_on}}},
 };
 
 /* Scratch for one screen: DONE, each row's two to four items, a terminator.

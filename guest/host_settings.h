@@ -61,6 +61,7 @@ HOST_ANSWER(s32 lambo_get_map_percent(void), 100)
 
 /* Heads-up display. */
 HOST_ANSWER(s32 lambo_hud_blue_bar_removed(void), 0)
+HOST_ANSWER(s32 lambo_get_tire_display(void), 0)
 HOST_ANSWER(u32 lambo_get_digit_texture(s32 digit, u32 address), address)
 
 #endif

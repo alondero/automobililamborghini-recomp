@@ -175,6 +175,11 @@ void set_slip_rumble(bool enabled);
 bool car_select_info();
 void set_car_select_info(bool enabled);
 
+// Show each tire's condition in races with pit stops. Applied live, persisted
+// as tire_display in graphics.json; default false (original HUD).
+bool tire_display();
+void set_tire_display(bool enabled);
+
 // Remove the ROM's per-mode LOD reductions: emit each track
 // segment's scenery layer in 2P-4P races like 1P does. graphics.json key
 // "no_lod" (default true), overridable by LAMBO_NO_LOD=1/0.

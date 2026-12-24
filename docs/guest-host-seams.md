@@ -50,8 +50,8 @@ guest memory.
 | `lambo_flow_fov` | `0x8F00005C` | `authored` |
 | `lambo_race_camera_distance` | `0x8F000074` | `authored` |
 | `lambo_race_camera_height` | `0x8F000078` | `authored` |
-| `lambo_race_camera_view` | `0x8F000150` | `authored` |
-| `lambo_race_camera_orbit` | `0x8F000154` | `0` |
+| `lambo_race_camera_view` | `0x8F000154` | `authored` |
+| `lambo_race_camera_orbit` | `0x8F000158` | `0` |
 | `lambo_scene_radius` | `0x8F00013C` | `authored` |
 | `lambo_scene_cone` | `0x8F000130` | `authored` |
 | `lambo_scene_object_distance` | `0x8F000028` | `distance` |
@@ -65,6 +65,7 @@ guest memory.
 | `lambo_scene_near_row` | `0x8F000044` | `0` |
 | `lambo_get_map_percent` | `0x8F0000A4` | `100` |
 | `lambo_hud_blue_bar_removed` | `0x8F000054` | `0` |
+| `lambo_get_tire_display` | `0x8F000150` | `0` |
 | `lambo_get_digit_texture` | `0x8F0000A8` | `address` |
 
 ## Presentation

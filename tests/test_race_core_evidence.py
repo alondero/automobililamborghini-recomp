@@ -201,7 +201,7 @@ HELPERS = {
 UNITS |= HELPERS
 SEAMS = {
     "lambo_race_seam": 0x8F000070, "lambo_race_camera_distance": 0x8F000074,
-    "lambo_race_camera_view": 0x8F000150, "lambo_race_camera_orbit": 0x8F000154,
+    "lambo_race_camera_view": 0x8F000154, "lambo_race_camera_orbit": 0x8F000158,
     "lambo_race_camera_height": 0x8F000078, "lambo_race_grid_slot": 0x8F00007C,
     "lambo_race_roster": 0x8F000080, "lambo_task_publish": 0x8F000084,
     "lambo_name_save": 0x8F000088, "lambo_name_restore": 0x8F00008C, "osSendMesg_recomp": 0x8F000090,

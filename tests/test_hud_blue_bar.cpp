@@ -11,9 +11,12 @@
 
 extern "C" void lambo_hud_anchor(uint8_t*, recomp_context*);
 extern "C" void lambo_hud_blue_bar_removed(uint8_t*, recomp_context*);
+extern "C" void lambo_get_tire_display(uint8_t*, recomp_context*);
 namespace lambo::config {
 static bool hide_bar = false;
 bool remove_blue_hud_bar() { return hide_bar; }
+static bool show_tires = false;
+bool tire_display() { return show_tires; }
 }
 
 static std::vector<int> requests;
@@ -59,7 +62,12 @@ int main() {
     lambo::config::hide_bar = false;
     lambo_hud_blue_bar_removed(rdram, &context);
     require(context.r2 == 0, "disabling must restore the next frame's strip");
-    require(memory == before, "the strip query must not write guest memory");
+    for (bool on : {false, true}) {
+        lambo::config::show_tires = on;
+        lambo_get_tire_display(rdram, &context);
+        require(context.r2 == static_cast<gpr>(on), "the tire display query must follow the setting");
+    }
+    require(memory == before, "the setting queries must not write guest memory");
 
     for (int request = 0; request < HUD_ANCHOR_COUNT; ++request) {
         context.r4 = request;
