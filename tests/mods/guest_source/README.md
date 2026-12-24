@@ -105,7 +105,7 @@ passed against a Linux GCC build, and the menu traversal below passed too.
 Build the separate read-only observer and run the no-warp replay:
 
 ```text
-python scripts/build_guest_source_smoke.py --menu-walk-only --zig build/toolchain/zig-windows-x86_64-0.13.0/zig.exe --mod-tool ../../build/lib/N64ModernRuntime/librecomp/N64Recomp/RecompModTool.exe
+python scripts/build_guest_source_smoke.py --menu-walk-only --zig build/toolchain/zig-windows-x86_64-0.13.0/zig.exe --mod-tool build/lib/N64ModernRuntime/librecomp/N64Recomp/RecompModTool.exe
 python tools/check_guest_menu_walk.py --exe build/lamborghini_modern.exe
 ```
 

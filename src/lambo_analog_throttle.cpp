@@ -14,8 +14,8 @@ namespace {
 
 constexpr uint32_t kSpeedOffset = offsetof(LamboVehicleRecord, speed);
 constexpr uint32_t kThrottleOffset = offsetof(LamboVehicleRecord, throttle_demand);
-constexpr uint32_t kLimitBase = LAMBO_FIELD_AI + 0x44u;
-constexpr uint32_t kLimitStride = 0x84u;
+constexpr uint32_t kLimitBase = LAMBO_RACER_FIELD(0, pace_whole);
+constexpr uint32_t kLimitStride = sizeof(LamboRacerRecord);
 
 lambo::pedal_bridge::PedalBridge& bridge() {
     static lambo::pedal_bridge::PedalBridge value;

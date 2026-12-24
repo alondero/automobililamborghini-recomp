@@ -297,6 +297,10 @@ func_80038818;func_80038BD8;func_80038C88;func_80038CD4;func_80038D20;func_80045
     lambo_race_core_parity("func_8007DD80;func_8007DDAC;func_8007DDE8;func_8007DE24;func_8007DE50;func_8007DE8C;\
 func_8007DEE8;func_8007DF18;func_8007DF78;func_8007E014" wide_integers)
     # System library source that the game does not link; tests/mips_parity.h interprets both versions.
+    set(LAMBO_LIBRARY_TOOL_ARGS --clang "${LAMBO_GUEST_CLANG}" --linker "${LAMBO_GUEST_LINKER}")
+    if(LAMBO_GUEST_ZIG)
+        list(APPEND LAMBO_LIBRARY_TOOL_ARGS --zig "${LAMBO_GUEST_ZIG}")
+    endif()
     function(lambo_library_parity symbols test)
         list(JOIN symbols "," names)
         string(REGEX REPLACE "^os_" "" file ${test})
@@ -304,7 +308,7 @@ func_8007DEE8;func_8007DF18;func_8007DF78;func_8007E014" wide_integers)
         add_custom_command(OUTPUT "${output}/library_code.inc"
             COMMAND ${LAMBO_PYTHON_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_library_code.py"
                 "${CMAKE_CURRENT_SOURCE_DIR}/guest/os/${file}.c" "${output}" "${names}"
-                --clang "${LAMBO_GUEST_CLANG}" --linker "${LAMBO_GUEST_LINKER}"
+                ${LAMBO_LIBRARY_TOOL_ARGS}
             DEPENDS tests/build_library_code.py guest/os/${file}.c ${LAMBO_LIBRARY_HEADERS} lamborghini.syms.toml
             VERBATIM)
         set(target lambo_${test}_parity_tests)

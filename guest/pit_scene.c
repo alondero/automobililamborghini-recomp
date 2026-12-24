@@ -167,12 +167,6 @@ void func_80070FF8(s32 frame, s32 player) {
     pop_matrix();
 }
 
-typedef struct {
-    u16 buttons;
-    s8 stick_x, stick_y;
-    u8 unknown_04[2];
-} Pad;
-#define pads ((const Pad *)0x800a39e0u)
 #define previous_buttons(player) U16_AT(0x80229c9cu + (player) * 2)
 #define pit_restart(player) U8_AT(0x8020fbccu + (player))   /* pit_crew.c starts all scripts over */
 
@@ -186,7 +180,7 @@ __attribute__((noinline, section(".recomp_patch")))
 void func_800716B8(s32 frame, s32 player_argument) {
     const u32 player = (u8)player_argument;
     if (pause_menu == 0) {
-        const Pad *const pad = &pads[player];
+        const Pad *const pad = &controller_pads[player];
         func_8006B470(pad->stick_x, pad->stick_y, pad->buttons, previous_buttons(player), (s32)player);
         previous_buttons(player) = pad->buttons;
     }

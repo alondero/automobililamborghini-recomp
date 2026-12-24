@@ -13,23 +13,6 @@
 #define NOTICE_OWN_BEST 5
 #define SOUND_LAP_RECORD 21
 #define leader_lap index_b
-/* Tables by player start at 0, tables by channel at 1. */
-#define lap_clock ((RaceTime *)0x80098768u)
-#define last_lap ((RaceTime *)0x800987a8u)
-#define own_best ((RaceTime *)0x800987f8u)
-#define own_best_ticks(channel) S32_AT(0x8009881cu + (u32)((s32)(channel) * 4))
-#define best_lap (*(RaceTime *)0x80098838u)
-
-/* Lap records, by direction and circuit. */
-#define DIRECTIONS 2
-#define CIRCUITS 6
-typedef struct {
-    RaceTime time[DIRECTIONS][CIRCUITS];
-    u8 name[DIRECTIONS][CIRCUITS][NAME_STRIDE];
-} LapRecords;
-_Static_assert(sizeof(LapRecords) == 0x108, "LapRecords stride");
-#define race_laps ((LapRecords *)0x800a4172u)       /* by difficulty */
-#define trial_laps ((LapRecords *)0x800a4616u)
 
 #define racer (&racers[now_channel])
 
@@ -78,8 +61,8 @@ static void time_lap(s32 player) {
     if (race_mode != MODE_ARCADE) notice_blocked[player] = LAP_TIME_TICKS;
     scratch_word = ticks(&last_lap[player]);
 
-    if (player_count < 3 && scratch_word < own_best_ticks(now_channel)) {
-        own_best_ticks(now_channel) = scratch_word;
+    if (player_count < 3 && scratch_word < own_best_ticks[now_channel - 1]) {
+        own_best_ticks[now_channel - 1] = scratch_word;
         own_best[now_channel - 1] = last_lap[player];
         if (vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL && racer->lap >= 3 &&
             race_mode != MODE_ARCADE)

@@ -7,14 +7,6 @@
  *   func_80070E48  runtime 0x80070248  start a channel's pit display
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-/* Wheel places of a vehicle category: four x, then four z. */
-typedef struct {
-    f32 x[4], z[4];
-    u8 unknown_20[0x40];
-} WheelPlaces;
-_Static_assert(sizeof(WheelPlaces) == 0x60, "WheelPlaces stride");
-#define wheel_places ((const WheelPlaces *)0x8013e310u)
-
 #define NEAR_SIDE 0.01f     /* degrees */
 #define FAR_SIDE 180.0f
 
@@ -23,8 +15,8 @@ void func_8006DA84(s32 value, s32 far_side, s32 port);
 
 static void push_station(s32 port, s32 wheel, f32 degrees) {
     scratch_vehicle = (s16)vehicles[vehicle_of_channel[(u8)port + 1]].category;
-    const WheelPlaces *places = &wheel_places[scratch_vehicle];
-    func_80075278(matrix_at(matrix_index), places->x[wheel], 0.0f, places->z[wheel]);
+    const CarShape *const shape = &car_shapes[scratch_vehicle];
+    func_80075278(matrix_at(matrix_index), shape->wheels_x[wheel], 0.0f, shape->wheels_z[wheel]);
     draw_command(PUSH_MATRIX, matrix_physical(matrix_index));
     matrix_index += 1;
     func_80076024(matrix_at(matrix_index), degrees, 0.0f, 1.0f, 0.0f);

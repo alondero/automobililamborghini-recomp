@@ -15,19 +15,7 @@
 enum { HOURS, MINUTES, SECONDS, TICKS };        /* fields of a RaceTime */
 #define SIXTY 60
 
-/* Results, by player from 0. */
-#define place_counts(player) S16S(0x80098ed0u + (u32)((s32)(player) * 8))
-
-/* Best races, by table and difficulty: circuits 0 to 4, circuit 5, and
- * championships (guest/best_races.c). */
-#define PLACES 5
 #define LAST_CIRCUIT 5
-typedef struct {
-    RaceTime time[PLACES];
-    u8 name[PLACES][NAME_STRIDE];
-} BestRaces;
-_Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
-#define best_races ((BestRaces (*)[2])0x800a4382u)
 
 #define no_time_text ((const u8 *)0x80089b30u)  /* --'--"-- */
 #define place_words ((const u32 *)0x8013e794u)  /* 1ST to 4TH, with dots */

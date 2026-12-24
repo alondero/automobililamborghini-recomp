@@ -8,7 +8,6 @@
  * buttons for each controller read. The original keeps its loop counters in
  * fixed globals. Evidence and contracts: docs/game-states-source.md. */
 
-#define DEFAULT(address, value) (S16_AT(address) = (value))
 enum { NTSC = 1, MPAL = 2 };
 
 #define SCHEDULER 0x80098f08u
@@ -23,9 +22,6 @@ enum { NTSC = 1, MPAL = 2 };
 #define THREAD_STACK_SIZE 0x2000u
 #define OS_EVENT_SI 5
 
-#define pad_buttons(port) U16_AT(0x800a39e0u + (u32)((port) * 6))
-#define stick_x(port) S8_AT(0x800a39e2u + (u32)((port) * 6))
-#define stick_y(port) S8_AT(0x800a39e3u + (u32)((port) * 6))
 #define stick_presses(port) UHALF(0x800a3a08u, port)    /* the stick acts as buttons */
 #define BUTTON_START 0x1000
 #define STICK_RIGHT 0x0100
@@ -53,9 +49,6 @@ enum { NTSC = 1, MPAL = 2 };
 
 #define countdown arcade_time           /* seconds left, arcade race */
 #define countdown_ticks S16_AT(0x800ce772u)
-#define RACE_CLOCK(port) (0x80098768u + (u32)((port) * 8))
-#define PIT_CLOCK(port) (0x80098850u + (u32)((port) * 8))
-#define racer_pit_view(port) S16_AT(0x809020d4u + (u32)((port) * 0x84))
 #define PHASE_RACING 3
 #define MODE_ARCADE 1
 #define TICKS_PER_SECOND 60
@@ -145,26 +138,26 @@ static void set_defaults(void) {
     frame_buffer(0) = FRAME_BUFFERS;
     frame_ready(1) = 2;
     frame_buffer(1) = FRAME_BUFFERS + FRAME_BUFFER_SIZE;
-    DEFAULT(0x800a2be4u, -1);       /* no song */
-    DEFAULT(0x800a2be0u, 80);       /* music volume */
-    DEFAULT(0x800a2be2u, 100);      /* sound volume */
-    DEFAULT(0x800ce778u, 20);
-    DEFAULT(0x800ce774u, 2);
-    for (word = 0; word < 4; ++word) HALF(0x800ce7f8u, word) = 0;
-    DEFAULT(0x800ce7e8u, 0);
-    DEFAULT(0x800ce7eau, 1);
-    DEFAULT(0x800ce7ecu, 3);
-    DEFAULT(0x800ce7eeu, 4);
+    music_track = -1;       /* no song */
+    music_volume = 80;       /* music volume */
+    effects_volume = 100;      /* sound volume */
+    demo_scene = 20;
+    demo_circuit = 2;
+    for (word = 0; word < 4; ++word) chosen_manual_gearbox[word] = 0;
+    chosen_models[0] = 0;
+    chosen_models[1] = 1;
+    chosen_models[2] = 3;
+    chosen_models[3] = 4;
     func_8003F304();
-    DEFAULT(0x800ce79cu, 0);
-    DEFAULT(0x800ce6c0u, 0);
-    DEFAULT(0x800ce720u, 1);
-    DEFAULT(0x800ce6e0u, 6);
-    DEFAULT(0x800ce700u, 0);
-    DEFAULT(0x80099194u, 0);
-    DEFAULT(0x800ce7b8u, 0);
-    DEFAULT(0x800ce7b4u, 0);
-    DEFAULT(0x800ce802u, 1);
+    race_difficulty = 0;
+    chosen_circuit[0] = 0;
+    chosen_pit_stops[0] = 1;
+    chosen_laps[0] = 6;
+    chosen_reversed[0] = 0;
+    D_80099194 = 0;
+    D_800CE7B8 = 0;
+    catch_up_setting = 0;
+    show_mph = 1;
     split_layout = 0;
     /* The game's own records, until a Controller Pak replaces them. */
     for (word = 0; word < 448; ++word) U32_AT(0x800a4160u + word * 4) = U32_AT(0x80120ba0u + word * 4);
@@ -251,12 +244,12 @@ static void choose_first_state(void) {
 
 static void choose_first_screen(void) {
     osRecvMesg_recomp(PAD_MESSAGES, 0, 1);
-    func_80074DF4(0x800a39e0u);
+    func_80074DF4((u32)controller_pads);
     func_8000A520();
     menu_port = -1;
     port_index = 0;
     do {
-        if ((connected_ports & (1 << port_index)) != 0 && (pad_buttons(port_index) & BUTTON_START) != 0) {
+        if ((connected_ports & (1 << port_index)) != 0 && (controller_pads[port_index].buttons & BUTTON_START) != 0) {
             menu_port = port_index;
             break;
         }
@@ -316,15 +309,15 @@ static s32 on_retrace(void) {
 
 /* Hours at most 99, minutes, seconds, and ticks of a sixtieth. A completed
  * frame is worth two ticks. */
-static void advance_clock(u32 clock) {
-    if (!lambo_is_race_clock_frozen()) HALF(clock, 3) += 2;
-    if (HALF(clock, 3) < TICKS_PER_SECOND) return;
-    HALF(clock, 3) -= TICKS_PER_SECOND;
-    if (++HALF(clock, 2) < 60) return;
-    HALF(clock, 2) = 0;
-    if (++HALF(clock, 1) < 60) return;
-    HALF(clock, 1) = 0;
-    if (HALF(clock, 0) != 99) ++HALF(clock, 0);
+static void advance_clock(RaceTime *clock) {
+    if (!lambo_is_race_clock_frozen()) clock->field[3] += 2;
+    if (clock->field[3] < TICKS_PER_SECOND) return;
+    clock->field[3] -= TICKS_PER_SECOND;
+    if (++clock->field[2] < 60) return;
+    clock->field[2] = 0;
+    if (++clock->field[1] < 60) return;
+    clock->field[1] = 0;
+    if (clock->field[0] != 99) ++clock->field[0];
 }
 
 static void advance_countdown(void) {
@@ -347,8 +340,8 @@ static void on_task_done(void) {
     if (pause_menu != 0) return;
     advance_countdown();
     for (port = 0; port != 4; ++port) {
-        if (race_phase >= PHASE_RACING) advance_clock(RACE_CLOCK(port));
-        if (racer_pit_view(port) != 0 && racer_pit_view(port) < 3) advance_clock(PIT_CLOCK(port));
+        if (race_phase >= PHASE_RACING) advance_clock(&lap_clock[port]);
+        if (racers[port + 1].pit_view != 0 && racers[port + 1].pit_view < 3) advance_clock(&pit_clocks[port]);
     }
 }
 
@@ -366,12 +359,13 @@ static void on_reset(void) {
 }
 
 static u32 buttons_of(u32 port, s32 use_stick) {
-    u32 buttons = pad_buttons(port);
+    const Pad *const pad = &controller_pads[port];
+    u32 buttons = pad->buttons;
     if (!use_stick) return buttons;
-    if (stick_x(port) < -STICK_LIMIT) buttons |= STICK_LEFT;
-    if (stick_x(port) > STICK_LIMIT) buttons |= STICK_RIGHT;
-    if (stick_y(port) < -STICK_LIMIT) buttons |= STICK_DOWN;
-    if (stick_y(port) > STICK_LIMIT) buttons |= STICK_UP;
+    if (pad->stick_x < -STICK_LIMIT) buttons |= STICK_LEFT;
+    if (pad->stick_x > STICK_LIMIT) buttons |= STICK_RIGHT;
+    if (pad->stick_y < -STICK_LIMIT) buttons |= STICK_DOWN;
+    if (pad->stick_y > STICK_LIMIT) buttons |= STICK_UP;
     return buttons;
 }
 
@@ -389,7 +383,7 @@ static void update_buttons(void) {
     }
     /* The original asks only for the first port's setting here. */
     for (port = 0; port < 4; ++port) buttons |= buttons_of(port, stick_presses(0));
-    pad_buttons(0) = (u16)buttons;
+    controller_pads[0].buttons = (u16)buttons;
     consumed_buttons(0) &= (u16)buttons;
     for (port = 1; port < 4; ++port) consumed_buttons(port) = consumed_buttons(0);
     for (port = 0; port < 4; ++port) pressed_buttons(port) = (u16)(consumed_buttons(0) ^ buttons);
@@ -408,7 +402,7 @@ static __attribute__((noinline)) s32 receive_message(void) {
 
 static __attribute__((noinline)) void receive_pads(void) {
     if (osRecvMesg_recomp(PAD_MESSAGES, 0, 0) == NO_MESSAGE) return;
-    func_80074DF4(0x800a39e0u);
+    func_80074DF4((u32)controller_pads);
     lambo_pads_read();
     update_buttons();
     pad_requests = 0;

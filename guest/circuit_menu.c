@@ -5,7 +5,7 @@
  * 0x8004422C..0x800448DC (func_80044E2C): the two arrows, and the picture of a
  * circuit's map. Evidence and contracts: docs/race-helpers-source.md. */
 
-#define selected_circuit S16_AT(0x800ce6c0u)
+#define selected_circuit chosen_circuit[0]
 #define circuit_count() (player_count >= 3 ? 3 : 6)
 
 #define circuit_map(circuit) U32_AT(0x801265b0u + (u32)((s32)(circuit) * 4))

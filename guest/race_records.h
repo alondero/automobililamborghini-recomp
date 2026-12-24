@@ -189,6 +189,39 @@ _Static_assert(__builtin_offsetof(Part, steer_angle) == 0x16, "steer angle");
 _Static_assert(__builtin_offsetof(Part, height) == 0x1c, "height");
 _Static_assert(__builtin_offsetof(Part, color) == 0x20, "color");
 
+/* One part of a model in ROM; the spawner copies it into a Part. */
+typedef struct {
+    s16 more;               /* -1 on the last part */
+    s16 flags;
+    u32 mesh;
+    s16 field_08, field_0a, field_0c;   /* Part fields 0e to 14 */
+    s16 field_0e;
+    s16 steer_angle;
+    s16 roll_angle;
+    s16 offset_x;
+    s16 height;
+    s16 offset_z;
+    u8 color[4];
+    u8 unknown_1e[2];
+} ModelPart;
+_Static_assert(sizeof(ModelPart) == 0x20, "ModelPart stride");
+_Static_assert(__builtin_offsetof(ModelPart, steer_angle) == 0x10, "model steer angle");
+_Static_assert(__builtin_offsetof(ModelPart, color) == 0x1a, "model color");
+
+/* One of a matrix block's rows, docs/race-helpers-source.md. */
+typedef struct {
+    s32 word[4];
+} MatrixRow;
+
+/* One controller's last reading. A failed controller keeps its older values. */
+typedef struct {
+    u16 buttons;
+    s8 stick_x, stick_y;
+    u8 error;
+    u8 unused;
+} Pad;
+_Static_assert(sizeof(Pad) == 6, "Pad stride");
+
 /* Engine table row, stride 0x34, one per vehicle category. */
 typedef struct {
     s16 idle_speed;

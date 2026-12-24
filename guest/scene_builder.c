@@ -284,7 +284,7 @@ void func_8000A6C0(s16 object) {
                     cached_light = vehicles[root].light;
                     cached_light_scale = vehicles[root].light_scale;
                     if (root == object) {
-                        lights = *(const SceneLights **)(track_header + (u32)(cached_light * 0x1c) + 0x1d4u);
+                        lights = (const SceneLights *)track_header->environments[cached_light].lights;
                         load_lights(lights);
                         if (player_count < 3) {
                             GFX(G_DISPLAY_LIST, light_lists_shared[light_count]);
@@ -445,8 +445,8 @@ void func_8000A6C0(s16 object) {
                     if (race_phase < 0) {
                         LOAD_TEXTURES(D_80127DE0, D_801275D8);
                     } else {
-                        LOAD_TEXTURES(*(u32 *)(track_header + (u32)(racers[unsigned_index].in_tunnel * 4) + 0x24cu),
-                            *(u32 *)(track_header + (u32)(racers[unsigned_index].in_tunnel * 4) + 0x244u));
+                        LOAD_TEXTURES(track_header->reflection_palettes[racers[unsigned_index].in_tunnel],
+                            track_header->reflection_images[racers[unsigned_index].in_tunnel]);
                     }
                 }
                 if (object_flags & 0x30) {
@@ -485,7 +485,7 @@ void func_8000A6C0(s16 object) {
                     counter = 0;
                     do {
                         candidate_segment = (s16)lambo_scene_row_entry(
-                            *(s16 *)((u32)visibility_rows + (u32)(camera_segment * 0x14) + (u32)(counter * 2)),
+                            visibility_rows[camera_segment].segment[counter],
                             counter);
                         if (candidate_segment >= 0) {
                             fourth_index = 0;

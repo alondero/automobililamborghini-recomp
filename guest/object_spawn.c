@@ -7,20 +7,6 @@
  * entry of the model's part table.
  * Evidence and contracts: docs/object-spawn-source.md. */
 
-/* One entry of a model's part table. */
-typedef struct {
-    s16 more;               /* -1 on the last entry */
-    s16 field_02;
-    u32 mesh;
-    s16 field_08, field_0a, field_0c;
-    s16 field_0e, field_10, field_12;
-    s16 field_14, field_16, field_18;
-    u8 field_1a[4];
-    u8 unknown_1e[2];
-} ModelPart;
-_Static_assert(sizeof(ModelPart) == 0x20, "ModelPart stride");
-_Static_assert(__builtin_offsetof(ModelPart, field_1a) == 0x1a, "field_1a");
-
 #define spawned scratch_vehicle
 #define entry second_index
 #define last_part hits
@@ -70,17 +56,17 @@ static void fill_part(const ModelPart *model) {
     Part *part = &parts[part_index];
     part->object = spawned;
     part->mesh = model->mesh;
-    part->flags = model->field_02;
+    part->flags = model->flags;
     part->field_0e = model->field_08;
     part->field_10 = model->field_0a;
     part->field_12 = model->field_0c;
     part->field_14 = model->field_0e;
-    part->steer_angle = model->field_10;
-    part->roll_angle = model->field_12;
-    part->offset_x = model->field_14;
-    part->height = model->field_16;
-    part->offset_z = model->field_18;
-    for (s32 i = 0; i < 4; ++i) part->color[i] = model->field_1a[i];
+    part->steer_angle = model->steer_angle;
+    part->roll_angle = model->roll_angle;
+    part->offset_x = model->offset_x;
+    part->height = model->height;
+    part->offset_z = model->offset_z;
+    for (s32 i = 0; i < 4; ++i) part->color[i] = model->color[i];
 }
 
 /* Returns the object, or -1 when the parts ran out and it was freed again. */

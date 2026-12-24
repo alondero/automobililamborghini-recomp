@@ -14,7 +14,6 @@ enum { BANNER_TITLE, BANNER_PLACE, BANNER_TIMES };
 #define word_place U32_AT(0x8013e71cu)
 #define word_total_time U32_AT(0x8013e778u)
 #define word_best_lap U32_AT(0x8013e7a4u)
-#define best_lap ((const RaceTime *)0x800987f8u)
 
 #define TITLE_FRAMES 30
 #define PLACE_CLOCK 20                          /* the clock advances by two */
@@ -116,13 +115,13 @@ static void times(const Banner *banner) {
     if (!banner->side_by_side) {
         draw_small_text(word_total_time, x - 44, y + 70, 1);
         draw_small_text((u32)text_buffer_signed, x + 44, y + 70, 1);
-        write_time(&best_lap[banner->player]);
+        write_time(&own_best[banner->player]);
         draw_small_text(word_best_lap, x - 44, y + 86, 1);
         draw_small_text((u32)text_buffer_signed, x + 36, y + 86, 1);
     } else {
         draw_small_text(word_total_time, x, y + 85, 1);
         draw_small_text((u32)text_buffer_signed, x, y + 97, 1);
-        write_time(&best_lap[banner->player]);
+        write_time(&own_best[banner->player]);
         draw_small_text(word_best_lap, x, y + 117, 1);
         draw_small_text((u32)text_buffer_signed, x, y + 129, 1);
     }

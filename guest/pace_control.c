@@ -7,9 +7,7 @@
  * Evidence and contracts: docs/pace-control-source.md. */
 
 #define PHASE_RACING 3
-#define catch_up_setting S16_AT(0x800ce7b4u)
 #define field_strength index_b                  /* raises the gap a car may keep */
-#define computer_pace S16_AT(0x8009873au)
 
 /* USA tables: nine gaps for ranks 0..8, and two rows of nine pace limits for
  * grid ranks 0..8. A larger field reuses the last entry. */

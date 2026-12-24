@@ -17,8 +17,6 @@
 #define look_x F32_AT(0x800a2dc0u)
 #define look_y F32_AT(0x800a2dc4u)
 #define look_z F32_AT(0x800a2dc8u)
-#define default_distance(view, column) \
-    S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
 #define view_height S16S(0x8013e640u)
 #define wanted_distance second_index
 #define shown_distance row
@@ -34,11 +32,10 @@ typedef struct {
 _Static_assert(sizeof(DemoShot) == 0x14, "DemoShot stride");
 #define demo_shots ((DemoShot *)0x80089740u)
 #define DEMO_SHOTS 20
-#define demo_shot_ticks S16_AT(0x800ce782u)
 
 #define pit_box scratch_vehicle
 #define ground_sector triangle_address          /* set by func_80014390 */
-#define held_buttons(port) U16_AT(0x800a39dau + (u32)((s32)(port) * 6))
+#define held_buttons(channel) controller_pads[(channel) - 1].buttons
 #define BUTTONS_LOOK_BACK 0x000a
 
 /* View matrix of the graphics task being built. */
@@ -156,7 +153,7 @@ static void circle_car(const Vehicle *vehicle) {
 static void run_intro_camera(const Vehicle *vehicle, const Racer *racer) {
     const s16 c = now_channel;
 
-    camera_segments[c] = sectors[racer->sector].track_row;
+    camera_segments[c] = sectors[racer->sector].segment;
     camera_heading[c] = 0;
     approach_car(vehicle);
     delta_x = camera_x[c] - camera_target_x[c];
@@ -415,7 +412,7 @@ static void raise_camera(const Vehicle *vehicle) {
     local_z = camera_z[c];
     camera_y[c] = vehicle->position_y + lambo_race_camera_height((f32)eye_height);
     func_80014390();
-    camera_segments[c] = ((Sector *)ground_sector)->track_row;
+    camera_segments[c] = ((Sector *)ground_sector)->segment;
     delta_y = camera_y[c] - (vehicle->position_y + (f32)eye_height);
     reach = (f32)((f64)delta_y * CLIMB_GAIN);
     if (40.0f < reach) reach = 40.0f;
@@ -453,7 +450,7 @@ static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
     const s16 c = now_channel;
 
     racer->last_sector = racer->sector;
-    camera_segments[c] = sectors[racer->sector].track_row;
+    camera_segments[c] = sectors[racer->sector].segment;
     camera_ceiling[c] = (s16)(s32)(vehicle->position_y + (f32)eye_height);
     local_x = 0.0f;
     local_y = 80.0f;

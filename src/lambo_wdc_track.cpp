@@ -1,6 +1,7 @@
 #include "lambo_wdc_track.h"
 #include "lambo_wdc_scene_lists.h"
 #include "lambo_log.h"
+#include "lambo_track.h"
 
 #include "recomp.h"
 
@@ -17,7 +18,7 @@ extern "C" void func_8004CCB4(uint8_t*, recomp_context*);
 namespace lambo::wdc {
 namespace {
 
-constexpr uint32_t context_pointer = 0x80098238;
+constexpr uint32_t context_pointer = LAMBO_GUEST_TRACK_HEADER_ADDR;
 constexpr uint32_t circuit_context = 0x80251800;
 constexpr uint32_t resident_map_pointer = 0x801265b0;
 constexpr uint32_t current_circuit = 0x800ce794;

@@ -18,9 +18,6 @@ typedef struct {
 _Static_assert(sizeof(Contact) == 0x20, "Contact stride");
 #define contacts ((Contact *)0x80098610u)
 
-/* Body corners: x for four corners, then z. Corners 2 and 3 are the nose. */
-#define corner_x(category, corner) F32_AT(0x8013e330u + (u32)((s32)(category) * 0x60 + (s32)(corner) * 4))
-#define corner_z(category, corner) F32_AT(0x8013e340u + (u32)((s32)(category) * 0x60 + (s32)(corner) * 4))
 #define FIRST_NOSE_CORNER 2
 #define stuck_turn_degrees F32S(0x80089b40u)    /* by difficulty */
 
@@ -74,9 +71,9 @@ static void find_contacts(s16 car, Vehicle *vehicle, const Racer *racer, s16 *no
     hits = 0;
     corner = 3;
     do {
-        local_x = corner_x(row, corner);
+        local_x = car_shapes[row].corners_x[corner];
         local_y = 0.0f;
-        local_z = corner_z(row, corner);
+        local_z = car_shapes[row].corners_z[corner];
         func_80037780(car);
         arm_x = local_x;
         contacts[hits].offset_x = local_x;

@@ -5,7 +5,7 @@
  * other sources use too is in guest_globals.h, and the vehicle and racer
  * records in race_records.h. Layouts, units and evidence: docs/vehicle-physics-source.md. */
 
-#include "race_world.h"
+#include "track_effects.h"
 
 /* Wheels 0 and 1 are the steered front pair, 2 and 3 the driven rear pair. */
 #define FIRST_REAR_WHEEL 2
@@ -20,18 +20,6 @@ typedef struct {
 } Wheel;
 _Static_assert(sizeof(Wheel) == 0x2c, "Wheel stride");
 #define wheels ((Wheel *)0x80098478u)
-
-/* Tire smoke: 30 slots of 0x40 bytes for every channel, claimed by
- * func_800139DC, which returns the slot. */
-typedef struct {
-    s16 surface;
-    u8 unknown_02[0x26];
-    s32 drift_x, drift_y, drift_z;
-    u8 unknown_34[0x0c];
-} Smoke;
-_Static_assert(sizeof(Smoke) == 0x40, "Smoke stride");
-#define smoke_slot(channel, slot) \
-    ((Smoke *)(0x800a4860u + (u32)((s32)(channel) * 0x780 + (s32)(slot) * 0x40)))
 
 /* ROM tuning tables. Tables with two columns are indexed by difficulty. */
 #define wheel_offset_x ((f32 *)0x80089110u)

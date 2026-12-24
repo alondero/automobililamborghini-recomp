@@ -202,14 +202,23 @@ Every guest source uses one set of types, records and names:
 | Header | Content |
 | --- | --- |
 | [types.h](../guest/types.h) | Base types and the accessors `S16_AT(address)`, `F32S(address)` and so on |
-| [race_records.h](../guest/race_records.h) | `Vehicle`, `Racer`, `Part` and `Engine`, with size and offset assertions |
+| [race_records.h](../guest/race_records.h) | `Vehicle`, `Racer`, `Part`, `Engine`, `ModelPart` and `Pad`, with size and offset assertions |
 | [guest_globals.h](../guest/guest_globals.h) | Globals and services that more than one source uses, and the bounds of the [expanded race tables](race-fields.md) |
-| [race_world.h](../guest/race_world.h) | Track records, race times and race services |
+| [race_world.h](../guest/race_world.h) | `TrackHeader` and the records it points to, car shapes and models, race times and race services |
+| [track_effects.h](../guest/track_effects.h) | Smoke puffs and tire marks |
+| [records.h](../guest/records.h) | Saved lap records and best races |
 | `host_settings.h`, `host_presentation.h`, `host_lifecycle.h` | [Every call to the port](guest-host-seams.md) |
 
 - **One name for each global.** An address that two sources use is bound in
   `guest_globals.h` only. A global that one source uses stays in that source.
   `guest/symbols.ld` binds only what the C needs as a real symbol.
+- **One layout for each record.** A race, track or effect table that two sources
+  use has one `struct` in these headers. Sources read it by field. The remaining
+  repeated addresses belong to the frame, menus, pit crew, Controller Pak and
+  sound. The test lists them, and that list may only shrink.
+- **The host repeats few fields.** `src/lambo_vehicle.h`, `src/lambo_race_field.h`
+  and `src/lambo_track.h` declare only what the port reads. The test compares each
+  field and record size with the guest `struct`.
 - **Scratch globals keep neutral names.** The original keeps its locals in fixed
   globals, and one halfword means something else in each function. `0x8009869C`
   is a vehicle, a pit box, a smoke puff or a track segment. A source can give
@@ -221,6 +230,28 @@ Every guest source uses one set of types, records and names:
 
 `tests/test_guest_globals.py` checks these rules without a ROM. A test that reads
 guest C by symbol expands the aliases with `tests/guest_names.py`.
+
+### Race state is not one record
+
+The race state between `0x800CE684` and `0x800CE818` stays as named globals. It
+looks like one block in the USA program, but the evidence is against a `struct`:
+
+- **The Japanese program places the values apart.** The menu choices moved by
+  `0x9810` and the group from `player_count` to `race_round` by `0x980C`.
+  `show_mph` and `pause_menu` moved to `0x8008CA52` and `0x8008CA56`, about
+  230 KB from the others.
+- **The order differs.** The scratch float `work` follows `lap_count` in the USA
+  program and comes `0x40` bytes before it in the Japanese one.
+- **Unrelated values are mixed in.** Scratch floats, a triangle pointer and
+  fixed-point halves sit between the race settings.
+
+So the linker placed separate globals here. A `struct` would claim a layout that
+the original does not have, and that would not fit the Japanese program. The
+addresses come from matching instructions in both programs. Forty-one addresses
+in this range have a single match, some with one witness only. Ten named globals
+have no match yet, `race_difficulty` among them.
+
+### Verification
 
 Status: every ROM parity test passes on this layout. Moving to these headers left
 100 of the 112 guest objects byte-identical. The other twelve were also compared

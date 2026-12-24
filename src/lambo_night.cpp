@@ -50,7 +50,7 @@ void publish(uint8_t* rdram, int slot) {
     if (frame.active) {
         for (unsigned i = 0; i < LAMBO_VEHICLE_CAPACITY && frame.count < frame.cars.size(); ++i) {
             const gpr at = int32_t(LAMBO_VEHICLE_BASE + i*sizeof(LamboVehicleRecord));
-            if (!(MEM_H(0, at) & 8) || MEM_H(offsetof(LamboVehicleRecord, channel), at) < 1) continue;
+            if (!(MEM_H(offsetof(LamboVehicleRecord, flags), at) & 8) || MEM_H(offsetof(LamboVehicleRecord, channel), at) < 1) continue;
             auto number = [&](int offset) {
                 float value;
                 std::memcpy(&value, &MEM_W(offset, at), sizeof(value));
@@ -58,8 +58,11 @@ void publish(uint8_t* rdram, int slot) {
             };
             // USA constructor 0x800128CC..12928 stores sin/cos in +40/+44.
             // Centimetres to renderer world units, as in the native model matrix.
-            Car car{number(0x14)*0.01f, number(0x18)*0.01f, number(0x1c)*0.01f,
-                    number(0x40), number(0x44)};
+            Car car{number(offsetof(LamboVehicleRecord, position[0]))*0.01f,
+                    number(offsetof(LamboVehicleRecord, position[1]))*0.01f,
+                    number(offsetof(LamboVehicleRecord, position[2]))*0.01f,
+                    number(offsetof(LamboVehicleRecord, facing_x)),
+                    number(offsetof(LamboVehicleRecord, facing_z))};
             const float length = std::hypot(car.forward_x,car.forward_z);
             if (!(length > 0.5f && length < 1.5f) || !std::isfinite(car.x) ||
                 !std::isfinite(car.y) || !std::isfinite(car.z)) continue;

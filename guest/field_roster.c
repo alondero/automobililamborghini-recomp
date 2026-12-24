@@ -8,7 +8,6 @@
 #define MODELS_OF_TYPE 3
 #define DRAW_COLUMNS 16
 #define type_taken S16S(0x800ce7d0u)
-#define model_type(model) S16_AT(0x8013d490u + (u32)((s32)(model) * 0x18))
 /* The type each random column gives, one row per place in the field. */
 #define type_draw(place, column) S16_AT(0x80088e98u + (u32)((s32)(place) * 0x20 + (column) * 2))
 
@@ -19,7 +18,7 @@ void func_8000637C(void) {
     if (lambo_race_roster()) return;
     for (counter = 0; counter < CAR_TYPES; ++counter) type_taken[counter] = 0;
     for (counter = 0; counter < player_count; ++counter)
-        ++type_taken[model_type(chosen_models[counter])];
+        ++type_taken[car_models[chosen_models[counter]].category];
     for (counter = player_count; counter < field_size; ++counter) {
         do {
             row = type_draw(counter, (func_80075C30() & 0x3c0) >> 6);

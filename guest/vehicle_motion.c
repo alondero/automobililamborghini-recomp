@@ -1,4 +1,4 @@
-#include "race_world.h"
+#include "track_effects.h"
 
 /* Recovered USA vehicle movement and ground contact, runtime
  * 0x800164C4..0x8001911C (ROM 0x170C4..0x19D1C). The engine update calls it on
@@ -22,21 +22,9 @@ _Static_assert(__builtin_offsetof(WheelPoint, ground) == 0x18, "ground");
 #define UP_VECTOR 4
 #define BODY_POINT 5
 
-/* Wheel centers by category: x for four wheels, then z. */
-#define wheel_x(category, wheel) F32_AT(0x8013e310u + (u32)((s32)(category) * 0x60 + (s32)(wheel) * 4))
-#define wheel_z(category, wheel) F32_AT(0x8013e320u + (u32)((s32)(category) * 0x60 + (s32)(wheel) * 4))
-
-/* Last tire positions of the players, for tire marks and spray. */
-typedef struct {
-    f32 x, y, z;
-} TirePoint;
-#define tire_points ((TirePoint *)0x800bf0e0u)
-
 /* Set by the ground query func_80014390: the triangle and its edge. */
-#define ground_triangle triangle_address
+#define ground_triangle ((const Sector *)triangle_address)
 #define ground_surface index_a
-#define ground_material(block, surface) \
-    S16_AT(U32_AT(0x800bf1d0u) + (u32)((s32)(block) * 64 + (s32)(surface) * 2 + 20))
 
 /* ROM tables. A mask has one bit for each wheel. */
 #define contact_bit S16S(0x80089090u)
@@ -175,9 +163,9 @@ static void compress_suspension(Vehicle *vehicle) {
 
 static void place_wheel(s16 index) {
     WheelPoint *point = &wheels[wheel];
-    local_x = wheel_x(hits, wheel);
+    local_x = car_shapes[hits].wheels_x[wheel];
     local_y = 0.0f;
-    local_z = wheel_z(hits, wheel);
+    local_z = car_shapes[hits].wheels_z[wheel];
     func_80037780(index);
     local_x = local_x + frame_up_x;
     point->x = local_x;
@@ -218,9 +206,9 @@ static void test_wheel(s16 index) {
         ++touching_count;
         vehicle->contact |= contact_bit[wheel];
     }
-    third_index = S16_AT(ground_triangle + 12);
-    ground_surface = S16_AT(ground_triangle + 14);
-    vehicle->wheel_surface[wheel] = ground_material(third_index, ground_surface);
+    third_index = ground_triangle->segment;
+    ground_surface = ground_triangle->surface;
+    vehicle->wheel_surface[wheel] = track_segments[third_index].material[ground_surface];
 }
 
 static void stand_on_ground(s16 index) { wheels[index].y = wheels[index].ground; }

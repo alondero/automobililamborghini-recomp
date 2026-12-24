@@ -68,7 +68,7 @@ inspected in a previous local RDRAM snapshot.
 | 0x800CE6A4 / 0x800CE6A6 | neighboring s16 player count / viewport index |
 | 0x800CE794 | s16 circuit index, 0 through 5 |
 | 0x800987E0 | s16 centre tile index, 0 through 7 |
-| 0x80098238 | u32 track-data pointer; two rows of eight texture pointers at +0x254 |
+| 0x80098238 | u32 track-data pointer; two rows of eight texture pointers at +0x254, `LamboTrackHeader::sky_textures` |
 | 0x80089054 | u16 mirror masks at circuit * 4 + row * 2 |
 | 0x8011F450 / 0x8011F5D0 | normal/mirrored vertex banks, two rows of twelve 16-byte vertices |
 

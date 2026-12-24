@@ -12,6 +12,7 @@
 #include "lambo_camera_projection.h"
 #include "lambo_config.h"
 #include "lambo_sky_panorama.h"
+#include "lambo_track.h"
 #include "lambo_rain.h"
 #include "lambo_wdc_track.h"
 #include "lambo_night.h"
@@ -79,9 +80,9 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
     const int player = half(0x800CE6A6u);
     const int track = half(0x800CE794u);
     const int center = half(0x800987E0u);
-    const uint32_t textures = word(0x80098238u);
+    const uint32_t textures = word(LAMBO_GUEST_TRACK_HEADER_ADDR);
     if (player < 0 || player > 4 || track < 0 || track >= 6 ||
-        center < 0 || center >= 8 || textures < 0x80000000u || textures >= 0x80800000u - 0x294u) {
+        center < 0 || center >= 8 || textures < 0x80000000u || textures >= 0x80800000u - sizeof(LamboTrackHeader)) {
         return;
     }
 
@@ -132,7 +133,7 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
     // Validate every texture before replacing any stock draws. A partial list
     // cannot provide continuous coverage.
     for (int tile = 0; tile < 16; ++tile) {
-        const uint32_t image = word(textures + 0x254 + tile * 4);
+        const uint32_t image = word(textures + offsetof(LamboTrackHeader, sky_textures) + tile * 4);
         if (image < 0x80000000u || image > 0x80800000u - 4096u) return;
     }
     // USA emitter 0x8000F77C..F83C stores a float panorama coordinate modulo
@@ -202,7 +203,8 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
             const double u0 = std::max(left, slice * kSkySliceWidth);
             const double u1 = std::min(right, (slice + 1) * kSkySliceWidth);
             const int tile = lambo_sky_tile_index(center, column);
-            const uint32_t original_image = word(textures + 0x254 + row * 32 + tile * 4);
+            const uint32_t original_image = word(textures +
+                offsetof(LamboTrackHeader, sky_textures) + (row * LAMBO_SKY_TILES + tile) * 4);
             const int subtile = (slice-column*kSkySlicesPerTile)*columns_per_tile/kSkySlicesPerTile;
             const uint32_t tile_image = night
                 ? lambo::night::sky_tile(rdram,tile*columns_per_tile+subtile,image_row,track)

@@ -6,13 +6,6 @@
  * 0x80040938..0x80040B7C (ROM 0x41538..0x4177C). The menu calls the first and
  * last through its item table. Evidence: docs/race-helpers-source.md. */
 
-#define PLACES 5
-typedef struct {
-    RaceTime time[PLACES];
-    u8 name[PLACES][NAME_STRIDE];
-} BestRaces;
-_Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
-#define championship_bests ((BestRaces *)0x800a453au)       /* by difficulty */
 
 #define SCREEN_BACK (-7)
 #define SCREEN_RECORDS 7
@@ -60,7 +53,7 @@ s32 func_800401F0(s32 player_argument) {
     if (total->field[1] >= SECONDS_PER_MINUTE || total->field[1] < 0) return -1;
     scratch_word = ticks(total);
 
-    BestRaces *const best = &championship_bests[race_difficulty != 0];
+    BestRaces *const best = &best_races[CHAMPIONSHIP_BESTS][race_difficulty != 0];
     counter = 0;
     do {
         if (scratch_word < ticks(&best->time[counter])) break;

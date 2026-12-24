@@ -65,6 +65,17 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define show_mph S16_AT(0x800ce802u)
 #define pause_menu S16_AT(0x800ce808u)
 #define pause_cursor U16_AT(0x800ce810u)
+#define demo_circuit S16_AT(0x800ce774u)
+#define demo_shot_ticks S16_AT(0x800ce782u)     /* left of the attract mode's camera shot */
+#define chosen_manual_gearbox S16S(0x800ce7f8u) /* by player */
+#define catch_up_setting S16_AT(0x800ce7b4u)
+#define computer_pace S16_AT(0x8009873au)       /* base pace of the computer cars */
+#define pit_box_channel S16S(0x80098efcu)       /* the computer car in pit box 0 or 2; 0 is free */
+#define D_80099194 S16_AT(0x80099194u)
+#define D_8009B19C S16_AT(0x8009b19cu)
+#define D_8009B1AC S16_AT(0x8009b1acu)
+#define D_800CE7B8 S16_AT(0x800ce7b8u)
+#define D_800CE7C4 S16_AT(0x800ce7c4u)
 #define banner_phase S16S(0x80098718u)          /* by player; the banners of guest/finish_banner.c */
 #define banner_clock S16S(0x80098728u)
 #define nearest_racer S16_AT(0x800a2becu)       /* nearest other car, set by the vehicle update */
@@ -80,7 +91,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define matrix_index S16_AT(0x800986b8u)        /* next free matrix of the frame */
 #define asset_segment U32_AT(0x800a39c8u)
 #define display_list_cursor U32_AT(0x800a39ccu)
-#define track_header U32_AT(0x80098238u)
+#define track_header (*(TrackHeader **)0x80098238u)
 #define LIST_SMALL_FONT 0x80166ff0u             /* display list that selects the small font */
 #define WORLD_SCALE_MATRIX 0x800a2cc0u
 
@@ -91,6 +102,8 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 /* Halfwords per port, from 0. A handled button moves from pressed to consumed. */
 #define pressed_buttons(port) UHALF(0x800a3a00u, port)
 #define consumed_buttons(port) UHALF(0x800a39f8u, port)
+#define controller_pads ((Pad *)0x800a39e0u)     /* what guest/pad_reading.c read last */
+#define selected_pad (*(Pad **)0x800a39dcu)
 #define menu_repeat(port) HALF(0x800a3a08u, port)
 #define control_scheme(port) UHALF(0x800a3a10u, port)
 /* Rumble updates left and wanted strength (docs/rumble-triggers.md). */
@@ -116,6 +129,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 
 /* Sound. */
 #define track_volume S16S(0x80088e3cu)          /* by music track */
+#define music_rom(track) U32_AT(0x80088e20u + (u32)((s32)(track) * 4))
 #define sound_player_address U32_AT(0x8008c1acu)
 #define mixer_address U32_AT(0x8008d0f0u)       /* the synthesizer's Mixer */
 
@@ -184,6 +198,12 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define sky_roll F32_AT(0x800a2f98u)
 #define cached_light S16_AT(0x800a2fa0u)        /* row of the track's light and sky tables */
 #define cached_light_scale F32_AT(0x800a2fa4u)
+/* The sun of the track's environment, for car shadows and the flare. */
+#define light_x F32_AT(0x800a2fa8u)
+#define light_z F32_AT(0x800a2facu)
+#define light_along_x F32_AT(0x800a2fb0u)
+#define light_along_z F32_AT(0x800a2fb4u)
+#define sun_heading S16_AT(0x800a2fb8u)         /* degrees */
 #define light_count S16_AT(0x800a2fbau)
 #define fog_near S16_AT(0x800a39c0u)
 #define fog_far S16_AT(0x800a39c2u)
@@ -197,6 +217,9 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define drawn_count S16_AT(0x800b6742u)
 #define drawn_segments S16S(0x800b6758u)        /* track segments, -1 after the last */
 #define last_object S16_AT(0x800b6782u)         /* set by both object spawners */
+#define track_object S16_AT(0x800ce67cu)        /* the track's own object */
+#define default_rows (*(MatrixRow **)0x800b9814u)   /* copied into each new matrix block */
+#define shadow_shape ((MatrixRow *)0x8013d2d8u)
 #define skid_vertex_count S16_AT(0x800bb078u)
 #define newest_mark S16S(0x800bf080u)
 #define wheel_triangle S16S(0x800bf1a0u)        /* by channel and wheel */
@@ -293,6 +316,11 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 /* Notices, one per channel, and the updates each stays on screen. */
 #define notice S16S(0x800986aeu)
 #define notice_ticks S16S(0x800986beu)
+/* Signs beside the road, in the same form: which one, and the updates left. */
+#define turn_sign S16S(0x800986ceu)
+#define turn_sign_ticks S16S(0x800986deu)
+#define pit_sign S16S(0x800986eeu)
+#define pit_sign_ticks S16S(0x800986feu)
 
 /* Camera tables, one entry per channel, relocated from 0x800A2D10 onward to
  * one 0x100-byte page each. Positions are world units; targets are world

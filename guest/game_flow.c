@@ -293,8 +293,8 @@ static void reset_views(void) {
 }
 
 /* Dead zone of -3..3, then a symmetric limit. */
-static void load_stick(u32 sample, s32 limit) {
-    scratch = S8_AT(sample);
+static void load_stick(const s8 *sample, s32 limit) {
+    scratch = *sample;
     if (scratch < 4 && scratch >= -3) {
         scratch = 0;
         return;
@@ -312,13 +312,13 @@ static void run_view_adjustment(void) {
         reset_views();
     }
     for (counter = 0; counter < player_count; ++counter) {
-        u32 pad = pad_records + (u32)(counter * 6);
+        const Pad *const pad = &selected_pad[counter];
         second_index = (s16)(counter + 1);
-        load_stick(pad + 3, 0x3c);
+        load_stick(&pad->stick_y, 0x3c);
         camera_distance[second_index] -= scratch;
         if (camera_distance[second_index] < 0xc9) camera_distance[second_index] = 0xc8;
         if (camera_distance[second_index] >= 0xdad) camera_distance[second_index] = 0xdac;
-        load_stick(pad + 2, 0x40);
+        load_stick(&pad->stick_x, 0x40);
         scratch >>= 3;
         camera_heading[second_index] -= scratch;
         if (camera_heading[second_index] >= 0x168) camera_heading[second_index] -= 0x168;
@@ -443,9 +443,8 @@ static void build_projections(void) {
     }
 }
 
-/* One environment variant's light record. */
 static u32 variant_light(void) {
-    return U32_AT(track_header + (u32)(cached_light * 0x1c) + 0x1d4);
+    return track_header->environments[cached_light].lights;
 }
 
 static void emit_environment(void) {
@@ -527,18 +526,18 @@ static void emit_view_matrix(void) {
 /* A viewport in the pit view looks at its own pit box: record 1 or 2, or 1 or
  * 0 facing the other way on a reversed circuit. */
 static void draw_pit_view(void) {
-    u32 place;
+    const PitPlace *place;
     if (race_reversed == 0) {
         scratch_vehicle = viewport;
-        scratch_angle = F32_AT(PIT_PLACE(race_circuit, scratch_vehicle) + 0xc);
+        scratch_angle = pit_place(race_circuit, scratch_vehicle)->heading;
     } else {
         scratch_vehicle = (s16)(2 - viewport);
-        scratch_angle = (f32)((f64)F32_AT(PIT_PLACE(race_circuit, scratch_vehicle) + 0xc) + HALF_TURN);
+        scratch_angle = (f32)((f64)pit_place(race_circuit, scratch_vehicle)->heading + HALF_TURN);
     }
     sine = sine_of(scratch_angle);
     cosine = cosine_of(scratch_angle);
-    place = PIT_PLACE(race_circuit, scratch_vehicle);
-    func_80071148(F32_AT(place), F32_AT(place + 4), F32_AT(place + 8), sine, cosine, viewport - 1);
+    place = pit_place(race_circuit, scratch_vehicle);
+    func_80071148(place->x, place->y, place->z, sine, cosine, viewport - 1);
 }
 
 static void draw_player_view(void) {

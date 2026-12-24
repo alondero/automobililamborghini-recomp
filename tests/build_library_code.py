@@ -15,7 +15,7 @@ import struct
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-FLAGS = ["-target", "mips", "-mabi=32", "-O2", "-G0", "-mno-abicalls", "-fno-pic", "-ffreestanding", "-fno-builtin",
+FLAGS = ["-mabi=32", "-O2", "-G0", "-mno-abicalls", "-fno-pic", "-ffreestanding", "-fno-builtin",
          "-fno-strict-aliasing", "-ffp-contract=off", "-fno-jump-tables", "-fomit-frame-pointer",
          "-mno-check-zero-division", "-mno-odd-spreg", "-Wall", "-Wextra", "-Werror"]
 
@@ -42,7 +42,7 @@ def symbols(elf):
     return found
 
 
-def build(source, output, names, clang="clang", linker="ld.lld"):
+def build(source, output, names, clang="clang", linker="ld.lld", zig=None):
     output.mkdir(parents=True, exist_ok=True)
     table = functions()
     sizes = {}
@@ -50,14 +50,18 @@ def build(source, output, names, clang="clang", linker="ld.lld"):
         name, _, size = item.partition("=")
         sizes[name] = int(size, 16) if size else table[name][1]
     obj, elf, script = output / "library.o", output / "library.elf", output / "library.ld"
-    subprocess.run([clang, *FLAGS, "-mcpu=mips2", "-c", str(source), "-o", str(obj)], check=True)
+    compiler = [zig, "cc"] if zig else [clang]
+    # Zig's target features override Clang's -m flags, as in build_guest_patches.py.
+    target = (["-target", "mips-freestanding", "-mcpu=mips2+noabicalls+nooddspreg"] if zig else
+              ["-target", "mips", "-mcpu=mips2"])
+    subprocess.run([*compiler, *target, *FLAGS, "-c", str(source), "-o", str(obj)], check=True)
     # Weak, so a function the source defines keeps its own address.
     script.write_text("".join(f"PROVIDE({name} = {vram:#x});\n" for name, (vram, _) in sorted(table.items())) +
                       "SECTIONS {\n  . = 0x80801000;\n  .image : { *(.text*) *(.rodata*) *(.data*) }\n"
                       "  .bss : { *(.bss*) *(COMMON) }\n  ASSERT(SIZEOF(.bss) == 0, \"no writable statics\")\n"
                       "  /DISCARD/ : { *(.MIPS.abiflags) *(.reginfo) *(.pdr) *(.comment) *(.note*) *(.eh_frame*) *(.got) }\n}\n",
                       encoding="utf-8")
-    subprocess.run([linker, "-nostdlib", "-T", str(script), "-e", "0", str(obj), "-o", str(elf)], check=True)
+    subprocess.run([*([zig, "ld.lld"] if zig else [linker]), "-nostdlib", "-T", str(script), "-e", "0", str(obj), "-o", str(elf)], check=True)
     data = elf.read_bytes()
     found = symbols(data)
     offset, count = struct.unpack_from(">I", data, 0x20)[0], struct.unpack_from(">H", data, 0x30)[0]
@@ -87,8 +91,9 @@ def main():
     parser.add_argument("names")
     parser.add_argument("--clang", default="clang")
     parser.add_argument("--linker", default="ld.lld")
+    parser.add_argument("--zig", help="Use Zig's bundled Clang and LLD")
     args = parser.parse_args()
-    build(args.source, args.output, args.names.split(","), args.clang, args.linker)
+    build(args.source, args.output, args.names.split(","), args.clang, args.linker, args.zig)
 
 
 if __name__ == "__main__":

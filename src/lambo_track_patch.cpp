@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "lambo_log.h"
+#include "lambo_track.h"
 #include "recomp.h"
 
 namespace lambo::track_patch {
@@ -38,7 +39,7 @@ constexpr uint32_t kMaxBlocks = 608;
 
 constexpr uint32_t kRdramBase = 0x80000000u;
 constexpr uint32_t kRdramEnd = 0x80800000u;
-constexpr uint32_t kTrackContextPointerAddress = 0x80098238u;
+constexpr uint32_t kTrackContextPointerAddress = LAMBO_GUEST_TRACK_HEADER_ADDR;
 constexpr uint32_t kCurrentCircuitAddress = 0x800CE794u;
 constexpr uint32_t kPvsRowSize = kSlotsPerRow * sizeof(int16_t);
 
@@ -245,12 +246,12 @@ bool valid_bundle_data(const Package& package, uint32_t vertices) noexcept {
 // Context +00/+04/+08/+0C/+10 are guest pointers; the 16-slot spawn grid is
 // inline at +14. All package bytes use logical big-endian guest order.
 ApplyResult apply_bundle(uint8_t* rdram, uint32_t context, const Package& package) noexcept {
-    if (!is_kseg0_range(context, 0x14 + 16 * 28)) return ApplyResult::BadContext;
-    const uint32_t segments = read_guest_word(rdram, context);
-    const uint32_t pvs = read_guest_word(rdram, context + 4);
-    const uint32_t waypoints = read_guest_word(rdram, context + 8);
-    const uint32_t collision = read_guest_word(rdram, context + 12);
-    const uint32_t vertices = read_guest_word(rdram, context + 16);
+    if (!is_kseg0_range(context, offsetof(LamboTrackHeader, starts) + sizeof(LamboTrackHeader::starts))) return ApplyResult::BadContext;
+    const uint32_t segments = read_guest_word(rdram, context + offsetof(LamboTrackHeader, segments));
+    const uint32_t pvs = read_guest_word(rdram, context + offsetof(LamboTrackHeader, visibility));
+    const uint32_t waypoints = read_guest_word(rdram, context + offsetof(LamboTrackHeader, waypoints));
+    const uint32_t collision = read_guest_word(rdram, context + offsetof(LamboTrackHeader, sectors));
+    const uint32_t vertices = read_guest_word(rdram, context + offsetof(LamboTrackHeader, vertices));
     if ((segments | collision | vertices | waypoints) & 3u ||
         !is_kseg0_range(segments, package.row_count * 64u) ||
         !(waypoints < vertices && vertices < collision && collision < segments))
@@ -276,7 +277,7 @@ ApplyResult apply_bundle(uint8_t* rdram, uint32_t context, const Package& packag
         case 2: base = collision; limit = segments - collision; break;
         case 3: base = waypoints; limit = vertices - waypoints; break;
         case 4: base = segments; limit = package.row_count * 64u; break;
-        case 8: base = context + 0x14; limit = 16 * 28; break;
+        case 8: base = context + offsetof(LamboTrackHeader, starts); limit = sizeof(LamboTrackHeader::starts); break;
         // USA race minimap image table; 80x80 IA4, followed by eight padding
         // bytes which are deliberately outside the replacement span.
         case 9: base = read_guest_word(rdram, 0x801265B0u + package.circuit * 4u); limit = 3200; break;
@@ -526,8 +527,8 @@ ApplyResult apply_to_active_track(uint8_t* rdram) noexcept {
     if ((context & 3u) != 0 || !is_kseg0_range(context, 12)) {
         return ApplyResult::BadContext;
     }
-    const uint32_t pvs_base = read_guest_word(rdram, context + 4u);
-    const uint32_t pvs_end = read_guest_word(rdram, context + 8u);
+    const uint32_t pvs_base = read_guest_word(rdram, context + offsetof(LamboTrackHeader, visibility));
+    const uint32_t pvs_end = read_guest_word(rdram, context + offsetof(LamboTrackHeader, waypoints));
     if ((pvs_base & 1u) != 0 || (pvs_end & 1u) != 0 ||
         pvs_end < pvs_base || !is_kseg0_range(pvs_base, pvs_end - pvs_base)) {
         return ApplyResult::BadContext;

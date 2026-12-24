@@ -1,6 +1,6 @@
 #include "menu_input.h"
 #include "native_options.h"
-#include "race_world.h"
+#include "records.h"
 /* Camera tables in race_world.h; fields of MenuState here. */
 #undef target_x
 #undef target_y
@@ -14,13 +14,13 @@
  * Evidence and contracts: docs/menu-screens-source.md. */
 
 /* Strings: the menu words, and a second table of result words. */
-#define WORD_FORWARD 20
-#define WORD_REVERSE 21
-#define WORD_LAP_RECORD 22
-#define WORD_RACE_RECORD 50
-#define WORD_CIRCUIT_RECORDS 104
+#define WORD_NOVICE 20
+#define WORD_EXPERT 21
+#define WORD_NORMAL 22
+#define WORD_REVERSE 50
+#define WORD_LAP_RECORDS 104
 #define WORD_BEST_RACES 105         /* three pairs of tables */
-#define WORD_CHAMPIONSHIP_RECORDS 108
+#define WORD_TIME_TRIALS 108
 #define driver_name(category) S32_AT(0x8013e65cu + (u32)(category) * 4u)
 #define TEXT_PRESS_START S32_AT(0x8013e708u)
 #define TEXT_FINAL_RANKING S32_AT(0x8013e760u)
@@ -46,21 +46,6 @@
 #define TEXT_BUFFER ((s32)0x801797e0u)
 #define player_name(channel) ((s32)(0x800a4819u + (u32)((s32)(channel) * 13)))
 
-/* Saved records. Circuit records come twice, single races then championships;
- * within each, the two directions. */
-typedef struct {
-    RaceTime lap[6], race[6];
-    u8 lap_name[6][14], race_name[6][14];
-} CircuitRecords;
-_Static_assert(sizeof(CircuitRecords) == 0x108, "CircuitRecords stride");
-typedef struct {
-    RaceTime time[5];
-    u8 name[5][14];
-} BestRaces;
-_Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
-#define circuit_records ((const CircuitRecords *)0x800a4172u)       /* 2 directions */
-#define best_races ((const BestRaces *)0x800a4382u)                 /* 3 x 2 */
-#define championship_records ((const CircuitRecords *)0x800a4616u)  /* 2 directions */
 #define RECORD_PAGES 30
 
 /* Results of the last race or championship. */
@@ -69,27 +54,10 @@ _Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
 #define PAID_PLACES 6
 
 /* Car models shown by the car and victory screens. */
-typedef struct {
-    s16 more, field_02;
-    u32 mesh;
-    s16 field_08, field_0a, field_0c, field_0e, field_10, field_12, field_14, field_16, field_18;
-    u8 unknown_1a[6];
-} ModelPart;
-_Static_assert(sizeof(ModelPart) == 0x20, "ModelPart stride");
-typedef struct {
-    u8 unknown_00[8];
-    const ModelPart *wheels;
-    u8 unknown_0c[4];
-    u32 texture;
-    u32 shadow_mesh;
-} CarModel;
-_Static_assert(sizeof(CarModel) == 0x18, "CarModel stride");
-#define car_models ((const CarModel *)0x8013d490u)
 #define FULL_TURN (360 * 64)
 
 #define PAD_START 0x1000
 #define circuit_angle F32_AT(0x800985d4u)
-#define demo_circuit S16_AT(0x800ce774u)
 
 /* Display lists. */
 #define LIST_FILL_BLACK 0x801f90e0u
@@ -197,7 +165,7 @@ static void start_demo(void) {
     if (++demo_scene >= 20) demo_scene = 0;
     game_state = 7;
     demo_timer = 1500;
-    S16_AT(0x800ce782u) = 270;
+    demo_shot_ticks = 270;
 }
 
 /* START on any connected controller opens the menu, by way of the save
@@ -296,20 +264,20 @@ static void championship_screen(void) {
     func_80042270();
     S16_AT(0x801eae62u) = championship_rounds == 12 ? -1 : 0;
     S16_AT(0x801eae82u) = championship_rounds == 3 ? -1 : 0;
-    U32_AT(0x801eafc8u) = 0x800ce6e0u + (u32)(race_round * 2);
-    U32_AT(0x801eb028u) = 0x800ce720u + (u32)(race_round * 2);
-    U32_AT(0x801eb048u) = 0x800ce720u + (u32)(race_round * 2);
-    U32_AT(0x801eb068u) = 0x800ce700u + (u32)(race_round * 2);
-    U32_AT(0x801eb088u) = 0x800ce700u + (u32)(race_round * 2);
+    U32_AT(0x801eafc8u) = (u32)&chosen_laps[race_round];
+    U32_AT(0x801eb028u) = (u32)&chosen_pit_stops[race_round];
+    U32_AT(0x801eb048u) = (u32)&chosen_pit_stops[race_round];
+    U32_AT(0x801eb068u) = (u32)&chosen_reversed[race_round];
+    U32_AT(0x801eb088u) = (u32)&chosen_reversed[race_round];
     turn_circuit(TURN_CHAMPIONSHIP);
 }
 
 /* Shows the model in row on the two scene objects of the menu. */
 static void show_car(void) {
-    vehicles[static_tail].model = car_models[row].texture;
+    vehicles[static_tail].model = car_models[row].menu_texture;
     part_index = (s16)vehicles[vehicles[moving_tail].previous_object].first_part;
     parts[part_index].flags = 0;
-    parts[part_index].mesh = car_models[row].shadow_mesh;
+    parts[part_index].mesh = car_models[row].menu_shadow;
     part_index = (s16)vehicles[static_tail].first_part;
 }
 
@@ -332,18 +300,18 @@ static void car_screen(void) {
         row = model_of_player[viewport];
         show_car();
         for (counter = 0; counter < WHEELS; ++counter) {
-            const ModelPart *source = &car_models[row].wheels[counter];
+            const ModelPart *source = &car_models[row].body[counter];
             Part *part = &parts[part_index];
             part->mesh = source->mesh;
             part->field_0e = source->field_08;
             part->field_10 = source->field_0a;
             part->field_12 = source->field_0c;
             part->field_14 = source->field_0e;
-            part->steer_angle = source->field_10;
-            part->roll_angle = source->field_12;
-            part->offset_x = source->field_14;
-            part->height = (s16)(source->field_16 - 5);
-            part->offset_z = source->field_18;
+            part->steer_angle = source->steer_angle;
+            part->roll_angle = source->roll_angle;
+            part->offset_x = source->offset_x;
+            part->height = (s16)(source->height - 5);
+            part->offset_z = source->offset_z;
             part_index = part->next_part;
         }
     }
@@ -358,9 +326,9 @@ static void car_screen(void) {
     func_8000A6C0(moving_tail);
 }
 
-static void record_title(s32 word, s32 reversed) {
+static void record_title(s32 word, s32 difficulty) {
     draw_chrome_text((s32)menu_words[word], 160, 55, 1);
-    draw_chrome_text((s32)menu_words[reversed ? WORD_REVERSE : WORD_FORWARD], 160, 72, 1);
+    draw_chrome_text((s32)menu_words[difficulty ? WORD_EXPERT : WORD_NOVICE], 160, 72, 1);
     draw_list(LIST_SMALL_FONT);
 }
 
@@ -371,15 +339,15 @@ static void record_line(s32 word, const u8 *name, const RaceTime *time, s32 y) {
     draw_small_text(TEXT_BUFFER, 100, y, 1);
 }
 
-static void circuit_record_page(s32 word, s32 circuit, s32 reversed, const CircuitRecords *records) {
+static void lap_record_page(s32 word, s32 circuit, s32 difficulty, const LapRecords *records) {
     func_80044E2C(circuit, 160, 110, 0.85f, circuit_angle);
-    record_title(word, reversed);
-    record_line(WORD_LAP_RECORD, records[reversed].lap_name[circuit], &records[reversed].lap[circuit], 115);
-    record_line(WORD_RACE_RECORD, records[reversed].race_name[circuit], &records[reversed].race[circuit], 155);
+    record_title(word, difficulty);
+    record_line(WORD_NORMAL, records[difficulty].name[0][circuit], &records[difficulty].time[0][circuit], 115);
+    record_line(WORD_REVERSE, records[difficulty].name[1][circuit], &records[difficulty].time[1][circuit], 155);
 }
 
 static void best_races_page(s32 table) {
-    const BestRaces *best = &best_races[table];
+    const BestRaces *best = &best_races[table >> 1][table & 1];
     record_title(WORD_BEST_RACES + (table >> 1), table & 1);
     hits = 96;
     for (counter = 0; counter < 5; ++counter) {
@@ -407,10 +375,10 @@ static void records_screen(void) {
     for (counter = 0; counter < 5; ++counter)
         if (record_blink[counter] != 0) --record_blink[counter];
     const s32 page = (u16)record_page;
-    if (page < 12) circuit_record_page(WORD_CIRCUIT_RECORDS, page >> 1, page & 1, circuit_records);
+    if (page < 12) lap_record_page(WORD_LAP_RECORDS, page >> 1, page & 1, race_laps);
     else if (page < 18) best_races_page(page - 12);
     else if (page < RECORD_PAGES)
-        circuit_record_page(WORD_CHAMPIONSHIP_RECORDS, (page - 18) >> 1, page & 1, championship_records);
+        lap_record_page(WORD_TIME_TRIALS, (page - 18) >> 1, page & 1, trial_laps);
 }
 
 /* The letter under the cursor in one row: every second glyph is a space. */

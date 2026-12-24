@@ -1,6 +1,6 @@
 """Run the present stall report on a connected Android device.
 
-Optional: needs NDK 28.2 and one `adb` device. The host-side decoding is
+Optional: needs NDK 28.2 and one arm64 `adb` device. The host-side decoding is
 covered by tests/test_stall_report.cpp on every platform.
 """
 import os
@@ -23,15 +23,19 @@ REMOTE = "/data/local/tmp/lambo_stall_report_probe"
 
 
 def device_attached():
+    """An x86 emulator runs the arm64 probe, but its kernel reports x86 system call numbers."""
     try:
         output = subprocess.run([ADB, "devices"], capture_output=True, text=True, timeout=10).stdout
+        if len([line for line in output.splitlines()[1:] if line.endswith("\tdevice")]) != 1:
+            return False
+        machine = subprocess.run([ADB, "shell", "uname", "-m"], capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.TimeoutExpired):
         return False
-    return len([line for line in output.splitlines()[1:] if line.endswith("\tdevice")]) == 1
+    return machine.strip() == "aarch64"
 
 
 @unittest.skipUnless(CLANG.exists(), f"NDK {NDK_VERSION} needed for the device probe")
-@unittest.skipUnless(device_attached(), "exactly one adb device needed")
+@unittest.skipUnless(device_attached(), "exactly one arm64 adb device needed")
 class AndroidStallReportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

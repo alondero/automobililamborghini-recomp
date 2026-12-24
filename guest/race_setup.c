@@ -1,4 +1,4 @@
-#include "race_world.h"
+#include "records.h"
 
 /* Recovered USA race setup, runtime 0x80005A24..0x80008208 (ROM
  * 0x6624..0x8E08). The state dispatcher calls it on the game thread once when
@@ -9,46 +9,17 @@
  * Evidence and contracts: docs/race-setup-source.md. */
 
 /* Rules chosen in the menus; four rounds for a championship. */
-#define chosen_manual_gearbox S16S(0x800ce7f8u)
 #define CHANNEL_ENTRIES 17                      /* the port's 16 cars, 1-based */
 
 #define arcade_start_time(circuit, column) \
     S16_AT(0x801212a0u + (u32)((s32)(circuit) * 8 + (s32)(column) * 2))
-#define arcade_lap_award(circuit, column) \
-    S16_AT(0x801212d0u + (u32)((s32)(circuit) * 0x20 + (s32)(column) * 2))
-
-/* Best times: 8 bytes for each circuit, 0x30 for each direction. */
-#define RACE_TIMES_NOVICE 0x800a4172u
-#define RACE_TIMES_EXPERT 0x800a427au
-#define TRIAL_TIMES_NOVICE 0x800a4616u
-#define TRIAL_TIMES_EXPERT 0x800a471eu
-#define time_to_beat ((RaceTime *)0x80098838u)
 
 /* Circuit data loaded from ROM, and the header at its start. */
-#define TRACK_DATA 0x80251800u
+#define TRACK_DATA ((TrackHeader *)0x80251800u)
 #define TRACK_TEXTURES 0x80305800u
 #define track_rom(circuit) S32_AT(0x80088dc0u + (u32)((s32)(circuit) * 8))
 #define texture_rom(circuit) S32_AT(0x80088df0u + (u32)((s32)(circuit) * 8))
-typedef struct {
-    s32 x, y, z;
-    s32 heading;            /* degrees */
-    s16 field_10;
-    s16 sector;
-    s32 route;
-    s16 field_18;
-    s16 waypoint;
-} StartRecord;
-_Static_assert(sizeof(StartRecord) == 0x1c, "StartRecord stride");
-#define start_records ((StartRecord *)(track_header + 0x14u))
 #define REVERSE_START_RECORDS 8
-typedef struct {
-    f32 field_00, field_04;
-    s16 field_08, field_0a, field_0c, field_0e, field_10;
-    u8 field_12, field_13, field_14;
-    u8 unknown_15[7];
-} SkyRecord;
-_Static_assert(sizeof(SkyRecord) == 0x1c, "SkyRecord stride");
-#define sky_records ((SkyRecord *)(track_header + 0x1d8u))
 
 /* Trigger lines: eight for each circuit, ended by event -1. The first is the
  * finish line, which also places the menu's cameras. */
@@ -62,22 +33,9 @@ typedef struct {
 _Static_assert(sizeof(TriggerRecord) == 0x14, "TriggerRecord stride");
 #define trigger_records(circuit) ((TriggerRecord *)(0x80121390u + (u32)((s32)(circuit) * 0xa0)))
 
-/* Car model descriptor. */
-typedef struct {
-    s16 category;
-    u8 unknown_02[2];
-    s32 field_04, field_08, field_0c;
-    u8 unknown_10[8];
-} ModelDescriptor;
-_Static_assert(sizeof(ModelDescriptor) == 0x18, "ModelDescriptor stride");
-#define model_descriptors ((ModelDescriptor *)0x8013d490u)
-
 /* Music. */
 #define music_of_circuit S16S(0x80088e4cu)
-#define music_rom(track) S32_AT(0x80088e20u + (u32)((s32)(track) * 4))
 
-#define default_distance(view, column) \
-    S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
 
 /* Constants stay at their ROM addresses, one for each use. */
 #define MUSIC_PERCENT F64_AT(0x8008d720u)       /* 0.01 */
@@ -131,7 +89,7 @@ static void apply_arcade_rules(void) {
         func_8000637C();
     } else {
         /* Later rounds carry over the time left. */
-        arcade_time = (s16)(arcade_lap_award(race_circuit, fourth_index) + arcade_time_left +
+        arcade_time = (s16)(arcade_award(race_circuit, 0, fourth_index) + arcade_time_left +
                             arcade_start_time(race_circuit, fourth_index));
     }
 }
@@ -178,18 +136,16 @@ static void apply_demo_rules(void) {
 }
 
 static void find_time_to_beat(void) {
-    u32 table;
-
-    if (race_mode != MODE_TIME_TRIAL) table = race_difficulty == 0 ? RACE_TIMES_NOVICE : RACE_TIMES_EXPERT;
-    else table = race_difficulty == 0 ? TRIAL_TIMES_NOVICE : TRIAL_TIMES_EXPERT;
-    *time_to_beat = *(RaceTime *)(table + (u32)(race_reversed * 0x30 + race_circuit * 8));
-    best_lap_ticks = time_to_beat->field[1] * 3600 + time_to_beat->field[2] * 60 + time_to_beat->field[3];
+    const LapRecords *const records =
+        &(race_mode != MODE_TIME_TRIAL ? race_laps : trial_laps)[race_difficulty != 0];
+    best_lap = records->time[race_reversed][race_circuit];
+    best_lap_ticks = best_lap.field[1] * 3600 + best_lap.field[2] * 60 + best_lap.field[3];
 }
 
 static void load_circuit(void) {
     func_80008E08(0xd8fc0, 0x80179860, 0x149610 - 0xd8fc0);
     func_80008E08(0x159180, 0x801e9eb0, 0x17ef80 - 0x159180);
-    func_80068390(track_rom(race_circuit), TRACK_DATA, 0);
+    func_80068390(track_rom(race_circuit), (u32)TRACK_DATA, 0);
     func_80068390(texture_rom(race_circuit), TRACK_TEXTURES, 0);
     track_header = TRACK_DATA;
     lambo_race_seam(RACE_SEAM_TRACK_LOADED);
@@ -227,9 +183,9 @@ static void start_phase(void) {
     race_phase = 2;
     if (race_mode != MODE_DEMO) {
         phase_timer = 0;
-        S16_AT(0x800ce7c4u) = 0;
+        D_800CE7C4 = 0;
     } else {
-        S16_AT(0x800ce7c4u) = 130;
+        D_800CE7C4 = 130;
     }
 }
 
@@ -242,16 +198,16 @@ static void reset_displays(void) {
         rumble_ticks(counter) = 0;
         notice[counter + 1] = 4;
         notice_ticks[counter + 1] = 60;
-        S16S(0x800986e0u)[counter] = 0;
-        S16S(0x80098700u)[counter] = 0;
+        turn_sign_ticks[counter + 1] = 0;
+        pit_sign_ticks[counter + 1] = 0;
         notice_blocked[counter] = 0;
-        S16S(0x8009876eu)[counter * 4] = 0;
-        S16S(0x8009876cu)[counter * 4] = 0;
-        S16S(0x8009876au)[counter * 4] = 0;
-        S16S(0x800987fau)[counter * 4] = 60;
-        S16S(0x800987feu)[counter * 4] = 0;
-        S16S(0x800987fcu)[counter * 4] = 0;
-        S32_AT(0x80098820u + (u32)(counter * 4)) = scratch_word;
+        lap_clock[counter].field[3] = 0;
+        lap_clock[counter].field[2] = 0;
+        lap_clock[counter].field[1] = 0;
+        own_best[counter].field[1] = 60;
+        own_best[counter].field[3] = 0;
+        own_best[counter].field[2] = 0;
+        own_best_ticks[counter] = scratch_word;
         counter += 1;
     } while (counter < 4);
 }
@@ -279,49 +235,49 @@ static void reset_cameras(void) {
         camera_course_z[counter] = 0.0f;
         counter += 1;
     } while (counter < CHANNEL_ENTRIES);
-    S16_AT(0x8009b1acu) = 0;
-    S16_AT(0x8009b19cu) = 0;
-    U32_AT(0x800b9814u) = 0x8013d2d8u;
+    D_8009B1AC = 0;
+    D_8009B19C = 0;
+    default_rows = shadow_shape;
 }
 
-/* Three- and four-player races use the third, simpler sky record. */
-static void set_sky(void) {
-    const SkyRecord *sky;
+/* Three- and four-player races use the third, simpler environment. */
+static void set_environment(void) {
+    const Environment *environment;
 
     cached_light = player_count < 3 ? 0 : 2;
-    sky = &sky_records[cached_light];
-    F32_AT(0x800a2fa8u) = (f32)sky->field_08;
-    F32_AT(0x800a2facu) = (f32)sky->field_0a;
-    F32_AT(0x800a2fb0u) = sky->field_00;
-    F32_AT(0x800a2fb4u) = sky->field_04;
-    S16_AT(0x800a2fb8u) = sky->field_0c;
-    fog_near = sky->field_0e;
-    fog_far = sky->field_10;
-    fog_red = sky->field_12;
-    fog_green = sky->field_13;
-    fog_blue = sky->field_14;
+    environment = &track_header->environments[cached_light];
+    light_x = (f32)environment->sun_x;
+    light_z = (f32)environment->sun_z;
+    light_along_x = environment->sun_along_x;
+    light_along_z = environment->sun_along_z;
+    sun_heading = environment->sun_degrees;
+    fog_near = environment->near_fog;
+    fog_far = environment->far_fog;
+    fog_red = environment->fog_color[0];
+    fog_green = environment->fog_color[1];
+    fog_blue = environment->fog_color[2];
 }
 
 /* The track itself is object channel 0. */
 static void add_track(void) {
-    const s16 object = (s16)func_80011F70(0, 0x601, 0, 0, U32_AT(track_header), -1,
+    const s16 object = (s16)func_80011F70(0, 0x601, 0, 0, (u32)track_header->segment_list, -1,
                                           0.0f, 1000.0f, 0.0f, 0, 0, 0);
 
-    S16_AT(0x800ce67cu) = object;
+    track_object = object;
     vehicles[object].channel = 0;
     vehicles[object].category = 0;
-    S32_AT(0x800bf1c0u) = S32_AT(track_header + 0x10);
-    S32_AT(0x800bf1c4u) = S32_AT(track_header + 0x0c);  /* sectors */
-    S32_AT(0x800bf1c8u) = S32_AT(track_header + 0x08);  /* waypoints */
-    S32_AT(0x800ce678u) = S32_AT(track_header + 0x04);
+    track_vertices = track_header->vertex_list;
+    sectors = track_header->sector_list;
+    waypoints = track_header->waypoint_list;
+    visibility_rows = track_header->visibility_list;
 }
 
 static void reset_racers(void) {
     S16_AT(0x80098ef4u) = 0;
     index_b = 0;
-    S16_AT(0x80098f00u) = 0;
-    S16_AT(0x80098efeu) = 0;
-    S16_AT(0x80098efcu) = 0;
+    pit_box_channel[2] = 0;
+    pit_box_channel[1] = 0;
+    pit_box_channel[0] = 0;
     counter = 0;
     do {
         Racer *racer = &racers[counter];
@@ -356,15 +312,15 @@ static void reset_racers(void) {
         racer->tire_warning_delay = 300;
         counter += 1;
     } while (counter < CHANNEL_ENTRIES);
-    if (race_mode == MODE_DEMO) S16_AT(0x8009873au) = 95;
-    else S16_AT(0x8009873au) = race_difficulty == 0 ? 75 : 90;
+    if (race_mode == MODE_DEMO) computer_pace = 95;
+    else computer_pace = race_difficulty == 0 ? 75 : 90;
 }
 
 static void add_car(s16 model) {
-    const ModelDescriptor *descriptor = &model_descriptors[model];
+    const CarModel *descriptor = &car_models[model];
 
     vehicle_of_channel[now_channel] = (s16)func_80013328(
-        descriptor->field_08, 9, descriptor->category, descriptor->field_04, descriptor->field_0c, -1,
+        (u32)descriptor->body, 9, descriptor->category, descriptor->texture, (u32)descriptor->reflection, -1,
         near_x, near_y, near_z, 0, 0, 0, angle);
 }
 
@@ -388,7 +344,7 @@ static void add_player(s16 entrant) {
     add_car(row);
     vehicle = &vehicles[last_object];
     vehicle->channel = (s16)(entrant + 1);
-    row = model_descriptors[chosen_models[entrant]].category;
+    row = car_models[chosen_models[entrant]].category;
     if (race_mode != MODE_DEMO) {
         racer->pace_whole = 100;
         fit_tires(vehicle);
@@ -410,7 +366,7 @@ static void add_computer_car(s16 entrant) {
     vehicle = &vehicles[last_object];
     vehicle->channel = (s16)(entrant + FIRST_COMPUTER_CHANNEL);
     vehicle->manual_gearbox = 0;
-    row = model_descriptors[computer_models[entrant]].category;
+    row = car_models[computer_models[entrant]].category;
     if ((race_difficulty == 0 && pit_stops_enabled != 0) || race_mode == MODE_DEMO) {
         fit_worn_tires(vehicle, COMPUTER_TIRES);
     } else {
@@ -427,7 +383,7 @@ static void add_entrant(s16 entrant) {
 
     now_channel = (s16)(entrant + 1);
     slot = race_reversed == 0 ? entrant : (s16)(entrant + REVERSE_START_RECORDS);
-    start = &start_records[(s16)lambo_race_grid_slot(entrant, slot)];
+    start = &track_header->starts[(s16)lambo_race_grid_slot(entrant, slot)];
     if (race_reversed == 0) angle = (f32)((f64)(f32)start->heading * START_RADIANS);
     else angle = (f32)((f64)(f32)(start->heading + 180) * REVERSE_RADIANS);
     near_x = (f32)start->x;
@@ -523,7 +479,7 @@ void boot_pad_apply_calibration(void) {
     start_phase();
     reset_displays();
     reset_cameras();
-    set_sky();
+    set_environment();
     add_track();
     reset_racers();
     fill_grid();

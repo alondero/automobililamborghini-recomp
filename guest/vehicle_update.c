@@ -189,7 +189,7 @@ void func_80019D20(s16 first_vehicle) {
     Part *wheel_part_12;
 
     now_vehicle = first_vehicle;
-    D_800B9814 = D_8013D2D8;
+    default_rows = shadow_shape;
     if (now_vehicle != -1) {
         do {
             next_vehicle_override = -1;
@@ -790,7 +790,7 @@ void func_80019D20(s16 first_vehicle) {
             case 12:
                 now_channel = vehicles[now_vehicle].channel - 4;
                 vehicles[now_vehicle].flags &= ~1;
-                scratch = sectors[racers[now_channel].sector].track_row;
+                scratch = sectors[racers[now_channel].sector].segment;
                 counter = 0;
                 signed_value_13 = drawn_segments[counter];
                 fourth_index = signed_value_13;
@@ -818,7 +818,7 @@ find_ai_visible_segment:
                     func_80028250();
                     third_index = 0;
 find_service_slot:
-                    if (D_80098EFC[third_index] != now_channel) {
+                    if (pit_box_channel[third_index] != now_channel) {
                         signed_value_16 = third_index + 1;
                         third_index = (u16) signed_value_16;
                         if (signed_value_16 < 3) {
@@ -932,7 +932,7 @@ find_service_slot:
                         reach = square_root((delta_x * delta_x) + (delta_z * delta_z));
                         if (reach > 1000.0f) {
                             racers[now_channel].pit_view = 0;
-                            D_80098EFC[third_index] = 0;
+                            pit_box_channel[third_index] = 0;
                         }
                         vehicles[now_vehicle].gear = 1;
                         vehicles[now_vehicle].throttle_demand = 0x64;

@@ -42,13 +42,25 @@ Modes 1 to 3 start six cars for one player and four otherwise. A
 
 | Record | Base and stride |
 |---|---|
-| Start record | track header `+0x14`, `0x1C`; reversed records start at index 8 |
-| Sky record | track header `+0x1D8`, `0x1C`; index 2 for three or four players |
+| Start record | track header `+0x14`, `0x1C`, 16 records; reversed ones start at index 8 |
+| Environment | track header `+0x1D4`, `0x1C`, 4 records; index 2 for three or four players, plus 1 in a tunnel |
 | Trigger line | `0x80121390`, `0xA0` per circuit, `0x14` per line, ended by event -1 |
 | Car model | `0x8013D490`, `0x18` |
-| Best times | four tables, `0x30` per direction, 8 bytes per circuit |
+| Lap records | `0x800A4172` for races, `0x800A4616` for time trials; `0x108` per difficulty, `0x30` per direction, 8 bytes per circuit |
 
-The track header pointer is u32 `0x80098238`.
+The track header pointer is u32 `0x80098238`. The header is `0x294` bytes long and
+its fields fill it without a gap:
+
+| Offset | Content |
+|---|---|
+| `+0x00` | Pointers to the segments, visibility rows, waypoints, collision triangles and vertices |
+| `+0x14` | Start records |
+| `+0x1D4` | Environments: light pointer, sun direction and heading, fog |
+| `+0x244` | Two reflection images, then two palettes: outside and inside a tunnel |
+| `+0x254` | Sky textures, two rows of eight |
+
+The visibility rows end where the waypoints start.
+[guest/race_world.h](../guest/race_world.h) declares it as `TrackHeader`.
 
 ## Port features in this function
 
