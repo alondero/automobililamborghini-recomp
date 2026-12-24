@@ -1,6 +1,7 @@
 #include "lambo_mods.h"
 #include "lambo_mod_gameplay.h"
 #include "lambo_log.h"
+#include "lambo_physics.h"
 #include "librecomp/mods.hpp"
 #include "librecomp/overlays.hpp"
 #include <algorithm>
@@ -39,6 +40,7 @@ void publish(recomp::mods::ModContext& context) {
 void register_content() {
     register_game_api();
     register_storage_api();
+    lambo::physics::register_telemetry_api();
     recomp::overlays::register_base_export("lambo_log_v1", lambo_log_v1);
     recomp::overlays::register_base_export("lambo_register_ai_maneuver_cap_v1",
                                          lambo_register_ai_maneuver_cap_v1);

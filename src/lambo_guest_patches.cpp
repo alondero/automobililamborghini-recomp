@@ -100,6 +100,10 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000134, lambo_launch_option},
         {0x8f000138, lambo_frame_run},
         {0x8f00013c, lambo_scene_radius},
+        {0x8f000140, lambo_physics_option},
+        {0x8f000144, lambo_physics_wheel},
+        {0x8f000148, lambo_physics_wall},
+        {0x8f00014c, lambo_physics_publish},
         {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

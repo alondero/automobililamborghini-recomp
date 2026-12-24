@@ -34,6 +34,9 @@ thread. The argument is an s16 vehicle index.
 The last position and surface of each player's wheels are stored for tire marks
 and spray.
 
+It can run as one of several steps in an update; see
+[physics rate](physics-rate.md).
+
 ## Original behavior kept on purpose
 
 In the diagonal case the original compares two sides, but both use the same

@@ -37,6 +37,7 @@ guest memory.
 | `lambo_vehicle_input` | `0x8F00000C` | 0; the steering settings hold the original dead zone, 4 |
 | `lambo_ai_maneuver_cap_query` | `0x8F000014` | 100 |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
+| `lambo_physics_option` | `0x8F000140` | `0` |
 | `lambo_get_extra_vehicles` | `0x8F000004` | `0` |
 | `lambo_get_reverse_tracks` | `0x8F000094` | `0` |
 | `lambo_is_countdown_frozen` | `0x8F0000C8` | `0` |
@@ -86,6 +87,9 @@ commands, or play a sound.
 | `lambo_engine_sound` | `0x8F0000E4` | `0` |
 | `lambo_engine_sound_reset` | `0x8F0000E8` | nothing |
 | `lambo_vehicle_observe` | `0x8F000010` | nothing |
+| `lambo_physics_wheel` | `0x8F000144` | nothing |
+| `lambo_physics_wall` | `0x8F000148` | nothing |
+| `lambo_physics_publish` | `0x8F00014C` | nothing |
 
 ## Lifecycle
 

@@ -129,6 +129,8 @@ extern "C" void func_80075730(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_800758F0(uint8_t* rdram, recomp_context* ctx) {
     math_service(Cosine, rdram, ctx, [](float v) { return std::cos(v); });
 }
+// Telemetry for the host; it reads nothing back and writes no guest memory.
+extern "C" void lambo_physics_wheel(uint8_t*, recomp_context*) {}
 extern "C" void switch_error(const char* name, uint32_t a, uint32_t v) {
     std::cerr << name << " invalid switch " << std::hex << a << ' ' << v << '\n';
     std::abort();

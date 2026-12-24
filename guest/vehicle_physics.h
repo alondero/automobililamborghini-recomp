@@ -5,6 +5,8 @@
  * other sources use too is in guest_globals.h, and the vehicle and racer
  * records in race_records.h. Layouts, units and evidence: docs/vehicle-physics-source.md. */
 
+#include "host_presentation.h"
+#include "physics_rate.h"
 #include "track_effects.h"
 
 /* Wheels 0 and 1 are the steered front pair, 2 and 3 the driven rear pair. */

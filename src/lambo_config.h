@@ -129,12 +129,35 @@ void set_widescreen_fog_match(bool enabled);
 bool widescreen_sky_match();
 void set_widescreen_sky_match(bool enabled);
 
-// Opt-in assistance for the pit-stop stick mini-games. Applied live, persisted
-// as automatic_pit_stops in graphics.json; default false.
 // Total cars in the next single-player race/session, including the player.
 int race_cars();
 void set_race_cars(int count);
 
+// Physics steps per second (docs/physics-rate.md). Applied live from the next game
+// update. graphics.json key "physics_rate": 30 (default, the original game), 60 or
+// 120, overridable by LAMBO_PHYSICS_RATE. Other numbers snap to the nearest choice.
+inline constexpr int kPhysicsRates[] = {30, 60, 120};
+// The nearest choice. Each doubles the last, so this is also log2 of the steps in an
+// update.
+constexpr int physics_rate_index(int hertz) {
+    int index = 0;
+    while (index < 2 && hertz >= (kPhysicsRates[index] + kPhysicsRates[index + 1]) / 2) ++index;
+    return index;
+}
+int physics_rate();
+void set_physics_rate(int hertz);
+
+// Opt-in car tuning, for human players only and applied live. graphics.json keys
+// "handling" ("original", "grip" or "loose", default "original") and "glancing_walls"
+// (default false).
+enum class Handling { Original, Grip, Loose };
+Handling handling();
+void set_handling(Handling value);
+bool glancing_walls();
+void set_glancing_walls(bool enabled);
+
+// Opt-in assistance for the pit-stop stick mini-games. Applied live, persisted
+// as automatic_pit_stops in graphics.json; default false.
 bool automatic_pit_stops();
 void set_automatic_pit_stops(bool enabled);
 

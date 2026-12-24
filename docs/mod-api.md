@@ -94,6 +94,12 @@ are USA-specific. They are not host pointers. Their address/width evidence is
 in [the vehicle schema](../src/lambo_vehicle.h),
 [warp bridge](../src/lambo_warp.c) and [race fields](race-fields.md).
 
+## Physics telemetry
+
+`lambo_get_vehicle_telemetry_v1(player, out, size)` copies the last physics sample
+of human player 1 to 4: slip, load, engine speed, wall impact and more. It returns
+the bytes copied, or 0 without a sample. See [physics telemetry](physics-telemetry.md).
+
 ## Racer extensions
 
 `lambo_get_racer_v1(entrant)` resolves one-based entrants 1-16 to opaque handles;

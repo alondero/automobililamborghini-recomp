@@ -724,7 +724,7 @@ int main(int argc, char** argv) {
         general.set_option_value("slip_rumble", true);
         general.set_option_value("menu_stick_sensitivity", 180.0);
         require(general.save_config(), "controller options did not save");
-        for (const char* key : {"automatic_pit_stops", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov"})
+        for (const char* key : {"automatic_pit_stops", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov"})
             require(enhancements.has_option(key), "missing enhancement");
         // One Track detail choice replaces the master switch and six circuit rows.
         // The fixture's circuit list matches no level, so it shows as Custom and
@@ -830,6 +830,13 @@ int main(int argc, char** argv) {
         require(!lambo::config::automatic_pit_stops(), "pit assistance defaults off");
         enhancements.set_option_value("automatic_pit_stops", true);
         require(lambo::config::automatic_pit_stops(), "pit assistance live update");
+        require(lambo::config::physics_rate() == 30 && !lambo::config::glancing_walls() &&
+                lambo::config::handling() == lambo::config::Handling::Original, "physics is not original by default");
+        enhancements.set_option_value("physics_rate", uint32_t(60));
+        enhancements.set_option_value("handling", uint32_t(lambo::config::Handling::Grip));
+        enhancements.set_option_value("glancing_walls", true);
+        require(lambo::config::physics_rate() == 60 && lambo::config::glancing_walls() &&
+                lambo::config::handling() == lambo::config::Handling::Grip, "physics live update");
         enhancements.set_option_value("camera_distance", 80.0);
         enhancements.set_option_value("track_detail", enum_value(enhancements, "track_detail", "Maximum"));
         require(lambo::config::camera_distance_scale() == .8, "camera update");
@@ -840,6 +847,8 @@ int main(int argc, char** argv) {
         { std::ifstream file(path / "graphics.json"); file >> saved; }
         require(saved.at("future_option") == "preserve me", "unknown settings lost");
         require(saved.at("automatic_pit_stops") == true, "pit assistance persistence");
+        require(saved.at("physics_rate") == 60 && saved.at("handling") == "grip" &&
+                saved.at("glancing_walls") == true, "physics persistence");
         require(saved.at("remove_blue_hud_bar") == true, "blue HUD bar removal persistence");
         require(saved.at("car_select_info") == true, "car select info persistence");
         require(saved.at("slip_rumble") == true, "slip rumble persistence");

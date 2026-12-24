@@ -157,6 +157,14 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         add_test(NAME "lambo_${test}_parity" COMMAND ${target}
             "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     endfunction()
+    if(NOT LAMBO_GUEST_VANILLA)
+        add_executable(lambo_physics_rate_tests tests/test_physics_rate.cpp)
+        target_include_directories(lambo_physics_rate_tests PRIVATE src "${N64MR}/N64Recomp/include")
+        lambo_test_guest_functions(lambo_physics_rate_tests func_8002622C func_8001EC1C func_800170C4
+            func_8005AC84 func_80037780 func_80037BC0 --service func_80014390 --service func_8005A7B0)
+        add_test(NAME lambo_physics_rate COMMAND lambo_physics_rate_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
+    endif()
     lambo_race_core_parity(func_80032450 race_camera SOURCES src/lambo_race_seams.cpp)
     lambo_race_core_parity(boot_pad_apply_calibration race_setup SOURCES src/lambo_race_seams.cpp
         SERVICES func_80011F70)

@@ -1,3 +1,5 @@
+#include "host_presentation.h"
+#include "physics_rate.h"
 #include "race_world.h"
 
 /* Recovered USA engine and fuel update, runtime 0x8002562C..0x8002747C (ROM
@@ -214,6 +216,33 @@ static void scroll_reflection(const Vehicle *vehicle) {
     reflection->texture_v = reflection_v;
 }
 
+/* Runs the physics and movement bodies, once in the original game. More steps
+ * divide the same update; the engine, the driver and the contacts between cars
+ * stay at one. The words return to zero, so a mod or a test that calls a body on
+ * its own gets the original. */
+static void move_car(const Vehicle *vehicle, Racer *racer) {
+    const s32 shift = lambo_physics_option(PHYSICS_STEP_SHIFT);
+    if (vehicle->channel < FIRST_COMPUTER_CHANNEL) {
+        tuning_grip = lambo_physics_option(PHYSICS_GRIP);
+        tuning_walls = lambo_physics_option(PHYSICS_GLANCING_WALLS);
+    }
+    physics_step_shift = shift;
+    physics_steps_left = 1 << shift;
+    for (;;) {
+        physics_steps_left -= 1;
+        racer->sector = (s16)func_80014100(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
+        func_8001EC1C(now_vehicle);
+        func_800170C4(now_vehicle);
+        if (physics_steps_left == 0) break;
+        /* The caller does this after the last step. The next step needs the pitch
+         * and roll of the ground that this one reached; stale ones drag the tires. */
+        func_80037BC0(now_vehicle);
+    }
+    physics_step_shift = 0;
+    tuning_grip = 0;
+    tuning_walls = 0;
+}
+
 __attribute__((section(".recomp_patch")))
 void func_8002622C(void) {
     Vehicle *vehicle = &vehicles[now_vehicle];
@@ -229,9 +258,7 @@ void func_8002622C(void) {
     burn_fuel(vehicle, racer);
     sound_engine(vehicle, racer);
 
-    racer->sector = (s16)func_80014100(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
-    func_8001EC1C(now_vehicle);
-    func_800170C4(now_vehicle);
+    move_car(vehicle, racer);
     vehicle->light_scale = func_80010ED4(now_channel);
     set_wheel_heights(vehicle);
     func_80037BC0(now_vehicle);
@@ -240,4 +267,5 @@ void func_8002622C(void) {
     func_80014D50(now_vehicle, block_index);
     turn_wheels(vehicle);
     scroll_reflection(vehicle);
+    if (vehicle->channel < FIRST_COMPUTER_CHANNEL) lambo_physics_publish(now_vehicle);
 }

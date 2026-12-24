@@ -2,6 +2,7 @@
 #define LAMBO_GUEST_HOST_SETTINGS_H
 
 #include "host_seam.h"
+#include "physics_options.h"
 
 /* Player settings, cheats and imported content. The host answers from its own
  * state and writes no guest memory. An `authored` argument is the game's own
@@ -13,6 +14,8 @@ HOST_ANSWER(u32 lambo_vehicle_input(u32 port, u32 kind), kind == 2 ? 4 : 0)
 /* The throttle cap of a computer car that faces the wrong way. */
 HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)
 HOST_ANSWER(s32 lambo_get_automatic_pit_stops(void), 0)
+/* One enum physics_option for this update. */
+HOST_ANSWER(s32 lambo_physics_option(s32 option), 0)
 
 /* Cheats. */
 HOST_ANSWER(s32 lambo_get_extra_vehicles(void), 0)

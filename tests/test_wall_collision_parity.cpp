@@ -15,6 +15,8 @@ extern "C" void func_80075730(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_800758F0(uint8_t* rdram, recomp_context* ctx) {
     math("cosine", rdram, ctx, [](float v) { return std::cos(v); });
 }
+// Telemetry for the host; it reads nothing back and writes no guest memory.
+extern "C" void lambo_physics_wall(uint8_t*, recomp_context*) {}
 // Car space to world space by the facing pair.
 extern "C" void func_80037780(uint8_t* rdram, recomp_context* ctx) {
     record("rotate", rdram, {low(ctx->r4)});

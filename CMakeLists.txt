@@ -207,7 +207,7 @@ if(BUILD_TESTING)
     # Links the production lambo_mods.cpp against test fakes for the runtime
     # mod API (tests/fakes); production builds use the submodule headers.
     add_executable(lambo_mods_rtz_tests tests/test_mods_rtz.cpp src/lambo_mods.cpp src/lambo_mod_gameplay.cpp)
-    target_include_directories(lambo_mods_rtz_tests PRIVATE src tests/fakes
+    target_include_directories(lambo_mods_rtz_tests PRIVATE src include tests/fakes
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include ${N64MR}/ultramodern/include)
     target_link_libraries(lambo_mods_rtz_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_mods_rtz_container COMMAND lambo_mods_rtz_tests)
@@ -562,6 +562,12 @@ if(BUILD_TESTING)
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
     add_test(NAME lambo_window_resize COMMAND lambo_window_resize_tests)
+
+    add_executable(lambo_physics_telemetry_tests tests/test_physics_telemetry.cpp src/lambo_physics.cpp)
+    target_include_directories(lambo_physics_telemetry_tests PRIVATE src include
+        ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    target_link_libraries(lambo_physics_telemetry_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_physics_telemetry COMMAND lambo_physics_telemetry_tests)
 
     add_executable(lambo_slip_rumble_tests tests/test_slip_rumble.cpp src/lambo_slip_rumble.cpp)
     target_include_directories(lambo_slip_rumble_tests PRIVATE src)
@@ -1035,6 +1041,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_replay.cpp
         src/lambo_replay_runtime.cpp
         src/lambo_driving_assists_runtime.cpp
+        src/lambo_physics.cpp
         src/lambo_slip_rumble.cpp
         src/lambo_slip_rumble_runtime.cpp
         src/lambo_harness_report.cpp
@@ -1168,6 +1175,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     endif()
     target_include_directories(lamborghini_modern PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${N64MR}/ultramodern/include
         ${N64MR}/librecomp/include
         ${N64MR}/N64Recomp/include

@@ -243,7 +243,7 @@ BUILT_POINTERS = {"BootLoadInitialAssets": [0x80000504]}
 PAGES = {"game_states": "game-states-source", "boot_loader": "game-states-source",
          "sound_effects": "engine-audio"}
 JUMP_TABLES = {"func_8003CD84": (0x8008E268, 31)}  # own table, entries
-HOST_CALLERS = {"race_camera", "race_setup", "object_lists", "field_roster", "track_ground",
+HOST_CALLERS = {"engine_update", "wall_collision", "race_camera", "race_setup", "object_lists", "field_roster", "track_ground",
                 "task_submit", "best_races", "lap_times", "menu_setup", "skid_marks", "smoke", "sky", "sun_flare",
                 "large_font", "minimap", "game_states", "boot_loader", "sound_effects", "circuit_menu"}
 JR_RA = 0x03E00008
