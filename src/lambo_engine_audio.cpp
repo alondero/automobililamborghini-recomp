@@ -68,6 +68,16 @@ float uniform(uint32_t& s) {
     return float(s >> 8) / float(1 << 24);
 }
 float gauss(uint32_t& s) { return (uniform(s) + uniform(s) + uniform(s) - 1.5f) * 2; }
+// tanh(x) for the per-sample drive stage: tanh(h) as a [7/6] continued fraction
+// at h = x / 2, then the double-angle identity, folded into one division. The
+// identity flattens the fraction's error where it is largest, so the result
+// stays within 1e-6 of tanh; libm's version was a third of the synth's cost.
+float soft_clip(float x) {
+    const float h = std::clamp(x, -9.0f, 9.0f) * 0.5f, h2 = h * h;
+    const float p = h * (135135 + h2 * (17325 + h2 * (378 + h2)));
+    const float q = 135135 + h2 * (62370 + h2 * (3150 + h2 * 28));
+    return 2 * p * q / (q * q + p * p);
+}
 // Exhaust blowdown pressure hump followed by the scavenging rarefaction.
 // Both lobes are raised cosines, so the pulse has no edges to alias.
 float pulse_shape(float u) {
@@ -291,7 +301,7 @@ void Synth::mix(int16_t* stereo, size_t frames, uint32_t rate, const Controls& c
             // High-amplitude pressure waves steepen as they travel: hard load
             // and high revs add rasp; light load stays clean.
             const float drive = 0.6f + 1.8f * fuel * (0.3f + 0.7f * revs);
-            const float shaped = std::tanh(s.tail_hp_y * drive) / drive;
+            const float shaped = soft_clip(s.tail_hp_y * drive) / drive;
             s.clock += 1;
             const float sample = shaped * p.level * s.gain * 5200;
             const float left = sample * std::sqrt(1 - s.pan);

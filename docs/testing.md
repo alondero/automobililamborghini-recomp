@@ -21,6 +21,11 @@ the returned C++ file with the NDK ARM64 compiler, and include the output's
 or newer and `-static-libstdc++`. Run the binary once without arguments for
 equivalence and with `--benchmark` for isolated block-load timing.
 
+`tests.test_rt64_tmem_hash` does the same for RT64's texture hasher: it
+compares hashes from the patched and pinned code. Texture packs look textures
+up by these hashes, so they must never change. Set `LAMBO_TEST_BENCHMARK=1`
+to print its timings.
+
 | Layer | Needs a ROM? | Needs generated output? | What it proves |
 | --- | --- | --- | --- |
 | Documentation check | No | No | Links, paths, placeholders, and required test documentation are valid. |

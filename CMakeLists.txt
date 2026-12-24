@@ -835,6 +835,12 @@ else()
     # xdg-desktop-portal backend instead.
     set(NFD_PORTAL ON CACHE BOOL "" FORCE)
 endif()
+# lamborghini_modern itself already requires these instructions. Build the
+# renderer, runtime and recompiled game code for the same baseline. No FMA:
+# contracted multiply-adds would change guest floating-point results.
+if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
+    add_compile_options(-march=nehalem)
+endif()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64 ${CMAKE_BINARY_DIR}/rt64)
 if(ANDROID)
     # rt64 compiles SDL headers but deliberately does not link SDL on Android.
@@ -1182,9 +1188,6 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         # separate tokens for C++ TUs and empty strings for C TUs.
         "$<$<COMPILE_LANGUAGE:CXX>:-include>" "$<$<COMPILE_LANGUAGE:CXX>:cstdint>"
     )
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
-        target_compile_options(lamborghini_modern PRIVATE -march=nehalem)
-    endif()
     target_include_directories(lamborghini_modern PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/include

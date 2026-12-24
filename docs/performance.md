@@ -1410,3 +1410,65 @@ replacement operations force-stopped the profiling activity between oracle
 arms. This failed experiment is not behavior or performance acceptance, and
 the local raw timing logs remain ignored under
 `artifacts/performance-audit-81b7a33/android-acceptance/`.
+
+## CPU hot-path pass (2026-12-24)
+
+The question was how much room is left for more ambitious features, and
+whether a 100x speedup is possible. It is not possible for the whole game. The
+game runs 30 updates per second by design, so each has 33 ms. On the desktop
+test machine the game's own thread used 1.4 ms of that in 1P and 1.9 ms in
+4P. Even a free simulation would save about 6% of the update time.
+
+This pass removed waste from the busiest CPU functions instead:
+
+- Patch 0080 reduces RT64's vertex loading, tile conversion, texture hashing
+  and raster-scene allocation.
+- RT64, the runtime and the recompiled game code are now built for the same
+  x86-64 baseline (Nehalem, SSE4.2) that the main program already required.
+- The panorama sky projects each slice edge once instead of up to four times
+  per quad.
+- The engine synth uses a rational approximation instead of `std::tanh`.
+- The renderer reads `LAMBO_HEADLESS` once instead of on every pump.
+
+### Measurements
+
+Linux x64 virtual machine with 4 cores, software Vulkan (lavapipe), Xvfb,
+640x480, no MSAA, original frame rate, circuit 1, 4P. `perf` sampled the CPU
+clock. The builds ran in turn, twice each. Values are CPU milliseconds per
+game update, one per run:
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| RT64 display lists, driver excluded | 3.65, 3.54 | 3.11, 3.11 |
+| Workload thread, driver excluded | 0.37, 0.42 | 0.26, 0.23 |
+| Game thread | 1.97, 1.93 | 1.85, 1.88 |
+| `setVertexCommon` | 0.64, 0.64 | 0.43, 0.43 |
+| Texture hashing | 0.53, 0.57 | 0.47, 0.39 |
+| `addFramebuffer` | 0.22, 0.23 | 0.10, 0.08 |
+| Engine synth | 0.51, 0.48 | 0.43, 0.39 |
+| Panorama sky | 0.11, 0.09 | 0.07, 0.05 |
+
+These are CPU savings, not a frame-rate result. Two runs show the direction
+but are too few for a precise figure. Software Vulkan hides any effect on GPU
+time. Windows, Android, a real GPU, weather, texture packs and high refresh
+rates were not measured.
+
+### Equivalence checks
+
+- 900,000 texture hashes matched the pinned hasher.
+- A headless 1,526-update time trial gave six byte-identical captures, the
+  same VI count and the same final speed.
+- Two runs of each build were recorded losslessly for 300 updates, then their
+  distinct frames were compared. In 4P (recorded at 30 fps) all 296 frames of
+  the old build also appeared in the new one. In 1P (recorded at 90 fps) 295
+  of 296 did. Repeat runs of one build differ more than this, because the
+  recorder misses some frames.
+- The engine synth is not bit-exact. About 1 sample in 10,000 differs, by one
+  step of the 16-bit output.
+
+### Where the remaining time is
+
+`drawIndexedTri` (about 0.7 ms) is now the largest RT64 function and did not
+change. Link-time and profile-guided optimization, tracked in
+[issue 270](https://github.com/alondero/automobililamborghini-recomp/issues/270),
+were not tried here.

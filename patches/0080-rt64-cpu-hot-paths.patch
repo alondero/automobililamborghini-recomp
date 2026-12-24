@@ -1,0 +1,267 @@
+diff --git a/src/common/rt64_tmem_hasher.h b/src/common/rt64_tmem_hasher.h
+index 8c6af2b..8b365d5 100644
+--- a/src/common/rt64_tmem_hasher.h
++++ b/src/common/rt64_tmem_hasher.h
+@@ -66,21 +66,15 @@ namespace RT64 {
+             const uint32_t tmemMask = halfTMEM ? TMEMMask16 : TMEMMask8;
+             const uint32_t tmemAddress = (loadTile.tmem << 3) & tmemMask;
+             uint64_t tlutBitset[4] = {};
++            uint8_t tlutUsed[256] = {};
+             auto hashUpdate = [&](const uint8_t *tmemBytes, uint32_t byteCount) {
+                 XXH3_64bits_update(&xxh3, tmemBytes, byteCount);
+ 
+                 // Version 5 parses every byte individually if TLUT is enabled to determine the TLUT bytes that can be hashed.
+                 if ((version >= 5) && usesTLUT) {
+-                    if (loadTile.siz == G_IM_SIZ_4b) {
+-                        for (uint32_t i = 0; i < byteCount; i++) {
+-                            tlutBitset[0] |= (1ULL << (tmemBytes[i] & 0xFU));
+-                            tlutBitset[0] |= (1ULL << ((tmemBytes[i] >> 4U) & 0xFU));
+-                        }
+-                    }
+-                    else {
+-                        for (uint32_t i = 0; i < byteCount; i++) {
+-                            tlutBitset[tmemBytes[i] >> 6U] |= (1ULL << (tmemBytes[i] & 0x3FU));
+-                        }
++                    // Mark whole bytes with independent stores instead of updating a shared bitset. They're packed into the bitset below.
++                    for (uint32_t i = 0; i < byteCount; i++) {
++                        tlutUsed[tmemBytes[i]] = 1;
+                     }
+                 }
+             };
+@@ -149,11 +143,36 @@ namespace RT64 {
+ 
+                 // Version 5 stores a bitset of all the indices that should be hashed.
+                 if (version >= 5) {
++                    if (CI4) {
++                        // A used byte holds one index in each nibble: its row is the high one and its column the low one.
++                        uint8_t columns[16] = {};
++                        for (uint32_t row = 0; row < 16; row++) {
++                            uint8_t rowUsed = 0;
++                            for (uint32_t column = 0; column < 16; column++) {
++                                columns[column] |= tlutUsed[row * 16 + column];
++                                rowUsed |= tlutUsed[row * 16 + column];
++                            }
++
++                            tlutBitset[0] |= uint64_t(rowUsed) << row;
++                        }
++
++                        for (uint32_t column = 0; column < 16; column++) {
++                            tlutBitset[0] |= uint64_t(columns[column]) << column;
++                        }
++                    }
++                    else {
++                        for (uint32_t i = 0; i < 256; i++) {
++                            tlutBitset[i >> 6U] |= uint64_t(tlutUsed[i]) << (i & 0x3FU);
++                        }
++                    }
++
+                     // Fast path for a full bitset for CI4.
+                     if (CI4 && (tlutBitset[0] == UINT16_MAX)) {
+                         XXH3_64bits_update(&xxh3, &TMEM[paletteAddress], 0x80);
+                     }
+                     else {
++                        // Streaming XXH3 only depends on the concatenated bytes, so gather the entries and hash them in one update.
++                        uint8_t paletteBytes[0x40 * 8];
+                         const uint32_t bitsetCount = CI4 ? 1 : 4;
+                         uint32_t bitsetIndex = 0;
+                         uint32_t paletteIndex = 0;
+@@ -164,12 +183,16 @@ namespace RT64 {
+                             }
+                             else {
+                                 // Must check every bit individually.
++                                uint32_t paletteByteCount = 0;
+                                 while (tlutBitset[i] > 0) {
+                                     bitsetIndex = bitScanForward64(tlutBitset[i]);
+                                     paletteIndex = (i * 0x40) + bitsetIndex;
+-                                    XXH3_64bits_update(&xxh3, &TMEM[paletteAddress + paletteIndex * 8], 8);
++                                    memcpy(&paletteBytes[paletteByteCount], &TMEM[paletteAddress + paletteIndex * 8], 8);
++                                    paletteByteCount += 8;
+                                     tlutBitset[i] &= ~(1ULL << bitsetIndex);
+                                 }
++
++                                XXH3_64bits_update(&xxh3, paletteBytes, paletteByteCount);
+                             }
+                         }
+                     }
+diff --git a/src/hle/rt64_rdp.cpp b/src/hle/rt64_rdp.cpp
+index 33f8f53..f2f8b99 100644
+--- a/src/hle/rt64_rdp.cpp
++++ b/src/hle/rt64_rdp.cpp
+@@ -1370,14 +1370,24 @@ namespace RT64 {
+     }
+ 
+     void RDP::updateCallTexcoords(float u, float v) {
++        const uint32_t tileCount = state->drawCall.tileCount;
++        if (tileCount == 0) {
++            return;
++        }
++
+         const int workloadCursor = state->ext.workloadQueue->writeCursor;
+         Workload &workload = state->ext.workloadQueue->workloads[workloadCursor];
+-        for (uint32_t t = 0; t < state->drawCall.tileCount; t++) {
+-            DrawCallTile &callTile = workload.drawData.callTiles[state->drawCall.tileIndex + t];
+-            callTile.minTexcoord.x = std::min(callTile.minTexcoord.x, int(u));
+-            callTile.minTexcoord.y = std::min(callTile.minTexcoord.y, int(v));
+-            callTile.maxTexcoord.x = std::max(callTile.maxTexcoord.x, int(ceilf(u)));
+-            callTile.maxTexcoord.y = std::max(callTile.maxTexcoord.y, int(ceilf(v)));
++        DrawCallTile *callTiles = &workload.drawData.callTiles[state->drawCall.tileIndex];
++        const int minU = int(u);
++        const int minV = int(v);
++        const int maxU = int(ceilf(u));
++        const int maxV = int(ceilf(v));
++        for (uint32_t t = 0; t < tileCount; t++) {
++            DrawCallTile &callTile = callTiles[t];
++            callTile.minTexcoord.x = std::min(callTile.minTexcoord.x, minU);
++            callTile.minTexcoord.y = std::min(callTile.minTexcoord.y, minV);
++            callTile.maxTexcoord.x = std::max(callTile.maxTexcoord.x, maxU);
++            callTile.maxTexcoord.y = std::max(callTile.maxTexcoord.y, maxV);
+         }
+     }
+ };
+diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
+index 4e46b31..c388176 100644
+--- a/src/hle/rt64_rsp.cpp
++++ b/src/hle/rt64_rsp.cpp
+@@ -677,40 +677,51 @@ namespace RT64 {
+         auto &posScreen = workload.drawData.posScreen;
+         const auto &mvp = modelViewProjMatrix;
+         const uint32_t globalIndex = workload.drawData.vertexCount();
++
++        // Grow every attribute once per load instead of once per value.
++        const size_t vtxCount = dstMax - dstIndex;
++        auto extend = [](auto &vector, size_t count) {
++            const size_t first = vector.size();
++            vector.resize(first + count);
++            return vector.data() + first;
++        };
++
++        float *dstPos = extend(posFloats, vtxCount * 3);
++        uint8_t *dstNormCol = extend(normColBytes, vtxCount * 4);
+         for (uint32_t i = dstIndex; i < dstMax; i++) {
+-            auto &v = vertices[i];
+-            posFloats.emplace_back(v.x);
+-            posFloats.emplace_back(v.y);
+-            posFloats.emplace_back(v.z);
+-            normColBytes.emplace_back(v.color.r);
+-            normColBytes.emplace_back(v.color.g);
+-            normColBytes.emplace_back(v.color.b);
+-            normColBytes.emplace_back(v.color.a);
+-            viewProjIndices.emplace_back(curViewProjIndex);
+-            worldIndices.emplace_back(curTransformIndex);
+-            fogIndices.emplace_back(curFogIndex);
+-            lightIndices.emplace_back(curLightIndex);
+-            lightCounts.emplace_back(curLightCount);
+-            lookAtIndices.emplace_back(curLookAtIndex);
++            const auto &v = vertices[i];
++            dstPos[0] = v.x;
++            dstPos[1] = v.y;
++            dstPos[2] = v.z;
++            dstPos += 3;
++            dstNormCol[0] = v.color.r;
++            dstNormCol[1] = v.color.g;
++            dstNormCol[2] = v.color.b;
++            dstNormCol[3] = v.color.a;
++            dstNormCol += 4;
+             indices[i] = uint32_t(globalIndex) + (i - dstIndex);
+             used[i] = false;
++        }
+ 
+-            if constexpr (addEmptyVelocity) {
+-                velFloats.emplace_back(0.0f);
+-                velFloats.emplace_back(0.0f);
+-                velFloats.emplace_back(0.0f);
+-                tcVelFloats.emplace_back(0.0f);
+-                tcVelFloats.emplace_back(0.0f);
+-            }
++        viewProjIndices.insert(viewProjIndices.end(), vtxCount, curViewProjIndex);
++        worldIndices.insert(worldIndices.end(), vtxCount, curTransformIndex);
++        fogIndices.insert(fogIndices.end(), vtxCount, curFogIndex);
++        lightIndices.insert(lightIndices.end(), vtxCount, curLightIndex);
++        lightCounts.insert(lightCounts.end(), vtxCount, curLightCount);
++        lookAtIndices.insert(lookAtIndices.end(), vtxCount, curLookAtIndex);
++
++        if constexpr (addEmptyVelocity) {
++            velFloats.resize(velFloats.size() + vtxCount * 3, 0.0f);
++            tcVelFloats.resize(tcVelFloats.size() + vtxCount * 2, 0.0f);
+         }
+ 
+         readExtendedVertexSegment<3, vertexSize>(rdramAddress, dstIndex, dstMax, globalIndex, G_EX_VERTEX_POSITION, posFloats);
+         readExtendedVertexSegment<3, vertexSize>(rdramAddress, dstIndex, dstMax, globalIndex, G_EX_VERTEX_VELOCITY, velFloats);
+ 
+         uint32_t floatIndex = globalIndex * 3;
++        const interop::RSPViewport &viewport = viewportStack[viewportStackSize - 1];
+         for (uint32_t i = dstIndex; i < dstMax; i++) {
+             const hlslpp::float4 tfPos = hlslpp::mul(hlslpp::float4(posFloats[floatIndex + 0], posFloats[floatIndex + 1], posFloats[floatIndex + 2], 1.0f), mvp);
+-            const interop::RSPViewport &viewport = viewportStack[viewportStackSize - 1];
+             posTransformed.emplace_back(tfPos);
+             posScreen.emplace_back((tfPos.xyz / hlslpp::float3(tfPos.w, -tfPos.w, tfPos.w)) * viewport.scale + viewport.translate);
+             floatIndex += 3;
+@@ -728,9 +739,11 @@ namespace RT64 {
+             const int32_t TextureSc = (int32_t)(textureState.sc);
+             const int32_t TextureTc = (int32_t)(textureState.tc);
+             const double Divisor = 65536.0f * 32.0f;
++            float *dstTc = extend(tcFloats, vtxCount * 2);
+             for (uint32_t i = dstIndex; i < dstMax; i++) {
+-                tcFloats.emplace_back((float)((double)((vertices[i].s) * TextureSc) / Divisor));
+-                tcFloats.emplace_back((float)((double)((vertices[i].t) * TextureTc) / Divisor));
++                dstTc[0] = (float)((double)((vertices[i].s) * TextureSc) / Divisor);
++                dstTc[1] = (float)((double)((vertices[i].t) * TextureTc) / Divisor);
++                dstTc += 2;
+             }
+         }
+     }
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index af92b0d..c8e2e85 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -1639,12 +1639,22 @@ namespace RT64 {
+         testZIndexBufferView = RenderIndexBufferView(testZIndexBuffer, uint32_t(outputBuffers.testZIndexBuffer.allocatedSize), RenderFormat::R32_UINT);
+ 
+         RasterScene rasterScene;
++        auto reuseRasterSceneIndices = [&](RasterScene &rasterScene) {
++            auto &indexPool = targetDrawCall.rasterSceneIndexPool;
++            if (!indexPool.empty()) {
++                rasterScene.instanceIndices = std::move(indexPool.back());
++                indexPool.pop_back();
++            }
++
++            rasterScene.instanceIndices.clear();
++        };
++
+         auto checkRasterScene = [&](RasterScene &rasterScene) {
+             if (!rasterScene.instanceIndices.empty()) {
+                 uint32_t sceneIndex = static_cast<uint32_t>(targetDrawCall.rasterScenes.size());
+-                targetDrawCall.rasterScenes.push_back(rasterScene);
++                targetDrawCall.rasterScenes.push_back(std::move(rasterScene));
+                 targetDrawCall.sceneIndices.push_back({ sceneIndex, false });
+-                rasterScene.instanceIndices.clear();
++                reuseRasterSceneIndices(rasterScene);
+ 
+                 return true;
+             }
+@@ -1653,7 +1663,12 @@ namespace RT64 {
+             }
+         };
+ 
++        for (RasterScene &previousScene : targetDrawCall.rasterScenes) {
++            targetDrawCall.rasterSceneIndexPool.push_back(std::move(previousScene.instanceIndices));
++        }
++
+         targetDrawCall.rasterScenes.clear();
++        reuseRasterSceneIndices(rasterScene);
+ 
+ #   if RT_ENABLED
+         RaytracingScene rtScene;
+diff --git a/src/render/rt64_framebuffer_renderer.h b/src/render/rt64_framebuffer_renderer.h
+index ec414ce..eb59c9f 100644
+--- a/src/render/rt64_framebuffer_renderer.h
++++ b/src/render/rt64_framebuffer_renderer.h
+@@ -49,6 +49,8 @@ namespace RT64 {
+ 
+         RenderFramebufferStorage *fbStorage = nullptr;
+         std::vector<RasterScene> rasterScenes;
++        // Index storage of earlier frames' raster scenes, kept for reuse.
++        std::vector<std::vector<uint32_t>> rasterSceneIndexPool;
+         std::vector<SceneIndexPair> sceneIndices;
+ #   if RT_ENABLED
+         std::vector<RaytracingScene> rtScenes;
