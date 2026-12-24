@@ -1,3 +1,5 @@
+#include "host_presentation.h"
+#include "physics_rate.h"
 #include "race_world.h"
 
 /* Recovered USA track wall collision, runtime 0x8005A084..0x8005DA60 (ROM
@@ -47,6 +49,8 @@ _Static_assert(sizeof(Contact) == 0x20, "Contact stride");
 #define SPIN_DEAD_NEGATIVE F64_AT(0x8008e670u)  /* -0.0001 */
 #define SPIN_DEAD_POSITIVE F64_AT(0x8008e678u)  /* 0.0001 */
 #define HEAD_ON F64_AT(0x8008e680u)             /* 0.9848, cosine of 10 degrees */
+/* A contact takes the speed into the wall away, so both stuck speeds are compared
+ * with what a pushing car gained since the last contact. A step gains less. */
 #define STUCK_SPEED F64_AT(0x8008e688u)         /* 0.2 */
 #define CORNER_RADIANS 0x8008e690u              /* pi / 180 */
 #define FLAT_HEARING_RANGE F32_AT(0x8008e698u)  /* 3000 */
@@ -128,7 +132,7 @@ static void rumble_from_scratch(void) {
 
 /* Computer cars ease off the steering while they touch a wall. */
 static void relax_steering(Vehicle *vehicle) {
-    if (vehicle->channel >= FIRST_COMPUTER_CHANNEL) vehicle->steering_demand >>= 1;
+    if (vehicle->channel >= FIRST_COMPUTER_CHANNEL && is_last_step()) vehicle->steering_demand >>= 1;
 }
 
 /* Back away from the wall and turn toward the next waypoint. */
@@ -258,6 +262,18 @@ static void bounce_off_corner(Vehicle *vehicle) {
     vehicle->velocity_z = arm_z - base_z;
 }
 
+/* Opt-in wall tuning: the car loses its speed into the wall and nothing else, and
+ * the corner turns it half as far. */
+static void glance_off_corner(Vehicle *vehicle) {
+    const f32 into = angle < 0.0f ? angle : 0.0f;
+    base_x = along_z * into;
+    base_z = -along_x * into;
+    vehicle->velocity_x = arm_x - base_x;
+    vehicle->velocity_z = arm_z - base_z;
+    base_x = base_x * 0.5f;
+    base_z = base_z * 0.5f;
+}
+
 static void spin_from_corner(Vehicle *vehicle) {
     f32 arm_length;
 
@@ -280,8 +296,10 @@ static void hit_corner(Vehicle *vehicle, Racer *racer) {
     arm_z = vehicle->velocity_z;
     angle = arm_x * along_z - arm_z * along_x;      /* speed away from the wall */
     work_b = arm_x * along_x + arm_z * along_z;     /* speed along the wall */
+    if (vehicle->channel < FIRST_COMPUTER_CHANNEL) lambo_physics_wall(1, angle, work_b);
     feel_corner_impact(vehicle, racer);
-    bounce_off_corner(vehicle);
+    if (tuning_walls != 0) glance_off_corner(vehicle);
+    else bounce_off_corner(vehicle);
     spin_from_corner(vehicle);
 
     /* Keep the corner on its side of the wall, then check for a stuck car. */
@@ -302,7 +320,7 @@ static void hit_corner(Vehicle *vehicle, Racer *racer) {
         cosine = arm_x * along_z - arm_z * along_x;
         work = vehicle->velocity_z * along_x - vehicle->velocity_x * along_z;
     }
-    if (HEAD_ON < (f64)cosine && STUCK_SPEED < (f64)work && work < 10.0f && vehicle->speed < 20) {
+    if (HEAD_ON < (f64)cosine && for_step_f64(STUCK_SPEED) < (f64)work && work < 10.0f && vehicle->speed < 20) {
         turn_to_track(vehicle, racer, CORNER_RADIANS);
     }
 }
@@ -437,10 +455,11 @@ static void slide_along_wall(Vehicle *vehicle, const Racer *racer) {
     local_z = local_z * local_y;
     base_x = (f32)((f64)angle * FLAT_FRICTION);
     if (FLAT_FRICTION_LIMIT < (f64)base_x) base_x = FLAT_FRICTION_MAX;
+    if (tuning_walls != 0) base_x = base_x * 0.5f;
     base_x = base_x * work;
     arm_x = arm_x - along_x * base_x;
     arm_z = arm_z - along_z * base_x;
-    work = (f32)((f64)angle * FLAT_BOUNCE);
+    work = tuning_walls != 0 ? angle : (f32)((f64)angle * FLAT_BOUNCE);
     arm_x = arm_x + along_z * work;
     arm_z = arm_z - along_x * work;
     vehicle->velocity_x = arm_x;
@@ -463,7 +482,9 @@ static void hit_side(Vehicle *vehicle, Racer *racer, s32 nose_hits) {
     local_x = arm_x = vehicle->velocity_x;
     local_z = arm_z = vehicle->velocity_z;
     local_y = local_z * along_x - local_x * along_z;
-    if (nose_hits == 2 && local_y < 10.0f && FLAT_STUCK_SPEED < (f64)local_y && vehicle->speed < 20) {
+    if (vehicle->channel < FIRST_COMPUTER_CHANNEL)
+        lambo_physics_wall(hits, -local_y, local_x * along_x + local_z * along_z);
+    if (nose_hits == 2 && local_y < 10.0f && for_step_f64(FLAT_STUCK_SPEED) < (f64)local_y && vehicle->speed < 20) {
         turn_to_track(vehicle, racer, FLAT_RADIANS);
     } else {
         slide_along_wall(vehicle, racer);
@@ -477,7 +498,7 @@ void func_8005AC84(s32 vehicle_argument) {
     Racer *racer = &racers[now_channel];
     s16 nose_hits = 0;
 
-    if (racer->impact_delay != 0) racer->impact_delay -= 1;
+    if (racer->impact_delay != 0 && is_last_step()) racer->impact_delay -= 1;
     find_contacts(car, vehicle, racer, &nose_hits);
     if (hits == 0) return;
     if (hits == 1) hit_corner(vehicle, racer);

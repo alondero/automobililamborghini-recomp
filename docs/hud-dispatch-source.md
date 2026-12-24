@@ -154,7 +154,7 @@ asks the host, and turns its own command into `G_SPNOOP` when told to. The
 cursor and neighbouring commands do not move. The host no longer writes that
 command. The setting is read every frame.
 
-### `lambo_get_tire_display()`, `0x8F000140`
+### `lambo_get_tire_display()`, `0x8F000150`
 
 Returns 1 in `v0` when the [tyre condition display](tire-display.md) is on.
 Only `draw_tire_display()` asks, once per frame in races with pit stops. The

@@ -9,7 +9,10 @@
  * Wheel velocity is measured in the world frame and split into rolling speed
  * and sideways slip; the tire removes at most `grip` of the slip. Float and
  * double steps, signed-halfword narrowing and scratch stores follow the
- * original. Evidence and contracts: docs/vehicle-physics-source.md. */
+ * original. Evidence and contracts: docs/vehicle-physics-source.md.
+ *
+ * The body can also be one of several steps in an update; for_step() and its
+ * relatives then divide what it adds. docs/physics-rate.md. */
 
 static f32 length_squared(f32 x, f32 y, f32 z) {
     return x * x + y * y + z * z;
@@ -76,10 +79,10 @@ static void update_suspension(Vehicle *vehicle) {
         if (scratch_half & contact_bit) {
             work_b = (f32)((f64)(-3.0f * load) * 1.75);
             work = (work_b + work) / load;
-            travel_rate = (f32)((f64)travel_rate - (f64)travel_rate * DAMPING_GROUND);
+            travel_rate = (f32)((f64)travel_rate - (f64)travel_rate * loss_for_step(DAMPING_GROUND));
         } else {
             work = work / load;
-            travel_rate = (f32)((f64)travel_rate - (f64)travel_rate * DAMPING_AIR);
+            travel_rate = (f32)((f64)travel_rate - (f64)travel_rate * loss_for_step(DAMPING_AIR));
         }
         if ((f64)work < 0.5 && -0.5 < (f64)work) {
             work = 0.0f;
@@ -87,14 +90,14 @@ static void update_suspension(Vehicle *vehicle) {
             if (3.0 < (f64)work) work = 3.0f;
             if ((f64)work < -3.0) work = -3.0f;
         }
-        work = travel_rate - work;
-        if ((f64)work < 2.0 && -2.0 < (f64)work) {
+        work = travel_rate - for_step(work);
+        if ((f64)work < for_step_f64(2.0) && -for_step_f64(2.0) < (f64)work) {
             work = 0.0f;
         } else {
             if (40.0 < (f64)work) work = 40.0f;
             if ((f64)work < -40.0) work = -40.0f;
         }
-        work_b = (f32)vehicle->suspension_travel[wheel] + work * 512.0f;
+        work_b = (f32)vehicle->suspension_travel[wheel] + for_step(work * 512.0f);
         if (6144.0f < work_b) {
             work_b = 6144.0f;
             work = (f32)((f64)work * BUMP_STOP_BOUNCE);
@@ -128,10 +131,12 @@ static void split_velocity(Vehicle *vehicle) {
     plane_y = plane_y - lift_y;
     plane_z = plane_z - lift_z;
     work = length_squared(plane_x, plane_y, plane_z);
-    if (REST_SPEED_SQUARED <= (f64)work) {
-        plane_x = (f32)((f64)plane_x - (f64)plane_x * DRAG_X);
-        plane_y = (f32)((f64)plane_y - (f64)plane_y * DRAG_Y);
-        plane_z = (f32)((f64)plane_z - (f64)plane_z * DRAG_Z);
+    /* The threshold is on what a car at rest gains before this test comes again, and a
+     * step gains less. A whole threshold holds a car still on a light throttle. */
+    if (REST_SPEED_SQUARED <= per_update_f64(per_update_f64((f64)work))) {
+        plane_x = (f32)((f64)plane_x - (f64)plane_x * for_step_f64(DRAG_X));
+        plane_y = (f32)((f64)plane_y - (f64)plane_y * for_step_f64(DRAG_Y));
+        plane_z = (f32)((f64)plane_z - (f64)plane_z * for_step_f64(DRAG_Z));
     } else {
         plane_z = 0.0f;
         plane_y = 0.0f;
@@ -255,7 +260,7 @@ static void wear_tire(Vehicle *vehicle, f32 loss, f32 fresh, f64 warning, f64 wo
         work_c = tire_floor[race_difficulty] * work_b;
     }
     if (is_player(vehicle)) {
-        if ((f64)work_c < (f64)work_b * warning) {
+        if ((f64)work_c < (f64)work_b * warning && is_last_step()) {
             racers[now_channel].tire_warning_delay -= 1;
             if (racers[now_channel].tire_warning_delay < 0 && notice[now_channel] == 0) {
                 racers[now_channel].tire_warning_delay = 4800;
@@ -298,13 +303,19 @@ static void measure_grip(const Vehicle *vehicle) {
     grip = (f32)(vehicle->wheel_load[wheel] + 0x2000) / 1638400.0f;
     grip = grip * ((f32)surface_grip[vehicle->wheel_surface[wheel]] *
                    (vehicle->tire_grip[wheel] + racers[now_channel].pace_grip));
+    if (tuning_grip != 0) grip = grip * ((f32)(100 + tuning_grip) / 100.0f);
 }
+
+/* A tire removes at most `grip` of slip in one update, and a step at most its part
+ * of that. Below that limit a step removes slip_for_step(), not the whole slip,
+ * which would make the tire stiffer with each step. */
+static s32 tire_holds(void) { return slip_for_step(slide_speed) <= for_step(grip); }
 
 /* The tire holds: remove the whole slip. */
 static void hold_slide(const Vehicle *vehicle) {
-    wheel_x = wheel_x - slide_x;
-    wheel_y = wheel_y - slide_y;
-    wheel_z = wheel_z - slide_z;
+    wheel_x = wheel_x - slip_for_step(slide_x);
+    wheel_y = wheel_y - slip_for_step(slide_y);
+    wheel_z = wheel_z - slip_for_step(slide_z);
     select_player(vehicle);
     if (slot < 4) {
         racers[now_channel].slide_surface[wheel] = -1;
@@ -312,14 +323,26 @@ static void hold_slide(const Vehicle *vehicle) {
     }
 }
 
+/* Slip, wear and drive of a human car's wheel for the telemetry. `share` is the
+ * part of the slip that the tire could not remove. */
+static void report_wheel(const Vehicle *vehicle, f32 share, f32 spin_amount_now) {
+    if (is_player(vehicle) && is_last_step()) lambo_physics_wheel(wheel, share, spin_amount_now);
+}
+
 /* The tire lets go: remove `grip` of the slip, leaving `work` as the share
- * that remains. */
+ * that remains. A step lets go above slip_to_ask(grip), which is less than `grip`,
+ * so the share counts from there: zero where the tire lets go, as in the original. */
 static void reduce_slide(void) {
-    work = grip / slide_speed;
+    work = for_step(grip) / slide_speed;
     wheel_x = wheel_x - slide_x * work;
     wheel_y = wheel_y - slide_y * work;
     wheel_z = wheel_z - slide_z * work;
-    work = (slide_speed - grip) / slide_speed;
+    if (physics_step_shift == 0) {
+        work = (slide_speed - grip) / slide_speed;
+    } else {
+        const f32 beyond = slide_speed - (f32)slip_to_ask(grip);
+        work = beyond / (beyond + grip);
+    }
 }
 
 static void mark_slide(const Vehicle *vehicle, f64 rumble) {
@@ -329,7 +352,7 @@ static void mark_slide(const Vehicle *vehicle, f64 rumble) {
         rumble_ticks(now_channel - 1) = 20;
     }
     racers[now_channel].slide_surface[wheel] = vehicle->wheel_surface[wheel];
-    if (player_count < 3) emit_smoke(vehicle);
+    if (player_count < 3 && is_last_step()) emit_smoke(vehicle);
     start_tire_sound(vehicle, TIRE_SLIDE_START, TIRE_SLIDE_ON);
 }
 
@@ -349,7 +372,7 @@ static void self_steer(void) {
     work_b = square_root(length_squared(wheel_x, wheel_y, wheel_z));
     if (0.0f < work_b) {
         roll_speed = (f32)((f64)dot(wheel_x, wheel_y, wheel_z, rolling_x, rolling_y, rolling_z) *
-                           FRONT_SELF_STEER);
+                           for_step_f64(FRONT_SELF_STEER));
         steered_x = rolling_x * roll_speed + wheel_x;
         steered_y = rolling_y * roll_speed + wheel_y;
         steered_z = rolling_z * roll_speed + wheel_z;
@@ -380,12 +403,14 @@ static void roll_front_wheel(s16 car, Vehicle *vehicle) {
     measure_slide(vehicle);
     if (slide_speed != 0.0f) {
         measure_grip(vehicle);
-        if (slide_speed <= grip) {
+        if (tire_holds()) {
             hold_slide(vehicle);
+            report_wheel(vehicle, 0.0f, 0.0f);
         } else {
             reduce_slide();
+            report_wheel(vehicle, work, 0.0f);
             if (tires_wear()) {
-                wear_tire(vehicle, front_slide_wear[race_difficulty] * (work * grip),
+                wear_tire(vehicle, for_step(front_slide_wear[race_difficulty] * (work * grip)),
                           front_tire_new(vehicle->category, race_difficulty),
                           FRONT_SLIDE_WARNING, FRONT_SLIDE_WORN);
             }
@@ -397,14 +422,15 @@ static void roll_front_wheel(s16 car, Vehicle *vehicle) {
         }
     } else {
         end_slide(vehicle, FRONT_REST_QUIET);
+        report_wheel(vehicle, 0.0f, 0.0f);
     }
-    apply_rolling_drag(FRONT_ROLLING_DRAG);
+    apply_rolling_drag(for_step(FRONT_ROLLING_DRAG));
     store_wheel_velocity();
 }
 
 static void fly_front_wheel(s16 car, Vehicle *vehicle) {
     place_wheel(car, vehicle, 0);
-    vehicle->wheel_rate[wheel] -= 40;
+    vehicle->wheel_rate[wheel] -= 40 >> physics_step_shift;
     if (vehicle->wheel_rate[wheel] < 0) vehicle->wheel_rate[wheel] = 0;
     add_plane_velocity();
     store_wheel_velocity();
@@ -413,6 +439,7 @@ static void fly_front_wheel(s16 car, Vehicle *vehicle) {
         racers[now_channel].slide_surface[wheel] = -1;
         stop_airborne_sound();
     }
+    report_wheel(vehicle, 0.0f, 0.0f);
 }
 
 static f32 gearing(const Vehicle *vehicle) {
@@ -433,7 +460,7 @@ static void mark_spin(const Vehicle *vehicle) {
     rear_index = (s16)(wheel - FIRST_REAR_WHEEL);
     racers[now_channel].spin_surface[rear_index] = vehicle->wheel_surface[wheel];
     racers[now_channel].spin_amount[rear_index] = spin;
-    if (player_count < 3) {
+    if (player_count < 3 && is_last_step()) {
         emit_smoke(vehicle);
         work_c = spin * SPIN_SMOKE_DRIFT;
         puffs(now_channel)[slot].drift[0] = (s32)(rolling_x * work_c);
@@ -447,13 +474,15 @@ static void mark_spin(const Vehicle *vehicle) {
  * throttle, wears the tire and leaves slightly less than full traction. */
 static void spin_wheel(Vehicle *vehicle) {
     spin = drive - grip;
-    if (10.0f < spin && vehicle->steering_demand < 3 && vehicle->steering_demand >= -2) {
-        lift_throttle(vehicle, 20);
+    if (is_last_step()) {
+        if (10.0f < spin && vehicle->steering_demand < 3 && vehicle->steering_demand >= -2) {
+            lift_throttle(vehicle, 20);
+        }
+        if (15.0f < spin) lift_throttle(vehicle, 9);
     }
-    if (15.0f < spin) lift_throttle(vehicle, 9);
     if (10.0f < spin) spin = 10.0f;
     if (tires_wear()) {
-        wear_tire(vehicle, rear_spin_wear[race_difficulty] * spin,
+        wear_tire(vehicle, for_step(rear_spin_wear[race_difficulty] * spin),
                   rear_tire_new(vehicle->category, race_difficulty), SPIN_WARNING, SPIN_WORN);
     }
     drive = (f32)((f64)grip - (f64)spin * SPIN_DRIVE_LOSS);
@@ -510,20 +539,28 @@ static void drive_wheel(Vehicle *vehicle) {
 /* Accelerate the wheel; a spinning wheel also pushes along a direction
  * turned by 1.75 times the steering angle. */
 static void apply_drive(const Vehicle *vehicle) {
-    wheel_x = wheel_x + drive * rolling_x;
-    wheel_y = wheel_y + drive * rolling_y;
-    wheel_z = wheel_z + drive * rolling_z;
+    const f32 push = for_step(drive);
+    wheel_x = wheel_x + push * rolling_x;
+    wheel_y = wheel_y + push * rolling_y;
+    wheel_z = wheel_z + push * rolling_z;
     if (spin != 0.0f) {
         work_c = (f32)((f64)vehicle->steering_demand * 1.75 * SPIN_RADIANS);
         work_sin = sine_of(work_c);
         work_cos = cosine_of(work_c);
-        wheel_z = (f32)((f64)wheel_z + (f64)spin * 0.5 * (f64)(rolling_z * work_cos - rolling_x * work_sin));
-        wheel_x = (f32)((f64)wheel_x + (f64)spin * 0.5 * (f64)(rolling_x * work_cos + rolling_z * work_sin));
+        wheel_z = (f32)((f64)wheel_z + (f64)for_step(spin) * 0.5 * (f64)(rolling_z * work_cos - rolling_x * work_sin));
+        wheel_x = (f32)((f64)wheel_x + (f64)for_step(spin) * 0.5 * (f64)(rolling_x * work_cos + rolling_z * work_sin));
     }
 }
 
-/* Keep the wheel within the upper engine speed of the selected gear. */
-static void limit_engine(const Vehicle *vehicle) {
+/* Keep the wheel within the upper engine speed of the selected gear.
+ *
+ * The engine reads the stored wheel rate once an update. In the original it holds
+ * this wheel's whole push and none of the update's rolling drag. After the last of n
+ * steps, the earlier pushes have reached the car as a mean over four wheels, of
+ * which two are driven, and the earlier drag is gone from it. The result is what is
+ * missing: half of the earlier pushes and that drag, up to the engine limit. */
+static f32 limit_engine(const Vehicle *vehicle) {
+    f32 lead = 0.0f;
     rate = (f32)((f64)roll_speed * REAR_RATE + (f64)(spin * 90.0f));
     engine_row = (s16)vehicle->category;
     work = racers[now_channel].pace_ratio * engines[engine_row].final_ratio *
@@ -537,44 +574,57 @@ static void limit_engine(const Vehicle *vehicle) {
         } else if ((f32)gear_speed - spin * 90.0f * work < (f32)gear_limit) {
             rate = (f32)gear_limit / work;
         } else {
-            rate = (f32)(((f64)gear_speed - (f64)gear_limit * LIMITER_DROP) / (f64)work);
+            rate = (f32)(((f64)gear_speed - (f64)gear_limit * slip_to_ask(LIMITER_DROP)) / (f64)work);
         }
         roll_speed = (f32)((f64)rate / LIMITED_RATE);
+    } else if (physics_step_shift != 0 && 0.0f < work) {
+        const f32 missing = (drive + FRONT_ROLLING_DRAG + REAR_ROLLING_DRAG) * 0.5f;
+        lead = (f32)((f64)(missing - for_step(missing)) * REAR_RATE);
+        if ((f32)gear_limit / work < rate + lead) lead = (f32)gear_limit / work - rate;
     }
+    return lead;
 }
 
 static void roll_rear_wheel(s16 car, Vehicle *vehicle) {
+    f32 lead;
     place_wheel(car, vehicle, 1);
     add_plane_velocity();
     drive_wheel(vehicle);
     apply_drive(vehicle);
     measure_roll();
     if (roll_speed < 0.0f) roll_speed = 0.0f;
-    limit_engine(vehicle);
+    lead = limit_engine(vehicle);
     if (vehicle->brake_latch < 0) {
-        roll_speed = (f32)((f64)roll_speed - (f64)roll_speed * LATCH_DRAG);
+        roll_speed = (f32)((f64)roll_speed - (f64)roll_speed * slip_to_ask(LATCH_DRAG));
     }
     if (vehicle->brake_latch > 0) {
-        rate = rate - vehicle->brake_demand * 10.0f;
+        rate = rate - (f32)slip_to_ask(vehicle->brake_demand * 10.0f);
         if (rate < 0.0f) {
             roll_speed = 0.0f;
             rate = 0.0f;
         }
         hold_brake(vehicle, REAR_BRAKED_RATE);
+        lead = 0.0f;
     }
     measure_slide(vehicle);
+    if (lead != 0.0f) {
+        lead = rate + lead;
+        vehicle->wheel_rate[wheel] = 0.0f < lead ? (s16)(s32)lead : 0;
+    }
     if (slide_speed != 0.0f) {
         measure_grip(vehicle);
         work = (f32)((f64)(vehicle->tire_grip[3] + vehicle->tire_grip[2]) * 0.5);
         work = (f32)(SPIN_GRIP_BASE - (1.0 - (f64)work) * 4.0);
         grip = grip - spin * work;
         if ((f64)grip < 1.0) grip = 1.0f;
-        if (slide_speed <= grip) {
+        if (tire_holds()) {
             hold_slide(vehicle);
+            report_wheel(vehicle, 0.0f, spin);
         } else {
             reduce_slide();
+            report_wheel(vehicle, work, spin);
             if (tires_wear()) {
-                wear_tire(vehicle, rear_slide_wear[race_difficulty] * (work * grip),
+                wear_tire(vehicle, for_step(rear_slide_wear[race_difficulty] * (work * grip)),
                           rear_tire_new(vehicle->category, race_difficulty),
                           REAR_SLIDE_WARNING, REAR_SLIDE_WORN);
             }
@@ -586,15 +636,16 @@ static void roll_rear_wheel(s16 car, Vehicle *vehicle) {
         }
     } else {
         end_slide(vehicle, REAR_REST_QUIET);
+        report_wheel(vehicle, 0.0f, spin);
     }
-    apply_rolling_drag(REAR_ROLLING_DRAG);
+    apply_rolling_drag(for_step(REAR_ROLLING_DRAG));
     store_wheel_velocity();
 }
 
 /* An airborne driven wheel revs freely up to 500 above the upper speed. */
 static void fly_rear_wheel(s16 car, Vehicle *vehicle) {
     place_wheel(car, vehicle, 0);
-    rate = (f32)((f64)vehicle->wheel_force * AIR_THROTTLE_RATE + (f64)vehicle->wheel_rate[wheel]);
+    rate = (f32)((f64)vehicle->wheel_force * for_step_f64(AIR_THROTTLE_RATE) + (f64)vehicle->wheel_rate[wheel]);
     engine_row = (s16)vehicle->category;
     work = gearing(vehicle);
     gear_speed = (s16)(s32)(rate * work);
@@ -609,6 +660,7 @@ static void fly_rear_wheel(s16 car, Vehicle *vehicle) {
         racers[now_channel].spin_surface[wheel - FIRST_REAR_WHEEL] = -1;
         stop_airborne_sound();
     }
+    report_wheel(vehicle, 0.0f, 0.0f);
 }
 
 static void update_front_wheels(s16 car, Vehicle *vehicle) {
@@ -657,10 +709,10 @@ static void integrate_yaw(Vehicle *vehicle) {
     if (60.0f < work_b) {
         work = dot(plane_x, plane_y, plane_z, tangent_x, tangent_y, tangent_z) / work_b;
         if ((f64)work_sin < YAW_NEGATIVE && DRIFT_POSITIVE <= (f64)work) {
-            work_sin = (f32)((f64)work_sin * (1.0 + (f64)work_sin * 3.5));
+            work_sin = (f32)((f64)work_sin * (1.0 + for_step_f64((f64)work_sin * 3.5)));
         }
         if (YAW_POSITIVE < (f64)work_sin && (f64)work < DRIFT_NEGATIVE) {
-            work_sin = (f32)((f64)work_sin * (1.0 - (f64)work_sin * 3.5));
+            work_sin = (f32)((f64)work_sin * (1.0 - for_step_f64((f64)work_sin * 3.5)));
         }
     }
     if (YAW_DEAD_POSITIVE < (f64)work_sin || (f64)work_sin <= YAW_DEAD_NEGATIVE) {
@@ -671,12 +723,27 @@ static void integrate_yaw(Vehicle *vehicle) {
     }
     vehicle->yaw_sin = work_sin;
     vehicle->yaw_cos = work_cos;
+    turn_for_step(&work_sin, &work_cos);
     old_facing_x = vehicle->facing_x;
     old_facing_z = vehicle->facing_z;
     tangent_z = old_facing_z * work_cos + old_facing_x * work_sin;
     vehicle->facing_z = tangent_z;
     tangent_x = old_facing_x * work_cos - old_facing_z * work_sin;
     vehicle->facing_x = tangent_x;
+}
+
+/* The next load is the velocity change seen from a facing that has turned since. In
+ * a corner the original's whole update of yaw makes it look like acceleration, which
+ * keeps weight on the rear tires. After a shorter turn, move the change back by the
+ * rest of the update's yaw; without it the car oversteers more with each step. */
+static void lag_velocity_change(const Vehicle *vehicle) {
+    f32 step_sine = vehicle->yaw_sin, step_cosine = vehicle->yaw_cos, rest_sine, rest_cosine, turned_x;
+    turn_for_step(&step_sine, &step_cosine);
+    rest_sine = vehicle->yaw_sin * step_cosine - vehicle->yaw_cos * step_sine;
+    rest_cosine = vehicle->yaw_cos * step_cosine + vehicle->yaw_sin * step_sine;
+    turned_x = tangent_x * rest_cosine + tangent_z * rest_sine;
+    tangent_z = tangent_z * rest_cosine - tangent_x * rest_sine;
+    tangent_x = turned_x;
 }
 
 /* The mean wheel velocity becomes the car's. Vertical velocity is computed
@@ -705,9 +772,10 @@ static void integrate_velocity(Vehicle *vehicle) {
     plane_x = plane_x + lift_x;
     plane_y = plane_y + lift_y;
     plane_z = plane_z + lift_z;
-    tangent_x = (f32)((f64)(start_x - plane_x) * CHANGE_X);
-    tangent_y = (f32)((f64)(start_y - plane_y) * CHANGE_Y);
-    tangent_z = (f32)((f64)(start_z - plane_z) * CHANGE_Z);
+    tangent_x = (f32)((f64)per_update(start_x - plane_x) * CHANGE_X);
+    tangent_y = (f32)((f64)per_update(start_y - plane_y) * CHANGE_Y);
+    tangent_z = (f32)((f64)per_update(start_z - plane_z) * CHANGE_Z);
+    if (physics_step_shift != 0) lag_velocity_change(vehicle);
     vehicle->field_78 = tangent_x;
     vehicle->field_7c = tangent_y;
     vehicle->field_80 = tangent_z;
@@ -726,5 +794,5 @@ void func_8001EC1C(s16 car) {
     update_rear_wheels(car, vehicle);
     integrate_yaw(vehicle);
     integrate_velocity(vehicle);
-    if (is_player(vehicle)) func_80025834(car);
+    if (is_player(vehicle) && is_last_step()) func_80025834(car);
 }

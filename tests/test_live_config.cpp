@@ -137,6 +137,26 @@ int main() {
     expect(lambo::config::automatic_pit_stops(), "pit assistance reloads");
     lambo::config::set_automatic_pit_stops(false);
 
+    using lambo::config::Handling;
+    expect(lambo::config::physics_rate() == 30, "physics defaults to the original rate");
+    expect(lambo::config::handling() == Handling::Original && !lambo::config::glancing_walls(),
+           "handling defaults to the original");
+    for (const auto& [asked, kept] : {std::pair{60, 60}, {120, 120}, {0, 30}, {90000, 120}}) {
+        lambo::config::set_physics_rate(asked);
+        expect(lambo::config::physics_rate() == kept, "physics rate is not 30, 60 or 120");
+    }
+    lambo::config::set_handling(Handling::Loose);
+    lambo::config::set_glancing_walls(true);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("physics_rate") == 120 && read_json(path).at("handling") == "loose" &&
+           read_json(path).at("glancing_walls") == true, "physics settings persist");
+    lambo::config::load_and_apply_graphics();
+    expect(lambo::config::physics_rate() == 120 && lambo::config::handling() == Handling::Loose &&
+           lambo::config::glancing_walls(), "physics settings reload");
+    lambo::config::set_physics_rate(30);
+    lambo::config::set_handling(Handling::Original);
+    lambo::config::set_glancing_walls(false);
+
     expect(lambo::config::menu_stick_sensitivity() == 1.0, "menu stick sensitivity defaults to stock");
     lambo::config::set_menu_stick_sensitivity(1.8);
     lambo::config::flush_pending_graphics_updates();
@@ -531,6 +551,9 @@ int main() {
     CHECK_BOOL(automatic_pit_stops); CHECK_BOOL(remove_blue_hud_bar);
     CHECK_BOOL(tire_display); CHECK_BOOL(car_select_info); CHECK_BOOL(no_lod); CHECK_BOOL(rt_shadows);
     CHECK_BOOL(hdr);
+    CHECK_BOOL(glancing_walls);
+    CHECK_SET(physics_rate, port::physics_rate() == 30 ? 60 : 30);
+    CHECK_SET(handling, port::handling() == port::Handling::Grip ? port::Handling::Loose : port::Handling::Grip);
     CHECK_SET(race_cars, port::race_cars() == 6 ? 8 : 6);
     CHECK_SET(global_fog_scale, port::global_fog_scale() == 1 ? 2 : 1);
     CHECK_SET(global_draw_distance, port::global_draw_distance() == 1 ? 2 : 1);

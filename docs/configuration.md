@@ -110,6 +110,9 @@ The port adds these keys:
 | widescreen_sky_match | true | Draw the sky panorama in three- and four-player views. |
 | race_cars | 6 | Total cars (2-16) in single-player races. Takes effect at the next race or championship; time trials, demos and multiplayer keep their original sizes. |
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
+| physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Experimental: higher rates change lap times. See [physics rate](physics-rate.md). |
+| handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
+| glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
 | car_select_info | false | Show the car's name and stats on the car select screen. Toggle Car details on car select in Enhancements; applies immediately. See [car select info](car-select-info.md). |
 | tire_display | false | Show the condition of each tyre in races with pit stops. Toggle Tyre condition display in Enhancements; applies immediately. See [tyre condition display](tire-display.md). |
@@ -259,6 +262,7 @@ most useful ones are:
 | `LAMBO_STEERING_SMOOTHING` | `1` or `0` forces steering smoothing on or off. |
 | `LAMBO_STEERING_ATTACK` | Override smoothing attack rate (1..80). |
 | `LAMBO_STEERING_RELEASE` | Override smoothing centering rate (1..80). |
+| `LAMBO_PHYSICS_RATE` | Override the physics rate for this run: 30, 60 or 120. |
 | `LAMBO_ENGINE_AUDIO` | Procedural engine sound (default on); `0` restores cartridge engines at next launch. See [engine audio](engine-audio.md). |
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
 | `LAMBO_STEERING_TRACE` | Write one CSV row per player-one steering update to this path. |

@@ -27,6 +27,7 @@ namespace lambo::mods {
 void register_game_api() {}
 void register_storage_api() {}
 }
+namespace lambo::physics { void register_telemetry_api() {} }
 
 namespace {
 int failures = 0;

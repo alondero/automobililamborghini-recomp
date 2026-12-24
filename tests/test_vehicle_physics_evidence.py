@@ -42,11 +42,11 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertFalse([h for h in patches.get("hook", []) if h.get("func") == NAME])
         self.assertFalse([i for i in patches.get("instruction", []) if i.get("func") == NAME])
 
-    def test_guest_build_compiles_the_source_without_a_new_host_call(self):
+    def test_guest_build_compiles_the_source_with_only_the_telemetry_call(self):
         source = guest_source("guest/vehicle_physics.c")
         called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", source)) - {NAME}
         self.assertEqual(called, set(CALLS))
-        self.assertNotIn("lambo_", source)
+        self.assertEqual(set(re.findall(r"\blambo_\w+", source)), {"lambo_physics_wheel"})
 
 
 @unittest.skipUnless(ROM.exists(), "USA ROM not present")

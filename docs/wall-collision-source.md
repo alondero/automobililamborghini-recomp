@@ -36,7 +36,9 @@ steering while they touch a wall.
 - The rumble amount uses the shared halfword `0x80098830`, which also holds
   other working values.
 
-The function needs no host call. Its 106 hooks were all references to relocated
+The original behavior needs no host call. The function reports impacts to the
+[telemetry](physics-telemetry.md) and has an opt-in
+[softer response](physics-rate.md#handling-options). Its 106 hooks were all references to relocated
 race tables. [Rumble](rumble-triggers.md) describes how the requests reach a
 controller.
 

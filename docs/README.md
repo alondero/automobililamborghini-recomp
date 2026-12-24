@@ -84,6 +84,8 @@ status line before relying on a historical measurement.
 | [Engine audio](engine-audio.md) | Procedural engine replacement, guest voice controls, tuning and tests. |
 | [Vehicle update source](vehicle-source.md) | Complete race updater, guest input ownership and verification limits. |
 | [Vehicle physics source](vehicle-physics-source.md) | Complete USA vehicle physics replacement, layouts, kept original behavior and parity fixtures. |
+| [Physics rate and handling](physics-rate.md) | Opt-in 60 and 120 Hz physics and tuning: the audit, measurements and blockers. |
+| [Physics telemetry](physics-telemetry.md) | Read-only slip, load, engine and wall samples for host code and mods. |
 | [Race/AI control source](race-ai-source.md) | Complete USA race/AI body replacement, layouts, cap seam and parity fixtures. |
 | [Scene builder source](scene-builder-source.md) | Complete USA scene builder replacement, boundary evidence, layouts, host seams and parity fixtures. |
 | [Tyre condition display](tire-display.md) | Optional race display of tyre wear: use, colours, guest boundary, tests and limits. |

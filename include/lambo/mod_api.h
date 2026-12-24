@@ -5,6 +5,7 @@
  * See docs/modding.md for timing, ownership, limits and failure behavior.
  * These are MIPS declarations, not host-native RDRAM views. */
 #include <stdint.h>
+#include "telemetry.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,6 +27,10 @@ uint32_t lambo_get_racer_v1(uint32_t entrant); /* one-based entrant -> handle */
 uint32_t lambo_get_racer_body_v1(uint32_t racer); /* handle -> guest address */
 uint32_t lambo_register_racer_extension_v1(uint32_t bytes);
 void* lambo_get_racer_extension_v1(uint32_t racer, uint32_t extension);
+
+/* Copies the last sample of human player 1 to 4 to *out, at most `size` bytes. Returns
+ * the bytes copied, or 0 without a sample. See docs/physics-telemetry.md. */
+uint32_t lambo_get_vehicle_telemetry_v1(uint32_t player, LamboVehicleTelemetry* out, uint32_t size);
 
 uint32_t lambo_store_create_v1(uint32_t kind);
 int32_t lambo_store_put_v1(uint32_t store, uint32_t key, uint32_t value);

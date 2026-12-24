@@ -37,7 +37,7 @@ recovered code. `func_80050860` calls it once per frame, after the race HUD and
 before the pause menu. It only reads race state. It writes display-list
 commands and nothing else in guest memory.
 
-- `lambo_get_tire_display()` at `0x8F000140` returns the setting. The vanilla
+- `lambo_get_tire_display()` at `0x8F000150` returns the setting. The vanilla
   guest build answers 0, so it never draws.
 - `pit_stops_enabled` (`0x800CE7B0`) must be set. Tyres do not wear without it.
 - The colour comes from `tire_grip[wheel]` (vehicle `+0xD0`) divided by the grip
