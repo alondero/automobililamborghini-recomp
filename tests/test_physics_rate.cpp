@@ -5,6 +5,7 @@
 #include "race_core_parity.h"
 #include "../guest/physics_options.h"
 #include <map>
+#include <numeric>
 using namespace parity;
 
 // The harness has no oracle here.
@@ -132,6 +133,10 @@ struct Car {
 };
 
 struct Drive {
+    std::array<double, 6> creep;        // pace on a light throttle, from rest
+    std::array<int, 3> stop;            // updates to a full stop without throttle
+    std::array<double, 4> engine_lead;  // wheel rate for the engine, beyond the car's own pace
+    std::array<double, 6> wear;         // of all tires after a sideways push, in thousandths
     double launch, gear, distance, coasted, braked, turn, limit_turn, limit_speed, limit_drift, slide_drift, fall, rest, wall_speed, wall_push;
 };
 
@@ -171,6 +176,17 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
     car.run({60, 0, 12}, 30);
     d.slide_drift = car.drift();
     expect(*std::max_element(slips.begin(), slips.end()) > 0.0f, "slip in a hard turn");
+    // One sideways push at a time, from slip that the tires hold to twice that. Wear
+    // adds up the share that they let go in every step of the update.
+    const auto tires = [&] { return car.real(0xd0) + car.real(0xd4) + car.real(0xd8) + car.real(0xdc); };
+    for (size_t i = 0; i < d.wear.size(); ++i) {
+        restart();
+        half(car.rdram, 0x800ce7b0u, 1);
+        car.push(6.0f + 3.0f * i, 100.0f);
+        d.wear[i] = tires();
+        car.run({}, 1);
+        d.wear[i] = 1000 * (d.wear[i] - tires());
+    }
     // A fall from a height.
     restart();
     floating(car.rdram, Car::v + 0x18, 400.0f);
@@ -190,6 +206,33 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
     expect(car.real(0x14) < kWallX, "the car stays on its side of the wall");
     d.wall_speed = car.pace();
     d.wall_push = -wall_away;
+
+    constexpr int kThrottle[] = {2, 4, 6, 8, 12, 20};
+    for (size_t i = 0; i < d.creep.size(); ++i) {
+        Car slow(base, shift);
+        slow.run({kThrottle[i]}, 90);
+        d.creep[i] = slow.pace();
+    }
+    constexpr float kPace[] = {1, 3, 8};
+    for (size_t i = 0; i < d.stop.size(); ++i) {
+        Car slow(base, shift);
+        slow.push(0, kPace[i]);
+        for (d.stop[i] = 0; slow.pace() > 0 && d.stop[i] < 100; ++d.stop[i]) slow.run({}, 1);
+    }
+    Car start(base, shift);
+    for (double& lead : d.engine_lead) {
+        start.run({100}, 30);
+        lead = start.real(0x98) - 14.694 * start.pace();
+    }
+    std::cout << "  wear";
+    for (double worn : d.wear) std::cout << ' ' << worn;
+    std::cout << " creep";
+    for (double pace : d.creep) std::cout << ' ' << pace;
+    std::cout << " stop";
+    for (int updates : d.stop) std::cout << ' ' << updates;
+    std::cout << " engine lead";
+    for (double lead : d.engine_lead) std::cout << ' ' << lead;
+    std::cout << '\n';
     std::cout << "launch " << d.launch << " distance " << d.distance << " coast " << d.coasted << " brake " << d.braked
               << " gentle " << d.turn << " limit " << d.limit_turn << " " << d.limit_speed << " " << d.limit_drift << " slide " << d.slide_drift << " fall " << d.fall << " wall " << d.wall_speed
               << " push " << d.wall_push << '\n';
@@ -206,7 +249,8 @@ int main(int argc, char** argv) {
         expect_close(d.rest, original.rest, 0, 1, "ride height" + rate);
         expect_close(d.launch, original.launch, 0.02, 0, "speed after 6 s" + rate);
         expect_close(d.gear, original.gear, 0, 0, "gear after 6 s" + rate);
-        expect_close(d.distance, original.distance, 0.02, 0, "distance after 6 s" + rate);
+        // The start reaches full torque one update later; docs/physics-rate.md.
+        expect_close(d.distance, original.distance, 0.025, 0, "distance after 6 s" + rate);
         expect_close(d.coasted, original.coasted, 0.02, 0, "speed after coasting" + rate);
         // Weight reaches the front axle one step after the brakes, not one update.
         expect_close(d.braked, original.braked, 0.12, 0, "stopping distance" + rate);
@@ -215,6 +259,15 @@ int main(int argc, char** argv) {
         expect_close(d.limit_speed, original.limit_speed, 0.03, 0, "speed at the limit" + rate);
         expect_close(d.limit_drift, original.limit_drift, 0, 0.04, "drift at the limit" + rate);
         expect_close(d.slide_drift, original.slide_drift, 0, 0.1, "drift in a slide" + rate);
+        // The total: near the limit a step lets go of a push that a whole update holds.
+        const auto total = [](const auto& wear) { return std::accumulate(wear.begin(), wear.end(), 0.0); };
+        expect_close(total(d.wear), total(original.wear), 0.1, 0, "tire wear" + rate);
+        for (size_t i = 0; i < d.creep.size(); ++i)
+            expect_close(d.creep[i], original.creep[i], 0.02, 0.25, "pace on a light throttle" + rate);
+        for (size_t i = 0; i < d.stop.size(); ++i)
+            expect_close(d.stop[i], original.stop[i], 0, 1, "updates to a stop" + rate);
+        for (size_t i = 0; i < d.engine_lead.size(); ++i)
+            expect_close(d.engine_lead[i], original.engine_lead[i], 0.15, 0, "wheel rate for the engine" + rate);
         expect_close(d.fall, original.fall, 0, 1, "updates to land" + rate);
         expect_close(d.wall_speed, original.wall_speed, 0.1, 0, "speed after the wall" + rate);
         expect_close(d.wall_push, original.wall_push, 0.1, 1, "speed into the wall" + rate);

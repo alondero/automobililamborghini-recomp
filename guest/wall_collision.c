@@ -49,6 +49,8 @@ _Static_assert(sizeof(Contact) == 0x20, "Contact stride");
 #define SPIN_DEAD_NEGATIVE F64_AT(0x8008e670u)  /* -0.0001 */
 #define SPIN_DEAD_POSITIVE F64_AT(0x8008e678u)  /* 0.0001 */
 #define HEAD_ON F64_AT(0x8008e680u)             /* 0.9848, cosine of 10 degrees */
+/* A contact takes the speed into the wall away, so both stuck speeds are compared
+ * with what a pushing car gained since the last contact. A step gains less. */
 #define STUCK_SPEED F64_AT(0x8008e688u)         /* 0.2 */
 #define CORNER_RADIANS 0x8008e690u              /* pi / 180 */
 #define FLAT_HEARING_RANGE F32_AT(0x8008e698u)  /* 3000 */

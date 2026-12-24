@@ -137,6 +137,13 @@ void set_race_cars(int count);
 // update. graphics.json key "physics_rate": 30 (default, the original game), 60 or
 // 120, overridable by LAMBO_PHYSICS_RATE. Other numbers snap to the nearest choice.
 inline constexpr int kPhysicsRates[] = {30, 60, 120};
+// The nearest choice. Each doubles the last, so this is also log2 of the steps in an
+// update.
+constexpr int physics_rate_index(int hertz) {
+    int index = 0;
+    while (index < 2 && hertz >= (kPhysicsRates[index] + kPhysicsRates[index + 1]) / 2) ++index;
+    return index;
+}
 int physics_rate();
 void set_physics_rate(int hertz);
 

@@ -23,8 +23,25 @@ namespace {
 constexpr int kPlayers = 4, kWheels = 4;
 constexpr int kDemoMode = 4, kRaceState = 8;
 constexpr int kGripPercent = 15;
-// Fields of the vehicle record that LamboVehicleRecord leaves unnamed. Layout and
-// evidence: guest/race_records.h.
+// Fragile bridge: byte offsets into one vehicle record (LAMBO_VEHICLE_BASE + index *
+// stride) for fields that LamboVehicleRecord leaves unnamed.
+// - Layout, width and units:
+//     kYawSine, kYawCosine  float32; sine and cosine of the turn per update
+//     kContact              uint16; bits 4 to 7 are wheels 0 to 3 on the ground
+//     kSurface              int16[4]; index into the materials of the track segment
+//     kWheelRate            int16[4]; 14.694 for each unit of road speed per update
+//     kTireGrip             float32[4]; 1 is a new tire
+//     kTravel               int16[4]; -6144 to 6144, the stroke of the suspension
+//     kLoad                 int16[4]; 8192 is a quarter of the car at rest
+// - Byte order: guest big-endian; read only through MEM_W and MEM_H, which undo the
+//   word swizzle of RDRAM. Never cast to a host struct.
+// - Owner and timing: the game thread, in lambo_physics_publish(), after the last
+//   step of the car and before the next car. Readers get a copy under a mutex.
+// - Failure: an index outside the vehicle table or a computer car publishes nothing.
+//   A wrong offset would give wrong telemetry; nothing is written through these.
+// - Evidence: guest/race_records.h, docs/vehicle-physics-source.md.
+// - Replacement: named fields in LamboVehicleRecord, or a sample that guest code
+//   fills through its own Vehicle type.
 constexpr int kYawSine = 0x64, kYawCosine = 0x68, kContact = 0x84, kSurface = 0x86;
 constexpr int kWheelRate = 0xC8, kTireGrip = 0xD0, kTravel = 0xE8, kLoad = 0xF0;
 
@@ -62,8 +79,7 @@ int option(std::uint8_t* rdram, std::uint32_t kind) {
     // The title screen's demo drives human cars and stays the original game.
     if (MEM_H(0, address(LAMBO_GUEST_RACE_MODE_ADDR)) == kDemoMode) return 0;
     if (kind == PHYSICS_STEP_SHIFT) {
-        const int rate = config::physics_rate();
-        return rate >= 120 ? 2 : rate >= 60 ? 1 : 0;
+        return config::physics_rate_index(config::physics_rate());
     }
     switch (kind) {
     case PHYSICS_GRIP:

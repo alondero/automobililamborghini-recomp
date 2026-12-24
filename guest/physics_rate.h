@@ -9,8 +9,20 @@
  * only what a body adds to it is divided here. With one step every helper gives
  * its argument back unchanged, which keeps the original arithmetic.
  *
- * Port memory after the brake history, owned by the game thread. Zero, its value
- * outside func_8002622C, is the original game. docs/physics-rate.md. */
+ * Fragile bridge: four fixed words of port memory, 0x80901450..0x80901460, after
+ * the brake history and before racer storage.
+ * - Layout: 32-bit signed integers in guest (big-endian) byte order. Only guest code
+ *   uses them, through S32_AT; the host answers lambo_physics_option() instead.
+ * - Owner: the game thread. func_8002622C sets them before the steps of one car and
+ *   clears them after, in the race update. Nothing else writes them.
+ * - Timing: valid only inside that call. They are in the race snapshot region, and a
+ *   snapshot is taken between updates, so it always holds zeros.
+ * - Failure: zero is the original game, so a body that is called on its own, or
+ *   without the port's answers, runs one original step. The host answers only the
+ *   shifts 0 to 2; nothing here checks a larger one.
+ * - Evidence: docs/vehicle-source.md for the region, docs/physics-rate.md for use.
+ * - Replacement: arguments of the two bodies, once no hook or caller needs their
+ *   original signature. */
 #define physics_step_shift S32_AT(0x80901450u)  /* log2 of the steps: 0, 1, 2 */
 #define physics_steps_left S32_AT(0x80901454u)  /* after this one, in this update */
 

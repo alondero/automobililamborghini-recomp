@@ -525,9 +525,11 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         port::automatic_pit_stops(), port::set_automatic_pit_stops);
 
     // Physics
+    std::vector<recomp::config::ConfigOptionEnumOption> physics_rates;
+    for (const int hertz : port::kPhysicsRates) physics_rates.emplace_back(uint32_t(hertz), std::to_string(hertz) + " Hz");
     choice(enhancements, "physics_rate", "Physics rate (experimental)",
         "How often the game works out how the cars move. Higher rates change how cars drive and your lap times. 30 Hz is the original game.",
-        {{30u, "30 Hz"}, {60u, "60 Hz"}, {120u, "120 Hz"}}, uint32_t(port::physics_rate()),
+        physics_rates, uint32_t(port::physics_rate()),
         [](uint32_t hertz) { port::set_physics_rate(int(hertz)); });
     choice(enhancements, "handling", "Handling",
         "How your car drives. Computer cars do not change.<br/><br/>"

@@ -119,12 +119,7 @@ static void turn_body(Vehicle *vehicle) {
         return;
     }
     sine = vehicle->tilt_sin;
-    if (physics_step_shift != 0) {
-        f32 step_sine = sine, step_cosine = cosine;
-        turn_for_step(&step_sine, &step_cosine);
-        sine = step_sine;
-        cosine = step_cosine;
-    }
+    turn_for_step(&sine, &cosine);
     normal_x = vehicle->field_20;
     normal_y = vehicle->field_24;
     normal_z = vehicle->field_28;

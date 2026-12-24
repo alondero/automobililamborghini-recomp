@@ -125,14 +125,15 @@ double clamp_shadow_softness(double degrees) {
 }
 
 int snap_physics_rate(int hertz) {
-    return hertz < 45 ? 30 : hertz < 90 ? 60 : 120;
+    return lambo::config::kPhysicsRates[lambo::config::physics_rate_index(hertz)];
 }
 
 // In the order of enum Handling; the words saved in graphics.json.
 constexpr const char* kHandlingNames[] = {"original", "grip", "loose"};
 
 const char* handling_name(lambo::config::Handling value) {
-    return kHandlingNames[static_cast<int>(value)];
+    const auto index = static_cast<std::size_t>(value);
+    return kHandlingNames[index < std::size(kHandlingNames) ? index : 0];
 }
 
 lambo::config::Handling parse_handling(const std::string& name) {

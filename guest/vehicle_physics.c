@@ -131,6 +131,8 @@ static void split_velocity(Vehicle *vehicle) {
     plane_y = plane_y - lift_y;
     plane_z = plane_z - lift_z;
     work = length_squared(plane_x, plane_y, plane_z);
+    /* The threshold is on what a car at rest gains before this test comes again, and a
+     * step gains less. A whole threshold holds a car still on a light throttle. */
     if (REST_SPEED_SQUARED <= per_update_f64(per_update_f64((f64)work))) {
         plane_x = (f32)((f64)plane_x - (f64)plane_x * for_step_f64(DRAG_X));
         plane_y = (f32)((f64)plane_y - (f64)plane_y * for_step_f64(DRAG_Y));
@@ -328,14 +330,19 @@ static void report_wheel(const Vehicle *vehicle, f32 share, f32 spin_amount_now)
 }
 
 /* The tire lets go: remove `grip` of the slip, leaving `work` as the share
- * that remains. A step can let go of less slip than `grip`; no share remains then. */
+ * that remains. A step lets go above slip_to_ask(grip), which is less than `grip`,
+ * so the share counts from there: zero where the tire lets go, as in the original. */
 static void reduce_slide(void) {
     work = for_step(grip) / slide_speed;
     wheel_x = wheel_x - slide_x * work;
     wheel_y = wheel_y - slide_y * work;
     wheel_z = wheel_z - slide_z * work;
-    work = (slide_speed - grip) / slide_speed;
-    if (physics_step_shift != 0 && work < 0.0f) work = 0.0f;
+    if (physics_step_shift == 0) {
+        work = (slide_speed - grip) / slide_speed;
+    } else {
+        const f32 beyond = slide_speed - (f32)slip_to_ask(grip);
+        work = beyond / (beyond + grip);
+    }
 }
 
 static void mark_slide(const Vehicle *vehicle, f64 rumble) {
@@ -547,8 +554,11 @@ static void apply_drive(const Vehicle *vehicle) {
 
 /* Keep the wheel within the upper engine speed of the selected gear.
  *
- * The engine reads the stored wheel rate, which holds the push of a whole update.
- * The result is what a shorter step has yet to add to it, up to the engine limit. */
+ * The engine reads the stored wheel rate once an update. In the original it holds
+ * this wheel's whole push and none of the update's rolling drag. After the last of n
+ * steps, the earlier pushes have reached the car as a mean over four wheels, of
+ * which two are driven, and the earlier drag is gone from it. The result is what is
+ * missing: half of the earlier pushes and that drag, up to the engine limit. */
 static f32 limit_engine(const Vehicle *vehicle) {
     f32 lead = 0.0f;
     rate = (f32)((f64)roll_speed * REAR_RATE + (f64)(spin * 90.0f));
@@ -568,7 +578,8 @@ static f32 limit_engine(const Vehicle *vehicle) {
         }
         roll_speed = (f32)((f64)rate / LIMITED_RATE);
     } else if (physics_step_shift != 0 && 0.0f < work) {
-        lead = (f32)((f64)(drive - for_step(drive)) * REAR_RATE);
+        const f32 missing = (drive + FRONT_ROLLING_DRAG + REAR_ROLLING_DRAG) * 0.5f;
+        lead = (f32)((f64)(missing - for_step(missing)) * REAR_RATE);
         if ((f32)gear_limit / work < rate + lead) lead = (f32)gear_limit / work - rate;
     }
     return lead;
@@ -712,12 +723,7 @@ static void integrate_yaw(Vehicle *vehicle) {
     }
     vehicle->yaw_sin = work_sin;
     vehicle->yaw_cos = work_cos;
-    if (physics_step_shift != 0) {
-        f32 step_sine = work_sin, step_cosine = work_cos;
-        turn_for_step(&step_sine, &step_cosine);
-        work_sin = step_sine;
-        work_cos = step_cosine;
-    }
+    turn_for_step(&work_sin, &work_cos);
     old_facing_x = vehicle->facing_x;
     old_facing_z = vehicle->facing_z;
     tangent_z = old_facing_z * work_cos + old_facing_x * work_sin;
