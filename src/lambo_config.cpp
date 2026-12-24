@@ -70,6 +70,7 @@ std::atomic_int g_race_cars{6};
 std::atomic_bool g_automatic_pit_stops{false};
 std::atomic_bool g_remove_blue_hud_bar{false};
 std::atomic_bool g_car_select_info{false};
+std::atomic_bool g_tire_display{false};
 std::atomic_bool g_slip_rumble{false};
 
 // Per-circuit refinement of the global no_lod. Rationale + JSON key in
@@ -239,6 +240,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"automatic_pit_stops", g_automatic_pit_stops.load()},
         {"remove_blue_hud_bar", g_remove_blue_hud_bar.load()},
         {"car_select_info", g_car_select_info.load()},
+        {"tire_display", g_tire_display.load()},
         {"slip_rumble", g_slip_rumble.load()},
         {"no_lod_circuit", nlohmann::json::array({
             g_no_lod_circuit[0].load(), g_no_lod_circuit[1].load(),
@@ -292,6 +294,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     bool automatic_pit_stops = false;
     bool remove_blue_hud_bar = false;
     bool car_select_info = false;
+    bool tire_display = false;
     bool slip_rumble = false;
     std::array<bool, 6> no_lod_circuit{};
     for (size_t i = 0; i < no_lod_circuit.size(); ++i) {
@@ -318,6 +321,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "automatic_pit_stops", automatic_pit_stops);
     from_or_default(j, "remove_blue_hud_bar", remove_blue_hud_bar);
     from_or_default(j, "car_select_info", car_select_info);
+    from_or_default(j, "tire_display", tire_display);
     from_or_default(j, "slip_rumble", slip_rumble);
     from_or_default(j, "no_lod_circuit", no_lod_circuit);
     from_or_default(j, "fog_scale", fog_scale);
@@ -343,6 +347,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_automatic_pit_stops.store(automatic_pit_stops);
     g_remove_blue_hud_bar.store(remove_blue_hud_bar);
     g_car_select_info.store(car_select_info);
+    g_tire_display.store(tire_display);
     g_slip_rumble.store(slip_rumble);
     for (size_t i = 0; i < no_lod_circuit.size(); ++i) {
         g_no_lod_circuit[i].store(no_lod_circuit[i]);
@@ -745,6 +750,16 @@ void set_car_select_info(bool enabled) {
     g_car_select_info.store(enabled);
     lambo::settings::changed();
     save_graphics_updates({{"car_select_info", enabled}});
+}
+
+bool tire_display() {
+    return g_tire_display.load();
+}
+
+void set_tire_display(bool enabled) {
+    g_tire_display.store(enabled);
+    lambo::settings::changed();
+    save_graphics_updates({{"tire_display", enabled}});
 }
 
 bool slip_rumble() {

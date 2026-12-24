@@ -112,6 +112,7 @@ The port adds these keys:
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
 | car_select_info | false | Show the car's name and stats on the car select screen. Toggle Car details on car select in Enhancements; applies immediately. See [car select info](car-select-info.md). |
+| tire_display | false | Show the condition of each tyre in races with pit stops. Toggle Tyre condition display in Enhancements; applies immediately. See [tyre condition display](tire-display.md). |
 | menu_stick_sensitivity | 1.0 | Shown as a percentage in General's advanced settings. Multiplier on the pre-race menu analog-stick deflection; 1.0 = stock. |
 | no_lod | true | Master switch for port-side removal of some stock distance reductions. |
 | no_lod_circuit | [true,true,true,false,false,false] | Per-circuit expanded visibility-list choices, inactive while no_lod is false. |

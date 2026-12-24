@@ -92,6 +92,9 @@ class ReplacementWiringTests(unittest.TestCase):
         self.assertEqual(declared, set(CALL_EDGES))
         self.assertEqual(set(re.findall(r"\b(lambo_\w+)\(", source)),
                          {"lambo_hud_anchor", "lambo_hud_blue_bar_removed"})
+        # The one port-owned emitter, which asks its own setting before it draws.
+        self.assertEqual(source.count("draw_tire_display();"), 1)
+        self.assertIn("!lambo_get_tire_display()) return;", text("guest/tire_display.c"))
 
     def test_anchor_requests_agree_across_guest_host_and_oracle(self):
         enum = dict((name, int(value)) for name, value in re.findall(

@@ -19,6 +19,7 @@ void lambo_vehicle_observe(uint8_t*, recomp_context*);
 void lambo_ai_maneuver_cap_query(uint8_t*, recomp_context*);
 void lambo_hud_anchor(uint8_t*, recomp_context*);
 void lambo_hud_blue_bar_removed(uint8_t*, recomp_context*);
+void lambo_get_tire_display(uint8_t*, recomp_context*);
 void func_80014D50(uint8_t*, recomp_context*);
 void func_80025834(uint8_t*, recomp_context*);
 void func_8002622C(uint8_t*, recomp_context*);

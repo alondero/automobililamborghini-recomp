@@ -112,8 +112,8 @@ three tables. The guest source reads the relocated tables directly.
 
 The dispatcher used to carry 180 generated hooks and 103 instruction patches:
 103 table relocations and 77 presentation hooks. All are removed from the
-generation inputs. The guest source reaches the host through two manual guest
-calls and nothing else.
+generation inputs. The guest source reaches the host through three manual
+guest calls and nothing else.
 
 ### `lambo_hud_anchor(request)`, `0x8F000050`
 
@@ -154,6 +154,13 @@ asks the host, and turns its own command into `G_SPNOOP` when told to. The
 cursor and neighbouring commands do not move. The host no longer writes that
 command. The setting is read every frame.
 
+### `lambo_get_tire_display()`, `0x8F000140`
+
+Returns 1 in `v0` when the [tyre condition display](tire-display.md) is on.
+Only `draw_tire_display()` asks, once per frame in races with pit stops. The
+dispatcher calls that function after the message timers and before the pause
+menu. With the setting off it writes nothing.
+
 ### Two-digit places
 
 The place text shown in the one-player place sequence is formatted as a
@@ -167,7 +174,8 @@ keep the retail single character.
 ### Other overlays
 
 The car select info card is drawn by a call in the [state dispatcher](game-states-source.md),
-outside this function. No other overlay hooks this function.
+outside this function. The tyre condition display is the only port overlay
+drawn from inside it.
 
 No host input sampling, file I/O, renderer policy or mutable host gameplay
 state is owned by this function.
@@ -225,7 +233,7 @@ ctest --test-dir build -R "lambo_hud_(dispatch_parity|blue_bar|bracket_pairing)"
 python -m unittest tests.test_hud_dispatch_evidence tests.test_hud_blue_bar_rom tests.test_hud_2p_speed_pin
 ~~~
 
-`lambo_hud_blue_bar` checks the o32 ABI of both manual calls.
+`lambo_hud_blue_bar` checks the o32 ABI of all three manual calls.
 
 ### Runtime mods
 

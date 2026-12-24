@@ -30,6 +30,7 @@ enum native_option {
     OPTION_AUTO_PIT_STOPS,
     OPTION_SLIP_RUMBLE,
     OPTION_MENU_STICK,
+    OPTION_TIRE_DISPLAY,
     OPTION_COUNT
 };
 

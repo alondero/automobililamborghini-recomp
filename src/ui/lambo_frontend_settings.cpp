@@ -294,6 +294,7 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
     sync_value(enhancements, "remove_blue_hud_bar", port::remove_blue_hud_bar());
     sync_value(enhancements, "car_select_info", port::car_select_info());
+    sync_value(enhancements, "tire_display", port::tire_display());
     sync_value(enhancements, "draw_distance", draw_distance_choice());
     sync_value(enhancements, "fog_scale", to_percent(port::global_fog_scale()));
     sync_value(enhancements, "camera_distance", to_percent(port::camera_distance_scale()));
@@ -566,6 +567,9 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     boolean(enhancements, "car_select_info", "Car details on car select",
         "Show each car's name, power, top speed and acceleration when choosing a car.",
         port::car_select_info(), port::set_car_select_info);
+    boolean(enhancements, "tire_display", "Tyre condition display",
+        "Show a small car during races with pit stops. Each tyre goes from green to yellow to red as it wears. Red means it is time for a pit stop.",
+        port::tire_display(), port::set_tire_display);
     boolean(enhancements, "remove_blue_hud_bar", "Hide blue HUD bar",
         "Hide the decorative blue strip shown during races.",
         port::remove_blue_hud_bar(), port::set_remove_blue_hud_bar);
@@ -581,7 +585,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Races", {{"race_cars"}, {"automatic_pit_stops"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}}},
         {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}}},
-        {"On screen", {{"car_select_info"}, {"remove_blue_hud_bar"}}},
+        {"On screen", {{"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});
 
