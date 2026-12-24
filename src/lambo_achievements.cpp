@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -206,8 +207,14 @@ bool write_private(const std::filesystem::path& path, const std::string& content
 #else
     const int file = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (file < 0) return false;
-    const bool written = write(file, content.data(), content.size()) == ssize_t(content.size());
-    return close(file) == 0 && written;
+    size_t done = 0;
+    while (done < content.size()) {
+        const ssize_t count = write(file, content.data() + done, content.size() - done);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) break;
+        done += size_t(count);
+    }
+    return close(file) == 0 && done == content.size();
 #endif
 }
 

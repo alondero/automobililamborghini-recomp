@@ -171,7 +171,7 @@ Response perform(const Request& request) {
     api.easy_setopt(handle, opt_protocols, proto_http | proto_https);
     // As WinHTTP does, never let a secure request be redirected to an insecure one.
     api.easy_setopt(handle, opt_redir_protocols,
-                    request.url.starts_with("https:") ? proto_https : proto_http | proto_https);
+                    request.url.starts_with("http:") ? proto_http | proto_https : proto_https);
     api.easy_setopt(handle, opt_followlocation, 1L);
     api.easy_setopt(handle, opt_nosignal, 1L);
     api.easy_setopt(handle, opt_connecttimeout, long(connect_timeout_seconds));
