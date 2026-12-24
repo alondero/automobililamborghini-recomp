@@ -30,6 +30,7 @@
 //    production is complete.
 
 #include "lambo_audio.h"
+#include "lambo_achievement_chime.h"
 #include "lambo_engine_audio.h"
 
 #include "lambo_log.h"
@@ -338,6 +339,7 @@ void submit(const int16_t* pcm, size_t sample_count) {
     }
 
     lambo::engine_audio::mix(swapped.data(), sample_count / 2, desired_rate, generation);
+    lambo::achievements::chime::mix(swapped.data(), sample_count / 2, desired_rate);
 
     // Cheap passthrough: native format + native channels + native rate.
     const bool native_rate  = (uint32_t)obtained.freq == desired_rate;

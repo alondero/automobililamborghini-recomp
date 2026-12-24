@@ -36,6 +36,7 @@ The main configuration and save files are:
 | controls-framework.json | RecompFrontend | Current controller profiles and bindings, and which one-time updates they have had. |
 | gamecontrollerdb.txt | player | Optional [custom SDL controller mappings](controllers.md#custom-controller-mappings) loaded at startup. |
 | controls.json | legacy port import | Read as an import source when the framework profile does not exist. It is not the current writer. |
+| retroachievements.json | port | RetroAchievements user name and sign-in key. Keep it private. See [RetroAchievements](achievements.md#your-account-details). |
 | player.json | port | Player name and player identity. |
 | pedals.json | legacy import | Fills pedal values the Driving page has not stored yet, so previously saved settings survive the merge. It is not the current writer. |
 | driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, auto-accelerate, and the race camera. |
@@ -262,6 +263,7 @@ most useful ones are:
 | `LAMBO_WARP`, `LAMBO_WARP_MODE`, `LAMBO_WARP_DIFFICULTY` | Start a controlled race. |
 | `LAMBO_WARP_REVERSE` | Set a controlled race's direction: 0 forward, 1 reverse. |
 | `LAMBO_RACE_CARS` | Override the next eligible race's total field size (2..16). |
+| `LAMBO_RA_HOST` | Use another RetroAchievements server, such as the [test server](achievements.md#test-without-an-account). |
 | `LAMBO_INPUT_RECORD`, `LAMBO_INPUT_REPLAY` | Record or replay input. |
 | `LAMBO_INPUT_START_STATE`, `LAMBO_INPUT_START_DELAY`, `LAMBO_INPUT_EXIT_ON_END` | Control replay start and exit. |
 | `LAMBO_CAMERA_ORBIT` | Fix the race camera's angles for a capture: `yaw:pitch` in degrees, such as `60:10`. Positive turns right and looks down. Pitch is clamped to -60..60. Anything else is ignored. |

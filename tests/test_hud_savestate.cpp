@@ -79,6 +79,7 @@ extern "C" void lambo_send_task_done(uint32_t queue, uint32_t message, int rdp) 
     reports.push_back(message);
 }
 extern "C" void lambo_replay_state_loaded(void) {}
+extern "C" void lambo_achievements_state_loaded(void) {}
 extern "C" void lambo_mod_state_restored(void) {}
 extern "C" void lambo_track_patch_on_savestate_loaded(uint8_t*) {}
 extern "C" void lambo_wdc_on_savestate_loaded(uint8_t*) {}

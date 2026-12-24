@@ -75,6 +75,9 @@ is experimental and is not supported by release builds.
   name, power, top speed and acceleration. Session-only cheats can reach
   locked vehicles, enable reverse tracks, stop the race countdown, or freeze
   lap timers.
+- **RetroAchievements.** Sign in on the Achievements tab to earn achievements in
+  casual mode. Tested only on Linux with a test server; Windows and the live
+  service are unverified. See the [RetroAchievements guide](docs/achievements.md).
 - **Save and setup options.** Import several Controller Pak formats, use
   portable mode, add custom controller mappings, and control startup with
   command-line options.
@@ -222,6 +225,7 @@ The settings screen includes:
 - controller profiles and player assignment (Controls);
 - pedal bindings and driving assists (Driving);
 - player name;
+- RetroAchievements sign-in and list (Achievements);
 - code mod and texture-pack management (Mods).
 
 Tabs are ordered General, Graphics, Enhancements, Controls, Driving, Cheats,

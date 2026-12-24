@@ -53,6 +53,7 @@
 #include <sys/system_properties.h>
 #endif
 #include "lambo_rt64.h"
+#include "lambo_achievements.h"
 #include "lambo_audio.h"
 #include "lambo_frame_pump.h"
 #include "lambo_config.h"
@@ -192,6 +193,9 @@ extern "C" void lambo_savestate_shutdown(void);
     lambo_rt_flush_lap_summary_at_exit();
     lambo::ui::save_frontend_preferences();
     LAMBO_LOG("probe", "application exit requested; status=success\n");
+    // An unlock earned just before closing is still on its way to the server.
+    if (!lambo::achievements::flush(std::chrono::seconds(5)))
+        LAMBO_LOG_WARN("achievements", "closing with an unlock that was not sent\n");
     // update_gfx_stub runs on librecomp's primary thread, while RT64 invokes the
     // UI render hooks on its presentation thread. Calling ui::shutdown() here
     // races that thread: it clears RT64's unsynchronised hook pointers and tears
@@ -211,9 +215,34 @@ extern "C" void lambo_savestate_shutdown(void);
 // Set by headless::create_render_context (stub_renderer.cpp) so this retrace hook can reach RDRAM.
 extern uint8_t* g_lambo_rdram;
 
+// Scripted runs must not earn achievements for a signed-in player, so they stay off
+// unless LAMBO_RA_HOST names a test server.
+static void start_achievements() {
+    const char* host = std::getenv("LAMBO_RA_HOST");
+    const bool test_server = host != nullptr && host[0] != '\0';
+    if (!lambo::http::available()) {
+        LAMBO_LOG_INFO("achievements", "off: no HTTP support on this system\n");
+        return;
+    }
+    if (!test_server && (!lambo_rt64::enabled() || lambo::replay_runtime::status().configured ||
+                         std::getenv("LAMBO_WARP") != nullptr)) return;
+#if defined(_WIN32)
+    constexpr char system[] = "Windows";
+#else
+    constexpr char system[] = "Linux";
+#endif
+    lambo::achievements::initialize({
+        .session_file = lambo::config::app_config_dir() / "retroachievements.json",
+        .user_agent = std::string("LamborghiniRecomp/" LAMBO_VERSION " (") + system + ")",
+        .host = test_server ? host : "",
+        .transport = lambo::http::perform,
+    });
+}
+
 extern "C" void lambo_thread_trace_dump(int vi); // THROWAWAY diag (mesgqueue.cpp), gated by LAMBO_THREAD_TRACE
 static void vi_cb() {
     lambo::vi::promote_context(g_lambo_rdram);
+    lambo::achievements::vi_frame(g_lambo_rdram, ultramodern::is_game_started());
     const int n = lambo::harness::sample_vi();
     if ((n % 50) == 0) lambo_thread_trace_dump(n); // THROWAWAY: per-thread recv/send snapshot to find the frozen thread
     if (lambo::replay_runtime::should_exit()) {
@@ -444,6 +473,7 @@ static void announce_runtime_ready() {
                 else if (page == "enhancements") lambo::ui::open_enhancements();
                 else if (page == "haptics") lambo::ui::open_haptics();
                 else if (page == "mods") lambo::ui::open_mods();
+                else if (page == "achievements") lambo::ui::open_achievements();
                 // Deliberate scope decision for #249: "player" is kept as a
                 // working alias onto General so existing local workflows do not
                 // break, even though no Player page exists any more. Drop it
@@ -1371,6 +1401,7 @@ static int application_main(int argc, char** argv) {
     lambo::audio::get_callbacks(&cfg.audio_callbacks);
     LAMBO_LOG("probe", "audio: callbacks wired (queue_samples/get_frames_remaining/set_frequency)\n");
 
+    start_achievements();
     LAMBO_LOG("probe", "calling recomp::start\n");
     recomp::start(cfg);
     // Reached only via the watchdog quit path (a boot stall before the VI cap): the VI-cap

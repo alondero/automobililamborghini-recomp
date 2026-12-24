@@ -7,6 +7,10 @@
     "lib/rt64": {
       "upstream": "https://github.com/rt64/rt64",
       "sha": "d9817c68ffd7328cd0af383af124971489366e18"
+    },
+    "lib/rcheevos": {
+      "upstream": "https://github.com/RetroAchievements/rcheevos",
+      "sha": "1433173220a7eaede6a9ed7a18e94117be1821e0"
     }
   }
 }

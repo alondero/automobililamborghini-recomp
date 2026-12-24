@@ -10,6 +10,7 @@
 #include "lambo_startup.h"
 #include "lambo_reset.h"
 #include "lambo_wdc_setup.h"
+#include "lambo_achievements_ui.h"
 #include "lambo_wdc_track.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "composites/ui_mod_menu.h"
@@ -59,6 +60,7 @@ recompui::ModToggleNoticeProvider mod_toggle_notice_provider() {
 
 void create_frontend_mods_tab() {
     using namespace recompui;
+    create_achievements_tab();
     const auto notice_provider = mod_toggle_notice_provider();
 #if defined(__ANDROID__)
     // The native launcher owns Android's ROM picker; the WDC row is desktop-only here.
@@ -149,6 +151,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
 void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* framebuffer) {
     std::lock_guard lock(frontend_mutex());
     tick_wdc_setup();
+    tick_achievements_ui();
     if (lambo::wdc::take_baseline_warning()) {
         recompui::open_notification("World Driver Championship track unavailable",
             "Circuit 1’s data changed before the race. The game loaded the stock circuit.");
@@ -210,6 +213,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
             // route is now an alias onto it rather than a separate destination.
             case Page::Haptics: id = "driving-controls"; break;
             case Page::Mods: id = "mods"; break;
+            case Page::Achievements: id = achievements_tab_id; break;
             default: break;
             }
             recompui::config::set_tab(id);
@@ -223,6 +227,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 void deinitialize() {
     std::lock_guard lock(frontend_mutex());
     shutdown_wdc_setup();
+    shutdown_achievements_ui();
     ready.store(false, std::memory_order_release);
     overlay.publish_context_capture(false);
     deinit_hook();
@@ -333,6 +338,7 @@ void open_graphics() { request(Page::Graphics); }
 void open_enhancements() { request(Page::Enhancements); }
 void open_haptics() { request(Page::Haptics); }
 void open_mods() { request(Page::Mods); }
+void open_achievements() { request(Page::Achievements); }
 void report_mod_load_error(const char* message) {
     std::lock_guard lock(mod_error_mutex);
     mod_error = message;
