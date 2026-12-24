@@ -1415,6 +1415,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     endif()
 endif()
 
+if(TARGET lamborghini_modern AND TARGET rt64)
+    include(cmake/Optimize.cmake)
+    lambo_optimize_targets(lamborghini_modern librecomp ultramodern rt64 plume)
+endif()
+
 # Build every registered host fixture without relying on the game target's
 # dependencies. The ROM-backed fixtures join this target after generation.
 if(BUILD_TESTING)
