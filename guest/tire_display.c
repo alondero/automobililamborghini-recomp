@@ -19,9 +19,11 @@ typedef struct {
 } Box;
 
 #define PANEL_WIDTH 26          /* pixels at full size */
-#define PANEL_COLOR 0x18150fa0u
-#define BODY_COLOR 0xc4ccd8ffu
-#define GLASS_COLOR 0x20283cffu
+/* The video output applies gamma, which lightens colours: 0x06aa14 here is near
+ * 0x28d048 on screen. */
+#define PANEL_COLOR 0x020201b8u
+#define BODY_COLOR 0x97a3b7ffu
+#define GLASS_COLOR 0x04060effu
 
 static const Box panel = {0, 0, 52, 84};
 /* Nose at the top. The gaps beside the body hold the wheels. */
@@ -63,7 +65,7 @@ static u32 mix(u32 from, u32 to, f32 amount) {
 /* Green when new, yellow halfway to the notice, red at the notice, then darker
  * down to the grip that wear cannot go below. */
 static u32 tire_color(f32 share, f32 floor) {
-    const u32 good = 0x28d048ffu, used = 0xffe020ffu, worn = 0xff2818ffu, finished = 0x780808ffu;
+    const u32 good = 0x06aa14ffu, used = 0xffc404ffu, worn = 0xff0602ffu, finished = 0x380000ffu;
     const f32 middle = (1.0f + NOTICE_SHARE) * 0.5f;
     if (share >= 1.0f) return good;
     if (share >= middle) return mix(used, good, (share - middle) / (1.0f - middle));

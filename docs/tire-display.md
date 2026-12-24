@@ -1,7 +1,7 @@
 # Tyre condition display
 
-Status: **Implemented**, off by default. Tested without a ROM. It has not been
-seen in the running game yet; see [Limits](#limits).
+Status: **Implemented**, off by default. Checked in the running USA game on
+Linux; see [Game check](#game-check) and [Limits](#limits).
 
 ## For players
 
@@ -48,8 +48,9 @@ commands and nothing else in guest memory.
   (`0x8008930C`), the grip that wear cannot go below.
 - Wheels 0 and 1 are the front axle. The left or right side of each wheel is
   read from the sign of `wheel_offset_x` (`0x80089110`). The car faces its own
-  +Z, and +X is its left. That direction was derived from the minimap and
-  steering code, not from a picture.
+  +Z, and +X is its left. In the USA ROM wheels 0 and 3 are on the left.
+- The video output applies gamma, so the drawn colours are darker than the ones
+  on screen.
 - One player and stacked two-player use the existing right-edge pin, so the
   display follows the HUD in widescreen.
 - A frame whose display list is nearly full skips the display.
@@ -69,9 +70,22 @@ ctest --test-dir build -R "lambo_(tire_display|live_config|native_options|hud_bl
 The [dispatcher parity harness](hud-dispatch-source.md#verification) keeps the
 setting off, which checks that the original frame is unchanged.
 
+## Game check
+
+On 2026-12-24 a Linux build ran the USA ROM with RT64 on a software Vulkan
+driver. Screenshots showed the display in the right place in:
+
+- a single race at 16:9 and 4:3, and a championship race at 16:9;
+- two players, one above the other and side by side, at 16:9;
+- the pause menu.
+
+A race with the steering held left wore the right tyres more than the left
+ones, as it should. For the worn colours the grip values were written into
+guest memory, because natural wear takes many laps. The side-by-side layout was
+also chosen by writing its flag.
+
 ## Limits
 
-- No race has been run with the display on. The position, the pin in widescreen
-  and the RT64 result still need a look in the game.
-- The left and right sides need a check in the game: drive in circles one way
-  and see that the outer tyres wear.
+- No full race was driven down to the worn-tyre notice with the display on.
+- The pit view and the finish are covered by the test, not by a screenshot.
+- No hardware graphics driver, Android device or 21:9 window was checked.

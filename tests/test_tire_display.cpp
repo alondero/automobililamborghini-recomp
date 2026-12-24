@@ -19,8 +19,8 @@ namespace {
 constexpr uint32_t kCursor = 0x800a39ccu, kTask = 0x800a2bfcu, kTaskBase = 0x800bf240u;
 constexpr uint32_t kList = kTaskBase + 0x1c0u, kListEnd = kTaskBase + 0x79c0u;
 constexpr uint32_t kRacers = 0x80902000u, kVehicles = 0x80910000u, kChannelVehicles = 0x80901100u;
-constexpr uint32_t kPanel = 0x18150fa0u, kGood = 0x28d048ffu, kUsed = 0xffe020ffu, kWorn = 0xff2818ffu,
-                   kFinished = 0x780808ffu;
+constexpr uint32_t kPanel = 0x020201b8u, kGood = 0x06aa14ffu, kUsed = 0xffc404ffu, kWorn = 0xff0602ffu,
+                   kFinished = 0x380000ffu;
 constexpr uint32_t kPinRight = 0xee000000u, kPinReset = 0xef000000u;
 bool enabled = false;
 
@@ -69,7 +69,7 @@ std::vector<uint8_t> make_memory(const Scene& s) {
         }
     floating(rdram, 0x8008930cu, 0.75f);
     floating(rdram, 0x80089310u, 0.45f);
-    for (uint32_t w = 0; w < 4; ++w) floating(rdram, 0x80089110u + w * 4, (w & 1 ? -80.0f : 80.0f) * s.side);
+    for (uint32_t w = 0; w < 4; ++w) floating(rdram, 0x80089110u + w * 4, (w == 1 || w == 2 ? -85.0f : 85.0f) * s.side);  // ROM values
     for (uint32_t channel = 1; channel <= 4; ++channel) {
         const uint32_t vehicle = 10 - channel, p = (channel - 1) & 1;
         half(rdram, kChannelVehicles + channel * 2, static_cast<int>(vehicle));
@@ -222,7 +222,7 @@ int main() {
         const Rect panel = panels(rects)[0], *tire = &rects[rects.size() - 4];
         const float middle = (panel.left + panel.right) / 2;
         for (int w = 0; w < 4; ++w) {
-            const bool left = ((w & 1) == 0) == (side > 0);
+            const bool left = (w == 0 || w == 3) == (side > 0);
             require(left ? tire[w].right < middle : tire[w].left > middle, "wheel side");
             require(tire[w].left >= panel.left && tire[w].right <= panel.right, "tire inside the panel");
         }
