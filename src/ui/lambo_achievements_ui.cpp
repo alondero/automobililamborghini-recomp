@@ -39,10 +39,10 @@ constexpr auto badge_wait = std::chrono::seconds(3);
 // ---- Badges ----
 
 enum class BadgeState { Waiting, Ready, Failed };
+std::set<std::string> queued;  // Badges this frontend's renderer already has.
 
 // Fills `src` once the picture can be drawn. The renderer accepts each name only once.
 BadgeState badge_source(const std::string& url, std::string& src) {
-    static std::set<std::string> queued;
     if (url.empty()) return BadgeState::Failed;
     src = "?/retroachievements/" + url;
     if (queued.contains(url)) return BadgeState::Ready;
@@ -482,7 +482,10 @@ void tick_achievements_ui() {
 }
 
 // The frontend is about to destroy every context, including the card's.
-void shutdown_achievements_ui() { toast_card() = {}; }
+void shutdown_achievements_ui() {
+    toast_card() = {};
+    queued.clear();
+}
 
 #else
 void create_achievements_tab() {}

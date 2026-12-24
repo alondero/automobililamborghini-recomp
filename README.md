@@ -76,7 +76,8 @@ is experimental and is not supported by release builds.
   locked vehicles, enable reverse tracks, stop the race countdown, or freeze
   lap timers.
 - **RetroAchievements.** Sign in on the Achievements tab to earn achievements in
-  casual mode. See the [RetroAchievements guide](docs/achievements.md).
+  casual mode. Tested only on Linux with a test server; Windows and the live
+  service are unverified. See the [RetroAchievements guide](docs/achievements.md).
 - **Save and setup options.** Import several Controller Pak formats, use
   portable mode, add custom controller mappings, and control startup with
   command-line options.

@@ -14,6 +14,11 @@
 #include <unordered_map>
 #include <utility>
 
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 #include "json/json.hpp"
 #include "lambo_file.h"
 #include "lambo_log.h"
@@ -189,6 +194,23 @@ Session load_session(const std::filesystem::path& path) {
     return session.user.empty() || session.token.empty() ? Session{} : session;
 }
 
+// The token signs in as the player. Nobody else may read the file at any moment, so
+// it is created private instead of being restricted afterwards. On Windows the
+// profile folder's own permissions do this.
+bool write_private(const std::filesystem::path& path, const std::string& content) {
+#if defined(_WIN32)
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << content;
+    file.close();
+    return bool(file);
+#else
+    const int file = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (file < 0) return false;
+    const bool written = write(file, content.data(), content.size()) == ssize_t(content.size());
+    return close(file) == 0 && written;
+#endif
+}
+
 void save_session(const std::filesystem::path& path, const Session& session) {
     std::error_code error;
     std::filesystem::create_directories(path.parent_path(), error);
@@ -196,15 +218,9 @@ void save_session(const std::filesystem::path& path, const Session& session) {
     temporary += ".tmp";
     std::filesystem::remove(temporary, error);
     std::string problem;
-    {
-        std::ofstream file(temporary, std::ios::trunc);
-        // The token signs in as the player, so restrict the file before writing it.
-        std::filesystem::permissions(temporary, std::filesystem::perms::owner_read |
-            std::filesystem::perms::owner_write, error);
-        file << nlohmann::json{{"username", session.user}, {"token", session.token}}.dump(2) << '\n';
-        file.close();
-        if (!file) problem = "could not write the file";
-    }
+    const std::string content =
+        nlohmann::json{{"username", session.user}, {"token", session.token}}.dump(2) + '\n';
+    if (!write_private(temporary, content)) problem = "could not write the file";
     if (problem.empty() && lambo::file::atomic_replace(temporary, path, problem)) return;
     std::filesystem::remove(temporary, error);
     LAMBO_LOG_WARN("achievements", "sign-in was not saved: %s\n", problem.c_str());
@@ -334,18 +350,15 @@ void on_game_loaded(int result, const char* message, rc_client_t* client, void* 
     const rc_client_game_t* game = rc_client_get_game_info(client);
     refresh_achievements(true);
     s.offline_announced = false;
-    if (snapshot().achievements.empty()) {
-        set_status(Status::NoSet, "RetroAchievements has no achievements for this game yet.");
-        return;
-    }
     size_t total = 0, unlocked = 0;
     change_view([&](Snapshot& view) {
-        view.status = Status::Ready;
-        view.message.clear();
-        view.game = game ? text(game->title) : "";
         total = view.achievements.size();
+        view.status = total ? Status::Ready : Status::NoSet;
+        view.message = total ? "" : "RetroAchievements has no achievements for this game yet.";
+        view.game = game ? text(game->title) : "";
         unlocked = std::count_if(view.achievements.begin(), view.achievements.end(), [](const auto& a) { return a.unlocked; });
     });
+    if (total == 0) return;
     LAMBO_LOG_INFO("achievements", "game %u loaded, %zu of %zu unlocked, casual mode\n",
                    game ? game->id : 0, unlocked, total);
     push_toast({"RetroAchievements", "Signed in as " + s.session.user,
@@ -470,6 +483,7 @@ bool earned_toast_waiting() {
 
 std::optional<std::vector<char>> badge(const std::string& url) {
     State& s = state();
+    if (!s.options.transport) return std::vector<char>{};
     std::lock_guard lock(s.badge_mutex);
     const auto [it, first] = s.badges.try_emplace(url);
     if (first) {

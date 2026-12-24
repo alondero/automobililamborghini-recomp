@@ -109,7 +109,7 @@ enum Option : int {
     opt_httpheader = 10023, opt_writefunction = 20011, opt_followlocation = 52, opt_postfieldsize = 60,
     opt_timeout = 13, opt_connecttimeout = 78, opt_nosignal = 99, opt_protocols = 181, opt_redir_protocols = 182,
 };
-constexpr long proto_http_https = 1 | 2;
+constexpr long proto_http = 1, proto_https = 2;
 constexpr long global_default = 3;
 constexpr int info_response_code = 0x200000 + 2;
 
@@ -168,8 +168,10 @@ Response perform(const Request& request) {
     void* headers = nullptr;
     api.easy_setopt(handle, opt_url, request.url.c_str());
     api.easy_setopt(handle, opt_useragent, request.user_agent.c_str());
-    api.easy_setopt(handle, opt_protocols, proto_http_https);
-    api.easy_setopt(handle, opt_redir_protocols, proto_http_https);
+    api.easy_setopt(handle, opt_protocols, proto_http | proto_https);
+    // As WinHTTP does, never let a secure request be redirected to an insecure one.
+    api.easy_setopt(handle, opt_redir_protocols,
+                    request.url.starts_with("https:") ? proto_https : proto_http | proto_https);
     api.easy_setopt(handle, opt_followlocation, 1L);
     api.easy_setopt(handle, opt_nosignal, 1L);
     api.easy_setopt(handle, opt_connecttimeout, long(connect_timeout_seconds));

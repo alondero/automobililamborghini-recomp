@@ -11,6 +11,9 @@
 #include <iterator>
 #include <mutex>
 #include <thread>
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 
 namespace ra = lambo::achievements;
 namespace http = lambo::http;
@@ -93,6 +96,9 @@ bool chime_is_playing() {
 
 int main(int argc, char** argv) {
     require(argc == 2, "usage: lambo_achievements_tests <empty folder>");
+#if !defined(_WIN32)
+    umask(0);  // The token file must be private without help from the umask.
+#endif
     const std::filesystem::path profile = argv[1];
     std::filesystem::remove_all(profile);
     const auto session_file = profile / "retroachievements.json";

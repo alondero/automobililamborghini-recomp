@@ -786,27 +786,29 @@ endif()
 
 # RetroAchievements' client library. It has no build files of its own. Left out:
 # ROM hashing (the port's one ROM has a known hash), libretro and the Windows-only
-# RAIntegration toolkit.
-file(GLOB RCHEEVOS_SOURCES CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/lib/rcheevos/src/rapi/*.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/lib/rcheevos/src/rcheevos/*.c)
-if(NOT RCHEEVOS_SOURCES)
-    message(FATAL_ERROR "lib/rcheevos is empty. Run: git submodule update --init --recursive")
-endif()
-add_library(rcheevos STATIC ${RCHEEVOS_SOURCES}
-    lib/rcheevos/src/rc_client.c lib/rcheevos/src/rc_compat.c lib/rcheevos/src/rc_util.c
-    lib/rcheevos/src/rc_version.c lib/rcheevos/src/rhash/md5.c)
-target_include_directories(rcheevos PUBLIC lib/rcheevos/include PRIVATE lib/rcheevos/src)
-target_compile_definitions(rcheevos PRIVATE RC_DISABLE_LUA)
-target_link_libraries(rcheevos PUBLIC Threads::Threads)
+# RAIntegration toolkit. Android has no HTTP transport for it yet and uses stubs.
+if(NOT ANDROID)
+    file(GLOB RCHEEVOS_SOURCES CONFIGURE_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/rcheevos/src/rapi/*.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/rcheevos/src/rcheevos/*.c)
+    if(NOT RCHEEVOS_SOURCES)
+        message(FATAL_ERROR "lib/rcheevos is empty. Run: git submodule update --init --recursive")
+    endif()
+    add_library(rcheevos STATIC ${RCHEEVOS_SOURCES}
+        lib/rcheevos/src/rc_client.c lib/rcheevos/src/rc_compat.c lib/rcheevos/src/rc_util.c
+        lib/rcheevos/src/rc_version.c lib/rcheevos/src/rhash/md5.c)
+    target_include_directories(rcheevos PUBLIC lib/rcheevos/include PRIVATE lib/rcheevos/src)
+    target_compile_definitions(rcheevos PRIVATE RC_DISABLE_LUA)
+    target_link_libraries(rcheevos PUBLIC Threads::Threads)
 
-if(BUILD_TESTING)
-    add_executable(lambo_achievements_tests tests/test_achievements.cpp
-        src/lambo_achievements.cpp src/lambo_achievement_chime.cpp src/lambo_file.cpp src/lambo_log.cpp)
-    target_include_directories(lambo_achievements_tests PRIVATE src ${N64MR}/thirdparty)
-    target_link_libraries(lambo_achievements_tests PRIVATE rcheevos Threads::Threads)
-    add_test(NAME lambo_achievements COMMAND lambo_achievements_tests
-        "${CMAKE_CURRENT_BINARY_DIR}/achievements-test-profile")
+    if(BUILD_TESTING)
+        add_executable(lambo_achievements_tests tests/test_achievements.cpp
+            src/lambo_achievements.cpp src/lambo_achievement_chime.cpp src/lambo_file.cpp src/lambo_log.cpp)
+        target_include_directories(lambo_achievements_tests PRIVATE src ${N64MR}/thirdparty)
+        target_link_libraries(lambo_achievements_tests PRIVATE rcheevos Threads::Threads)
+        add_test(NAME lambo_achievements COMMAND lambo_achievements_tests
+            "${CMAKE_CURRENT_BINARY_DIR}/achievements-test-profile")
+    endif()
 endif()
 
 # RecompFrontend owns RmlUi, its SDL backend, fonts and SVG support.
@@ -1060,10 +1062,6 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_audio.cpp    # SDL2 push-audio sink for the AI buffer
         src/lambo_engine_audio.cpp
         src/lambo_engine_audio_runtime.cpp
-        src/lambo_achievements.cpp       # RetroAchievements session; see docs/achievements.md
-        src/lambo_achievements_runtime.cpp
-        src/lambo_achievement_chime.cpp
-        src/lambo_http.cpp
         src/lambo_audio_override.cpp # audio status getter override
         src/lambo_config.cpp   # persistent graphics.json -> GraphicsConfig
         src/lambo_player_name.cpp # remember player one's confirmed name for later name-entry screens
@@ -1228,12 +1226,19 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_link_libraries(lamborghini_modern PRIVATE
         librecomp
         ultramodern
-        rcheevos
-        ${CMAKE_DL_LIBS}
         Threads::Threads
     )
-    if(WIN32)
-        target_link_libraries(lamborghini_modern PRIVATE winhttp)
+    # RetroAchievements; see docs/achievements.md.
+    if(ANDROID)
+        target_sources(lamborghini_modern PRIVATE src/lambo_achievements_stub.cpp)
+    else()
+        target_sources(lamborghini_modern PRIVATE
+            src/lambo_achievements.cpp src/lambo_achievements_runtime.cpp
+            src/lambo_achievement_chime.cpp src/lambo_http.cpp)
+        target_link_libraries(lamborghini_modern PRIVATE rcheevos ${CMAKE_DL_LIBS})
+        if(WIN32)
+            target_link_libraries(lamborghini_modern PRIVATE winhttp)
+        endif()
     endif()
     if(TARGET RecompiledFuncs)
         target_link_libraries(lamborghini_modern PRIVATE RecompiledFuncs GuestPatches)

@@ -33,7 +33,7 @@ hardcore mode from recompiled games. Leaderboards need hardcore mode, so there a
 connection drops while you play, the game keeps trying to send what you earned. Keep it
 open until it says **Connected again**. If you close it first, that achievement is lost.
 
-Achievements work on Windows and Linux. On Linux the game needs the `libcurl` library,
+Achievements are for Windows and Linux. The Windows version has not been tested yet. On Linux the game needs the `libcurl` library,
 which most systems have. Android does not have achievements yet.
 
 ## Your account details
@@ -64,6 +64,7 @@ Nothing is sent before you sign in.
 | `lib/rcheevos` | RetroAchievements' own library. It evaluates conditions and forms requests. |
 | `src/lambo_achievements.cpp` | The session: account, list, unlocks, reconnection. |
 | `src/lambo_achievements_runtime.cpp` | Decides whether the running game counts. |
+| `src/lambo_achievements_stub.cpp` | Replaces these files on Android, which does not build `rcheevos`. |
 | `src/lambo_http.cpp` | HTTP through WinHTTP, or `libcurl` loaded at run time. |
 | `src/lambo_achievement_chime.cpp` | The sound, synthesized in the audio sink. |
 | `src/ui/lambo_achievements_ui.cpp` | The settings tab and the card. |
