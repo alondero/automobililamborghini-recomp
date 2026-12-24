@@ -1,0 +1,253 @@
+// Drives one car through the engine, physics, movement and wall bodies at 30, 60 and
+// 120 steps a second, on a flat plane with one straight wall. The parity tests prove
+// that one step is the original game; this test proves that more steps stay close to
+// it, and that the opt-in tuning reaches human cars only. docs/physics-rate.md.
+#include "race_core_parity.h"
+#include "../guest/physics_options.h"
+#include <map>
+using namespace parity;
+
+// The harness has no oracle here.
+extern "C" {
+const unsigned int reference_branches[1] = {};
+const int reference_branch_count = 0;
+const char* const reference_body_names[1] = {};
+const unsigned int reference_body_ranges[1][2] = {};
+const int reference_body_count = 0;
+void func_8002622C(uint8_t*, recomp_context*);
+}
+
+static int failures;
+static void expect(bool condition, const std::string& message) {
+    if (!condition) { std::cerr << "FAIL: " << message << '\n'; ++failures; }
+}
+static void expect_close(double value, double original, double share, double slack, const std::string& what) {
+    if (std::fabs(value - original) > std::fabs(original) * share + slack)
+        expect(false, what + ": " + std::to_string(value) + ", original " + std::to_string(original));
+}
+
+static std::map<int, int> options;
+static int steps, publications, wall_reports;
+static float wall_away;
+static std::array<float, 4> slips;
+static bool wall_present;
+constexpr float kWallX = 3000.0f;   // the track is where x is smaller
+constexpr uint32_t kTriangle = 0x80271000u, kSegments = 0x80272000u;
+constexpr uint32_t kCar = 7;
+
+extern "C" {
+void lambo_physics_option(uint8_t*, recomp_context* ctx) { ctx->r2 = options[static_cast<int>(ctx->r4)]; }
+void lambo_physics_wheel(uint8_t*, recomp_context* ctx) { std::memcpy(&slips.at(low(ctx->r4)), &ctx->r5, 4); }
+void lambo_physics_wall(uint8_t*, recomp_context* ctx) {
+    ++wall_reports;
+    float away;
+    std::memcpy(&away, &ctx->r5, 4);
+    wall_away = std::min(wall_away, away);
+}
+void lambo_physics_publish(uint8_t*, recomp_context* ctx) { expect(low(ctx->r4) == kCar, "published car"); ++publications; }
+
+void func_80075720(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::sqrt(ctx->f12.fl); }
+void func_80075730(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::sin(ctx->f12.fl); }
+void func_800758F0(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::cos(ctx->f12.fl); }
+void func_80014100(uint8_t*, recomp_context* ctx) { ++steps; ctx->r2 = 0; }
+void func_80014390(uint8_t* rdram, recomp_context*) {
+    floating(rdram, 0x80098890u, 0.0f);
+    word(rdram, 0x800ce684u, kTriangle);
+    half(rdram, 0x800986a4u, 0);
+}
+void func_8005A7B0(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = wall_present && get_float(rdram, 0x8009884cu) >= kWallX;
+    if (!ctx->r2) return;
+    floating(rdram, 0x800988e4u, kWallX);
+    floating(rdram, 0x80098cd0u, get_float(rdram, 0x800988d8u));
+    floating(rdram, 0x800a2bbcu, 0.0f);
+    floating(rdram, 0x800a2bc4u, -1.0f);
+}
+void func_80010ED4(uint8_t*, recomp_context* ctx) { ctx->f0.fl = 0.0f; }
+void func_800139DC(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+void func_80014D50(uint8_t*, recomp_context*) {}
+void func_80025834(uint8_t*, recomp_context*) {}
+void func_80066F84(uint8_t*, recomp_context*) {}
+void func_800671F8(uint8_t*, recomp_context*) {}
+void func_80067328(uint8_t*, recomp_context*) {}
+}
+
+struct Input { int throttle = 0; float brake = 0; int steering = 0; };
+
+// One update of the driver's inputs and the whole car.
+struct Car {
+    std::vector<uint8_t> memory;
+    uint8_t* rdram;
+    int throttle = 0, steering = 0;
+    static constexpr uint32_t v = kVehicles + kCar * kVehicleStride;
+
+    Car(const std::vector<uint8_t>& base, int shift, int channel = 1) : memory(base), rdram(memory.data()) {
+        options = {{PHYSICS_STEP_SHIFT, shift}};
+        steps = publications = wall_reports = 0;
+        wall_away = 0;
+        slips = {};
+        wall_present = false;
+        half(rdram, 0x800ce6a4u, 1);            // players
+        half(rdram, 0x800ce6aau, channel);
+        half(rdram, 0x80098398u, kCar);
+        half(rdram, 0x800ce6b4u, 2);            // race mode
+        word(rdram, 0x800bf1d0u, kSegments);
+        half(rdram, kBodyMap + channel * 2, kCar);
+        half(rdram, v + 0x0e, channel);
+        half(rdram, v + 0x10, 0x38);            // orientation from the sine and cosine pairs
+        for (uint32_t cosine : {0x24u, 0x3cu, 0x44u, 0x4cu, 0x60u, 0x68u}) floating(rdram, v + cosine, 1.0f);
+        for (uint32_t wheel = 0; wheel < 4; ++wheel) floating(rdram, v + 0xd0 + wheel * 4, 1.0f);
+        half(rdram, v + 0x84, 0xff);
+        floating(rdram, v + 0x18, 10.0f);
+        const uint32_t r = racer(static_cast<uint32_t>(channel));
+        floating(rdram, r + 0x4c, 1.0f);
+        floating(rdram, r + 0x58, 100.0f);
+        run({}, 60);
+    }
+    void run(Input input, int updates) {
+        for (int i = 0; i < updates; ++i) {
+            // The game ramps the throttle, and the steering, over several updates.
+            steering = std::min(steering + 2, input.steering);
+            throttle = std::min(throttle + 10, input.throttle);
+            half(rdram, v + 0xaa, throttle);
+            floating(rdram, v + 0xa0, input.brake);
+            half(rdram, v + 0xac, input.brake > 0);
+            half(rdram, v + 0xb2, steering);
+            recomp_context ctx{};
+            ctx.r29 = address(kGuestStack);
+            ctx.f_odd = &ctx.f0.u32h;
+            func_8002622C(rdram, &ctx);
+            for (uint32_t port_word = 0x80901450u; port_word < 0x80901460u; port_word += 4)
+                expect(get_word(rdram, port_word) == 0, "a physics setting outlived its car");
+        }
+    }
+    float real(uint32_t offset) { return get_float(rdram, v + offset); }
+    int speed() { return get_word(rdram, v + 0x90); }
+    float pace() { return std::hypot(real(0x6c), real(0x74)); }
+    double drift() {
+        return std::fabs(std::remainder(heading() - std::atan2(real(0x6c), real(0x74)), 6.283185307));
+    }
+    float heading() { return std::atan2(real(0x40), real(0x44)); }
+    void push(float vx, float vz) { floating(rdram, v + 0x6c, vx); floating(rdram, v + 0x74, vz); }
+};
+
+struct Drive {
+    double launch, gear, distance, coasted, braked, turn, limit_turn, limit_speed, limit_drift, slide_drift, fall, rest, wall_speed, wall_push;
+};
+
+static Drive drive(const std::vector<uint8_t>& base, int shift) {
+    Drive d{};
+    Car car(base, shift);
+    d.rest = car.real(0x18);
+    steps = publications = 0;
+    car.run({100}, 180);
+    std::cout << (30 << shift) << " Hz: ";
+    expect(steps == 180 << shift, "steps in an update");
+    expect(publications == 180, "one telemetry sample for each update");
+    d.launch = car.pace();
+    d.gear = get_half(car.rdram, Car::v + 0xa8);
+    d.distance = car.real(0x1c);
+    std::vector<uint8_t> fast = car.memory;
+    const auto restart = [&] { car.memory = fast; car.rdram = car.memory.data(); car.steering = 0; car.throttle = 100; };
+    car.run({}, 90);
+    d.coasted = car.pace();
+    restart();
+    car.run({0, 16.0f}, 90);
+    expect(car.speed() == 0, "full brakes stop the car");
+    d.braked = car.real(0x1c) - d.distance;
+    // A turn that the tires hold, and one that they do not.
+    restart();
+    car.run({60, 0, 1}, 45);
+    d.turn = car.heading();
+    expect(slips[0] == 0.0f && slips[2] == 0.0f, "no slip in a gentle turn");
+    // At the limit of the tires a wrong share of slip or load makes the car spin at a
+    // higher rate where the original holds; it takes a second of cornering to show.
+    restart();
+    car.run({60, 0, 8}, 30);
+    d.limit_turn = car.heading();
+    d.limit_speed = car.pace();
+    d.limit_drift = car.drift();
+    restart();
+    car.run({60, 0, 12}, 30);
+    d.slide_drift = car.drift();
+    expect(*std::max_element(slips.begin(), slips.end()) > 0.0f, "slip in a hard turn");
+    // A fall from a height.
+    restart();
+    floating(car.rdram, Car::v + 0x18, 400.0f);
+    int updates = 0;
+    while (car.real(0x18) > 60.0f && updates < 100) car.run({}, 1), ++updates;
+    d.fall = updates;
+    // Into the wall at a shallow angle.
+    restart();
+    floating(car.rdram, Car::v + 0x40, 0.2f);
+    floating(car.rdram, Car::v + 0x44, std::sqrt(0.96f));
+    const float pace = car.pace();
+    car.push(0.2f * pace, 0.98f * pace);
+    floating(car.rdram, Car::v + 0x14, kWallX - 600.0f);
+    wall_present = true;
+    car.run({60}, 40);
+    expect(wall_reports > 0, "the car reaches the wall");
+    expect(car.real(0x14) < kWallX, "the car stays on its side of the wall");
+    d.wall_speed = car.pace();
+    d.wall_push = -wall_away;
+    std::cout << "launch " << d.launch << " distance " << d.distance << " coast " << d.coasted << " brake " << d.braked
+              << " gentle " << d.turn << " limit " << d.limit_turn << " " << d.limit_speed << " " << d.limit_drift << " slide " << d.slide_drift << " fall " << d.fall << " wall " << d.wall_speed
+              << " push " << d.wall_push << '\n';
+    return d;
+}
+
+int main(int argc, char** argv) {
+    const auto base = base_image(read_rom(argc, argv));
+    const Drive original = drive(base, 0);
+    expect(original.launch > 100 && original.gear >= 3, "the original car accelerates");
+    for (int shift = 1; shift <= 2; ++shift) {
+        const Drive d = drive(base, shift);
+        const std::string rate = " at " + std::to_string(30 << shift) + " Hz";
+        expect_close(d.rest, original.rest, 0, 1, "ride height" + rate);
+        expect_close(d.launch, original.launch, 0.02, 0, "speed after 6 s" + rate);
+        expect_close(d.gear, original.gear, 0, 0, "gear after 6 s" + rate);
+        expect_close(d.distance, original.distance, 0.02, 0, "distance after 6 s" + rate);
+        expect_close(d.coasted, original.coasted, 0.02, 0, "speed after coasting" + rate);
+        // Weight reaches the front axle one step after the brakes, not one update.
+        expect_close(d.braked, original.braked, 0.12, 0, "stopping distance" + rate);
+        expect_close(d.turn, original.turn, 0.03, 0, "gentle turn" + rate);
+        expect_close(d.limit_turn, original.limit_turn, 0.03, 0, "turn at the limit" + rate);
+        expect_close(d.limit_speed, original.limit_speed, 0.03, 0, "speed at the limit" + rate);
+        expect_close(d.limit_drift, original.limit_drift, 0, 0.04, "drift at the limit" + rate);
+        expect_close(d.slide_drift, original.slide_drift, 0, 0.1, "drift in a slide" + rate);
+        expect_close(d.fall, original.fall, 0, 1, "updates to land" + rate);
+        expect_close(d.wall_speed, original.wall_speed, 0.1, 0, "speed after the wall" + rate);
+        expect_close(d.wall_push, original.wall_push, 0.1, 1, "speed into the wall" + rate);
+    }
+
+    // Tuning, with the original's one step.
+    const auto hard_turn = [&](std::map<int, int> tuning, int channel, bool wall) {
+        Car car(base, 0, channel);
+        for (const auto& [option, value] : tuning) options[option] = value;
+        car.run({100}, 180);
+        if (wall) {
+            floating(car.rdram, Car::v + 0x40, 0.6f);
+            floating(car.rdram, Car::v + 0x44, 0.8f);
+            const float pace = car.pace();
+            car.push(0.6f * pace, 0.8f * pace);
+            floating(car.rdram, Car::v + 0x14, kWallX - 600.0f);
+            wall_present = true;
+            car.run({60}, 40);
+            return double(car.pace());
+        }
+        car.run({60, 0, 12}, 20);
+        return std::fabs(std::atan2(double(car.real(0x6c)), double(car.real(0x74))));     // course
+    };
+    const double plain = hard_turn({}, 1, false), scrape = hard_turn({}, 1, true);
+    expect(hard_turn({{PHYSICS_GRIP, 15}}, 1, false) > plain * 1.03, "more grip turns tighter");
+    expect(hard_turn({{PHYSICS_GRIP, -15}}, 1, false) < plain * 0.97, "a loose car turns wider");
+    expect(hard_turn({{PHYSICS_GLANCING_WALLS, 1}}, 1, true) > scrape * 1.02, "softer walls keep more speed");
+    std::cout << "tuning: turn " << plain << " grip " << hard_turn({{PHYSICS_GRIP, 15}}, 1, false) << " wall " << scrape
+              << " soft " << hard_turn({{PHYSICS_GLANCING_WALLS, 1}}, 1, true) << '\n';
+    const std::map<int, int> all = {{PHYSICS_GRIP, 15}, {PHYSICS_GLANCING_WALLS, 1}};
+    expect(hard_turn(all, 5, false) == hard_turn({}, 5, false), "tuning must not reach computer cars");
+    expect(hard_turn(all, 5, true) == hard_turn({}, 5, true), "softer walls must not reach computer cars");
+
+    if (!failures) std::cout << "PASS physics rates and tuning\n";
+    return failures != 0;
+}

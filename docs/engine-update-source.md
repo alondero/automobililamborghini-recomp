@@ -31,7 +31,9 @@ not shift up while the driven wheels spin faster than the car.
 
 ## Port features in this function
 
-The function needs no host call. Its 105 hooks were all references to relocated
+The original behavior needs no host call. The function asks the port for the
+[physics rate and handling](physics-rate.md), repeats the tires and movement that
+often, and publishes the [telemetry](physics-telemetry.md). Its 105 hooks were all references to relocated
 race tables.
 
 - [Engine audio](engine-audio.md) recognises the player's engine update by its

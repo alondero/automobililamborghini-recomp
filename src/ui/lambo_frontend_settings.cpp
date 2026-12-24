@@ -292,6 +292,9 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
+    sync_value(enhancements, "physics_rate", uint32_t(port::physics_rate()));
+    sync_value(enhancements, "handling", uint32_t(port::handling()));
+    sync_value(enhancements, "glancing_walls", port::glancing_walls());
     sync_value(enhancements, "remove_blue_hud_bar", port::remove_blue_hud_bar());
     sync_value(enhancements, "car_select_info", port::car_select_info());
     sync_value(enhancements, "draw_distance", draw_distance_choice());
@@ -521,6 +524,23 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Refuel and change tyres for you. You still drive into the pits yourself.",
         port::automatic_pit_stops(), port::set_automatic_pit_stops);
 
+    // Physics
+    choice(enhancements, "physics_rate", "Physics rate (experimental)",
+        "How often the game works out how the cars move. Higher rates change how cars drive and your lap times. 30 Hz is the original game.",
+        {{30u, "30 Hz"}, {60u, "60 Hz"}, {120u, "120 Hz"}}, uint32_t(port::physics_rate()),
+        [](uint32_t hertz) { port::set_physics_rate(int(hertz)); });
+    choice(enhancements, "handling", "Handling",
+        "How your car drives. Computer cars do not change.<br/><br/>"
+        "Original: as on the N64.<br/><br/>"
+        "More grip: your tyres hold 15% better.<br/><br/>"
+        "Loose: your tyres hold 15% worse, so the car slides more.",
+        {{uint32_t(port::Handling::Original), "Original"}, {uint32_t(port::Handling::Grip), "More grip"},
+         {uint32_t(port::Handling::Loose), "Loose"}}, uint32_t(port::handling()),
+        [](uint32_t value) { port::set_handling(port::Handling(value)); });
+    boolean(enhancements, "glancing_walls", "Softer walls",
+        "Your car slides along walls and loses less speed. Off is the original game.",
+        port::glancing_walls(), port::set_glancing_walls);
+
     // Camera
     percent(enhancements, "camera_distance", "Distance",
         "How far the camera sits behind the car. 100% is the original game.",
@@ -579,6 +599,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
         {"Races", {{"race_cars"}, {"automatic_pit_stops"}}},
+        {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}}},
         {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}}},
         {"On screen", {{"car_select_info"}, {"remove_blue_hud_bar"}}},

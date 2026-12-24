@@ -6,6 +6,9 @@ extern "C" void func_8002622C(uint8_t*, recomp_context*);
 extern "C" void func_8002622C_reference(uint8_t*, recomp_context*);
 
 extern "C" void func_80066F84(uint8_t* rdram, recomp_context* ctx) { sound(rdram, ctx); }
+// One step for each update and no tuning, which are the original game.
+extern "C" void lambo_physics_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+extern "C" void lambo_physics_publish(uint8_t*, recomp_context*) {}
 extern "C" void func_800671F8(uint8_t* rdram, recomp_context* ctx) {
     record("engine voice", rdram, {low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7), stacked(rdram, ctx, 0x10)});
 }

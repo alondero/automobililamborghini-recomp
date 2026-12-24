@@ -100,7 +100,9 @@ RAM is enough to replay an update.
 
 ## Port features in this function
 
-The body needs no host call. Its only generated hooks were the 174 references to
+The original behavior needs no host call. The body reports slip to the read-only
+[telemetry](physics-telemetry.md), and can run as one of several steps in an
+update; see [physics rate](physics-rate.md). Its only generated hooks were the 174 references to
 relocated race tables, and the source reads the [expanded tables](race-fields.md)
 directly. The hooks and their instruction patches are removed from the
 generation inputs.

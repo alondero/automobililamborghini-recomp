@@ -604,6 +604,14 @@ It keeps the whole track in the CPU cache, so it bounds the possible saving
 rather than predicting in-game cost. See the
 [no_lod audit](no_lod_audit.md#14-addendum-2026-10-29-synthesized-row-caching-measured-not-adopted).
 
+The [physics rate](physics-rate.md) has a test against the 30 Hz result, and a
+comparison in the real game that needs a build and the USA ROM:
+
+~~~text
+ctest --test-dir build -R "lambo_physics" --output-on-failure
+python tools/compare_physics_rates.py
+~~~
+
 ## Feature evidence
 
 `python tools/show_feature.py --list` names the features that have a scenario, with

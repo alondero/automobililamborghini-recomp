@@ -37,4 +37,10 @@ HOST_EVENT(void lambo_engine_sound_reset(void))
 /* Read-only measurements for diagnostics and rumble. */
 HOST_EVENT(void lambo_vehicle_observe(u32 kind, s32 authored, u32 snapshot))
 
+/* Physics telemetry of a human car: a wheel and a wall contact, then the finished
+ * update of that car. Speeds are in units per update. docs/physics-telemetry.md. */
+HOST_EVENT(void lambo_physics_wheel(s32 wheel, f32 slip, f32 spin))
+HOST_EVENT(void lambo_physics_wall(s32 corners, f32 away, f32 along))
+HOST_EVENT(void lambo_physics_publish(s32 vehicle))
+
 #endif
