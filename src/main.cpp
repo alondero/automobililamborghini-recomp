@@ -79,6 +79,7 @@
 #include "ui/lambo_frontend_input.h"
 #include "recompinput/input_events.h"
 #include "recompinput/input_binding.h"
+#include "recompinput/input_state.h"
 #include "recompui/recompui.h"
 #include "recompinput/profiles.h"
 #include "lambo_vi.h"
@@ -470,23 +471,12 @@ static void dispatch_sdl_event(const SDL_Event& event) {
         application_exit_success();
     }
 
-    // F1 is the port's shortcut for the options overlay. Physical menu actions
-    // otherwise belong to the shared frontend bindings: controller buttons are
-    // resolved there, and keyboard events are translated from player one's
-    // keyboard menu profile before matching. A bound keyboard opening press is
-    // consumed here rather than queued, so the same press cannot close the frame
-    // it opens.
-    const bool menu_button =
-        event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F1;
-    SDL_Event translated = event;
-    lambo::ui::translate_keyboard_menu_event(translated);
-    const bool keyboard_toggle =
-        translated.type == SDL_KEYDOWN && translated.key.keysym.sym == SDLK_ESCAPE;
-    const bool controller_menu_toggle =
-        translated.type == SDL_CONTROLLERBUTTONDOWN && recompui::is_config_open_event(translated);
-    if ((menu_button || controller_menu_toggle) &&
-        g_startup_controller != nullptr &&
-        g_startup_controller->state() == lambo::StartupState::Started) {
+    const bool started = g_startup_controller != nullptr &&
+        g_startup_controller->state() == lambo::StartupState::Started;
+    switch (lambo::ui::route_event(event, started, lambo::ui::overlay_visible_intent())) {
+    case lambo::ui::EventRoute::Used:
+        return;
+    case lambo::ui::EventRoute::ToggleSettings:
         // Controller Back already used this single owner before keyboard menu
         // bindings existed, including close, so its default behavior is unchanged.
         // Closing also ends a binding scan; the scan input path treats Toggle as
@@ -494,13 +484,13 @@ static void dispatch_sdl_event(const SDL_Event& event) {
         if (recompinput::binding::is_binding()) recompinput::binding::stop_scanning();
         lambo::ui::toggle_settings();
         return;
-    }
-    if (keyboard_toggle && !event.key.repeat &&
-        g_startup_controller != nullptr &&
-        g_startup_controller->state() == lambo::StartupState::Started &&
-        !lambo::ui::overlay_visible_intent()) {
+    case lambo::ui::EventRoute::OpenSettings:
+        // A bound keyboard opening press is consumed here rather than queued, so
+        // the same press cannot close the frame it opens.
         lambo::ui::open_settings();
         return;
+    case lambo::ui::EventRoute::Frontend:
+        break;
     }
 
     if (event.type == SDL_KEYDOWN && !event.key.repeat &&
@@ -712,7 +702,11 @@ static void input_sample() {
         uint16_t buttons = 0;
         float x = 0, y = 0;
         const bool connected = recompinput::players::get_player_is_assigned(player);
+        // The binding reads happen on this thread only, so the framework's global
+        // right-stick filter can follow each player in turn.
+        recompinput::set_right_analog_suppressed(lambo::ui::sample_frontend_camera(player));
         if (connected) recompinput::profiles::get_n64_input(player, &buttons, &x, &y);
+        recompinput::set_right_analog_suppressed(false);
         const int8_t stick_x = int8_t(std::clamp(x, -1.0f, 1.0f) * N64_STICK_MAX);
         const int8_t stick_y = int8_t(std::clamp(y, -1.0f, 1.0f) * N64_STICK_MAX);
         const uint32_t packed = uint32_t(buttons) | (uint32_t(uint8_t(stick_x)) << 16) | (uint32_t(uint8_t(stick_y)) << 24);

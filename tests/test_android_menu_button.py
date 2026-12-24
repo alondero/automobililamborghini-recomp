@@ -18,6 +18,7 @@ except ImportError:  # direct execution from tests/
 ROOT = Path(__file__).resolve().parents[1]
 TOUCH_OVERLAY = ROOT / "android/app/src/main/java/io/github/alondero/lamborghinirecomp/TouchOverlay.java"
 MAIN_CPP = ROOT / "src/main.cpp"
+ROUTE_CPP = ROOT / "src/ui/lambo_frontend_input.cpp"
 
 # Android KeyEvent constants the touch overlay can send, mapped to the SDL
 # keysym the native loop observes. Unknown keys fail the test explicitly.
@@ -37,8 +38,9 @@ def read_menu_button_keycode():
 def read_toggle_keysyms():
     text = MAIN_CPP.read_text(encoding="utf-8")
     dispatch = function_body(text, "static void dispatch_sdl_event(")
-    match = re.search(r"\bconst\s+bool\s+menu_button\s*=(.*?);", dispatch, re.DOTALL)
-    assert match is not None, "menu_button predicate not found in dispatch_sdl_event"
+    route = function_body(ROUTE_CPP.read_text(encoding="utf-8"), "EventRoute route_event(")
+    match = re.search(r"\bconst\s+bool\s+menu_button\s*=(.*?);", route, re.DOTALL)
+    assert match is not None, "menu_button predicate not found in route_event"
     assert re.search(r"\blambo::ui::toggle_settings\s*\(\s*\)", dispatch), \
         "dispatch_sdl_event must toggle settings for the menu button"
     return set(re.findall(r"\bSDLK_\w+", match.group(1)))

@@ -147,6 +147,8 @@ void func_80075C60(uint8_t*, recomp_context*);
 void lambo_race_seam(uint8_t*, recomp_context*);
 void lambo_race_camera_distance(uint8_t*, recomp_context*);
 void lambo_race_camera_height(uint8_t*, recomp_context*);
+void lambo_race_camera_view(uint8_t*, recomp_context*);
+void lambo_race_camera_orbit(uint8_t*, recomp_context*);
 void lambo_race_grid_slot(uint8_t*, recomp_context*);
 void func_80011ADC(uint8_t*, recomp_context*);
 void func_80038D6C(uint8_t*, recomp_context*);

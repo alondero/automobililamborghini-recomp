@@ -19,7 +19,7 @@ HOST_RECORDS = [
         "brake_demand": "brake_demand", "gear_state": "gear", "throttle_demand": "throttle_demand",
         "brake_latch": "brake_latch", "steering_demand": "steering_demand",
         "steering_accumulator": "steering_accumulator", "physics_scratch": "tire_grip"}),
-    ("Racer", "LamboRacerRecord", {"status": "status", "pace_whole": "pace_whole"}),
+    ("Racer", "LamboRacerRecord", {"status": "status", "pace_whole": "pace_whole", "pit_view": "pit_view"}),
     ("TrackHeader", "LamboTrackHeader", {
         "segments": "segment_list", "visibility": "visibility_list", "waypoints": "waypoint_list",
         "sectors": "sector_list", "vertices": "vertex_list", "starts": "starts", "sky_textures": "sky_textures"}),

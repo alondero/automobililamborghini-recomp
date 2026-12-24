@@ -1,0 +1,67 @@
+diff --git a/recompinput/include/recompinput/profiles.h b/recompinput/include/recompinput/profiles.h
+--- a/recompinput/include/recompinput/profiles.h
++++ b/recompinput/include/recompinput/profiles.h
+@@ -65,6 +65,11 @@
+         std::string get_string_from_controller_guid(ControllerGUID guid);
+         bool get_n64_input(int player_index, uint16_t* buttons_out, float* x_out, float* y_out);
+ 
++        // Names of one-time changes the host has made to the saved bindings. They are
++        // stored in the controls config, so they are saved, lost and reset with it.
++        bool has_migration(const std::string& name);
++        void add_migration(const std::string& name);
++
+         bool load_controls_config(const std::filesystem::path& path);
+         bool save_controls_config(const std::filesystem::path& path);
+     }
+diff --git a/recompinput/src/profiles.cpp b/recompinput/src/profiles.cpp
+--- a/recompinput/src/profiles.cpp
++++ b/recompinput/src/profiles.cpp
+@@ -426,11 +426,24 @@
+         }
+     }
+ 
++    static std::vector<std::string> migrations;
++
++    bool profiles::has_migration(const std::string& name) {
++        return std::find(migrations.begin(), migrations.end(), name) != migrations.end();
++    }
++
++    void profiles::add_migration(const std::string& name) {
++        if (!has_migration(name)) {
++            migrations.push_back(name);
++        }
++    }
++
+     bool profiles::save_controls_config(const std::filesystem::path& path) {
+         int profile_count = profiles::get_input_profile_count();
+         int controller_count = profiles::get_controller_count();
+         json config_json{};
+         config_json["version"] = profiles::controls_config_version;
++        config_json["migrations"] = migrations;
+         config_json["profiles"] = std::vector<json>(profile_count);
+         config_json["controllers"] = std::vector<json>(controller_count);
+ 
+@@ -520,6 +533,7 @@
+ 
+     bool profiles::load_controls_config(const std::filesystem::path& path) {
+         profiles::initialize_input_bindings();
++        migrations.clear();
+ 
+         json config_json{};
+         if (!recompinput::read_json_with_backups(path, config_json)) {
+@@ -528,6 +542,15 @@
+             return false;
+         }
+ 
++        auto migrations_it = config_json.find("migrations");
++        if (migrations_it != config_json.end() && migrations_it->is_array()) {
++            for (const json &name : *migrations_it) {
++                if (name.is_string()) {
++                    profiles::add_migration(name);
++                }
++            }
++        }
++
+         auto version_it = config_json.find("version");
+         if (version_it != config_json.end()) {
+             auto profiles = config_json.find("profiles");

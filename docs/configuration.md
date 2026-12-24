@@ -33,12 +33,12 @@ The main configuration and save files are:
 | File | Owner | Purpose |
 | --- | --- | --- |
 | graphics.json | port and runtime | Graphics, window, texture, camera, fog, and draw-distance settings. |
-| controls-framework.json | RecompFrontend | Current controller profiles and bindings. |
+| controls-framework.json | RecompFrontend | Current controller profiles and bindings, and which one-time updates they have had. |
 | gamecontrollerdb.txt | player | Optional [custom SDL controller mappings](controllers.md#custom-controller-mappings) loaded at startup. |
 | controls.json | legacy port import | Read as an import source when the framework profile does not exist. It is not the current writer. |
 | player.json | port | Player name and player identity. |
 | pedals.json | legacy import | Fills pedal values the Driving page has not stored yet, so previously saved settings survive the merge. It is not the current writer. |
-| driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, and auto-accelerate. |
+| driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, auto-accelerate, and the race camera. |
 | mods.json | runtime | Enabled mods and package order. |
 | mod_config/ | runtime | Individual mod configuration. |
 | general.json | frontend | General settings. Also keeps a copy of the Player Name, Show launcher at startup, Slip rumble and Menu stick sensitivity options. |
@@ -179,8 +179,8 @@ developer is testing a specific JSON value.
 ## Driving controls file
 
 driving-controls.json is written by the Driving tab. It holds pedal
-calibration, gyro steering and auto-accelerate, and the steering response keys
-below. Steering settings are global for player one and stored with the Driving
+calibration, gyro steering and auto-accelerate, and the steering response and
+camera keys below. Steering settings are global for player one and stored with the Driving
 tab, like the pedals: the live race stick does not pass through per-controller
 profiles. Out-of-range values are clamped when they are applied. Every default
 is the original game. See [Steering response](steering.md).
@@ -197,6 +197,17 @@ is the original game. See [Steering response](steering.md).
 
 The `LAMBO_STEERING_*` variables in the developer table below override these
 values for one run and are not saved.
+
+The [race camera](controllers.md#camera) keys apply to every player:
+
+| Key | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| camera_stick | true | true/false | The right stick turns the camera in a race. Off gives it back to the C buttons. |
+| camera_view_button | true | true/false | Select, or V on a keyboard, changes the view in a race. Off makes Select open Settings, and V does nothing. |
+| camera_sensitivity | 1.0 | 0.25..2.0 | Turning speed. 1.0 is 170 degrees a second at full stick. |
+| camera_return | true | true/false | The camera goes back behind the car a second after the stick is let go. Off keeps it until the view changes. |
+| camera_invert_x | false | true/false | Reverse left and right. |
+| camera_invert_y | false | true/false | Reverse up and down. |
 
 ## Environment overrides
 
@@ -253,6 +264,8 @@ most useful ones are:
 | `LAMBO_RACE_CARS` | Override the next eligible race's total field size (2..16). |
 | `LAMBO_INPUT_RECORD`, `LAMBO_INPUT_REPLAY` | Record or replay input. |
 | `LAMBO_INPUT_START_STATE`, `LAMBO_INPUT_START_DELAY`, `LAMBO_INPUT_EXIT_ON_END` | Control replay start and exit. |
+| `LAMBO_CAMERA_ORBIT` | Fix the race camera's angles for a capture: `yaw:pitch` in degrees, such as `60:10`. Positive turns right and looks down. Pitch is clamped to -60..60. Anything else is ignored. |
+| `LAMBO_CAMERA_VIEW` | Fix the race view for a capture: 0 in car, 1 close, 2 far, 3 high, 4 wide. Anything else is ignored. |
 | `LAMBO_TRACK_PATCH` | Load a Track Lab correction package. |
 | `LAMBO_ANALOG_THROTTLE`, `LAMBO_ANALOG_BRAKE` | Inject pedal values. |
 | `LAMBO_STEERING_DIRECT` | `1` or `0` forces direct steering response on or off. |

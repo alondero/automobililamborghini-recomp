@@ -10,6 +10,7 @@
 #include "lambo_settings_revision.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
+#include "lambo_camera_control.h"
 #include "lambo_steering.h"
 #include "lambo_paths.h"
 #include "ui/lambo_ui.h"
@@ -22,6 +23,7 @@
 #include "recompui/config.h"
 #include "recompinput/profiles.h"
 #include "recompinput/input_events.h"
+#include "recompinput/input_state.h"
 
 SDL_Window* window = nullptr;
 std::vector<recomp::GameEntry> supported_games;
@@ -220,6 +222,10 @@ static void check_launch_values(const std::filesystem::path& path) {
     std::cout << "PASS launch-time overrides, unrelated Apply, unnamed values and layout validation\n";
 }
 
+extern "C" void lambo_camera_control_tick(uint8_t*);
+extern "C" int lambo_camera_control_view(uint8_t*, int, int);
+extern "C" float lambo_camera_control_orbit(uint8_t*, int, int);
+
 int main(int argc, char** argv) {
     try {
         require(argc == 2 || (argc == 3 && (std::string(argv[2]) == "--benchmark" || std::string(argv[2]) == "--launch-values")),
@@ -333,6 +339,19 @@ int main(int argc, char** argv) {
                 std::get<bool>(driving.get_option_value("auto_accelerate")) &&
                 std::get<double>(driving.get_option_value("gyro_range")) == 45.0,
                 "driving options did not persist");
+        // Camera controls: on by default, and a saved change reaches the game thread.
+        driving.set_option_value("camera_view_button", false);
+        driving.set_option_value("camera_return", false);
+        driving.set_option_value("camera_invert_y", true);
+        driving.set_option_value("camera_sensitivity", 1.5);
+        require(lambo::camera::settings().stick && lambo::camera::settings().view_button, "unapplied camera change escaped");
+        require(driving.save_config() && driving.load_config(), "camera settings save failed");
+        {
+            const auto camera = lambo::camera::settings();
+            require(camera.stick && !camera.view_button && !camera.recentre && camera.invert_y && !camera.invert_x &&
+                    camera.sensitivity == 1.5f, "camera options did not persist or reach the game thread");
+        }
+        lambo::camera::publish_settings({});
         // Steering response: stock defaults, then a saved change reaches the game thread.
         require(!std::get<bool>(driving.get_option_value("steering_direct")) &&
                 std::get<double>(driving.get_option_value("steering_game_deadzone")) == 4.0 &&
@@ -1123,6 +1142,161 @@ int main(int argc, char** argv) {
             uint16_t buttons = 0; float x = 0, y = 0;
             profiles::get_n64_input(i, &buttons, &x, &y);
             require(buttons == (i == 2 ? 0 : 0x8000), "cross-player input leakage");
+        }
+        // The camera takes the right stick and Select during a race only.
+        {
+            std::vector<uint8_t> guest(0x924000);
+            const auto guest_half = [&](uint32_t address, int16_t value) {
+                std::memcpy(guest.data() + ((address - 0x80000000u) ^ 2), &value, sizeof(value));
+            };
+            guest_half(0x800CE6AC, 8);
+            guest_half(0x800CE6B0, 3);
+            guest_half(0x800CE6A4, 2);
+            const int stick_profile = profiles::get_input_profile_for_player(0, InputDevice::Controller);
+            profiles::set_input_binding(stick_profile, GameInput::C_RIGHT, 0,
+                InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTX, true));
+            auto* joystick = SDL_GameControllerGetJoystick(controllers[0]);
+            SDL_JoystickSetVirtualButton(joystick, 0, 0);
+            SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_RIGHTX, 32767);
+            SDL_JoystickUpdate();
+            const auto read_buttons = [&] {
+                set_right_analog_suppressed(lambo::ui::sample_frontend_camera(0));
+                uint16_t buttons = 0; float x = 0, y = 0;
+                profiles::get_n64_input(0, &buttons, &x, &y);
+                set_right_analog_suppressed(false);
+                return buttons;
+            };
+            SDL_Event select{};
+            select.type = SDL_CONTROLLERBUTTONDOWN;
+            select.cbutton.which = SDL_JoystickInstanceID(joystick);
+            select.cbutton.button = SDL_CONTROLLER_BUTTON_BACK;
+            // Every check goes through the routing that main.cpp applies, with
+            // Select bound to the menu toggle as it is by default.
+            using lambo::ui::EventRoute;
+            const auto route = [](SDL_Event event, bool overlay = false) {
+                return lambo::ui::route_event(event, true, overlay);
+            };
+            const auto pressed = [](SDL_Event event, bool down) {
+                event.type = down ? SDL_CONTROLLERBUTTONDOWN : SDL_CONTROLLERBUTTONUP;
+                return event;
+            };
+            const auto next = [&](int channel) { return lambo_camera_control_view(guest.data(), channel, 1); };
+            // The menu finds its binding through the controller, not the player.
+            const auto stick_guid = profiles::get_guid_from_sdl_controller(controllers[0]);
+            const int menu_profile_before = profiles::get_controller_profile_index_from_sdl_controller(controllers[0]);
+            const int shipped = profiles::add_input_profile("shipped-menu", "Shipped menu", InputDevice::Controller, true);
+            profiles::reset_profile_bindings(shipped, InputDevice::Controller);
+            profiles::add_controller(stick_guid, shipped);
+            require(recompui::is_config_open_event(select), "the fixture has no default menu binding on Select");
+            require(read_buttons() == 0x0001, "the right stick lost its C button outside a race");
+            require(route(select) == EventRoute::ToggleSettings, "Select must open the menu outside a race");
+            require(lambo::ui::route_event(select, false, false) == EventRoute::Frontend, "Select acted before the game started");
+            lambo_camera_control_tick(guest.data());
+            require(read_buttons() == 0, "the camera stick still presses a C button");
+            for (int i = 0; i < 5; ++i) lambo_camera_control_tick(guest.data());
+            require(lambo_camera_control_orbit(guest.data(), 1, 0) != 0.0f, "the right stick did not reach the camera");
+            require(lambo_camera_control_orbit(guest.data(), 2, 0) == 0.0f, "one stick turned both cameras");
+            require(next(1) == 1 && next(2) == 1, "the race did not start in its own view");
+            require(route(select) == EventRoute::Used, "Select opened the menu in a race");
+            require(next(1) == 2 && next(2) == 1, "Select did not change that player's view");
+            require(route(pressed(select, false)) == EventRoute::Used, "the menu saw a release without its press");
+            require(route(pressed(select, false)) == EventRoute::Frontend, "a second release was taken");
+
+            // Two players hold Select at the same time. Each release is its own.
+            SDL_Event second = select;
+            second.cbutton.which = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controllers[1]));
+            next(1);
+            require(route(select) == EventRoute::Used && route(second) == EventRoute::Used, "two players cannot press together");
+            require(next(1) == 2 && next(2) == 2, "a player lost a press");
+            require(route(pressed(select, false)) == EventRoute::Used && route(pressed(second, false)) == EventRoute::Used,
+                    "a release leaked to the menu");
+            // A release after the overlay opened still belongs to the camera; a press does not.
+            require(route(select) == EventRoute::Used, "third press");
+            require(route(pressed(select, false), true) == EventRoute::Used, "the open menu saw the camera's release");
+            require(route(select, true) == EventRoute::ToggleSettings, "Select did not close the menu");
+
+            // A player who bound Select or the right stick to driving keeps both.
+            profiles::set_input_binding(stick_profile, GameInput::L, 0, InputField::controller_digital(SDL_CONTROLLER_BUTTON_BACK));
+            require(route(select) == EventRoute::ToggleSettings, "the camera took a bound button");
+            profiles::clear_input_binding(stick_profile, GameInput::L);
+            profiles::set_input_binding(stick_profile, GameInput::Z, 0,
+                InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTY, false));
+            require(read_buttons() == 0x0001, "the camera took a stick that drives the car");
+            profiles::clear_input_binding(stick_profile, GameInput::Z);
+            // So does player one with an analog pedal on it.
+            auto& pedals = recompui::config::get_config("driving-controls");
+            const auto old_mode = pedals.get_option_value("throttle_mode");
+            const auto old_axis = pedals.get_option_value("throttle_axis");
+            pedals.set_option_value("throttle_mode", uint32_t(lambo::controls::PedalMode::Analog));
+            pedals.set_option_value("throttle_axis", uint32_t(lambo::controls::LogicalAxis::RightY) + 1);
+            require(pedals.save_config() && read_buttons() == 0x0001, "the camera took a stick with a pedal");
+            pedals.set_option_value("throttle_mode", old_mode);
+            pedals.set_option_value("throttle_axis", old_axis);
+            require(pedals.save_config() && read_buttons() == 0, "the stick did not come back");
+
+            // V is Select for the keyboard player.
+            SDL_Event key{};
+            key.type = SDL_KEYDOWN;
+            key.key.keysym.scancode = SDL_SCANCODE_V;
+            key.key.keysym.sym = SDLK_v;
+            require(route(key) == EventRoute::Frontend, "V acted without a keyboard player");
+            // The assignment screen sets this; the framework has no setter.
+            auto& keyboard_player = const_cast<Player&>(players::get_player(1));
+            const bool had_keyboard = keyboard_player.keyboard_enabled;
+            keyboard_player.keyboard_enabled = true;
+            next(2);
+            require(route(key) == EventRoute::Used && next(2) == 2, "V did not change the view");
+            SDL_Event repeat = key;
+            repeat.key.repeat = 1;
+            require(route(repeat) == EventRoute::Used && next(2) == 1, "holding V stepped again");
+            key.type = SDL_KEYUP;
+            require(route(key) == EventRoute::Used && route(key) == EventRoute::Frontend, "the release of V was not matched");
+            // The setting turns both off, and Select opens the menu again.
+            key.type = SDL_KEYDOWN;
+            lambo::camera::Settings no_button;
+            no_button.view_button = false;
+            lambo::camera::publish_settings(no_button);
+            require(route(select) == EventRoute::ToggleSettings && route(key) == EventRoute::Frontend, "the option did not turn the buttons off");
+            lambo::camera::publish_settings({});
+            keyboard_player.keyboard_enabled = had_keyboard;
+
+            // Pausing gives both back.
+            guest_half(0x800CE808, 1);
+            lambo_camera_control_tick(guest.data());
+            require(read_buttons() == 0x0001 && route(select) == EventRoute::ToggleSettings, "pause kept the camera controls");
+
+            if (menu_profile_before >= 0) profiles::add_controller(stick_guid, menu_profile_before);
+            // Saved profiles get the second handbrake button once per file.
+            const auto handbrake = InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+            const auto second_binding = [&] { return profiles::get_input_binding(stick_profile, GameInput::C_RIGHT, 1); };
+            constexpr char migration[] = "lambo_left_stick_handbrake";
+            const auto controls_file = lambo::config::app_config_dir() / "controls-framework.json";
+            const auto saved_marker = [&] {
+                std::ifstream input(controls_file);
+                nlohmann::json saved = nlohmann::json::parse(input, nullptr, false);
+                return saved.is_object() && saved.contains("migrations") &&
+                       saved["migrations"] == nlohmann::json::array({migration});
+            };
+            require(!profiles::has_migration(migration), "the handbrake button was added early");
+            // A folder in the file's place makes the save fail.
+            const auto aside = lambo::config::app_config_dir() / "controls-aside.json";
+            const bool had_file = std::filesystem::exists(controls_file);
+            if (had_file) std::filesystem::rename(controls_file, aside);
+            std::filesystem::create_directories(controls_file / "in-the-way");
+            lambo::ui::ensure_handbrake_binding();
+            require(second_binding() == handbrake, "a failed save lost the button for this session");
+            std::filesystem::remove_all(controls_file);
+            require(!saved_marker(), "a failed save left a marker");
+            require(profiles::save_controls_config(controls_file) && saved_marker(), "a later save dropped the marker");
+            profiles::set_input_binding(stick_profile, GameInput::C_RIGHT, 1, InputField{});
+            lambo::ui::ensure_handbrake_binding();
+            require(second_binding().is_empty(), "a cleared handbrake button came back");
+            std::filesystem::remove(controls_file);
+            if (had_file) std::filesystem::rename(aside, controls_file);
+            profiles::clear_input_binding(stick_profile, GameInput::C_RIGHT);
+            SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_RIGHTX, 0);
+            guest_half(0x800CE6AC, 6);
+            lambo_camera_control_tick(guest.data());
         }
         // Menu actions must resolve through the pressing controller's own profile.
         // An unassigned pad used to read player one's profile index, which this port

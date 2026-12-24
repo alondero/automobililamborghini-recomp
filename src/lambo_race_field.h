@@ -17,7 +17,9 @@ typedef struct LamboRacerRecord {
     int16_t status; // 0 while the car races
     uint8_t unknown_04[0x40];
     int16_t pace_whole;
-    uint8_t unknown_46[0x3E];
+    uint8_t unknown_46[0x0A];
+    int16_t pit_view; // nonzero while the pit camera is on
+    uint8_t unknown_52[0x32];
 } LamboRacerRecord;
 #define LAMBO_RACER_FIELD(channel, field) \
     (LAMBO_FIELD_AI + (uint32_t)(channel) * (uint32_t)sizeof(LamboRacerRecord) + \
@@ -26,9 +28,11 @@ typedef struct LamboRacerRecord {
 static_assert(sizeof(LamboRacerRecord) == 0x84, "racer stride");
 static_assert(offsetof(LamboRacerRecord, status) == 0x02, "racer status offset");
 static_assert(offsetof(LamboRacerRecord, pace_whole) == 0x44, "racer pace offset");
+static_assert(offsetof(LamboRacerRecord, pit_view) == 0x50, "racer pit view offset");
 #else
 _Static_assert(sizeof(LamboRacerRecord) == 0x84, "racer stride");
 _Static_assert(offsetof(LamboRacerRecord, status) == 0x02, "racer status offset");
 _Static_assert(offsetof(LamboRacerRecord, pace_whole) == 0x44, "racer pace offset");
+_Static_assert(offsetof(LamboRacerRecord, pit_view) == 0x50, "racer pit view offset");
 #endif
 #endif

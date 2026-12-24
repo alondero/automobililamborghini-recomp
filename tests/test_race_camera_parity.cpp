@@ -31,8 +31,11 @@ extern "C" void func_80014100(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void func_80014390(uint8_t* rdram, recomp_context*) {
     record("ground", rdram, {});
     const uint32_t car = vehicle(static_cast<uint32_t>(get_half(rdram, 0x800ce6a8)));
-    floating(rdram, 0x80098890, get_float(rdram, car + 0x18) + static_cast<float>(reply(900)) - 300.0f);
+    floating(rdram, 0x80098890, get_float(rdram, car + 0x18) + (steady ? -2000.0f : static_cast<float>(reply(900)) - 300.0f));
     word(rdram, 0x800ce684, 0x80261000u + reply(20) * 0x10);
+    // The walk leaves its own offsets in local_x and local_z.
+    floating(rdram, 0x8009884c, 321.0f);
+    floating(rdram, 0x800988d8, -654.0f);
 }
 extern "C" void func_80037780(uint8_t* rdram, recomp_context* ctx) {
     record("rotate", rdram, {low(ctx->r4)});
@@ -45,7 +48,7 @@ extern "C" void func_80037780(uint8_t* rdram, recomp_context* ctx) {
 }
 extern "C" void func_8005A7B0(uint8_t* rdram, recomp_context* ctx) {
     record("wall test", rdram, {low(ctx->r4)});
-    ctx->r2 = reply(3) == 0;
+    ctx->r2 = !steady && reply(3) == 0;
     if (ctx->r2 == 0) return;
     const float bearing = static_cast<float>(reply(628)) * 0.01f;
     floating(rdram, 0x800988e4, get_float(rdram, 0x8009884c) + static_cast<float>(reply(80)) - 40.0f);
@@ -159,8 +162,117 @@ static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned 
     return {};
 }
 
+struct Eye { float x, y, z, forward_x, forward_z, target_x, target_y, target_z; };
+
+// One update of the compiled guest from the same start, with the player's movement.
+static Eye moved(const std::vector<uint8_t>& start, float yaw, float pitch, float zoom) {
+    auto memory = start;
+    orbit[0] = yaw;
+    orbit[1] = pitch;
+    orbit[2] = zoom;
+    steady = true;
+    run(func_80032450, memory, {}, kNoResult);
+    steady = false;
+    orbit[0] = orbit[1] = orbit[2] = 0.0f;
+    uint8_t* rdram = memory.data();
+    const uint32_t channel = static_cast<uint32_t>(get_half(rdram, 0x800ce6aa));
+    const uint32_t v = vehicle(static_cast<uint32_t>(get_half(rdram, 0x800ce6a8)));
+    const auto table = [&](unsigned page) { return get_float(rdram, 0x80900000u + page * 0x100 + channel * 4); };
+    return {table(6) - get_float(rdram, v + 0x14), table(7) - get_float(rdram, v + 0x18),
+            table(8) - get_float(rdram, v + 0x1c), table(13), table(12), table(9), table(10), table(11)};
+}
+
+static int check_orbit(const std::vector<uint8_t>& base) {
+    const auto near = [](float a, float b, float within) { return std::abs(a - b) <= within; };
+    const auto turned = [](const Eye& from, const Eye& to) { // signed degrees between the two view directions
+        return std::atan2(from.forward_x * to.forward_z - from.forward_z * to.forward_x,
+                          from.forward_x * to.forward_x + from.forward_z * to.forward_z) * 57.29578f;
+    };
+    for (unsigned index = 0; index < 400; ++index) {
+        const bool chase = index % 2 == 0;
+        auto memory = base;
+        Random random{index * 977u + 5u};
+        configure(memory.data(), random, chase ? 2 : 3);
+        uint8_t* rdram = memory.data();
+        const uint32_t channel = static_cast<uint32_t>(get_half(rdram, 0x800ce6aa));
+        half(rdram, 0x800ce6a6, static_cast<int>(channel));
+        half(rdram, 0x800ce6b4, 0);
+        half(rdram, 0x800ce808, 0);
+        half(rdram, 0x800a39da + channel * 6, 0);
+        half(rdram, racer(channel) + 2, 0);
+        half(rdram, 0x80900200u + channel * 2, 0);
+        half(rdram, 0x80900000u + channel * 2, chase ? 1 : 0);
+        half(rdram, 0x80900100u + channel * 2, chase ? 900 : 100);
+        const Eye still = moved(memory, 0, 0, 0), side = moved(memory, 90, 0, 0), other = moved(memory, -30, 0, 0);
+        bool good = near(turned(still, side), 90.0f, 1.0f) && near(turned(still, other), -30.0f, 1.0f);
+        if (chase) {
+            const float reach = std::hypot(still.x, still.z);
+            const Eye raised = moved(memory, 0, 50, 0), wide = moved(memory, 0, 0, 0.6f);
+            good = good && near(std::hypot(side.x, side.z), reach, 0.1f) && near(turned(still, raised), 0.0f, 0.1f) &&
+                   std::hypot(raised.x, raised.z) < reach && raised.y > still.y + 300.0f &&
+                   near(std::hypot(wide.x, wide.z), reach * 1.6f, 0.1f);
+        } else {
+            const Eye up = moved(memory, 0, -20, 0), down = moved(memory, 0, 20, 0);
+            good = good && side.x == still.x && side.y == still.y && side.z == still.z &&
+                   near(turned(still, up), 0.0f, 0.1f) && up.target_y > still.target_y + 3.0f &&
+                   down.target_y < still.target_y - 3.0f;
+        }
+        // Looking back and pause menu 2 own the camera.
+        for (const bool pause : {false, true}) {
+            auto held = memory;
+            if (pause) half(held.data(), 0x800ce808, 2);
+            else half(held.data(), 0x800a39da + channel * 6, 2);
+            const Eye plain = moved(held, 0, 0, 0), stick = moved(held, 70, 40, 0.6f);
+            good = good && plain.x == stick.x && plain.y == stick.y && plain.z == stick.z &&
+                   plain.target_x == stick.target_x && plain.target_z == stick.target_z;
+        }
+        if (!good) {
+            std::cerr << "player camera movement is wrong in case " << index << ": eye " << still.x << ' ' << still.y << ' '
+                      << still.z << ", turned " << turned(still, side) << " and " << turned(still, other) << '\n';
+            if (!chase) {
+                const Eye up = moved(memory, 0, -20, 0);
+                std::cerr << "looking up turned " << turned(still, up) << ", target y " << still.target_y << " to " << up.target_y << '\n';
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// The guest applies the host's view to its table and its distance, but only
+// while the player races and no pause menu is open.
+static int check_view(const std::vector<uint8_t>& base) {
+    for (const int guard : {0, 1, 2}) {
+        auto memory = base;
+        Random random{4242u};
+        configure(memory.data(), random, 2);
+        uint8_t* rdram = memory.data();
+        const uint32_t channel = static_cast<uint32_t>(get_half(rdram, 0x800ce6aa));
+        half(rdram, 0x800ce6b4, 0);
+        half(rdram, 0x800ce6a4, 1);
+        half(rdram, 0x800ce808, guard == 1 ? 1 : 0);
+        half(rdram, racer(channel) + 2, guard == 2 ? 1 : 0);
+        half(rdram, 0x80900000u + channel * 2, 1);
+        half(rdram, 0x80900100u + channel * 2, 900);
+        asked_view = 2;
+        steady = true;
+        run(func_80032450, memory, {}, kNoResult);
+        steady = false;
+        asked_view = -1;
+        const int shown = get_half(memory.data(), 0x80900000u + channel * 2);
+        const int distance = get_half(memory.data(), 0x80900100u + channel * 2);
+        if (shown != (guard ? 1 : 2) || distance != (guard ? 900 : 980)) {
+            std::cerr << "the host's view was applied wrongly in case " << guard << ": view " << shown << ", distance "
+                      << distance << '\n';
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
+    if (check_orbit(base) || check_view(base)) return 1;
     return compare("race camera", func_80032450, func_80032450_reference, base, 12000, configure,
                    {// A halfword distance is never negative as a word.
                     0x800326d8u, 0x800327b0u, 0x80033d30u, 0x80033dacu, 0x80033e2cu, 0x80033ea8u,

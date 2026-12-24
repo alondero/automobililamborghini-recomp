@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "a6afc791a1ac936cad77059741d94e0e7754d2080a33a2d838d140ea67256434",
+  "input_sha256": "f380a562dd8242dad251762007de8bc750cc3909594ba918da2e94d0eb94e383",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -1396,6 +1396,7 @@
     {
       "usa": "0x800CE6A4",
       "uses": {
+        "src/lambo_camera_control.cpp": 1,
         "src/lambo_hud_widescreen.c": 1,
         "src/lambo_race_field.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
@@ -1508,6 +1509,7 @@
       "usa": "0x800CE6AC",
       "uses": {
         "src/lambo_camera.cpp": 2,
+        "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_mod_gameplay.cpp": 1,
@@ -1540,6 +1542,7 @@
       "usa": "0x800CE6B0",
       "uses": {
         "src/lambo_camera.cpp": 2,
+        "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_wdc_track.cpp": 1
@@ -1576,6 +1579,7 @@
       "usa": "0x800CE6B4",
       "uses": {
         "src/lambo_camera.cpp": 2,
+        "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_mod_gameplay.cpp": 1,
         "src/lambo_race_field.cpp": 1,
@@ -1845,6 +1849,7 @@
     {
       "usa": "0x800CE808",
       "uses": {
+        "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1

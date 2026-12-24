@@ -278,6 +278,7 @@ void install_render_hooks() {
         }
     }
     ensure_keyboard_menu_bindings();
+    ensure_handbrake_binding();
     // Paddock-split launcher: a brand rail beside numbered
     // menu rows. Player assignment stays reachable through the Controls row,
     // matching the upstream game-options menu, which opens the controls tab

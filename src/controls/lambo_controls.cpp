@@ -280,6 +280,8 @@ Profile default_profile() {
     button(Target::CLeft, LogicalButton::X);
     half(Target::CLeft, LogicalAxis::RightX, AxisDirection::Negative, 12000);
     half(Target::CRight, LogicalAxis::RightX, AxisDirection::Positive, 12000);
+    // The handbrake stays in reach while the right stick turns the camera.
+    button(Target::CRight, LogicalButton::LeftStick);
     profile.analog[0] = AnalogSource{LogicalAxis::LeftX, false, 8000};
     profile.analog[1] = AnalogSource{LogicalAxis::LeftY, true, 8000};
     profile.throttle = {ThrottleMode::Digital, std::nullopt, 0.05f, 1.0f};

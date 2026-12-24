@@ -130,6 +130,8 @@ thread. None passes a guest pointer. The adapters are in
 | `lambo_race_seam(request)` | `0x8F000070` | None. See the requests below. |
 | `lambo_race_camera_distance(authored)` | `0x8F000074` | The distance to use, in world units. The authored value unless a [camera setting](configuration.md) applies. |
 | `lambo_race_camera_height(authored)` | `0x8F000078` | The height to use, in world units. Same rule. |
+| `lambo_race_camera_view(channel, authored)` | `0x8F000154` | The view to use, 0 to 3. See [player camera](race-camera-source.md#player-camera). |
+| `lambo_race_camera_orbit(channel, part)` | `0x8F000158` | One part of the player's camera movement, or 0. |
 | `lambo_race_grid_slot(entrant, authored)` | `0x8F00007C` | The start record to use. The authored index for a stock field. |
 | `lambo_race_roster()` | `0x8F000080` | Nonzero when the host chose the computer cars. |
 

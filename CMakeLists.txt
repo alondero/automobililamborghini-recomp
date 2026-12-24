@@ -369,6 +369,17 @@ if(BUILD_TESTING)
         ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_camera_runtime COMMAND lambo_camera_runtime_tests)
 
+    add_executable(lambo_camera_control_tests
+        tests/test_camera_control.cpp src/lambo_camera_control.cpp)
+    target_include_directories(lambo_camera_control_tests PRIVATE src
+        ${N64MR}/N64Recomp/include)
+    target_link_libraries(lambo_camera_control_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_camera_control COMMAND lambo_camera_control_tests)
+    # Separate process: the environment is read once.
+    add_test(NAME lambo_camera_control_overrides COMMAND lambo_camera_control_tests --overrides)
+    set_tests_properties(lambo_camera_control_overrides PROPERTIES
+        ENVIRONMENT "LAMBO_CAMERA_ORBIT=30:10;LAMBO_CAMERA_VIEW=4")
+
     add_executable(lambo_sky_projection_tests tests/test_sky_projection.cpp)
     target_include_directories(lambo_sky_projection_tests PRIVATE
         src lib/rt64/src)
@@ -1092,6 +1103,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_wdc.cpp
         src/lambo_wdc_track.cpp
         src/lambo_wdc_heap.cpp
+        src/lambo_camera_control.cpp # right-stick orbit and view button for guest/race_camera.c
         src/lambo_camera.cpp   # sense of speed: chase-camera distance/height + FOV delta float-bit shims for the hooks
         src/lambo_gpu_advisory.cpp  # outdated-Intel-driver detection and user advisory
         src/lambo_warp.c       # developer warp menu (Ctrl+Shift+1-6 / LAMBO_WARP)
@@ -1293,7 +1305,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp
             src/lambo_cheats.cpp
             src/ui/lambo_frontend_input.cpp src/controls/lambo_controls.cpp src/lambo_driving_assists.cpp src/lambo_steering.cpp
-            src/lambo_input_gate.cpp
+            src/lambo_camera_control.cpp src/lambo_input_gate.cpp
             src/lambo_config.cpp src/lambo_player_name.cpp src/lambo_log.cpp src/lambo_file.cpp
             src/lambo_rt_shadow_feedback.cpp)
         target_include_directories(lambo_frontend_settings_tests PRIVATE src ${SDL2_INCLUDE_DIRS})

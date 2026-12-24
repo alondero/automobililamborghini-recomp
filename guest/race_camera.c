@@ -44,6 +44,8 @@ _Static_assert(sizeof(DemoShot) == 0x14, "DemoShot stride");
 #define INTRO_DISTANCE 900.0f
 #define PIT_SIDE_CLEARANCE 200.0f
 #define CHASE_SIDE_CLEARANCE 190.0f
+#define COCKPIT_SIGHT 1000.0f
+#define ORBIT_REACH_MIN 100.0f
 #define COCKPIT_DISTANCE 101    /* shorter chase distances use the cockpit */
 
 /* Constants stay at their ROM addresses, one for each use. */
@@ -279,6 +281,8 @@ static void run_pit_camera(const Vehicle *vehicle, Racer *racer) {
 
 /* Move the chase distance toward the view's setting, 80 units an update. */
 static void settle_distance(const Racer *racer) {
+    if (racer->status == RACER_RUNNING && pause_menu == 0)
+        camera_view[now_channel] = (s16)lambo_race_camera_view(now_channel, camera_view[now_channel]);
     if (player_count == 2 && split_layout == 1) wanted_distance = 5;
     else wanted_distance = player_count;
     wanted_distance = default_distance(camera_view[now_channel], wanted_distance);
@@ -323,6 +327,29 @@ static s32 is_looking_back(void) {
            race_mode != MODE_DEMO;
 }
 
+/* The player's own camera movement. Looking back is a fixed view, and pause
+ * menu 2 moves the camera itself and reads its position back. */
+static f32 orbit(s32 part) {
+    if (race_mode == MODE_DEMO || pause_menu == 2 || is_looking_back()) return 0.0f;
+    return lambo_race_camera_orbit(now_channel, part);
+}
+
+/* The player's tilt and zoom, about the point the camera looks at. Returns the
+ * distance behind the car, and in *rise the height added to the view's own. */
+static f32 tilted_reach(f32 pitch, f32 zoom, f32 *rise) {
+    const f32 distance = lambo_race_camera_distance((f32)camera_distance[now_channel]);
+    const f32 lift = lambo_race_camera_height((f32)eye_height) - look_y;
+    const f32 tilt = (f32)((f64)pitch * CHASE_RADIANS);
+    const f32 tilt_sine = sine_of(tilt), tilt_cosine = cosine_of(tilt);
+    const f32 least = distance < ORBIT_REACH_MIN ? distance : ORBIT_REACH_MIN;
+    f32 behind = distance * tilt_cosine - lift * tilt_sine;
+
+    /* Never above or past the car: the view needs a horizontal direction. */
+    if (behind < least) behind = least;
+    *rise = (lift * tilt_cosine + distance * tilt_sine) * (1.0f + zoom) - lift;
+    return behind * (1.0f + zoom);
+}
+
 /* Turn the camera toward the car's course, at most four degrees behind. */
 static void follow_course(const Vehicle *vehicle) {
     const s16 c = now_channel;
@@ -356,19 +383,23 @@ static void follow_course(const Vehicle *vehicle) {
     sine = camera_course_x[c] = delta_x;
     cosine = camera_course_z[c] = delta_z;
 
-    angle = (f32)((f64)camera_heading[c] * CHASE_RADIANS);
+    angle = (f32)(((f64)camera_heading[c] + (f64)orbit(CAMERA_ORBIT_YAW)) * CHASE_RADIANS);
     tangent_x = cosine_of(angle);
     tangent_z = sine_of(angle);
     sine = delta_x * tangent_x - delta_z * tangent_z;
     cosine = delta_z * tangent_x + delta_x * tangent_z;
 }
 
-static void place_chase_camera(const Vehicle *vehicle, Racer *racer) {
+/* Returns the height that the player's movement adds. */
+static f32 place_chase_camera(const Vehicle *vehicle, Racer *racer) {
     const s16 c = now_channel;
+    const f32 pitch = orbit(CAMERA_ORBIT_PITCH), zoom = orbit(CAMERA_ORBIT_ZOOM);
+    f32 rise = 0.0f;
 
     delta_x = vehicle->position_x - camera_x[c];
     delta_z = vehicle->position_z - camera_z[c];
-    if (square_root(length_squared(delta_x, delta_z)) < (f32)(camera_distance[c] + 250)) {
+    if (square_root(length_squared(delta_x, delta_z)) <
+        (f32)(camera_distance[c] + 250) + (f32)camera_distance[c] * zoom) {
         racer->last_sector = (s16)func_80014100(viewport_vehicle, racer->last_sector, camera_x[c], camera_z[c]);
     } else {
         racer->last_sector = racer->sector;
@@ -376,10 +407,15 @@ static void place_chase_camera(const Vehicle *vehicle, Racer *racer) {
     if (is_looking_back()) {
         camera_x[c] = (f32)camera_distance[c] * sine + vehicle->position_x;
         camera_z[c] = (f32)camera_distance[c] * cosine + vehicle->position_z;
-    } else {
+    } else if (pitch == 0.0f && zoom == 0.0f) {
         camera_x[c] = vehicle->position_x - lambo_race_camera_distance((f32)camera_distance[c]) * sine;
         camera_z[c] = vehicle->position_z - lambo_race_camera_distance((f32)camera_distance[c]) * cosine;
+    } else {
+        const f32 behind = tilted_reach(pitch, zoom, &rise);
+        camera_x[c] = vehicle->position_x - behind * sine;
+        camera_z[c] = vehicle->position_z - behind * cosine;
     }
+    return rise;
 }
 
 /* While pause menu 2 moves the camera, a wall changes the chosen distance and
@@ -405,7 +441,7 @@ static void adopt_position(const Vehicle *vehicle) {
 }
 
 /* Ease the camera to its height above the car and keep it off the ground. */
-static void raise_camera(const Vehicle *vehicle) {
+static void raise_camera(const Vehicle *vehicle, f32 rise) {
     const s16 c = now_channel;
 
     local_x = camera_x[c];
@@ -418,19 +454,20 @@ static void raise_camera(const Vehicle *vehicle) {
     if (40.0f < reach) reach = 40.0f;
     if (reach < -40.0f) reach = -40.0f;
     if (reach < 2.0f && -2.0f < reach) reach = 0.0f;
-    camera_y[c] = camera_y[c] + reach;
+    camera_y[c] = camera_y[c] + reach + rise;
     if (camera_y[c] < local_y + 50.0f) camera_y[c] = local_y + 50.0f;
     camera_ceiling[c] = (s16)(s32)camera_y[c];
 }
 
 static void run_chase_camera(const Vehicle *vehicle, Racer *racer) {
     const s16 c = now_channel;
+    f32 rise;
 
     follow_course(vehicle);
-    place_chase_camera(vehicle, racer);
+    rise = place_chase_camera(vehicle, racer);
     if (push_from_wall(racer, CHASE_SIDE_CLEARANCE) && pause_menu == 2) adopt_position(vehicle);
     if (push_from_wall(racer, -CHASE_SIDE_CLEARANCE) && pause_menu == 2) adopt_position(vehicle);
-    raise_camera(vehicle);
+    raise_camera(vehicle, rise);
 
     local_x = look_x;
     local_y = 0.0f;
@@ -443,6 +480,31 @@ static void run_chase_camera(const Vehicle *vehicle, Racer *racer) {
     find_lean(vehicle, CHASE_ROLL_RADIANS);
     delta_y = cosine_of(angle);
     look_with_lean();
+}
+
+/* Turn the cockpit view about the driver. The ground query has reused local_x
+ * and local_z by now, so the target comes from camera_target_*. */
+static void look_around(void) {
+    const s16 c = now_channel;
+    const f32 yaw = orbit(CAMERA_ORBIT_YAW), pitch = orbit(CAMERA_ORBIT_PITCH);
+    f32 ahead_x, ahead_y, ahead_z, turn_sine, turn_cosine;
+
+    if (yaw == 0.0f && pitch == 0.0f) return;
+    ahead_x = camera_target_x[c] - camera_x[c];
+    ahead_y = local_y - camera_y[c];
+    ahead_z = camera_target_z[c] - camera_z[c];
+    angle = (f32)((f64)yaw * CHASE_RADIANS);
+    turn_sine = sine_of(angle);
+    turn_cosine = cosine_of(angle);
+    /* The road's slope ahead fades out as the view turns to the side. */
+    ahead_y = ahead_y * turn_cosine;
+    if (pitch != 0.0f) {
+        const f32 tilt = (f32)((f64)pitch * CHASE_RADIANS);
+        ahead_y = ahead_y - COCKPIT_SIGHT * sine_of(tilt) / cosine_of(tilt);
+    }
+    local_x = camera_target_x[c] = camera_x[c] + ahead_x * turn_cosine - ahead_z * turn_sine;
+    local_y = camera_y[c] + ahead_y;
+    local_z = camera_target_z[c] = camera_z[c] + ahead_z * turn_cosine + ahead_x * turn_sine;
 }
 
 /* Fixed to the car, leaning fully with it. */
@@ -467,6 +529,7 @@ static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
     local_z = camera_target_z[c] = local_z + vehicle->position_z;
     func_80014390();
     local_y = local_y + 50.0f;
+    look_around();
     local_x = camera_target_x[c] = scaled(camera_target_x[c], SCALE(COCKPIT_SCALES, 0));
     local_y = camera_target_y[c] = scaled(local_y, SCALE(COCKPIT_SCALES, 1));
     local_z = camera_target_z[c] = scaled(camera_target_z[c], SCALE(COCKPIT_SCALES, 2));

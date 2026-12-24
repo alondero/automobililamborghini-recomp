@@ -2,6 +2,7 @@
 #define LAMBO_GUEST_HOST_SETTINGS_H
 
 #include "host_seam.h"
+#include "camera_orbit.h"
 #include "physics_options.h"
 
 /* Player settings, cheats and imported content. The host answers from its own
@@ -36,6 +37,10 @@ HOST_ANSWER(s32 lambo_race_grid_slot(s32 entrant, s32 authored), authored)
 HOST_ANSWER(f32 lambo_flow_fov(f32 authored), authored)
 HOST_ANSWER(f32 lambo_race_camera_distance(f32 authored), authored)
 HOST_ANSWER(f32 lambo_race_camera_height(f32 authored), authored)
+/* The view a racing player asked for: a row of the game's distance table. */
+HOST_ANSWER(s32 lambo_race_camera_view(s32 channel, s32 authored), authored)
+/* One enum camera_orbit part of the player's own camera movement. */
+HOST_ANSWER(f32 lambo_race_camera_orbit(s32 channel, s32 part), 0.0f)
 
 /* What the world draws. The radius is in world units and the cone is the cosine
  * of its half angle. docs/scene-builder-source.md. */
