@@ -325,7 +325,7 @@ unlocked config reader was introduced.
 | 5 | Reduce fog preparation work | The earlier renderer-side rewrite is now part of the shared HUD/fog producer walk. Active custom fog still made sparse correction-table lookups for unrelated commands. | A private correction bitmap skips unrelated lookups; authored-word tracking and restoration remain intact. [Issue 267](https://github.com/alondero/automobililamborghini-recomp/issues/267) records the original traversal proposal. |
 | 6 | Control rendering against a frame budget | Auto resolution and Display interpolation follow output demands, including high-resolution/high-refresh displays. Original resolutions and Manual refresh already exist. | [Issue 268](https://github.com/alondero/automobililamborghini-recomp/issues/268). Measure CPU/GPU separately before adaptive resolution or a presentation ceiling. Android Auto now has a fixed pixel-rate budget; see [Android render cost](#android-render-cost-2026-10-29). |
 | 7 | Reduce Windows guest-memory commit further | Patch 0012 already avoids committing the 4 GiB reservation, but the runtime still commits a 512 MiB accessible prefix on Windows. This is commit charge, not a measured physical working set. | [Issue 269](https://github.com/alondero/automobililamborghini-recomp/issues/269). Audit runtime/mod allocations and guards before smaller or demand commitment. |
-| 8 | Evaluate PGO and selective LTO | Release optimisation is already enabled. No root PGO/IPO workflow exists. Generated functions deliberately preserve patchable, distinct entrypoints for mods. | [Issue 270](https://github.com/alondero/automobililamborghini-recomp/issues/270). Train representative replays and prove hook identity and floating-point behavior. |
+| 8 | Evaluate PGO and selective LTO | Measured on Linux on 2026-12-24 and available as [opt-in settings](#link-time-and-profile-guided-optimization-2026-12-24). Generated functions deliberately preserve patchable, distinct entrypoints for mods. | [Issue 270](https://github.com/alondero/automobililamborghini-recomp/issues/270). Train representative replays and prove hook identity and floating-point behavior. |
 | 9 | Tune worker concurrency on low-core CPUs | RT64 chooses raster compiler workers from half the logical threads, ubershader workers from threads minus two, and texture workers from a quarter. Normal shader workers already use idle priority. | [Issue 271](https://github.com/alondero/automobililamborghini-recomp/issues/271). Measure contention, startup and audio underruns before reducing concurrency. |
 | 10 | Tune texture replacement residency for integrated GPUs | RT64 budgets replacements at two-thirds dedicated VRAM with a 512 MiB minimum. Existing LRU eviction, streaming and low-mip behavior should be reused. | [Issue 272](https://github.com/alondero/automobililamborghini-recomp/issues/272). Optional packs need residency/upload measurements; overly small budgets can thrash. |
 
@@ -1410,3 +1410,139 @@ replacement operations force-stopped the profiling activity between oracle
 arms. This failed experiment is not behavior or performance acceptance, and
 the local raw timing logs remain ignored under
 `artifacts/performance-audit-81b7a33/android-acceptance/`.
+
+## CPU hot-path pass (2026-12-24)
+
+The question was how much room is left for more ambitious features, and
+whether a 100x speedup is possible. It is not possible for the whole game. The
+game runs 30 updates per second by design, so each has 33 ms. On the desktop
+test machine the game's own thread used 1.4 ms of that in 1P and 1.9 ms in
+4P. Even a free simulation would save about 6% of the update time.
+
+This pass removed waste from the busiest CPU functions instead:
+
+- Patch 0080 reduces RT64's vertex loading, tile conversion, texture hashing
+  and raster-scene allocation.
+- RT64, the runtime and the recompiled game code are now built for the same
+  x86-64 baseline (Nehalem, SSE4.2) that the main program already required.
+- The panorama sky projects each slice edge once instead of up to four times
+  per quad.
+- The engine synth uses a rational approximation instead of `std::tanh`.
+- The renderer reads `LAMBO_HEADLESS` once instead of on every pump.
+
+### Measurements
+
+Linux x64 virtual machine with 4 cores, software Vulkan (lavapipe), Xvfb,
+640x480, no MSAA, original frame rate, circuit 1, 4P. `perf` sampled the CPU
+clock. The builds ran in turn, twice each. Values are CPU milliseconds per
+game update, one per run:
+
+| Work | Before | After |
+| --- | ---: | ---: |
+| RT64 display lists, driver excluded | 3.65, 3.54 | 3.11, 3.11 |
+| Workload thread, driver excluded | 0.37, 0.42 | 0.26, 0.23 |
+| Game thread | 1.97, 1.93 | 1.85, 1.88 |
+| `setVertexCommon` | 0.64, 0.64 | 0.43, 0.43 |
+| Texture hashing | 0.53, 0.57 | 0.47, 0.39 |
+| `addFramebuffer` | 0.22, 0.23 | 0.10, 0.08 |
+| Engine synth | 0.51, 0.48 | 0.43, 0.39 |
+| Panorama sky | 0.11, 0.09 | 0.07, 0.05 |
+
+These are CPU savings, not a frame-rate result. Two runs show the direction
+but are too few for a precise figure. Software Vulkan hides any effect on GPU
+time. Windows, Android, a real GPU, weather, texture packs and high refresh
+rates were not measured.
+
+### Equivalence checks
+
+- 900,000 texture hashes matched the pinned hasher.
+- A headless 1,526-update time trial gave six byte-identical captures, the
+  same VI count and the same final speed.
+- Two runs of each build were recorded losslessly for 300 updates, then their
+  distinct frames were compared. In 4P (recorded at 30 fps) all 296 frames of
+  the old build also appeared in the new one. In 1P (recorded at 90 fps) 295
+  of 296 did. Repeat runs of one build differ more than this, because the
+  recorder misses some frames.
+- The engine synth is not bit-exact. About 1 sample in 10,000 differs, by one
+  step of the 16-bit output.
+
+### Where the remaining time is
+
+`drawIndexedTri` (about 0.7 ms) is now the largest RT64 function and did not
+change.
+
+## Link-time and profile-guided optimization (2026-12-24)
+
+[Issue 270](https://github.com/alondero/automobililamborghini-recomp/issues/270)
+asked whether these compiler options are worth using. Together they cut the CPU
+time of the port's own code by 13-15%. Both are available as opt-in CMake
+settings, off by default. The release builds do not use them.
+
+`LAMBO_LTO` and `LAMBO_PGO` apply to the port, the runtime, RT64 and Plume. The
+generated game code is left out, because mods replace its functions at run time.
+
+### How to build
+
+`LAMBO_PGO` needs GCC 12 or newer. Run `build.sh` first, which generates the
+game code. Train on an ordinary display, or put `xvfb-run -a` before the
+training command:
+
+~~~sh
+cmake -S . -B build/train -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLAMBO_PGO=generate -DLAMBO_PGO_DIR="$PWD/build/pgo"
+cmake --build build/train --target lamborghini_modern --parallel
+python tools/train_pgo.py --exe build/train/lamborghini_modern
+cmake -S . -B build/optimized -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLAMBO_LTO=ON -DLAMBO_PGO=use -DLAMBO_PGO_DIR="$PWD/build/pgo"
+cmake --build build/optimized --target lamborghini_modern --parallel
+~~~
+
+Training runs six short races: every circuit, in 1P, 2P and 4P. The profile
+holds counters, not ROM data, but it only fits the exact source it was recorded
+from. After a source change the compiler rejects the old profile, so train
+again with an empty profile directory. A training build is slow and is not for
+playing.
+
+### Measurements
+
+Linux x64 virtual machine with 4 cores, GCC 13.3, software Vulkan (lavapipe),
+640x480, no MSAA. Values are mean CPU milliseconds per game update spent in the
+game's executable, on all threads. Libraries and the graphics driver are not
+included. Runs were paired, two at a time.
+
+| Build | 4P circuit 3 | 1P circuit 5 |
+| --- | ---: | ---: |
+| Ordinary, first set | 4.58 (7 runs) | 2.94 (4 runs) |
+| LTO only | 4.38 (7 runs) | 2.79 (4 runs) |
+| PGO only, first profile | 4.50 (3 runs) | not run |
+| LTO and PGO, first profile | 4.20 (7 runs) | 2.64 (4 runs) |
+| Ordinary, second set | 4.68 (3 runs) | 3.10 (3 runs) |
+| LTO and PGO, `train_pgo.py` profile | 4.00 (3 runs) | 2.70 (3 runs) |
+
+The standard error of each mean is at most 0.05 ms. The first profile also held
+menu and headless runs, and it gained less in 4P. Why was not investigated. The
+measured races use a car or player count that the training did not use, but
+both circuits were in the training.
+
+The saving is about 0.7 ms of a 33 ms update in 4P and 0.4 ms in 1P. Including
+the software graphics driver, total CPU fell by 1-2%. Machine code shrank from
+20.5 MB to 13.8 MB, mostly because LTO drops unused debug plotting code. A
+clean build took about 7 minutes, and the full sequence above needs two of them.
+
+### Checks
+
+These ran on the build with LTO and the `train_pgo.py` profile:
+
+- All 704 generated and guest functions kept their own address, alignment and
+  patch space.
+- `tools/check_mod_support.py` passed, including the API, lifecycle, protected
+  and native-library cases.
+- `tools/run_runtime_acceptance.py --headless` passed.
+- A 1,526-update headless time trial gave six captures identical to the
+  ordinary build.
+- Recorded frames of two runs per build were compared as in the previous
+  section: 293 of 294 distinct 1P frames and 270 of 282 4P frames also appeared
+  in the ordinary build. The ordinary build's own runs differ by a similar
+  amount, because the recorder misses frames.
+
+Not measured: frame-time percentiles, cold start, a real GPU, Windows, Android,
+ARM64, and either option on the generated game code. Clang is not supported by
+`LAMBO_PGO`.

@@ -4,6 +4,7 @@
 // through here: returning 1 draws the sky the way 1P/2P do, so the game's own
 // emitter runs. The native replacement maps its panorama tiles to bearings.
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -184,21 +185,24 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
     // Keep the existing coverage envelope independent of angular motion.
     const double left = lambo_sky_panorama_at_x(-radius * 128.0, phase);
     const double right = lambo_sky_panorama_at_x((radius + 1) * 128.0, phase);
-    int quads = 0;
+    const int first_slice = static_cast<int>(std::floor(left / kSkySliceWidth));
+    const int slices = static_cast<int>(std::ceil(right / kSkySliceWidth)) - first_slice;
+    // Do not commit a partial replacement if the coverage math ever exceeds the
+    // allocation. Returning here leaves the stock sky list intact.
+    if (slices > 5 * kSkySlicesPerTile) return;
+    // Every band shares the same slice edges, so project each edge once.
+    std::array<int16_t, 5 * kSkySlicesPerTile + 1> edge_x;
+    for (int i = 0; i <= slices; ++i) {
+        const double u = std::clamp((first_slice + i) * kSkySliceWidth, left, right);
+        edge_x[i] = static_cast<int16_t>(std::lround(lambo_sky_project_x(u, phase)));
+    }
     uint32_t loaded_image = 0;
     for (int band = 0; band < image_rows + 2; ++band) {
         const bool cap = band >= image_rows;
         const int image_row = cap ? (band == image_rows ? 0 : image_rows-1) : band;
         const int row = image_row / divisions;
         const uint16_t mirrored = static_cast<uint16_t>(half(0x80089054u + track * 4 + row * 2));
-        for (int slice = static_cast<int>(std::floor(left / kSkySliceWidth));
-             slice < static_cast<int>(std::ceil(right / kSkySliceWidth)); ++slice) {
-            // Do not commit a partial replacement if the coverage math ever
-            // exceeds the allocation. The guest cursor is rewound only after
-            // this loop, so returning here leaves the stock sky list intact.
-            if (++quads > max_quads) {
-                return;
-            }
+        for (int slice = first_slice; slice < first_slice + slices; ++slice) {
             const int column = static_cast<int>(std::floor(slice / double(kSkySlicesPerTile)));
             const double u0 = std::max(left, slice * kSkySliceWidth);
             const double u1 = std::min(right, (slice + 1) * kSkySliceWidth);
@@ -225,7 +229,7 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
                     word(vertex + v * 16 + offset) = word(source + source_vertex * 16 + offset);
                 }
                 const double u = (v == 0 || v == 3) ? u1 : u0;
-                half(vertex + v * 16) = static_cast<int16_t>(std::lround(lambo_sky_project_x(u, phase)));
+                half(vertex + v * 16) = edge_x[slice - first_slice + ((v == 0 || v == 3) ? 1 : 0)];
                 const double fraction = (u - column * 128.0) / 128.0;
                 const int source_left = (source_vertex < 2) ? 1 : 2;
                 const int source_right = (source_vertex < 2) ? 0 : 3;

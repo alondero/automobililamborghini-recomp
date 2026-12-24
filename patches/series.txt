@@ -51,6 +51,7 @@
 0066-rt64-scene-spotlights.patch
 0070-rt64-rejected-pipeline-setup-result.patch
 0078-rt64-hdr-output.patch
+0080-rt64-cpu-hot-paths.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows

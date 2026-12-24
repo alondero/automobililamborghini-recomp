@@ -706,8 +706,12 @@ extern "C" uint32_t lambo_ws_get_hud_rect_aspect_bits(void) {
 namespace lambo_rt64 {
 
 bool enabled() {
-    const char* v = std::getenv("LAMBO_HEADLESS");
-    return !(v != nullptr && v[0] == '1');
+    // The host loop asks on every pump; the choice is fixed for the process.
+    static const bool value = [] {
+        const char* v = std::getenv("LAMBO_HEADLESS");
+        return !(v != nullptr && v[0] == '1');
+    }();
+    return value;
 }
 
 std::unique_ptr<ultramodern::renderer::RendererContext>
