@@ -80,6 +80,7 @@ extern void lambo_send_task_done(uint32_t queue, uint32_t message, int rdp);
 // deterministic input harness so a load can arm an as-yet-unstarted replay, while a
 // mid-replay load is reported as an explicit determinism failure.
 extern void lambo_replay_state_loaded(void);
+extern void lambo_achievements_state_loaded(void);
 extern void lambo_mod_state_restored(void);
 // Track Lab packages are process configuration, not guest RAM. Re-apply the
 // active correction after restoring guest RAM, but keep this general-purpose
@@ -281,6 +282,7 @@ static int do_load(uint8_t* rdram, const char* path) {
     if (!rsp_running && report_due(rdram, 0x274, RSP_DONE)) lambo_send_task_done(SCHEDULER_QUEUE, RSP_DONE, 0);
     if (!rdp_running && report_due(rdram, 0x278, RDP_DONE)) lambo_send_task_done(SCHEDULER_QUEUE, RDP_DONE, 1);
     lambo_replay_state_loaded();
+    lambo_achievements_state_loaded();
     lambo_mod_state_restored();
     lambo_rt_probe_invalidate();
     lambo_rain_invalidate();

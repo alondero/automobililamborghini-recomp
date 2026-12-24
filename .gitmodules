@@ -8,3 +8,6 @@
 [submodule "lib/RecompFrontend"]
 	path = lib/RecompFrontend
 	url = https://github.com/N64Recomp/RecompFrontend.git
+[submodule "lib/rcheevos"]
+	path = lib/rcheevos
+	url = https://github.com/RetroAchievements/rcheevos.git

@@ -8,6 +8,8 @@
 #include "lambo_reset.h"
 #include "../guest/launch_request.h"
 
+void lambo_achievements_game_tick(uint8_t* rdram);
+
 extern "C" {
 int lambo_warp_option(int option);
 int lambo_warp_tick(uint8_t* rdram);
@@ -44,6 +46,7 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     lambo_camera_control_tick(rdram);
     lambo_physics_frame(rdram);
     lambo_mod_frame(rdram, &host);
+    lambo_achievements_game_tick(rdram);
 }
 
 extern "C" void lambo_car_card(uint8_t* rdram, recomp_context*) { lambo_car_card_draw(rdram); }

@@ -13,6 +13,8 @@ void rewrite_waypoint_events(uint8_t* rdram);
 bool preview_course(uint8_t* rdram, const Course* course);
 void set_runtime_catalog(std::unique_ptr<Catalog> catalog);
 bool take_baseline_warning();
+// Whether an imported course has replaced the loaded circuit.
+bool course_installed(uint8_t* rdram);
 uint32_t active_sky(uint8_t* rdram);
 void billboard_viewport(uint8_t* rdram, bool begin);
 void draw_actors(uint8_t* rdram, uint32_t segment);

@@ -522,11 +522,13 @@ bool apply_course(uint8_t* rdram, const Course& course) {
     return install_course(rdram, course, -1);
 }
 
-uint32_t active_sky(uint8_t* rdram) {
+bool course_installed(uint8_t* rdram) {
     // The native loader restores this list when returning to stock courses.
-    return sky_list && word(rdram, context_pointer) == circuit_context &&
-        word(rdram, baseline[5].address) == 0x00525464 ? sky_list : 0;
+    return word(rdram, context_pointer) == circuit_context &&
+        word(rdram, baseline[5].address) == 0x00525464;
 }
+
+uint32_t active_sky(uint8_t* rdram) { return course_installed(rdram) ? sky_list : 0; }
 
 void billboard_viewport(uint8_t* rdram, bool begin) {
     if (begin ? (billboard_pivots.empty() && actor_joints.empty()) || !active_sky(rdram) : !billboard_segment_active) return;

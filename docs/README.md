@@ -29,6 +29,8 @@ Developers need evidence, ownership, and exact boundaries.
   format.
 - [World Driver Championship tracks](wdc-tracks.md) covers setup in the desktop
   Mods tab and the Android launcher.
+- [RetroAchievements](achievements.md) covers sign-in, earning achievements, and what
+  has been tested.
 - [HDR output](hdr.md) covers setup, limits, the presentation design and what has
   been tested.
 - [Track Lab](TRACK_LAB.md) describes experimental visibility corrections and
