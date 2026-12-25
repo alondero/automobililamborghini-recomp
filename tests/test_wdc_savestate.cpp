@@ -243,7 +243,18 @@ int main(int argc, char** argv) {
 
     guest_half(rdram, 0x800ce6b0) = 3;
     lambo::wdc::publish_course_task(rdram, 0xbf400);
-    assert(lambo::wdc::take_course_task(rdram, 0xbf400));
+    // The renderer sets the scenery's exponent for each task.
+    assert(lambo::wdc::take_course_task(rdram, 0xbf400, 0.6));
+    const auto exponent = [&] {
+        for (uint32_t pc = guest_word(rdram, unique_span(5).address + 20);; pc += 8) {
+            assert(pc + 8 <= scene_base + scene_length);
+            if (uint32_t(guest_word(rdram, pc)) >> 24 == 0xec) return uint32_t(guest_word(rdram, pc));
+        }
+    };
+    assert(exponent() == (0xec000000 | 148u << 13));
+    lambo::wdc::publish_course_task(rdram, 0xbf400);
+    assert(lambo::wdc::take_course_task(rdram, 0xbf400, 1));
+    assert(exponent() == 0xec000000); // 100% brightness needs no exponent
 
     environment("LAMBO_STATE_FILE", legacy_path.string().c_str());
     guest_word(rdram, catalog_marker) = 0;

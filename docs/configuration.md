@@ -109,9 +109,10 @@ The port adds these keys:
 | texture_dump | empty | Directory for runtime texture dumps. |
 | widescreen_fog_match | true | Use the open one-player fog policy for three- and four-player views. |
 | widescreen_sky_match | true | Draw the sky panorama in three- and four-player views. |
+| wdc_scenery_brightness | 0.6 | How bright the scenery is on imported World Driver Championship tracks, from 0 to 1. 0 looks like that game. Cars and the HUD do not change. |
 | race_cars | 6 | Total cars (2-16) in single-player races. Takes effect at the next race or championship; time trials, demos and multiplayer keep their original sizes. |
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
-| physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Experimental: higher rates change lap times. See [physics rate](physics-rate.md). |
+| physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Experimental: higher rates make laps up to 3% slower, but the arcade clock stays the same, so you have less time left. See [physics rate](physics-rate.md). |
 | handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
 | glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
@@ -206,6 +207,7 @@ The [race camera](controllers.md#camera) keys apply to every player:
 | camera_stick | true | true/false | The right stick turns the camera in a race. Off gives it back to the C buttons. |
 | camera_view_button | true | true/false | Select, or V on a keyboard, changes the view in a race. Off makes Select open Settings, and V does nothing. |
 | camera_sensitivity | 1.0 | 0.25..2.0 | Turning speed. 1.0 is 170 degrees a second at full stick. |
+| camera_deadzone | 0.25 | 0..0.6 | Share of the right stick's travel that leaves the camera alone. It applies after the general stick deadzone. |
 | camera_return | true | true/false | The camera goes back behind the car a second after the stick is let go. Off keeps it until the view changes. |
 | camera_invert_x | false | true/false | Reverse left and right. |
 | camera_invert_y | false | true/false | Reverse up and down. |

@@ -60,6 +60,7 @@ int selected_mode = -1;
 const Course* active_map = nullptr;
 uint32_t sky_list = 0;
 std::shared_ptr<const AnimatedImages> active_images;
+std::shared_ptr<const std::vector<uint32_t>> active_exponents;
 uint32_t billboard_matrices = 0;
 std::vector<std::array<int32_t, 3>> billboard_pivots;
 bool billboard_segment_active = false;
@@ -210,6 +211,7 @@ void replace_road_list(uint8_t* rdram, const Span& span, uint32_t list) {
 
 void clear_scene_state() {
     active_images.reset();
+    active_exponents.reset();
     sky_list = 0;
     billboard_matrices = 0;
     billboard_pivots.clear();
@@ -223,6 +225,7 @@ void clear_scene_state() {
 
 void activate_scene(const Course& course, SceneLists& lists) {
     active_images = std::make_shared<AnimatedImages>(std::move(lists.animations));
+    active_exponents = std::make_shared<std::vector<uint32_t>>(std::move(lists.exponents));
     sky_list = lists.rows[sky_row];
     billboard_matrices = lists.billboard_matrices;
     billboard_pivots = course.scene.billboard_pivots;
@@ -643,6 +646,7 @@ namespace {
 struct CourseTask {
     std::atomic_bool ready{};
     std::shared_ptr<const AnimatedImages> images;
+    std::shared_ptr<const std::vector<uint32_t>> exponents;
     float elapsed{}, countdown{};
     bool driving{};
 };
@@ -663,6 +667,7 @@ void publish_course_task(uint8_t* rdram, uint32_t root) {
     const bool active = half(rdram, 0x800ce6ac) == 8 && active_sky(rdram);
     if (active) {
         task.images = active_images;
+        task.exponents = active_exponents;
         task.driving = half(rdram, 0x800ce6b0) >= 3;
         task.countdown = std::clamp(half(rdram, 0x800ce7c4) / 250.f, 0.f, 1.f);
         task.elapsed = race_seconds(rdram);
@@ -670,10 +675,11 @@ void publish_course_task(uint8_t* rdram, uint32_t root) {
     task.ready.store(active, std::memory_order_release);
 }
 
-bool take_course_task(uint8_t* rdram, uint32_t root) {
+bool take_course_task(uint8_t* rdram, uint32_t root, double brightness) {
     const int slot = task_slot(root);
     if (slot < 0 || !course_tasks[slot].ready.exchange(false, std::memory_order_acquire)) return false;
     const auto& task = course_tasks[slot];
+    for (const auto address : *task.exponents) put_word(rdram, address, scenery_exponent_command(brightness));
     // Only the graphics consumer writes display-list image pointers. Each
     // frame's texels remain immutable while RT64 uploads or reuses them.
     for (const auto& image : *task.images) {

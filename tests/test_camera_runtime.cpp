@@ -52,8 +52,6 @@ int main() {
                        bits(racing ? fov + 20.0f : fov), "FOV follows current sequence");
             expect(lambo_camera_sky_vertical_fov(ram.data()) == (racing ? fov + 20.0f : fov),
                    "sky FOV follows the current projection");
-            expect((lambo_camera_backdrop_projection_scale_bits(ram.data()) == bits(1.0f)) == !racing,
-                   "backdrop correction resets on leaving gameplay");
             expect((lambo_camera_view_cone_cos_bits(ram.data()) == 0x3FEC5A1CAC083127ull) == !racing,
                    "view cone resets bit-for-bit on leaving gameplay");
         }
@@ -66,13 +64,10 @@ int main() {
         half(0x800CE6B0, 2);
         half(0x800CE6B4, mode);
         check(true);
-        const auto backdrop = lambo_camera_backdrop_projection_scale_bits(ram.data());
         const auto cone = lambo_camera_view_cone_cos_bits(ram.data());
         const auto sky_fov = lambo_camera_sky_vertical_fov(ram.data());
         for (int phase : {3, 2}) {
             half(0x800CE6B0, phase);
-            expect(lambo_camera_backdrop_projection_scale_bits(ram.data()) == backdrop,
-                   "countdown/GO transition retains backdrop correction");
             expect(lambo_camera_view_cone_cos_bits(ram.data()) == cone,
                    "countdown/GO transition retains view cone");
             expect(lambo_camera_sky_vertical_fov(ram.data()) == sky_fov,
@@ -117,15 +112,11 @@ int main() {
         half(0x800CE6AC, scene[0]);
         half(0x800CE6B0, scene[1]);
         half(0x800CE6B4, scene[2]);
-        expect(lambo_camera_backdrop_projection_scale_bits(ram.data()) == bits(1.0f),
-               "state exit must neutralize backdrop without another FOV hook");
         expect(lambo_camera_view_cone_cos_bits(ram.data()) == 0x3FEC5A1CAC083127ull,
                "state exit must neutralize view cone without another FOV hook");
         expect(lambo_camera_sky_vertical_fov(ram.data()) == 20.0f,
                "state exit must use authored sky FOV without another FOV hook");
     }
-    expect(lambo_camera_backdrop_projection_scale_bits(nullptr) == bits(1.0f),
-           "missing guest RAM neutralizes backdrop correction");
     expect(lambo_camera_view_cone_cos_bits(nullptr) == 0x3FEC5A1CAC083127ull,
            "missing guest RAM neutralizes view-cone correction");
     expect(lambo_camera_sky_vertical_fov(nullptr) == 20.0f,

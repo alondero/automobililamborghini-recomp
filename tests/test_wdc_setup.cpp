@@ -85,10 +85,16 @@ bool wide_scene_coordinates() {
     for (size_t i = 0; i < translation.size(); ++i)
         if (std::bit_cast<float>(word(matrix + i * 4)) != translation[i]) return false;
 
+    bool brightened = false, plain = false;
     bool positions_set = false, positions_reset = false, matrix_popped = false, backfaces_culled = false;
     for (pc += 16; in_arena(pc, 8); pc += 8) {
         const uint32_t command = word(pc);
-        if (command == 0xb8000000) return positions_set && positions_reset && matrix_popped && backfaces_culled;
+        // The scenery exponent is K0 of G_SETCONVERT; the list leaves none behind.
+        if (command >> 24 == 0xec) {
+            brightened |= command == (0xec000000 | 220 << 13);
+            plain = command == 0xec000000;
+        }
+        if (command == 0xb8000000) return brightened && plain && positions_set && positions_reset && matrix_popped && backfaces_culled;
         if (command == 0xb7000000 && (word(pc + 4) & 0x3000) == 0x2000) backfaces_culled = true;
         if (command == 0xbd000000) matrix_popped = true;
         if (command != 0x64000031) continue;
@@ -576,11 +582,11 @@ int main(int argc, char** argv) {
         MEM_H(0xce6b0, ram_base) = 2;
         MEM_H(0xce7c4, ram_base) = 0;
         publish_course_task(rdram, 0xbf400);
-        check(take_course_task(rdram, 0xbf400), "WDC countdown task");
+        check(take_course_task(rdram, 0xbf400, 0.6), "WDC countdown task");
         const auto before_go = texture_addresses();
         MEM_H(0xce6b0, ram_base) = 3;
         publish_course_task(rdram, 0xc6e50);
-        check(take_course_task(rdram, 0xc6e50), "WDC race task");
+        check(take_course_task(rdram, 0xc6e50, 0.6), "WDC race task");
         check(before_go != texture_addresses(), "start gantry selects its race frame at GO");
         size_t drawn = 0;
         auto check_list = [&](uint32_t pc) {

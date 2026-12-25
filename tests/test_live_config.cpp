@@ -257,6 +257,21 @@ int main() {
     lambo::config::load_and_apply_graphics();
     expect(!lambo::config::hdr() && lambo::config::hdr_paper_white() == 200, "HDR defaults restored");
 
+    // Imported scenery brightness is a bounded share.
+    expect(lambo::config::wdc_scenery_brightness() == 0.6, "scenery brightness default");
+    lambo::config::set_wdc_scenery_brightness(3);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("wdc_scenery_brightness") == 1.0, "scenery brightness clamps and persists");
+    {
+        auto saved = read_json(path);
+        saved["wdc_scenery_brightness"] = -1;
+        std::ofstream file(path);
+        file << saved;
+    }
+    lambo::config::load_and_apply_graphics();
+    expect(lambo::config::wdc_scenery_brightness() == 0, "a file cannot lower scenery brightness below zero");
+    lambo::config::set_wdc_scenery_brightness(0.6);
+
     lambo::config::flush_pending_graphics_updates();
     expect(std::filesystem::exists(path), "first load creates graphics.json");
     expect(cfg.ar_option == ultramodern::renderer::AspectRatio::Expand,
@@ -562,6 +577,7 @@ int main() {
     CHECK_SET(hdr_paper_white, port::hdr_paper_white() == 200 ? 300 : 200);
     CHECK_SET(hdr_peak_brightness, port::hdr_peak_brightness() == 0 ? 600 : 0);
     CHECK_SET(hdr_highlights, port::hdr_highlights() == 0 ? 1 : 0);
+    CHECK_SET(wdc_scenery_brightness, port::wdc_scenery_brightness() == 0 ? 1 : 0);
     CHECK_SET(camera_distance_scale, port::camera_distance_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_height_scale, port::camera_height_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_fov_add, port::camera_fov_add() == 0 ? 10 : 0);

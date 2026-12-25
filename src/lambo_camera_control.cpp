@@ -109,8 +109,14 @@ std::optional<View> parse_view(const char* text) {
 }
 
 void Orbit::step(Stick stick, const Settings& settings, bool cockpit) {
-    const auto shaped = [](float value) {
-        value = std::isfinite(value) ? std::clamp(value, -1.0f, 1.0f) : 0.0f;
+    const auto axis = [](float value) { return std::isfinite(value) ? std::clamp(value, -1.0f, 1.0f) : 0.0f; };
+    stick = {axis(stick.x), axis(stick.y)};
+    // Round, so that a rest in any direction counts, and from zero at its edge, so
+    // that the camera starts slowly.
+    const float push = std::hypot(stick.x, stick.y);
+    const float live = push > settings.deadzone ? (push - settings.deadzone) / ((1.0f - settings.deadzone) * push) : 0.0f;
+    const auto shaped = [&](float value) {
+        value = std::clamp(value * live, -1.0f, 1.0f);
         return value * std::abs(value); // finer near the centre
     };
     const float x = settings.stick ? shaped(stick.x) : 0.0f;
@@ -141,6 +147,8 @@ void publish_settings(const Settings& settings) {
     current_settings = settings;
     if (!std::isfinite(settings.sensitivity)) current_settings.sensitivity = 1.0f;
     current_settings.sensitivity = std::clamp(current_settings.sensitivity, kMinSensitivity, kMaxSensitivity);
+    if (!std::isfinite(settings.deadzone)) current_settings.deadzone = Settings{}.deadzone;
+    current_settings.deadzone = std::clamp(current_settings.deadzone, 0.0f, kMaxDeadzone);
 }
 Settings settings() {
     std::lock_guard lock(settings_mutex);

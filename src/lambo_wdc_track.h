@@ -19,6 +19,8 @@ uint32_t active_sky(uint8_t* rdram);
 void billboard_viewport(uint8_t* rdram, bool begin);
 void draw_actors(uint8_t* rdram, uint32_t segment);
 void publish_course_task(uint8_t* rdram, uint32_t root);
-bool take_course_task(uint8_t* rdram, uint32_t root);
+// Prepares the scenery for the task about to be drawn. Brightness is
+// lambo::config::wdc_scenery_brightness.
+bool take_course_task(uint8_t* rdram, uint32_t root, double brightness);
 
 } // namespace lambo::wdc

@@ -663,9 +663,22 @@ static void fly_rear_wheel(s16 car, Vehicle *vehicle) {
     report_wheel(vehicle, 0.0f, 0.0f);
 }
 
+/* The steering angle changes once an update. The original's tires answer the whole
+ * change once; steps that all saw it would answer again and again, and every small
+ * correction would cost more speed. So the wheels reach the new angle with the last
+ * step. The first wheel part still has the angle of the update before, because
+ * turn_wheels() in engine_update.c runs after the steps. */
+static f64 steering_for_step(const Vehicle *vehicle) {
+    const f64 demand = (f64)vehicle->steering_demand;
+    f64 change;
+    if (physics_step_shift == 0) return demand;
+    change = demand - (f64)(90 - parts[vehicle->first_part].steer_angle);
+    return demand - for_step_f64(change * (f64)physics_steps_left);
+}
+
 static void update_front_wheels(s16 car, Vehicle *vehicle) {
     face_forward(car);
-    work_c = (f32)((f64)vehicle->steering_demand * FRONT_RADIANS);
+    work_c = (f32)(steering_for_step(vehicle) * FRONT_RADIANS);
     work_sin = sine_of(work_c);
     work_cos = cosine_of(work_c);
     rolling_x = local_x * work_cos - local_z * work_sin;

@@ -1,22 +1,24 @@
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 #include "recomp.h"
 #include "lambo_sky_panorama.h"
 #include "lambo_render_aspect.h"
-#include "sky_reference.h"
 
+extern "C" float lambo_sky_sun_line(uint8_t*, int, float);
 extern "C" void lambo_sky_backdrop_begin(uint8_t*);
 extern "C" void lambo_sky_backdrop_end(uint8_t*);
 static float sky_fov = 100.0f;
 static float sky_aspect = 32.0f / 9.0f;
 static bool night_sky;
 static bool storm_sky;
-extern "C" unsigned int lambo_camera_backdrop_projection_scale_bits(uint8_t*) { return 0x3F800000u; }
 extern "C" float lambo_camera_sky_vertical_fov(uint8_t*) { return sky_fov; }
 extern "C" float lambo_sky_target_aspect() { return sky_aspect; }
 extern "C" uint32_t lambo_rain_sky(uint8_t*, int tile, int row, uint32_t original) {
@@ -50,26 +52,21 @@ static void require(bool condition, const char* message) {
     }
 }
 
-// Each triangle as the RDP draws it: its vertices and the texture memory, tile
-// and other-mode state in effect, however many commands established them.
-struct Draw {
-    std::array<int32_t, 12> vertices;
-    std::array<uint32_t, 6> texture_memory;
-    std::array<uint32_t, 4> render_tile;
-    size_t mode_count;
-    bool operator==(const Draw&) const = default;
-};
+using Vector = SkyVector;
+static double dot(const Vector& a, const Vector& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+static Vector cross(const Vector& a, const Vector& b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
 
-struct Slice {
+struct Triangle {
+    std::array<Vector, 3> at;
+    std::array<std::array<double, 2>, 3> uv;
     uint32_t image;
-    uint32_t vertices;
 };
-
 struct DecodedSky {
-    std::vector<Draw> draws;
-    std::vector<Slice> slices;
+    std::vector<Triangle> triangles;
     std::vector<uint64_t> modes;
-    int loads = 0;
+    int loads = 0, texture_runs = 0;
     bool ended = false;
 };
 
@@ -77,43 +74,32 @@ static DecodedSky decode_sky(uint8_t* rdram, uint32_t list) {
     const auto word = [&](uint32_t address) -> uint32_t {
         return static_cast<uint32_t>(MEM_W(0, static_cast<gpr>(static_cast<int32_t>(address))));
     };
+    const auto half = [&](uint32_t address) { return MEM_H(0, static_cast<gpr>(static_cast<int32_t>(address))); };
     DecodedSky out;
-    std::array<uint32_t, 2> image{};
-    std::array<std::array<uint32_t, 2>, 8> tiles{};
-    std::array<std::array<uint32_t, 2>, 8> sizes{};
-    std::array<uint32_t, 6> texture_memory{};
-    std::array<uint32_t, 32> cache{};
+    uint32_t image = 0, loaded = 0, vertices = 0, previous = 0;
     for (uint32_t cursor = list; cursor < list + 0x40000; cursor += 8) {
-        const uint32_t w0 = word(cursor);
-        const uint32_t w1 = word(cursor + 4);
-        const int tile = (w1 >> 24) & 7;
+        const uint32_t w0 = word(cursor), w1 = word(cursor + 4);
         switch (w0 >> 24) {
-        case 0xFD: image = {w0, w1}; break;
-        case 0xF5: tiles[tile] = {w0, w1}; break;
-        case 0xF2: sizes[tile] = {w0, w1}; break;
-        case 0xF3:
-            texture_memory = {image[0], image[1], tiles[tile][0], tiles[tile][1], w0, w1};
-            ++out.loads;
+        case 0xFD: image = w1; break;
+        case 0xF3: loaded = image; ++out.loads; break;
+        case 0xF5: case 0xF2: case 0xE6: case 0xE7: break;
+        case 0x04:
+            require(w0 == 0x0400103Fu, "Each quad loads four vertices into the first cache slots");
+            vertices = w1;
+            out.texture_runs += loaded != previous;
+            previous = loaded;
             break;
-        case 0xE6: case 0xE7: break;
-        case 0x04: { // F3DEX G_VTX
-            const uint32_t count = (w0 >> 10) & 0x3F;
-            const uint32_t first = ((w0 >> 16) & 0xFF) / 2;
-            for (uint32_t i = 0; i < count && first + i < cache.size(); ++i) cache[first + i] = w1 + i * 16;
-            out.slices.push_back({texture_memory[1], w1});
-            break;
-        }
-        case 0xB1: // F3DEX G_TRI2
+        case 0xB1:
             for (const uint32_t indices : {w0, w1}) {
-                Draw draw{};
+                Triangle triangle{};
+                triangle.image = loaded;
                 for (int corner = 0; corner < 3; ++corner) {
-                    const uint32_t vertex = cache[((indices >> (16 - corner * 8)) & 0xFF) / 2];
-                    for (int i = 0; i < 4; ++i) draw.vertices[corner * 4 + i] = static_cast<int32_t>(word(vertex + i * 4));
+                    const uint32_t vertex = vertices + ((indices >> (16 - corner * 8)) & 0xFF) / 2 * 16;
+                    for (int axis = 0; axis < 3; ++axis) triangle.at[corner][axis] = half(vertex + axis * 2) / kSkyVertexScale;
+                    triangle.uv[corner] = {double(half(vertex + 8)), double(half(vertex + 10))};
+                    require(word(vertex + 12) == 0xFFFFFFFFu, "Vertices keep the original colour");
                 }
-                draw.texture_memory = texture_memory;
-                draw.render_tile = {tiles[0][0], tiles[0][1], sizes[0][0], sizes[0][1]};
-                draw.mode_count = out.modes.size();
-                out.draws.push_back(draw);
+                out.triangles.push_back(triangle);
             }
             break;
         case 0xB8: out.ended = true; return out;
@@ -123,10 +109,25 @@ static DecodedSky decode_sky(uint8_t* rdram, uint32_t list) {
     return out;
 }
 
-static int texture_runs(const std::vector<Slice>& slices) {
-    int runs = 0;
-    for (size_t i = 0; i < slices.size(); ++i) runs += i == 0 || slices[i].image != slices[i - 1].image;
-    return runs;
+// Where a direction from the middle of the ring meets the drawn sky.
+struct Hit { uint32_t image; double s, t; };
+static std::vector<Hit> find_hits(const DecodedSky& sky, const Vector& direction) {
+    std::vector<Hit> hits;
+    for (const auto& triangle : sky.triangles) {
+        const Vector weight{dot(direction, cross(triangle.at[1], triangle.at[2])),
+                            dot(direction, cross(triangle.at[2], triangle.at[0])),
+                            dot(direction, cross(triangle.at[0], triangle.at[1]))};
+        const double volume = dot(triangle.at[0], cross(triangle.at[1], triangle.at[2]));
+        const double sum = weight[0] + weight[1] + weight[2];
+        // In front of the camera, and inside or on an edge.
+        if (volume == 0 || sum / volume <= 0) continue;
+        const Vector share{weight[0] / sum, weight[1] / sum, weight[2] / sum};
+        if (*std::min_element(share.begin(), share.end()) < -1e-9) continue;
+        Hit hit{triangle.image, 0, 0};
+        for (int i = 0; i < 3; ++i) { hit.s += share[i] * triangle.uv[i][0]; hit.t += share[i] * triangle.uv[i][1]; }
+        hits.push_back(hit);
+    }
+    return hits;
 }
 
 int main() {
@@ -174,171 +175,181 @@ int main() {
             }
         }
     }
-    for (int track = 0; track < 6; ++track) {
-        half(0x800CE794) = static_cast<int16_t>(track);
-        for (int row = 0; row < 2; ++row) {
-            half(0x80089054 + track * 4 + row * 2) =
-                static_cast<int16_t>((0x55u << track) ^ (row ? 0xFFu : 0u));
+    // A camera as guest/race_camera.c leaves it: a view matrix for row vectors, with
+    // the camera's axes in its columns. Heading is measured from +Z towards +X.
+    struct Pose { double heading, pitch, roll; };
+    std::array<Vector, 3> axes{};
+    const auto aim = [&](int camera, const Pose& pose) {
+        const double h = pose.heading * kSkyPi / 180, p = pose.pitch * kSkyPi / 180, r = pose.roll * kSkyPi / 180;
+        const Vector forward{std::sin(h) * std::cos(p), std::sin(p), std::cos(h) * std::cos(p)};
+        const Vector right = lambo_sky_normal(cross(forward, {0, 1, 0})), up = cross(right, forward);
+        for (int i = 0; i < 3; ++i) {
+            axes[0][i] = right[i] * std::cos(r) + up[i] * std::sin(r);
+            axes[1][i] = up[i] * std::cos(r) - right[i] * std::sin(r);
+            axes[2][i] = -forward[i];
         }
-        std::vector<uint32_t> task_lists;
-        for (int frame = 0; frame < 2; ++frame) {
-            // Exercise the actual neighboring s16 fields: a word read of count
-            // would accidentally use viewport index 2 as the two-player selector.
-            half(0x800CE6A4) = static_cast<int16_t>(frame == 0 ? 2 : 4);
-            word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u + frame * 0x7A50);
-            for (int player = 0; player < 4; ++player) {
-                half(0x800CE6A6) = static_cast<int16_t>(player);
-                uint32_t first_list = 0;
-                for (int center = 0; center < 8; ++center) for (float phase : {0.0f, 0.01f, 64.0f, 127.99f}) {
-                    std::memcpy(&word(0x80098E58), &phase, sizeof(phase));
-                    half(0x800987E0) = static_cast<int16_t>(center);
-                    // USA 0x80001008..28: task = slot + 0x68, DL = task + 0x1C0.
-                    // 0x800A39CC holds the pointer; it is not the arena base.
-                    word(0x800A39CC) = word(0x800A2BFC) + 0x1C0;
-                    lambo_sky_backdrop_begin(rdram);
-                    const uint32_t start = word(0x800A39CC);
-                    lambo_sky_panorama_start(rdram);
-                    word(0x800A39CC) += 432;
-                    lambo_sky_extend_panorama(rdram);
-                    require(static_cast<uint32_t>(word(0x800A39CC)) == start + 24,
-                        "Extension must consume only three commands in the game's task arena");
-                    require(static_cast<uint32_t>(word(start + 8)) == 0x06000000u,
-                        "F3D G_DL must preserve the extended address marker");
-                    const uint32_t list = word(start + 12);
-                    require(list >= 0x81000000u && list < 0x82000000u,
-                        "Display-list pointer must retain bit 31 and the full heap offset");
-                    if (center == 0) first_list = list;
-                    require(first_list == list, "A task/viewport must reuse its storage");
-                    const DecodedSky sky = decode_sky(rdram, list);
-                    require(sky.ended && sky.draws.size() == 2 * sky.slices.size(),
-                        "Each quad must load four vertices and draw two F3D triangles");
-                    require(sky.loads == texture_runs(sky.slices),
-                        "Each texture must load once per run of slices that sample it");
-                    size_t next_slice = 0;
-                    const int radius = lambo_sky_column_radius(100.0, 32.0 / 9.0, frame == 0);
-                    int quads = 0;
-                    for (int band = 0; band < 4; ++band) {
-                        const int row = band % 2;
-                        const bool cap = band >= 2;
-                        int previous_x = -radius * 128;
-                        do {
-                            require(++quads <= 320 && next_slice < sky.slices.size(),
-                                "Angular list must fit its allocation");
-                            const Slice& slice = sky.slices[next_slice++];
-                            const uint32_t vertices = slice.vertices;
-                            const int x0 = half(vertices + 16);
-                            const int x1 = half(vertices);
-                            require(x0 == previous_x && x1 > x0, "Slices must join without gaps or overlaps");
-                            previous_x = x1;
-                            const double mid_u = phase + std::atan(((x0 + x1) * 0.5 - phase) / 220.0)
-                                * 512.0 / 3.14159265358979323846;
-                            const int column = static_cast<int>(std::floor(mid_u / 128.0));
-                            const int tile = ((center + column) % 8 + 8) % 8;
-                            require(slice.image == static_cast<uint32_t>(word(0x80200254 + row * 32 + tile * 4)),
-                                "Texture selection must follow the camera ray bearing");
-                            const bool mirror = (half(0x80089054 + track * 4 + row * 2) & (1 << tile)) != 0;
-                            for (int v = 0; v < 4; ++v) {
-                                const double bearing = std::atan((half(vertices + v * 16) - phase) / 220.0);
-                                double fraction = half(vertices + v * 16 + 8) / 2016.0;
-                                if (mirror) fraction = 1.0 - fraction;
-                                const double expected_bearing = ((column + fraction) * 128.0 - phase)
-                                    * 3.14159265358979323846 / 512.0;
-                                require(std::abs(bearing - expected_bearing) < 0.003,
-                                    "Panorama must match camera bearings: 45 degrees per tile");
-                                const int source_vertex = !cap ? v : row == 0
-                                    ? ((v == 0 || v == 3) ? 0 : 1)
-                                    : ((v == 0 || v == 3) ? 3 : 2);
-                                require(half(vertices + v * 16 + 4) == -220 &&
-                                    half(vertices + v * 16 + 10) == (source_vertex < 2 ? 0 : 1984) &&
-                                    word(vertices + v * 16 + 12) == -1,
-                                    "Depth, vertical UVs and colour must remain unchanged");
-                                const int expected_y = cap && ((row == 0 && v < 2) || (row == 1 && v >= 2))
-                                    ? (row == 0 ? kSkyEdgeExtent : -kSkyEdgeExtent)
-                                    : 128 - row * 96 - (source_vertex >= 2 ? 96 : 0);
-                                require(half(vertices + v * 16 + 2) == expected_y,
-                                    "Caps must join the original edge and continue edge pixels");
-                            }
-                        } while (previous_x < (radius + 1) * 128);
-                        require(previous_x == (radius + 1) * 128, "Every band must fill the coverage envelope");
-                    }
-                    require(next_slice == sky.slices.size(),
-                        "Sublist must return before the original emitter restores render state");
-                    lambo_sky_backdrop_end(rdram);
-                }
-                for (uint32_t other : task_lists) require(other != first_list, "In-flight tasks and viewports must not alias storage");
-                task_lists.push_back(first_list);
-            }
+        half(0x800A2DBE) = static_cast<int16_t>(camera);
+        const uint32_t view = word(0x800A2BFC) + 0xC0 + camera * 64;
+        for (int i = 0; i < 16; ++i) {
+            const double value = i == 15 ? 1 : i >= 12 ? 777 : i % 4 == 3 ? 0 : axes[i % 4][i / 4];
+            const int32_t fixed = static_cast<int32_t>(std::lround(value * 65536));
+            half(view + i * 2) = static_cast<int16_t>(fixed >> 16);
+            half(view + 32 + i * 2) = static_cast<int16_t>(fixed);
         }
-    }
-    // The batched producer must draw what the frozen per-slice producer drew.
-    long long reference_loads[2]{}, batched_loads[2]{};
-    const auto compare_with_reference = [&](float phase, int center) {
-        std::memcpy(&word(0x80098E58), &phase, sizeof(phase));
-        half(0x800987E0) = static_cast<int16_t>(center);
+    };
+    const uint32_t sky_matrix = 0x800A6738u + 64;
+    // The game's emitter: two matrices and a state call, then six tiles of 72 bytes.
+    const auto draw = [&]() -> uint32_t {
         word(0x800A39CC) = word(0x800A2BFC) + 0x1C0;
         lambo_sky_backdrop_begin(rdram);
+        word(0x800A39CC) += 24;
         const uint32_t start = word(0x800A39CC);
+        word(start - 16) = 0x01000040;
+        word(start - 12) = static_cast<int32_t>(sky_matrix & 0x1FFFFFFF);
         lambo_sky_panorama_start(rdram);
-        word(0x800A39CC) = static_cast<int32_t>(start + 432);
-        sky_reference::s_panorama_start = start;
-        sky_reference::extend_panorama(rdram);
-        require(static_cast<uint32_t>(word(0x800A39CC)) == start + 24, "Reference must replace the stock tiles");
-        const DecodedSky expected = decode_sky(rdram, word(start + 12));
-        word(0x800A39CC) = static_cast<int32_t>(start + 432);
+        word(0x800A39CC) += 432;
         lambo_sky_extend_panorama(rdram);
-        require(static_cast<uint32_t>(word(0x800A39CC)) == start + 24, "Batched sky must replace the stock tiles");
-        const DecodedSky actual = decode_sky(rdram, word(start + 12));
+        require(static_cast<uint32_t>(word(0x800A39CC)) == start + 24,
+            "Extension must consume only three commands in the game's task arena");
+        require(static_cast<uint32_t>(word(start - 16)) == 0x01020040u,
+            "The view matrix must replace the panorama's own");
+        require(static_cast<uint32_t>(word(start + 8)) == 0x06000000u,
+            "F3D G_DL must preserve the extended address marker");
         lambo_sky_backdrop_end(rdram);
-        require(expected.ended && actual.ended && !expected.draws.empty(), "Both sky lists must end");
-        require(actual.draws == expected.draws && actual.modes == expected.modes,
-            "Batched sky must draw the reference triangles with the reference texture and mode state");
-        require(actual.loads == texture_runs(expected.slices),
-            "Batched sky must load each texture once per run of slices");
-        reference_loads[night_sky] += expected.loads;
-        batched_loads[night_sky] += actual.loads;
+        return word(start + 12);
     };
-    word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u);
-    struct View { int players, viewport; };
-    for (int track = 0; track < 6; ++track) {
+    const auto track_setup = [&](int track) {
         half(0x800CE794) = static_cast<int16_t>(track);
-        for (bool night : {false, true}) for (bool storm : {false, true}) {
-            night_sky = night;
-            storm_sky = storm;
-            for (View view : {View{1, 0}, View{2, 1}, View{3, 2}, View{4, 3}}) {
-                half(0x800CE6A4) = static_cast<int16_t>(view.players);
-                half(0x800CE6A6) = static_cast<int16_t>(view.viewport);
-                for (float aspect : {4.0f / 3.0f, 12.0f}) for (float fov : {45.0f, 100.0f})
-                for (float vertical : {0.0f, -37.5f}) {
-                    sky_aspect = aspect;
-                    sky_fov = fov;
-                    std::memcpy(&word(0x800A2F90), &vertical, sizeof(vertical));
-                    for (int center : {0, 3, 7})
-                        for (float phase : {0.0f, 0.01f, 0.125f, 31.875f, 64.0f, 100.5f, 127.875f, 127.99f})
-                            compare_with_reference(phase, center);
+        for (int row = 0; row < 2; ++row)
+            half(0x80089054 + track * 4 + row * 2) = static_cast<int16_t>((0x55u << track) ^ (row ? 0xFFu : 0u));
+    };
+
+    // Look in many directions, and follow lines of sight across the whole view. Each
+    // must meet the artwork that belongs to that direction.
+    size_t most = 0, checked = 0;
+    const auto look = [&](int track, const Pose& pose, bool two_player) {
+        const DecodedSky sky = decode_sky(rdram, draw());
+        require(sky.ended && !sky.triangles.empty(), "The sky list must end");
+        // The far plane is 275 units away with three or four players (0x8008D6E4).
+        for (const auto& triangle : sky.triangles)
+            for (const Vector& at : triangle.at)
+                require(std::sqrt(dot(at, at)) * kSkyVertexScale / kSkyMatrixDivisor < 275.0,
+                    "The sky must be nearer than every far plane");
+        require(sky.loads == sky.texture_runs, "A texture must load once for each run of quads that sample it");
+        require(sky.modes.size() == 3u + storm_sky + 0u, "The list must save, set and restore the texture mode only");
+        most = std::max(most, sky.triangles.size());
+        const double height = std::tan(sky_fov * kSkyPi / 360), width = height * sky_aspect * (two_player ? 2 : 1);
+        for (int column = -4; column <= 4; ++column) for (int line = -4; line <= 4; ++line) {
+            Vector sight{};
+            for (int i = 0; i < 3; ++i)
+                sight[i] = axes[0][i] * width * column / 4.0 + axes[1][i] * height * line / 4.0 - axes[2][i];
+            // Off the seams between pieces, where two of them meet.
+            sight[0] += 1.3e-4; sight[2] += 0.7e-4;
+            const auto hits = find_hits(sky, sight);
+            require(!hits.empty() && hits.size() <= 2, "Every line of sight must meet the sky once");
+            const double across = std::hypot(sight[0], sight[2]);
+            double units = std::atan2(-sight[0], sight[2]) * kSkyTiles * kSkyTileUnits / (2 * kSkyPi);
+            if (units < 0) units += kSkyTiles * kSkyTileUnits;
+            const double up = kSkyRadius * sight[1] / across;
+            if (std::abs(up) > 126 || std::abs(up - 32) < 1 || std::abs(up + 64) < 1) continue; // edges of the art
+            const int tile = static_cast<int>(units / kSkyTileUnits) % kSkyTiles;
+            const double fraction = units / kSkyTileUnits - tile;
+            if (fraction < 0.01 || fraction > 0.99) continue;
+            const int row = up < 32;
+            const bool cap = up < -64; // each slice of a cap gathers to its own middle
+            const Hit& hit = hits.front();
+            if (night_sky) {
+                require(hit.image >= 0x80400000u && hit.image < 0x80600000u, "Night draws the port's artwork");
+                continue;
+            }
+            const uint32_t art = storm_sky ? 0x80600000u + (row * 8 + tile) * 0x1000u : word(0x80200254 + row * 32 + tile * 4);
+            require(hit.image == art, "Texture selection must follow the line of sight");
+            const bool mirror = (half(0x80089054 + track * 4 + row * 2) & (1 << tile)) != 0;
+            require(std::abs(hit.s / 2016 - (mirror ? 1 - fraction : fraction)) < (cap ? 0.0665 : 0.004),
+                "Artwork must keep its bearing: 45 degrees a tile");
+            if (cap || storm_sky) continue;
+            // The same angle for a unit up as for a unit across, so nothing is stretched.
+            const double expected = ((row ? 32 : 128) - up) / 96 * 1984;
+            require(std::abs(hit.t - expected) < 12, "Artwork must keep its height and proportions");
+            ++checked;
+        }
+    };
+    for (int frame = 0; frame < 2; ++frame) {
+        word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u + frame * 0x7A50);
+        for (int track = 0; track < 6; ++track) {
+            track_setup(track);
+            for (bool night : {false, true}) for (bool storm : {false, true}) {
+                if (night && storm) continue;
+                night_sky = night;
+                storm_sky = storm;
+                for (int players : {1, 2, 4}) {
+                    half(0x800CE6A4) = static_cast<int16_t>(players);
+                    half(0x800CE6A6) = static_cast<int16_t>(players - 1);
+                    for (float aspect : {4.0f / 3.0f, 32.0f / 9.0f}) for (float fov : {20.0f, 40.0f, 100.0f}) {
+                        sky_aspect = aspect;
+                        sky_fov = fov;
+                        for (const Pose& pose : {Pose{0, 0, 0}, Pose{91, -12, 3}, Pose{200, 30, -25}, Pose{317, -60, 0},
+                                                 Pose{45, 85, 40}, Pose{179.9, -4, 180}}) {
+                            aim(players - 1, pose);
+                            look(track, pose, players == 2);
+                        }
+                    }
                 }
             }
         }
     }
-    half(0x800CE794) = 0;
+    night_sky = storm_sky = false;
+    require(checked > 10000, "The lines of sight must reach the artwork");
+    sky_aspect = 16.0f / 9.0f;
+    sky_fov = 40.0f;
     half(0x800CE6A4) = 1;
     half(0x800CE6A6) = 0;
-    sky_aspect = 16.0f / 9.0f;
-    sky_fov = 45.0f;
-    for (bool night : {false, true}) {
-        night_sky = night;
-        storm_sky = false;
-        for (int step = 0; step < 1024; ++step) {
-            compare_with_reference(step * 0.125f, step % 8);
-        }
+    track_setup(0);
+    word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u);
+    // Turn on the spot through every degree. The view covers a part of the ring only.
+    for (int heading = 0; heading < 360; ++heading) {
+        aim(0, {double(heading), -5, 0});
+        look(0, {}, false);
     }
-    std::cout << "Sky texture loads, day " << reference_loads[0] << " -> " << batched_loads[0]
-              << ", night " << reference_loads[1] << " -> " << batched_loads[1] << '\n';
-    require(batched_loads[0] * 100 <= reference_loads[0] * 15,
-        "Day sky texture loads must fall by at least 85 percent");
-    night_sky = storm_sky = false;
-    sky_aspect = 32.0f / 9.0f;
-    sky_fov = 100.0f;
-    word(0x800A2F90) = 0;
+    aim(0, {0, 0, 0});
+    require(decode_sky(rdram, draw()).triangles.size() < 4 * kSkySlices * 2, "Pieces behind the camera must be left out");
+
+    // Each task and viewport has its own storage, and keeps it.
+    std::vector<uint32_t> lists;
+    for (int frame = 0; frame < 2; ++frame) for (int player = 0; player < 4; ++player) {
+        word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u + frame * 0x7A50);
+        half(0x800CE6A6) = static_cast<int16_t>(player);
+        aim(player, {10.0 * player, 0, 0});
+        const uint32_t list = draw();
+        require(list >= 0x81000000u && list < 0x82000000u,
+            "Display-list pointer must retain bit 31 and the full heap offset");
+        require(draw() == list, "A task/viewport must reuse its storage");
+        for (uint32_t other : lists) require(other != list, "In-flight tasks and viewports must not alias storage");
+        lists.push_back(list);
+    }
+    word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u);
+    half(0x800CE6A6) = 0;
+
+    // The flare's line goes through the place where the sky's sun is drawn.
+    half(0x800A2FB8) = 186;
+    for (const Pose& pose : {Pose{186, 0, 0}, Pose{200, 4, 0}, Pose{170, -6, 8}, Pose{186, 14, -20}}) {
+        aim(0, pose);
+        draw();
+        const double heading = 186 * kSkyPi / 180;
+        const Vector sun{kSkyRadius * std::sin(heading), kSkySunHeight, kSkyRadius * std::cos(heading)};
+        const double depth = -dot(sun, axes[2]), height = std::tan(sky_fov * kSkyPi / 360);
+        const double x = 160 + 160 * dot(sun, axes[0]) / (depth * height * sky_aspect);
+        const double y = 120 - 120 * dot(sun, axes[1]) / (depth * height);
+        require(std::abs(160 - 1.5 * lambo_sky_sun_line(rdram, 0, 99) - x) < 0.1 &&
+                std::abs(55 - 1.5 * lambo_sky_sun_line(rdram, 1, 99) - y) < 0.1, "The flare must stay on the sun");
+    }
+    aim(0, {6, 0, 0});
+    draw();
+    require(lambo_sky_sun_line(rdram, 0, 99) == 1000 && lambo_sky_sun_line(rdram, 1, 99) == 99,
+        "A sun behind the camera is out of the view");
+    half(0x800CE6A4) = 2;
+    require(lambo_sky_sun_line(rdram, 0, 99) == 99, "Split screen keeps the authored line");
+    half(0x800CE6A4) = 1;
 
     // Reject stale, unaligned and overflowing cursors without writing to them.
     // Open/close the group at a valid cursor so this targets the extension seam.
@@ -346,7 +357,10 @@ int main() {
     word(0x800A2BFC) = static_cast<int32_t>(task);
     word(0x800A39CC) = static_cast<int32_t>(task + 0x1C0u);
     lambo_sky_backdrop_begin(rdram);
+    word(0x800A39CC) += 24;
     const uint32_t missing_start = word(0x800A39CC);
+    word(missing_start - 16) = 0x01000040;
+    word(missing_start - 12) = static_cast<int32_t>(sky_matrix & 0x1FFFFFFF);
     lambo_sky_extend_panorama(rdram);
     require(static_cast<uint32_t>(word(0x800A39CC)) == missing_start,
             "Missing start marker must preserve the original list");
@@ -359,18 +373,23 @@ int main() {
         require(static_cast<uint32_t>(word(0x800A39CC)) == invalid,
                 "Invalid cursor must be rejected without emitting a sublist");
     }
+    aim(0, {0, 0, 0});
     word(0x800A39CC) = static_cast<int32_t>(task + 0x79C0u - 40u);
     lambo_sky_extend_panorama(rdram);
     require(static_cast<uint32_t>(word(0x800A39CC)) == replacement_start + 24,
             "Valid replacement must discard original tiles and retain room for cleanup");
     word(0x800A39CC) = static_cast<int32_t>(replacement_start + 432);
-    const int32_t valid_phase = word(0x80098E58);
-    const float invalid_phase = 128.0f;
-    std::memcpy(&word(0x80098E58), &invalid_phase, sizeof(invalid_phase));
-    lambo_sky_extend_panorama(rdram);
-    require(static_cast<uint32_t>(word(0x800A39CC)) == replacement_start + 432,
-            "Invalid phase must preserve all original tile draws");
-    word(0x80098E58) = valid_phase;
+    // Without the emitter's own matrix command there is nothing safe to replace.
+    for (const auto& [command, matrix] : {std::pair{0x01020040u, sky_matrix}, {0x01000040u, sky_matrix + 8},
+                                          {0x01000040u, 0x800B6738u}}) {
+        word(replacement_start - 16) = static_cast<int32_t>(command);
+        word(replacement_start - 12) = static_cast<int32_t>(matrix & 0x1FFFFFFF);
+        lambo_sky_extend_panorama(rdram);
+        require(static_cast<uint32_t>(word(0x800A39CC)) == replacement_start + 432,
+                "An unknown matrix must preserve all original tile draws");
+    }
+    word(replacement_start - 16) = 0x01000040;
+    word(replacement_start - 12) = static_cast<int32_t>(sky_matrix & 0x1FFFFFFF);
     const int32_t valid_texture = word(0x80200254);
     word(0x80200254) = static_cast<int32_t>(0x807FFFF8u);
     lambo_sky_extend_panorama(rdram);
@@ -383,6 +402,7 @@ int main() {
     require(static_cast<uint32_t>(word(0x800A39CC)) == task + 0x1C0u,
             "Unknown task must be rejected before allocation or pointer arithmetic");
     lambo_sky_backdrop_end(rdram);
+    std::memset(rdram + (task - 0x80000000u) + 0xC0, 0, 256);
     // Looking east, world +X must become camera -Z on the donor sky shell.
     word(0x800A2BFC) = task;
     word(0x800A39CC) = task + 0x300;
@@ -403,9 +423,10 @@ int main() {
     lambo_sky_extend_panorama(rdram);
     require(uint32_t(word(0x800A39CC)) == donor_start + 24 &&
             uint32_t(word(donor_start + 12)) == donor_sky, "Donor panorama calls its camera-relative shell");
-    require(half(0x800a6738 + 4) == -1 && uint16_t(half(0x800a6738 + 36)) == 0xc000 &&
-            uint16_t(half(0x800a6738 + 48)) == 0x4000 &&
+    require(half(0x800a6738 + 4) == -1 && uint16_t(half(0x800a6738 + 36)) == 0xe000 &&
+            uint16_t(half(0x800a6738 + 48)) == 0x2000 &&
             half(0x800a6738 + 24) == 0, "Sky view matrix includes yaw and omits camera displacement");
     lambo_sky_backdrop_end(rdram);
+    std::cout << "At most " << most << " triangles a view\n";
     std::cout << "Sky display-list geometry, textures, task storage and bounds passed\n";
 }

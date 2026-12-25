@@ -32,6 +32,8 @@ static int steps, publications, wall_reports;
 static float wall_away;
 static std::array<float, 4> slips;
 static bool wall_present;
+static float crest_z = 1e9f;        // from here on the road falls by kDescent
+constexpr float kDescent = 0.2f;
 constexpr float kWallX = 3000.0f;   // the track is where x is smaller
 constexpr uint32_t kTriangle = 0x80271000u, kSegments = 0x80272000u;
 constexpr uint32_t kCar = 7;
@@ -52,7 +54,12 @@ void func_80075730(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::sin(ctx->f
 void func_800758F0(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::cos(ctx->f12.fl); }
 void func_80014100(uint8_t*, recomp_context* ctx) { ++steps; ctx->r2 = 0; }
 void func_80014390(uint8_t* rdram, recomp_context*) {
-    floating(rdram, 0x80098890u, 0.0f);
+    const float beyond = get_float(rdram, 0x800988d8u) - crest_z;
+    floating(rdram, 0x80098890u, beyond > 0 ? -kDescent * beyond : 0.0f);
+    // The normal of the road.
+    floating(rdram, 0x80098ef0u, 0.0f);
+    floating(rdram, 0x80098ef8u, 1.0f);
+    floating(rdram, 0x80099190u, beyond > 0 ? kDescent : 0.0f);
     word(rdram, 0x800ce684u, kTriangle);
     half(rdram, 0x800986a4u, 0);
 }
@@ -88,6 +95,7 @@ struct Car {
         wall_away = 0;
         slips = {};
         wall_present = false;
+        crest_z = 1e9f;
         half(rdram, 0x800ce6a4u, 1);            // players
         half(rdram, 0x800ce6aau, channel);
         half(rdram, 0x80098398u, kCar);
@@ -98,6 +106,11 @@ struct Car {
         half(rdram, v + 0x10, 0x38);            // orientation from the sine and cosine pairs
         for (uint32_t cosine : {0x24u, 0x3cu, 0x44u, 0x4cu, 0x60u, 0x68u}) floating(rdram, v + cosine, 1.0f);
         for (uint32_t wheel = 0; wheel < 4; ++wheel) floating(rdram, v + 0xd0 + wheel * 4, 1.0f);
+        // The four wheel parts, linked as in the game; the first one holds the last steering angle.
+        for (uint32_t part = 0; part < 4; ++part) {
+            half(rdram, kParts + part * 0x40 + 0x02, static_cast<int>(part + 1) % 4);
+            half(rdram, kParts + part * 0x40 + 0x16, part % 2 ? 270 : 90);
+        }
         half(rdram, v + 0x84, 0xff);
         floating(rdram, v + 0x18, 10.0f);
         const uint32_t r = racer(static_cast<uint32_t>(channel));
@@ -114,6 +127,7 @@ struct Car {
             floating(rdram, v + 0xa0, input.brake);
             half(rdram, v + 0xac, input.brake > 0);
             half(rdram, v + 0xb2, steering);
+            half(rdram, 0x80098694u, steering);     // the driver's own value, which turns the drawn wheels
             recomp_context ctx{};
             ctx.r29 = address(kGuestStack);
             ctx.f_odd = &ctx.f0.u32h;
@@ -136,8 +150,9 @@ struct Drive {
     std::array<double, 6> creep;        // pace on a light throttle, from rest
     std::array<int, 3> stop;            // updates to a full stop without throttle
     std::array<double, 4> engine_lead;  // wheel rate for the engine, beyond the car's own pace
+    std::array<double, 2> weave;        // speed that small corrections cost near top speed
     std::array<double, 6> wear;         // of all tires after a sideways push, in thousandths
-    double launch, gear, distance, coasted, braked, turn, limit_turn, limit_speed, limit_drift, slide_drift, fall, rest, wall_speed, wall_push;
+    double launch, gear, distance, coasted, braked, turn, limit_turn, limit_speed, limit_drift, slide_drift, fall, flight, rest, wall_speed, wall_push;
 };
 
 static Drive drive(const std::vector<uint8_t>& base, int shift) {
@@ -193,6 +208,20 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
     int updates = 0;
     while (car.real(0x18) > 60.0f && updates < 100) car.run({}, 1), ++updates;
     d.fall = updates;
+    // Over a crest at speed, from six places in the stride of an update: updates with
+    // every wheel off the road. Steps that each stood the car on the road again held
+    // it down.
+    d.flight = 0;
+    for (int place = 0; place < 6; ++place) {
+        Car jumper(base, shift);
+        jumper.run({100}, 300);
+        crest_z = jumper.real(0x1c) + 1000.0f + 50.0f * place;
+        for (int i = 0; i < 40; ++i) {
+            jumper.run({100}, 1);
+            d.flight += (get_half(jumper.rdram, Car::v + 0x84) & 0xf) == 0;
+        }
+    }
+    crest_z = 1e9f;
     // Into the wall at a shallow angle.
     restart();
     floating(car.rdram, Car::v + 0x40, 0.2f);
@@ -219,6 +248,23 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
         slow.push(0, kPace[i]);
         for (d.stop[i] = 0; slow.pace() > 0 && d.stop[i] < 100; ++d.stop[i]) slow.run({}, 1);
     }
+    // A driver corrects by a degree or two, all the time. Steps that each answered the
+    // whole change of the steering made these cost a third more speed at 120 Hz.
+    Car straight(base, shift);
+    straight.run({100}, 450);
+    const std::vector<uint8_t> before = straight.memory;
+    straight.run({100}, 300);
+    for (int degrees = 1; degrees <= 2; ++degrees) {
+        Car weaving(base, shift);
+        weaving.memory = before;
+        weaving.rdram = weaving.memory.data();
+        weaving.throttle = 100;
+        for (int i = 0; i < 300; ++i) {
+            weaving.steering = i / 4 % 2 ? -degrees : degrees;
+            weaving.run({100, 0, weaving.steering}, 1);
+        }
+        d.weave[degrees - 1] = straight.pace() - weaving.pace();
+    }
     Car start(base, shift);
     for (double& lead : d.engine_lead) {
         start.run({100}, 30);
@@ -226,7 +272,7 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
     }
     std::cout << "  wear";
     for (double worn : d.wear) std::cout << ' ' << worn;
-    std::cout << " creep";
+    std::cout << " weave " << d.weave[0] << ' ' << d.weave[1] << " creep";
     for (double pace : d.creep) std::cout << ' ' << pace;
     std::cout << " stop";
     for (int updates : d.stop) std::cout << ' ' << updates;
@@ -234,7 +280,7 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
     for (double lead : d.engine_lead) std::cout << ' ' << lead;
     std::cout << '\n';
     std::cout << "launch " << d.launch << " distance " << d.distance << " coast " << d.coasted << " brake " << d.braked
-              << " gentle " << d.turn << " limit " << d.limit_turn << " " << d.limit_speed << " " << d.limit_drift << " slide " << d.slide_drift << " fall " << d.fall << " wall " << d.wall_speed
+              << " gentle " << d.turn << " limit " << d.limit_turn << " " << d.limit_speed << " " << d.limit_drift << " slide " << d.slide_drift << " fall " << d.fall << " flight " << d.flight << " wall " << d.wall_speed
               << " push " << d.wall_push << '\n';
     return d;
 }
@@ -262,6 +308,8 @@ int main(int argc, char** argv) {
         // The total: near the limit a step lets go of a push that a whole update holds.
         const auto total = [](const auto& wear) { return std::accumulate(wear.begin(), wear.end(), 0.0); };
         expect_close(total(d.wear), total(original.wear), 0.1, 0, "tire wear" + rate);
+        for (size_t i = 0; i < d.weave.size(); ++i)
+            expect_close(d.weave[i], original.weave[i], 0.15, 0, "speed lost to small corrections" + rate);
         for (size_t i = 0; i < d.creep.size(); ++i)
             expect_close(d.creep[i], original.creep[i], 0.02, 0.25, "pace on a light throttle" + rate);
         for (size_t i = 0; i < d.stop.size(); ++i)
@@ -269,6 +317,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < d.engine_lead.size(); ++i)
             expect_close(d.engine_lead[i], original.engine_lead[i], 0.15, 0, "wheel rate for the engine" + rate);
         expect_close(d.fall, original.fall, 0, 1, "updates to land" + rate);
+        expect_close(d.flight, original.flight, 0.3, 0, "updates in the air after a crest" + rate);
         expect_close(d.wall_speed, original.wall_speed, 0.1, 0, "speed after the wall" + rate);
         expect_close(d.wall_push, original.wall_push, 0.1, 1, "speed into the wall" + rate);
     }

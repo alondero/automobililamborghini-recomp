@@ -34,16 +34,20 @@
 #define HIDDEN_RIGHT F64_AT(0x8008dfc0u)                /* 1.4 */
 #define VIEW_EDGE 155.0f
 
+/* Parts of lambo_get_sun_line. */
+#define SUN_LINE_ACROSS 0
+#define SUN_LINE_PITCH 1
+
 #define SCREEN_WIDTH 320
 #define SKY_BOTTOM 120
 #define BRIGHT 216
 #define picture ((const u8 *)U32_AT(0x800c6c20u + (u32)((s32)task_index * 0x7a50)))   /* 32 bits a pixel */
 
-static void place_on_line(f32 distance, f64 middle_y) {
+static void place_on_line(f32 distance, f64 middle_y, f32 pitch) {
     ghost_y = distance;
     ghost_x = distance;
     ghost_x = (f32)((f64)(ghost_x * sun_x) + (160.0 - (f64)sun_x * 0.5));
-    ghost_y = (f32)((f64)(ghost_y * sun_y) + (middle_y - (f64)sky_pitch * 0.5));
+    ghost_y = (f32)((f64)(ghost_y * sun_y) + (middle_y - (f64)pitch * 0.5));
 }
 
 /* The strength falls off towards the sides of the view. */
@@ -80,7 +84,7 @@ static s32 cut_off(f32 position) {
     return edge < 0 ? (edge * (s16)(s32)texture_step) >> 7 : 0;
 }
 
-static void draw_ghost(void) {
+static void draw_ghost(f32 pitch) {
     draw_command(0xfd180000u, ghost_texture[counter]);
     draw_command(0xf5180000u, 0x07054150u);
     load_sync();
@@ -91,7 +95,7 @@ static void draw_ghost(void) {
     const u8 *const color = ghost_color[counter];
     const u32 opacity = (u8)(s32)((f32)color[3] * flare_strength);
     draw_command(0xfa000000u, (u32)color[0] << 24 | (u32)color[1] << 16 | (u32)color[2] << 8 | opacity);
-    place_on_line(ghost_distance[counter], GHOST_MIDDLE_Y);
+    place_on_line(ghost_distance[counter], GHOST_MIDDLE_Y, pitch);
     radius = (f32)ghost_radius[counter];
     texture_step = 32768.0f / radius;
     draw_command(0xe4000000u | screen_edge(ghost_x + radius) << 12 | screen_edge(ghost_y + radius),
@@ -106,8 +110,10 @@ __attribute__((section(".recomp_patch")))
 void func_80036854(void) {
     lambo_race_seam(RACE_SEAM_CAMERA_DONE);
     if (lambo_is_sun_hidden()) return;
-    sun_x = (f32)((f64)(sun_heading - camera_bearing[now_channel]) * PIXELS_PER_DEGREE);
-    sun_y = 28.0f + sky_pitch;
+    sun_x = lambo_get_sun_line(SUN_LINE_ACROSS,
+        (f32)((f64)(sun_heading - camera_bearing[now_channel]) * PIXELS_PER_DEGREE));
+    const f32 pitch = lambo_get_sun_line(SUN_LINE_PITCH, sky_pitch);
+    sun_y = 28.0f + pitch;
     if (!(-VIEW_EDGE < sun_x && sun_x < VIEW_EDGE)) {
         find_strength(HIDDEN_LEFT, HIDDEN_RIGHT);
         if (flare_strength < 0.0f) flare_strength = 0.0f;
@@ -115,7 +121,7 @@ void func_80036854(void) {
     }
     find_strength(STRENGTH_LEFT, STRENGTH_RIGHT);
     if (1.0f < flare_strength) flare_strength = 1.0f;
-    place_on_line(ghost_distance[1], SAMPLE_MIDDLE_Y);
+    place_on_line(ghost_distance[1], SAMPLE_MIDDLE_Y, pitch);
     if (!sun_is_clear()) return;
     draw_command(0xbb000001u, 0xffffffffu);
     pipe_sync();
@@ -127,7 +133,7 @@ void func_80036854(void) {
     set_rect_aspect(RECT_ASPECT_STRETCH);       /* the ghosts follow the sun across a wide screen */
     counter = 0;
     do {
-        draw_ghost();
+        draw_ghost(pitch);
         ++counter;
     } while (counter < GHOSTS);
     set_rect_aspect(RECT_ASPECT_AUTO);

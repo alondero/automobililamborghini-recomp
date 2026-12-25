@@ -40,6 +40,12 @@ again. Closing the picker cancels setup. During preparation, select **Cancel**
 on desktop or **Cancel course preparation** on Android. A failed or cancelled
 import leaves your current setup in place.
 
+## Scenery brightness
+
+If the scenery looks too dark or too washed out, open **Settings >
+Enhancements** and change **World Driver Championship brightness**. 0% looks
+like the original game. 100% is brightest. Your cars and the HUD stay the same.
+
 ## Track proportions
 
 The importer converts one WDC metre to 100 Lamborghini centimetres. Road
@@ -103,6 +109,24 @@ Circuit 1's waypoint event halfword at plus `0x0a` marks its tunnel entries
 with 3 and exits with 4. USA `0x80028380` switches cars to the tunnel lamp
 lights between them. Imported courses clear those two events, because WDC
 scenery carries its own lighting.
+
+## Video gamma
+
+Lamborghini turns on the N64 video interface's gamma, which lifts dark colours,
+and its cars, HUD and effects are drawn for it. WDC turns it off at
+`0x8000154C`, so its scenery is drawn for a picture without it. One frame has
+only one video mode. The port keeps Lamborghini's mode and draws the WDC scenery
+and sky with an exponent that offsets the gamma.
+
+An exponent of 2.2 cancels the gamma, which is the WDC look (0% brightness). An
+exponent of 1 leaves the gamma alone (100%). The default of 60% uses 1.48. That
+default is an estimate: it has not been compared with a WDC frame on screen. The
+shader itself was checked with Lamborghini's art: marked with an exponent of 2.2, six
+points of a frame matched the computed colour to within one step of 255.
+
+`SceneLists` marks its surfaces with `G_SETCONVERT`, which neither game's
+scenery needs, and patch 0081 applies the exponent in RT64's raster shader. The
+software renderer does not read it and shows this scenery at full gamma.
 
 ## Turn arrows
 

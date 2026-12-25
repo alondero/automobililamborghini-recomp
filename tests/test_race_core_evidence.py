@@ -208,7 +208,7 @@ SEAMS = {
     "lambo_get_reverse_tracks": 0x8F000094, "lambo_name_seed": 0x8F000098,
     "lambo_emitter_begin": 0x8F00009C, "lambo_emitter_end": 0x8F0000A0,
     "lambo_get_map_percent": 0x8F0000A4, "lambo_get_digit_texture": 0x8F0000A8,
-    "lambo_is_sun_hidden": 0x8F0000AC,
+    "lambo_is_sun_hidden": 0x8F0000AC, "lambo_get_sun_line": 0x8F00015C,
     "lambo_launch_option": 0x8F000134, "lambo_frame_run": 0x8F000138,
     "lambo_frame_begin": 0x8F0000B0, "lambo_car_card": 0x8F0000B4, "lambo_frame_end": 0x8F0000B8,
     "lambo_mod_boot": 0x8F0000BC, "lambo_pads_read": 0x8F0000C0, "lambo_main_loop_wait": 0x8F0000C4,

@@ -22,6 +22,7 @@ _Static_assert(__builtin_offsetof(WheelPoint, ground) == 0x18, "ground");
 #define wheels ((WheelPoint *)0x800982c0u)
 #define UP_VECTOR 4
 #define BODY_POINT 5
+#define GROUND_REACH 8.0f   /* a wheel this far above the road still touches it */
 
 /* Set by the ground query func_80014390: the triangle and its edge. */
 #define ground_triangle ((const Sector *)triangle_address)
@@ -175,7 +176,7 @@ static void place_wheel(s16 index) {
     point->y = local_y;
     local_z = local_z + frame_up_z;
     point->z = local_z;
-    point->y = point->y - 8.0f;
+    point->y = point->y - GROUND_REACH;
 }
 
 static void find_ground(const Vehicle *vehicle) {
@@ -191,12 +192,34 @@ static void find_ground(const Vehicle *vehicle) {
     wheel_triangle[second_index] = ground_surface;
 }
 
-static void test_wheel(s16 index) {
+/* Whether a step lifts the wheel off the road that find_ground found, which is
+ * work - GROUND_REACH above it.
+ *
+ * A car takes off when one update lifts every wheel beyond GROUND_REACH, over the
+ * crest of a hill for example. A step lifts them only a part of that, and standing
+ * on the road again after each one would hold the car down for good. So a step counts
+ * a wheel as lifted sooner, and it stays lifted while the road drops away from it
+ * faster than the car falls. Otherwise the car lands within the whole reach.
+ * A car with any wheel left keeps the whole reach for the others, because it also
+ * covers the tilt of a car at rest. */
+static s32 leaves_road(const Vehicle *vehicle) {
+    const f32 road_rise = -(vehicle->velocity_x * normal_x + vehicle->velocity_z * normal_z) / normal_y;
+    const s32 flying = (vehicle->contact & 0xf0) == 0;
+    if (flying && vehicle->velocity_y <= road_rise) return 0;
+    /* The stroke of the suspension in this step is not a movement of the car. */
+    return work + for_step(vehicle->suspension_rate[wheel]) < GROUND_REACH - for_step(GROUND_REACH);
+}
+
+/* Tests the wheel against the road. Returns whether it has lifted off, which only a
+ * shorter step asks. */
+static s32 test_wheel(s16 index) {
+    s32 lifted;
     Vehicle *vehicle = &vehicles[index];
     place_wheel(index);
     find_ground(vehicle);
     work_b = (f32)(vehicle->suspension_travel[wheel] >> 9);
     work = local_y - (wheels[wheel].y + work_b);
+    lifted = physics_step_shift != 0 && leaves_road(vehicle);
     delta_y = vehicle->fall_speed;
     if (0.0f <= work && delta_y < -40.0f) compress_suspension(vehicle);
     local_y = local_y - work_b;
@@ -211,6 +234,7 @@ static void test_wheel(s16 index) {
     third_index = ground_triangle->segment;
     ground_surface = ground_triangle->surface;
     vehicle->wheel_surface[wheel] = track_segments[third_index].material[ground_surface];
+    return lifted;
 }
 
 static void stand_on_ground(s16 index) { wheels[index].y = wheels[index].ground; }
@@ -398,6 +422,7 @@ __attribute__((section(".recomp_patch")))
 void func_800170C4(s32 index_argument) {
     const s16 index = (s16)index_argument;
     Vehicle *vehicle = &vehicles[index];
+    s32 lifted = 0;
     apply_velocity(vehicle);
     turn_body(vehicle);
     func_8005AC84(index);
@@ -410,8 +435,12 @@ void func_800170C4(s32 index_argument) {
     touching_count = 0;
     wheel_bit = 1;
     for (wheel = 0; wheel != WHEELS; ++wheel) {
-        test_wheel(index);
+        lifted += test_wheel(index);
         wheel_bit = (s16)(wheel_bit * 2);
+    }
+    if (lifted == WHEELS) {
+        touching_count = 0;
+        vehicle->contact &= 0xf0;
     }
     vehicle->contact &= 0xf;
     switch (touching_count) {

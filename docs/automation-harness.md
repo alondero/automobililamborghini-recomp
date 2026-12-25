@@ -181,6 +181,9 @@ When Circuit 1 is warped to, `developer_env` may set `LAMBO_WDC_COURSE` to a
 selector for prepared course-cache testing; normal players still browse with
 the circuit arrows.
 
+`developer_env` may also set `LAMBO_CAMERA_ORBIT` and `LAMBO_CAMERA_VIEW`, which fix
+the race camera for a capture; see [configuration](configuration.md).
+
 Choose either `warp` or `state_load` as the bootstrap for a scenario. Combining
 them is rejected because the save-state hook runs after the warp hook and would
 restore the warp's guest configuration in the same update, making the requested

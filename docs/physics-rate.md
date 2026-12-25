@@ -48,6 +48,7 @@ step, or the code around the steps, does it.
 | Air drag | 0.0003 of the velocity | Shared |
 | Rest speed | Below sqrt(0.1) the car stops | Threshold divided; see [Thresholds](#thresholds) |
 | Tire | Removes `min(slip, grip)` | See [Tires](#tires) |
+| Steering angle of the front wheels | Changes once an update | Reached with the last step; see [Steering](#steering) |
 | Front self-steer | 0.05 | Shared |
 | Rolling drag | 0.15 front, 0.225 rear | Shared |
 | Drive, wheel spin and engine braking | Added to the wheel velocity | Shared |
@@ -71,6 +72,7 @@ step, or the code around the steps, does it.
 | Body tilt | Turns by a stored angle | Turns by angle / n |
 | New tilt angle | Between the last two ground normals | The same turn, scaled to an update |
 | Fall limit of 151, landing below -40 | A state and an event | Unchanged |
+| Reach of a wheel, 8 units above the road | Beyond it for every wheel, the car takes off | Take-off divided; see [Crests](#crests) |
 
 The pitch and roll from `func_80037BC0` follow every step. With stale values the
 tires drag.
@@ -96,10 +98,11 @@ scrape cap of 4 more often. That difference remains.
 
 Unchanged. `func_800657CC` runs once, after every car has moved.
 
-## Two traps
+## Four traps
 
-The straight-line tests pass without either of these. A long corner does not: the
-car spins at 60 Hz, and sooner at 120 Hz.
+The straight-line tests pass without any of these. Without the first two the car
+spins in a long corner at 60 Hz, and sooner at 120 Hz. Without the other two it is
+slow.
 
 ### Tires
 
@@ -121,6 +124,30 @@ where the car points now. In a corner the car has turned since, so part of the
 sideways change looks like acceleration and puts weight on the rear tires. The
 original's stability depends on this lag of one update. A step turns less, so the
 port turns the stored change back by the rest of the update's yaw.
+
+### Steering
+
+The steering angle changes once an update. The original's front tires answer that
+change once. If every step sees the whole change, the tires answer it again in each
+step, and each answer costs speed. A held corner does not show this. A straight does,
+because a driver corrects by a degree or two all the time: near top speed such
+corrections cost a third more speed at 120 Hz.
+
+So the front wheels turn a part of the change in each step and reach the new angle
+with the last one. The first wheel part still holds the angle of the update before,
+so this needs no memory of its own.
+
+### Crests
+
+A wheel within 8 units of the road counts as on it, and the car is set back down. Over
+a crest the original's car rises more than that in one update and takes off. A step
+lifts it only a part of the way, so with the whole reach every step sets it down again:
+at 120 Hz cars never left the road, and scrubbed off speed where the original flies.
+
+A step therefore takes the car off when it lifts every wheel by more than `8 / n`,
+without the stroke of the suspension. The car then stays off while the road drops away
+faster than it falls. As soon as they close, it lands within the whole 8 units, as in
+the original.
 
 ## Engine rate
 
@@ -174,40 +201,54 @@ python tools/compare_physics_rates.py
 | corner | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
 | speed at turn-in | 115 | 114 | 113 |
-| yaw rate, degrees a second | 81.7 | 81.3 | 81.5 |
-| sideways acceleration, units/update2 | 5.37 | 5.31 | 5.30 |
+| yaw rate, degrees a second | 81.7 | 81.4 | 81.3 |
+| sideways acceleration, units/update2 | 5.37 | 5.33 | 5.28 |
 | speed at the end | 124 | 123 | 122 |
 
 | wall | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
 | seconds to the wall | 0.80 | 0.80 | 0.83 |
 | speed before | 134 | 133 | 133 |
-| speed 10 updates later | 107 | 111 | 111 |
-| velocity change at the hit | 77.5 | 77.5 | 73.8 |
+| speed 10 updates later | 107 | 111 | 110 |
+| velocity change at the hit | 77.5 | 78.1 | 74.5 |
 
 The field test runs the computer cars of all six circuits for 110 seconds:
 
 | field | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
-| cars that finished a lap | 26 of 30 | 25 of 30 | 26 of 30 |
-| spins | 17 | 18 | 16 |
-| mean speed | 204.9 | 205.7 | 203.7 |
-| drift angle, median | 0.20 | 0.11 | 0.12 |
-| drift angle, 95th percentile | 1.56 | 1.29 | 1.24 |
+| cars that finished a lap | 26 of 30 | 28 of 30 | 25 of 30 |
+| spins | 17 | 15 | 27 |
+| mean speed | 204.9 | 206.3 | 200.0 |
+| drift angle, median | 0.20 | 0.11 | 0.13 |
+| drift angle, 95th percentile | 1.56 | 1.37 | 1.64 |
 | cars compared, all | 24 | 24 | 24 |
-| mean lap, seconds, all | 59.95 | 59.27 | 59.27 |
-| median lap, seconds, all | 56.73 | 56.26 | 56.25 |
-| cars compared, without a spin | 6 | 6 | 6 |
-| mean lap, seconds, without a spin | 43.88 | 44.37 | 45.41 |
-| median lap, seconds, without a spin | 43.67 | 44.88 | 46.04 |
+| mean lap, seconds, all | 60.31 | 59.55 | 60.83 |
+| median lap, seconds, all | 56.73 | 56.50 | 57.72 |
+| cars compared, without a spin | 9 | 9 | 9 |
+| mean lap, seconds, without a spin | 48.16 | 49.79 | 49.17 |
+| median lap, seconds, without a spin | 40.66 | 41.09 | 41.59 |
 
 Cars are compared only when they finished the lap at every rate. One race is a small
-sample, because one contact changes the rest of it. Spins and the
-mean of all laps show no trend. The six clean cars were 1% slower at 60 Hz and 3%
-slower at 120 Hz; that is too few to tell a trend from chance.
+sample, because one contact changes the rest of it. The spins at 120 Hz are one such
+result: six more races on circuits 3 to 5 with other cars gave 35 with the present code
+and 29 without its steering and take-off rules, at the same mean speed and laps.
+
+A test driver that follows a recorded human line gives a cleaner comparison. It holds
+full throttle, brakes for the same corners and steers for the line. It is not part of
+the repository. Flying and standing laps, mean in seconds:
+
+| circuit | 30 Hz | 120 Hz | difference |
+| --- | ---: | ---: | ---: |
+| 1 | 43.7 | 45.0 | 3% |
+| 2 | 60.1 | 61.1 | 2% |
+| 3 | 62.6 | 63.1 | 1% |
+
+The arcade countdown is not part of the physics. It takes the same time at every rate, so
+a car that is slower at 120 Hz has less time left. For the original's balance use 30 Hz.
 
 `tests/test_physics_rate.cpp` drives one car on a flat plane. It holds launch, gear
-shifts, coasting, falls, held corners, slides and wall hits near the 30 Hz result.
+shifts, coasting, falls, held corners, slides, small steering corrections, flights over a
+crest and wall hits near the 30 Hz result.
 
 Known differences at 60 and 120 Hz:
 
@@ -217,6 +258,8 @@ Known differences at 60 and 120 Hz:
 - Full braking from 154 units takes 7 to 9% more distance in that test. Weight
   moves off the rear tires within the first update instead of after it, and the
   wheels lock one update later.
+- Pace on a fast, bumpy straight is up to 2% lower at 120 Hz. The suspension moves more
+  between two updates there. The cause of the loss is not fully known.
 - Near the limit of the tires a small difference decides when a slide starts.
   Lap times change. Do not compare them with times set at 30 Hz.
 

@@ -861,11 +861,15 @@ already a small share of the frame.
 
 ### Behavior reference
 
-`tests/sky_reference.h` freezes the per-strip producer at 68c10ec. The test
-decodes both lists into triangles. Each carries its vertices and the texture
+This is how the change was checked. The sky has since become a
+[ring](sky-panorama.md) with other geometry, so the frozen producer is gone and
+`lambo_sky_panorama` still checks one load per run of slices.
+
+`tests/sky_reference.h` froze the per-strip producer at 68c10ec. The test
+decoded both lists into triangles. Each carried its vertices and the texture
 memory, tile and other-mode state it draws with. Day, night and storm skies
-must match exactly on all six circuits, four viewports, two aspects, two
-fields of view, two vertical offsets and many phases. Every texture must load
+had to match exactly on all six circuits, four viewports, two aspects, two
+fields of view, two vertical offsets and many phases. Every texture had to load
 once per run of strips. Across the grid, day loads fall from 2,454,836 to
 178,444 (92.7%) and night loads from 6,137,090 to 3,134,910 (48.9%). Night
 textures change every two strips.

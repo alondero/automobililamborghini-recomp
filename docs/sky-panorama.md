@@ -1,104 +1,111 @@
-# Sky panorama motion
+# Sky panorama
 
-Status: angular yaw projection and display-list behavior confirmed by focused
-host tests. Windows RT64 validation is recorded below. Vertical artwork still
-uses the game's authored pitch/roll convention; this is not a spherical sky.
+The USA sky emitter (`func_800102D8`, runtime entry `0x8000F6D8`) draws a flat
+picture behind the world: two rows of eight tiles, 128 units a tile, at Z=-220.
+It slides the picture sideways with the heading, slides it up and down with the
+pitch, and rolls it with the camera. A real sky does none of that. The error is
+small in the original's narrow 4:3 view and grows with a wide window, a wide field
+of view and a camera that looks up.
 
-The USA sky emitter (`func_800102D8`, runtime entry `0x8000F6D8`) draws a
-scrolling panorama: eight tiles in each of two rows, 128 units per tile, at
-Z=-220. Heading selects textures and a translation modulo 128. Circuit-specific
-masks select a horizontally mirrored vertex bank for each tile.
+The port draws the same artwork as a ring around the camera and turns it with the
+camera's own view matrix.
 
-## Angular projection
+## The ring
 
-The earlier renderer correction used the world's horizontal aspect/FOV policy,
-but its motion test compared two linear translations through the same matrix.
-A tile edge 128 units from the centre at depth 220 subtended only
-`atan(128/220) = 30.2 degrees`, rather than one eighth of a turn (45 degrees).
+Eight tiles are a full turn, so the ring is 1024 units of artwork long and its
+radius is `1024 / 2 pi`, about 163 units. A unit of artwork therefore covers the
+same angle across and up, and the picture keeps its proportions in every direction.
+Zero height is the horizon. A point at `units` along the ring and `height` above
+the horizon is at
 
-The port now maps panorama coordinates to bearings. For local panorama
-coordinate `u` and guest modulo-128 phase `p`, it emits
-`x = 220 * tan((u-p) * pi/512) + p`, at `z = -220`. The guest translation
-subtracts `p`; the world's horizontal projection then gives the correct ray
-bearing. Each tile spans 45 degrees, and a 180-degree heading change traverses
-four tiles. This is a horizontal cylindrical mapping with the existing vertical
-artwork convention, not a scroll-speed multiplier.
+~~~text
+angle = units * 2 pi / 1024
+(-radius * sin(angle), height, radius * cos(angle))
+~~~
 
-USA instructions 0x8000F6F4..F76C derive yaw from per-viewport camera direction
-components at 0x800A2EC0/0x800A2EE8, then multiply degrees by the ROM double
-2.8444 at 0x8008D910. That approximates 1024/360 units per degree with less
-than 0.006 degrees of full-turn error. The modulo phase and tile index remain
-guest-owned.
+in the axes of the world. Each tile has eight slices, so a slice turns 5.6 degrees.
 
-Sixteen strips per tile approximate the nonlinear mapping using affine UVs.
-Shared boundaries use identical rounded vertices and UVs. The visible interval
-is clipped in panorama space before evaluating tan, avoiding its singularities.
-The first and last strips still reach the old coverage envelope. A wide window
-therefore shows more compass directions, rather than more repetitions of a
-flat strip. Current and previous projections keep the same renderer policy.
+The artwork ends 128 units above and below the horizon, 38 degrees. From there a
+cap closes to a point straight up and straight down. It repeats the edge row of the
+artwork, so it has colour but no clouds. Each slice of a cap gathers to its own
+middle, which can show as faint streaks when the camera looks far up.
 
-Patch 0011 restores vertical coverage independently of world FOV. Top and bottom
-caps continue each tile's edge UVs to Y=+/-32512 without repeating its interior.
-The coverage radius includes the viewport diagonal and absolute guest vertical
-offset, covering banked views within the tested bounds. Coverage is independent
-of the angular mapping. At least an 8:1 aspect is covered for paused resizes;
-larger live aspects extend the envelope up to signed-16-bit vertex limits.
+The game's projection clips beyond 550 units with one player, 450 with two and 275 with
+three or four. Vertices hold eight steps to a unit and the matrix divides by eight, so
+the ring sits 163 units away and its ends 213. Dividing moves no sightline.
+
+## Drawing it
+
+The sky is guest source, [guest/sky.c](../guest/sky.c). Its `SKY_BEGIN` request
+records the list cursor after the matrices and material setup. Its `SKY_END` request
+comes after the six original quads. The port then:
+
+1. checks the task, the cursor, the matrix commands and all sixteen textures;
+2. builds the slices that can be in view, in its own buffer;
+3. writes the rotation of the world view matrix, without its position, over the flat
+   picture's matrix and changes the command that multiplies it into one that loads
+   it, because the view matrix already has the roll;
+4. rewinds to the recorded cursor and calls its list instead of the six quads.
+
+If a check fails, the original draws stay. The diagnostic renderer also keeps them.
+An imported course's own sky uses the same matrix with the imported shape.
+
+The world view matrix is ready in time: [guest/race_camera.c](../guest/race_camera.c)
+writes it before the sky is drawn, and the sky and the world read the same one. The
+sky can therefore not slide against the track.
+
+A slice is left out only when no part of it can be in view. The test uses a cone
+from the middle of the view to its corner. A paused game builds no new list, so the
+cone covers windows up to 8:1, for a resize during a pause.
+
+### Sun and lens flare
+
+The game's flare guesses where the sun is from the flat picture. `guest/sun_flare.c`
+asks the port with `lambo_get_sun_line` instead, and the port projects the sun of the
+ring with the same view matrix. The sun is at the game's own heading for the circuit
+and 43.3 units above the horizon, which is where the original puts it. When the ring
+was not drawn, the original's line is used.
 
 ## Guest bridge and lifetime
 
-The sky is guest source, [guest/sky.c](../guest/sky.c). Its `SKY_BEGIN` request
-records the list cursor after matrices and material setup. Its `SKY_END` request
-comes after the six original quads and before texture perspective is restored. After validating and building the replacement,
-it rewinds to the recorded cursor and replaces those six draws with its sublist.
-Original vertices/textures remain unchanged. Invalid layout, phase, texture
-ranges or allocation failure keep all stock draws; their widescreen coverage
-is not guaranteed. The diagnostic renderer also retains stock draws.
-
-All guest fields use `MEM_W`/`MEM_H` for word-swapped memory. These bridges run
-on the guest game thread during per-viewport sky emission. Addresses were
-checked against regenerated USA instructions; source vertices were also
-inspected in a previous local RDRAM snapshot.
+All guest fields use `MEM_W`/`MEM_H` for word-swapped memory. The bridges run on the
+guest game thread while a view is drawn.
 
 | Address | Meaning |
 | --- | --- |
 | 0x800A2BFC | u32 current graphics-task buffer pointer |
 | 0x800A39CC | u32 display-list cursor |
-| 0x800A2F90 | float vertical translation, consumed by guTranslate |
-| 0x80098E58 | float horizontal phase, panorama units in [0,128), negated by guTranslate |
+| 0x800A2DBE | s16 camera whose view is drawn, 0 through 3 |
+| task + 0xC0 + 64 * camera | world view matrix of that camera, s15.16 |
+| 0x800A6738..0x800B6738 | matrices of the frame; the flat picture's own one is reused |
 | 0x800CE6A4 / 0x800CE6A6 | neighboring s16 player count / viewport index |
 | 0x800CE794 | s16 circuit index, 0 through 5 |
-| 0x800987E0 | s16 centre tile index, 0 through 7 |
+| 0x800A2FB8 | s16 heading of the sun in degrees |
 | 0x80098238 | u32 track-data pointer; two rows of eight texture pointers at +0x254, `LamboTrackHeader::sky_textures` |
 | 0x80089054 | u16 mirror masks at circuit * 4 + row * 2 |
 | 0x8011F450 / 0x8011F5D0 | normal/mirrored vertex banks, two rows of twelve 16-byte vertices |
 
-Heap storage is keyed by task pointer and viewport. Each buffer reserves 320
-quads (64 vertex bytes and nine commands each), plus a terminator. A strip
-loads its texture only when it differs from the previous strip's. A day
-texture spans sixteen strips and a night texture two. RT64 starts a new draw
-call at each texture load, and frame interpolation pairs every call with each
-previous call of equal hash. Loading once per strip made the sky the largest
-matching group; see [Performance](performance.md#sky-panorama-texture-loads-2026-12-17). Less than
-180 degrees is visible, intersecting at most five tiles. Three replacement
-commands occupy the game's roughly 31 KiB task arena.
+Heap storage is keyed by task pointer and viewport. A buffer holds two rows and two
+caps of 64 slices, 256 quads, or 640 at night, where each row has four bands. A quad
+is 64 vertex bytes and at most nine commands. A texture is loaded only when it
+differs from the last one. RT64 starts a new draw call at each texture load, and
+frame interpolation pairs every call with each previous call of equal hash; see
+[Performance](performance.md#sky-panorama-texture-loads-2026-12-17). Three
+replacement commands occupy the game's roughly 31 KiB task arena.
 
-The call uses F3D `G_DL` (0x06), bracketed by RT64 extended-address enable/disable.
-This preserves the pointer's bit-31 extended-address marker. The rejected
-`gEXDisplayList` experiment stored only 28 address bits; RT64's hook decoder
-then resolved that pointer as segmented memory. That command cannot carry an
-absolute extended-heap pointer with the current resolver.
+The call uses F3D `G_DL` (0x06) between RT64's extended-address enable and disable.
+That keeps bit 31 of the pointer. `gEXDisplayList` stores only 28 address bits, so
+RT64 would read the pointer as segmented memory.
 
 The frame builder at 0x80000FDC..0x80001028 selects task pointers 0x800BF240 and
 0x800C6C90 (slot + 0x68, stride 0x7A50). Lists start at task + 0x1C0 and end
-before scheduler fields at task + 0x79C0. The replacement validates task identity,
-cursor bounds/alignment and its recorded start before replacing any command.
+before scheduler fields at task + 0x79C0.
 
 Storage lives for the game's RDRAM/heap lifetime. The runtime graphics action
 in `ultramodern/src/events.cpp` calls `send_dl` before arming DP completion.
 The scheduler waits for completion before reusing graphics tasks, and
-`RT64Context::send_dl` interprets guest lists before returning. The native
-sublist therefore has the same consumption lifetime as original task vertices.
-The requests replace hooks at `0x8000F9AC` and `0x8001025C`.
+`RT64Context::send_dl` interprets guest lists before returning. The list therefore
+lives as long as the original task's vertices.
 
 ### Race-start asset lifetime
 
@@ -126,95 +133,35 @@ and renderer-active tasks before menu assets are reused.
 
 ## Verification
 
-Current work is based on 0830dd9, incorporating the panorama candidate from
-bcfc437 and correcting its task guard and banked-camera coverage.
-Windows, MinGW GCC 15.2.0, Direct3D 12 (api=1).
-USA ROM SHA-256:
-`CAB2467684A58BC19C787423D704A961AA497629763367D9FE691172DE58591C`.
+Host tests:
 
-Focused host tests:
-
-- `lambo_sky_projection`: fixed compass landmarks track yaw, including half-turns
-  and heading wraps, using the ROM's 2.8444 conversion. Projection matches the world across source
-  FOVs 20/32/40/52 degrees, adjustments -19/0/20/60, output aspects 4:3
-  through 8:1, and both full-height and half-height layouts. All four corners
-  are tested through a full Z rotation in five-degree steps, vertical offsets
-  -512/0/512, and heading phases including tile wrap boundaries.
-- `lambo_sky_panorama`: actual native display-list emission into synthetic
-  guest memory, six circuit mask offsets, eight tile indices, both task buffers,
-  all four viewport indices, sub-tile phases, angular geometry, UV mirroring, edge caps, list termination,
-  storage isolation and cursor rejection. The real task-address regression
-  fails against the earlier guard and passes after correction. A frozen copy
-  of the per-strip producer at 68c10ec (`tests/sky_reference.h`) is the
-  behavior reference. Both lists are decoded into triangles, each with its
-  vertices and the texture-memory, tile and other-mode state it draws with.
-  Day, night and storm skies must match exactly on every circuit, viewport,
-  aspect, field of view, vertical offset and phase in the grid, and each
-  texture must load once per run of strips.
-- The 25-test Python host suite and documentation checker pass.
-
-Reproduction after the supported build:
+- `lambo_sky_projection` follows compass landmarks through the game's own heading
+  conversion, checks that the artwork keeps its proportions, and compares the ring's
+  projection with the world's.
+- `lambo_sky_panorama` builds real lists in synthetic guest memory and casts rays
+  through many cameras, fields of view, window shapes and view layouts. Every ray must meet
+  the ring once, at the artwork that belongs to that direction. It also checks
+  storage, list termination, culling, the sun line, the imported sky and that a bad
+  cursor, matrix or texture leaves the original draws.
 
 ~~~text
 ctest --test-dir build -R "lambo_(sky|camera_projection)" --output-on-failure
-python tools/run_game_scenario.py scenarios/sky-turning-smoke.json
-python tools/run_game_scenario.py scenarios/menu-to-race-smoke.json
+python tools/show_feature.py scenarios/sky-turning-smoke.json
 ~~~
 
-### Angular implementation validation (2026-09-19)
+A scenario can turn the camera for a capture: set `LAMBO_CAMERA_ORBIT` or
+`LAMBO_CAMERA_VIEW` in its `developer_env`.
 
-Regenerated the USA sources with N64Recomp and rebuilt the normal
-`build/lamborghini_modern.exe` CMake target. The three focused CTests, 25 Python
-tests, documentation checker and `git diff --check` pass. The emitted-vertex
-angular assertion failed on the old flat-strip implementation before the fix.
+Runs of the built game on Linux with Mesa's software Vulkan driver, looked at frame by
+frame on 2026-12-25:
 
-The standard RT64 sky replay completed 600 frames and 601 swaps. An isolated
-fullscreen run with +40 FOV, distance 0.4, height 0.6, Full resolution,
-Expand aspect, MSAA4X and no-LOD also completed 600 frames / 601 swaps.
-A 1600x450 window at +60 FOV completed the same replay. Inspected race captures
-show continuous sky coverage. Artifacts are in ignored `artifacts/sky-angular*`;
-the local capture driver is `scratch/verify-angular.py` (turn/wide/menu modes).
-These sampled captures do not establish every camera pose or eliminate an
-intermittent crash. The earlier all-circuit/split-screen matrix below predates
-the angular change. Android remains unverified.
+- `sky-turning-smoke` passes all 600 frames.
+- Circuit 1 with the camera turned to 60, 270, 300 and 330 degrees and tilted to -15 and
+  -25, next to the build before the ring. The old sky stretched sideways and ignored the
+  tilt. The ring keeps its proportions and its horizon, and the flare sits on the sun.
+- Circuits 2, 4, 5 and 6 with the camera turned to 60 degrees. On circuit 3 a bridge hid
+  the sky.
+- Two and four players on circuit 1. Four players need the short far plane: an earlier
+  ring at 326 units was clipped away there, and the host tests now check the distance.
 
-After the race-start guard, two actual menu-to-race runs with the isolated
-aggressive fullscreen settings above completed 3000 VIs, 1473/1475 swaps and
-final state 8. Both traversed the race menus to screen -7; inspected captures
-show the player race, not the attract demo. The second run's effective input
-is preserved in `recordings/menu-to-race-smoke.jsonl` and replayed by
-`scenarios/menu-to-race-smoke.json`. The original pulse-driven command
-`python scratch/verify-angular.py menu` crashed before the guard and passed
-after it; debugger traces are retained in ignored `artifacts/sky-angular-menu-*`.
-The checked-in menu replay also passes on the final normal executable:
-2996 VIs, 1474 swaps, 1272/1272 verified input frames and max state 8.
-The final warp-based RT64 turning replay and headless harness smoke each pass
-600/600 input frames and 601 swaps. After building all project test targets,
-`ctest --test-dir build -R '^lambo_' --output-on-failure` passes 32/32 tests.
-The initial unfiltered CTest run encountered unbuilt executables; vendored zstd
-tests remain unbuilt and are excluded from this project-suite result.
-
-### Historical flat-strip validation
-
-For the earlier investigation an isolated diagnostic executable was linked from the
-changed source files, freshly regenerated `funcs_0.c`, the patched RT64
-projection/framebuffer sources and existing dependency libraries/unchanged
-objects. This was not a clean release build. Local build and capture scripts
-are retained under ignored `scratch/`; images and logs are under
-`artifacts/sky-final-*`.
-
-Runtime capture matrix: all six circuits at +40 FOV, two/three/four-player
-layouts at +60, and a 32:9 window at +60. The steering trace alternates left
-and right turns. All ten runs exited normally with 600 replay frames and 601
-swaps. Inspected captures showed continuous sky without exposed edges or
-missing tiles. A separate 692-frame trace paused the game, resized the window
-from 1280x720 to 1600x450, then resumed; captures confirmed the pause menu and
-unchanged lap time before/after resize, with complete sky coverage. That run
-completed with 693 swaps. These are sampled visual checks, not an exhaustive
-pixel-level oracle; the host tests establish the projection/coverage invariants.
-
-The mathematical guarantee is bounded by signed 16-bit vertices, the tested
-FOV range and vertical offsets. Runtime samples do not cover every road
-position or every possible camera setting. Android and a clean release rebuild
-remain unverified. Invalid guest layout/texture pointers or allocation failure
-cannot promise complete coverage and are rejected rather than dereferenced.
+Not run: Direct3D 12, Metal, a physical GPU, and the ring in rain or at night.

@@ -1,0 +1,22 @@
+diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
+--- a/src/shaders/RasterPS.hlsl
++++ b/src/shaders/RasterPS.hlsl
+@@ -159,6 +159,18 @@
+         resultColor.rgb *= FbParams.spot.ambient + FbParams.spot.color*saturate(beam*FbParams.spot.gain);
+     }
+ 
++    // Art authored for a display without VI gamma can share a frame with art that needs it. A
++    // conversion with K0 alone has no use for YUV, so it marks such surfaces: K0 is their exponent
++    // in hundredths, applied here to offset the gamma of the scan-out. All reads come before the
++    // test: Mesa's llvmpipe crashes on a buffer read inside a branch that no pixel takes.
++    const int displayExponent = instanceRDPParams[instanceIndex].convertK[0];
++    const int otherFactors = instanceRDPParams[instanceIndex].convertK[1] | instanceRDPParams[instanceIndex].convertK[2] |
++        instanceRDPParams[instanceIndex].convertK[3] | instanceRDPParams[instanceIndex].convertK[4] |
++        instanceRDPParams[instanceIndex].convertK[5];
++    if ((displayExponent > 0) && (otherFactors == 0)) {
++        resultColor.rgb = pow(saturate(resultColor.rgb), displayExponent / 100.0f);
++    }
++
+     // Add highlight color to the last step.
+     uint highlightColorUint = instanceRenderIndices[gConstants.renderIndex].highlightColor;
+     if (highlightColorUint > 0) {
