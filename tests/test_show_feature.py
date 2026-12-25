@@ -1,4 +1,5 @@
 import json
+import struct
 import sys
 import tempfile
 import unittest
@@ -22,6 +23,56 @@ class ShowFeatureTests(unittest.TestCase):
                 self.assertTrue(document["headless"])
                 for path in (*sources, page):
                     self.assertTrue((ROOT / path).is_file(), path)
+
+    def test_rt64_run_is_the_same_scenario_in_a_window(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path, screens = show_feature.rt64_scenario(ROOT / "scenarios/native-options-walk.json", temp)
+            document = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(screens, [32, 33, 34, 35, 36])
+            self.assertFalse(document["headless"])
+            self.assertNotIn("capture", document)
+            self.assertIn("option 2 = 1", document["expect"]["log_contains"])
+            self.assertTrue(Path(document["input"]["replay"]).is_file())
+            show_feature.run_game_scenario.load_scenario(path)
+
+    def test_frames_come_from_the_settled_part_of_each_screen(self):
+        log = "\n".join((
+            "[2026-12-25 12:00:10] [debug] [menu] vi=1  screen=32 sub=4 (was 4/4)",
+            "[2026-12-25 12:00:11] [debug] [menu] vi=2  screen=32 sub=32 (was 32/4)",
+            "unrelated line",
+            "[2026-12-25 12:00:20] [debug] [menu] vi=3  screen=4 sub=32 (was 32/32)",
+        ))
+        spans = show_feature.intervals(log, [32, 33])
+        self.assertEqual(list(spans), ["screen 32"])
+        start, end = spans["screen 32"]
+        self.assertEqual(end - start, 8)
+        shots = [Path(f"{start + offset:.3f}.png") for offset in (-1, 2, 6.5, 7.5, 9)]
+        self.assertEqual(show_feature.choose(shots, spans), [("screen 32", shots[2])])
+
+    def test_race_frames_are_spread_over_the_race(self):
+        spans = show_feature.intervals("[2026-12-25 12:00:10] [debug] [state] vi=5  state=8 (was 7)", [])
+        start = spans["race"][0]
+        shots = [Path(f"{start + index}.png") for index in range(-3, 12)]
+        self.assertEqual([shot for _, shot in show_feature.choose(shots, spans)],
+                         [shots[index] for index in (4, 6, 8, 10, 12, 14)])
+        self.assertEqual(show_feature.intervals("", []), {})
+
+    @unittest.skipUnless(Image, "Pillow needed; run: python -m pip install -r tools/requirements.txt")
+    def test_reads_the_virtual_display_and_notices_a_blank_frame(self):
+        header = [0] * 25
+        header[0], header[1], header[4], header[5] = 104, 7, 2, 2
+        header[11], header[12], header[19] = 32, 8, 1
+        pixels = bytes((1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 250, 251, 252, 0))
+        data = struct.pack(">25I", *header) + bytes(4 + 12) + pixels
+        frame = show_feature.read_xwd(data)
+        self.assertEqual([frame.getpixel(at) for at in ((0, 0), (1, 0), (1, 1))],
+                         [(3, 2, 1), (6, 5, 4), (252, 251, 250)])
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "frame.png"
+            frame.save(path)
+            self.assertFalse(show_feature.is_blank(path))
+            Image.new("RGB", (8, 8)).save(path)
+            self.assertTrue(show_feature.is_blank(path))
 
     @unittest.skipUnless(Image, "Pillow needed; run: python -m pip install -r tools/requirements.txt")
     def test_contact_sheet_holds_every_frame(self):

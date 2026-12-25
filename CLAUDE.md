@@ -41,5 +41,18 @@ python -m pip install -r tools/requirements.txt
 python tools/verify.py
 ~~~
 
+That gate never runs the game. For a change in behavior, use the `verify` skill
+(`.claude/skills/verify/SKILL.md`): it builds the port, plays it in a cloud
+container and produces frames that you must look at.
+
 Do not claim a build, game run, visual check, or reference-project playthrough
 unless it was actually performed. Do not commit ROM data or generated output.
+See [docs/SECURITY.md](docs/SECURITY.md) for what else to protect.
+
+## Commits and pull requests
+
+- Leave session links, including the `Claude-Session` trailer, out of commits,
+  pull requests and comments.
+- Claude may merge a pull request that it opened once every check has passed on
+  the exact head commit and no review comment is open. Other people's pull
+  requests are for the maintainer to merge.

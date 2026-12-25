@@ -622,10 +622,21 @@ python tools/compare_physics_rates.py
 
 `python tools/show_feature.py --list` names the features that have a scenario, with
 the source files and page to read first. With a build and the USA ROM,
-`python tools/show_feature.py options-menu` runs the game headless to that feature,
+`python tools/show_feature.py options-menu` plays the game to that feature,
 checks the result and joins its frames into one `evidence.png`. Attach that image to
 a pull request that changes the feature. To cover another feature, add a scenario
-and an entry in the script.
+and an entry in the script, or pass the path of any scenario.
+
+Look at the image. PASS means that the replay and log checks passed and that the
+frames exist and are not blank. It does not check text, layout or colour.
+
+On Linux the frames come from RT64 on a private virtual display with Mesa's
+software Vulkan driver, so this needs no GPU, window or desktop session. Install
+the two packages with `sudo apt-get install -y xvfb mesa-vulkan-drivers`. A run takes
+one to two minutes on four cores. It says nothing about GPU speed or about how
+a hardware driver behaves. `--renderer software` uses the 320x240 reference
+renderer instead, which is the only choice on Windows. It does not draw menus,
+text or the HUD, so it is no evidence for them.
 
 ## End-to-end scenario
 
@@ -649,8 +660,10 @@ python tools/run_game_scenario.py scenarios/rt-sun-provenance.json
 python tools/run_game_scenario.py scenarios/menu-to-race-smoke.json
 ~~~
 
-It needs a display and a working graphics backend. Do not run it in a
-headless CI job unless the job supplies a suitable display.
+It needs a display and a working graphics backend. On Linux without a display,
+put `xvfb-run -a -s "-screen 0 1600x900x24"` before the command; the software
+Vulkan driver above is enough. A slow machine can reach a scenario's `max_vis`
+limit before its replay ends, which is not a game failure.
 
 ## Android presentation lifecycle
 

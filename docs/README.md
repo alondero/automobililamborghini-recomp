@@ -46,6 +46,8 @@ Developers need evidence, ownership, and exact boundaries.
   exact commands.
 - [Performance audit](performance.md) ranks lower-hardware opportunities,
   records the implemented changes, and links the remaining work.
+- [Security](SECURITY.md) lists what the project protects, from what, and the rules
+  that follow.
 - [Debugging](debugging.md) explains logs, captures, the optional ares
   comparison workflow, and reproducible investigations.
 - [Configuration reference](configuration.md) lists persistent files and

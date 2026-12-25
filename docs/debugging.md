@@ -87,7 +87,8 @@ watchpoint, a display-list capture, a test, or a repeatable log.
 
 ares is an external N64 emulator, not a repository dependency. It is not
 shipped with this project. A live comparison requires a separately installed
-ares build, the same legal ROM, and the project's instrumentation workflow.
+ares build, the same legal ROM, and the scripts in `tools/emu_instrumentation`,
+which launch the Windows build of ares.
 No live ares comparison is part of the repository's default verification. Do
 not claim emulator parity without a capture from the same ROM and version.
 

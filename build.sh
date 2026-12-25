@@ -61,8 +61,8 @@ for tool in cmake gcc g++ ninja git python3; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         die "missing tool: $tool. Install with:
   sudo apt-get install -y --no-install-recommends \\
-    build-essential cmake ninja-build python3 pkg-config \\
-    libsdl2-dev libvulkan-dev \\
+    build-essential cmake ninja-build python3 clang lld pkg-config \\
+    libsdl2-dev libvulkan-dev libfreetype-dev \\
     libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \\
     libdbus-1-dev"
     fi

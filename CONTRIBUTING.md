@@ -119,8 +119,9 @@ hypothesis, falsification step, and remaining uncertainty. A feature proposal
 must explain the user problem and the trade-offs it asks the maintainer to
 accept.
 
-Do not include private AI-session links, absolute machine paths, ROM bytes, or
-unexplained references to another project's issue tracker.
+Do not include private AI-session links (such as a `Claude-Session` commit
+trailer), absolute machine paths, ROM bytes, or unexplained references to
+another project's issue tracker.
 
 ## Legal
 
