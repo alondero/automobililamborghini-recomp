@@ -37,7 +37,7 @@ dist/
 Thumbs.db
 
 # --- Bundled emulator + debug captures (not source; regenerable/large) ------
-# ares reference emulator for live-debug skills (ares-debugger / port-vs-ares-harness)
+# ares reference emulator for tools/emu_instrumentation
 tools/emulators/
 # RDRAM / framebuffer / DL dumps captured from ares or the port
 *.bin

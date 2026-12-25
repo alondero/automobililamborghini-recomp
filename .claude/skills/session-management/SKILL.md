@@ -1,32 +1,34 @@
 ---
 name: session-management
-description: Close the current work session — run tests, write a lean handoff, and reflect progress in the relevant GitHub issue — so the next session has a clear, grounded starting point.
+description: Close the current work session — run checks, push the work, and leave a lean handoff on the relevant GitHub issue or pull request — so the next session has a clear, grounded starting point.
 ---
 
-## Overview
-End-of-session workflow: summarize changes, validate, and prepare the hand-off.
+# Close a session
 
-## Workflow
-1.  **Summarize changes:** `git diff --stat HEAD` to identify modified files.
-2.  **Validate:** run `python tools/verify.py` and record the result, including what it lists as not run.
-3.  **Context review:** read the current `nextsessionprompt.md` (backlog lives in GitHub issues).
-4.  **User input:** ask "What should the next session start with, and any blockers to capture?"
-5.  **Update docs:**
-    - **`nextsessionprompt.md`:** rewrite (don't append) with the date, accomplishments
-      (exact files/functions), blockers (with symptoms), and the GROUNDED next *area* to
-      investigate — a theory/area, NOT an implementation plan or "exact first move".
-    - **GitHub issue:** reflect progress on the relevant issue — close it if done, or
-      `gh issue comment <n>` with a one-paragraph status (what landed + what's blocking).
-6.  **Summary:** ≤8 lines — changes, test status, next starting point.
+Cloud containers are deleted, so a handoff in a local or ignored file is lost.
+Put it on GitHub.
+
+1. **Validate.** Run `python tools/verify.py`, plus the `verify` skill for a behavior
+   change. Record the results, including what was not run.
+2. **Push.** Commit and push the work to its branch.
+3. **Hand off.** Post one comment on the issue, or on the pull request if there is
+   one. Say what landed, what blocks (with symptoms), and the next area to
+   investigate. Cloud sessions support `gh api` but not `gh issue` or `gh pr`:
+
+   ~~~bash
+   gh api repos/alondero/automobililamborghini-recomp/issues/<n>/comments -F body=@<file>
+   ~~~
+
+4. **Summarize** for the user in 8 lines or fewer: changes, test status, next step.
+
+Ask the user only if the next area is their decision.
 
 ## Rules
-- **Method line per load-bearing claim.** Each carries how it was measured
-  (`[method: live-ares | gdb-info-breakpoints | static-asm | recompiled-C]`) and a
-  `[re-verify: <≤5-min command>]`. A claim with no method line is unverified input, not a
-  premise — the next session will (correctly) re-derive it, so an unverified handoff wastes work.
-- **Keep the handoff tight.** It is a per-session hand-off, not a running log — rewrite it lean.
-  State the grounded next area, not a step-by-step plan.
-- **Pre-flight ground-truth probe.** If the handoff sets up a multi-session investigation, name
-  the cheap probe (one state-counter / dispatch-trace run) that confirms the game is actually in
-  the assumed state BEFORE any instrumentation is trusted.
-- **Specificity.** Accomplishments include exact file paths and function names.
+
+- **Say how each key claim was measured**, and give a command that checks it again in
+  five minutes or less. The next session treats a claim without one as unverified.
+- **Name an area, not a plan.** The next session chooses its own first move.
+- **For a long investigation, name the cheapest run that confirms the starting
+  state,** so nobody trusts instrumentation on a game that is somewhere else.
+- **Be specific:** exact file paths and function names.
+- Leave out session links, absolute machine paths and ROM data.
