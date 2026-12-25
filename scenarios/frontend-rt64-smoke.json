@@ -4,7 +4,7 @@
   "headless": false,
   "warp": "1:1:0:1",
   "warp_mode": 0,
-  "max_vis": 2400,
+  "max_vis": 4800,
   "input": {
     "replay": "../recordings/harness-smoke.jsonl",
     "start_state": 8,

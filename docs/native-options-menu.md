@@ -132,9 +132,10 @@ ctest --test-dir build -R "lambo_(menu_items_parity|menu_input_parity|native_opt
 python tools/show_feature.py options-menu
 ~~~
 
-The scenario opens every port screen from a replay without a window, changes
+The scenario opens every port screen from a replay, changes
 settings and checks the logged results. It fails if a screen was never drawn, and
-saves one frame of each as `evidence.png` for review. The frames come from the
-software reference renderer, not RT64. Nothing compares them automatically.
+saves one frame of each as `evidence.png` for review. On Linux the frames come from
+RT64 on a software Vulkan driver. Nothing checks their text or layout
+automatically, so [look at them](testing.md#feature-evidence).
 
 The Japanese ROM and the Miyoo build keep their original menus.
