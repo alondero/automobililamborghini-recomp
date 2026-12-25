@@ -109,7 +109,7 @@ The port adds these keys:
 | texture_dump | empty | Directory for runtime texture dumps. |
 | widescreen_fog_match | true | Use the open one-player fog policy for three- and four-player views. |
 | widescreen_sky_match | true | Draw the sky panorama in three- and four-player views. |
-| wdc_scenery_brightness | 0.6 | How bright the scenery is on imported World Driver Championship tracks, from 0 to 1. 0 looks like that game. Cars and the HUD do not change. |
+| wdc_scenery_brightness | 0.8 | How bright the scenery is on imported World Driver Championship tracks, from 0 to 1. 0 looks like that game. 1 looks like that game with its gamma option on. Cars and the HUD do not change. |
 | race_cars | 6 | Total cars (2-16) in single-player races. Takes effect at the next race or championship; time trials, demos and multiplayer keep their original sizes. |
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
 | physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Experimental: higher rates make laps up to 3% slower, but the arcade clock stays the same, so you have less time left. See [physics rate](physics-rate.md). |

@@ -258,7 +258,7 @@ int main() {
     expect(!lambo::config::hdr() && lambo::config::hdr_paper_white() == 200, "HDR defaults restored");
 
     // Imported scenery brightness is a bounded share.
-    expect(lambo::config::wdc_scenery_brightness() == 0.6, "scenery brightness default");
+    expect(lambo::config::wdc_scenery_brightness() == 0.8, "scenery brightness default");
     lambo::config::set_wdc_scenery_brightness(3);
     lambo::config::flush_pending_graphics_updates();
     expect(read_json(path).at("wdc_scenery_brightness") == 1.0, "scenery brightness clamps and persists");
@@ -270,7 +270,7 @@ int main() {
     }
     lambo::config::load_and_apply_graphics();
     expect(lambo::config::wdc_scenery_brightness() == 0, "a file cannot lower scenery brightness below zero");
-    lambo::config::set_wdc_scenery_brightness(0.6);
+    lambo::config::set_wdc_scenery_brightness(0.8);
 
     lambo::config::flush_pending_graphics_updates();
     expect(std::filesystem::exists(path), "first load creates graphics.json");

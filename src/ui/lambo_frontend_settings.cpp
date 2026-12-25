@@ -599,7 +599,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
 
     percent(enhancements, "wdc_scenery_brightness", "World Driver Championship brightness",
         "How bright the scenery is on imported World Driver Championship tracks. "
-        "0% looks like that game. 100% is brightest. Cars and the HUD stay the same.",
+        "0% looks like that game. 100% looks like that game with its gamma option on. Cars and the HUD stay the same.",
         port::wdc_scenery_brightness(), 0, 100, port::set_wdc_scenery_brightness);
 
     // Split screen

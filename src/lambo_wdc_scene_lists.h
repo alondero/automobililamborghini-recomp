@@ -20,9 +20,9 @@ struct AnimatedImage {
 };
 using AnimatedImages = std::vector<AnimatedImage>;
 
-// WDC turns the video interface's gamma off (0x8000154C) and Lamborghini turns it
-// on, so WDC scenery is drawn with an exponent that offsets it. At 0 the scenery
-// looks as WDC shows it; at 1 it gets the same gamma as Lamborghini's own art.
+// WDC leaves the video interface's gamma off unless the player turns on its "gamma
+// correct" option (0x80024D38), and Lamborghini always turns it on. WDC scenery is
+// drawn with an exponent that offsets it: 0 is WDC with that option off, 1 with it on.
 // Patch 0081 reads the exponent, in hundredths, from K0 of G_SETCONVERT.
 inline uint32_t scenery_exponent_command(double brightness) {
     const auto hundredths = static_cast<uint32_t>(std::lround(220.0 - 120.0 * std::clamp(brightness, 0.0, 1.0)));

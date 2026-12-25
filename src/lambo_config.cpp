@@ -114,7 +114,7 @@ std::atomic<double> g_hdr_paper_white{200.0};
 std::atomic<int> g_hdr_peak_brightness{0};
 std::atomic<double> g_hdr_highlights{0.5};
 
-std::atomic<double> g_wdc_scenery_brightness{0.6};
+std::atomic<double> g_wdc_scenery_brightness{0.8};
 
 int snap_shadow_rays(int rays) {
     if (rays <= 6) return 4;
