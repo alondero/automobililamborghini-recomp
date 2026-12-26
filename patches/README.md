@@ -120,7 +120,8 @@ significant single-space lines from `git diff --check`;
 | 0083 | RT64 | Names threads with `pthread_set_name_np` on PS5 and leaves their priority alone, as on Linux. Its own window setup uses SDL there too. Pinned RT64 stops the build with "Unimplemented". Other platforms are unchanged. Applied after 0081. Not run on a console. |
 | 0084 | RecompFrontend | Passes the SDL window to RT64 on PS5, as on Linux. Pinned RecompFrontend leaves the window unset there. Other platforms are unchanged. Applied after 0079. Not run on a console. |
 | 0085 | Plume | Takes every Vulkan function from `vk_icdGetInstanceProcAddr` on PS5. The console has no Vulkan loader, so the RADV driver is linked into the program. Pinned Plume always looks for a loader library. Other platforms are unchanged. Applied after 0077. Not run on a console. |
-| 0086 | SDL dependency | PS5 configuration and a video driver with one full-screen Vulkan window on the linked driver. No audio or controller yet. PS5-only. |
+| 0086 | SDL dependency | PS5 configuration and a video driver with one full-screen Vulkan window on the linked driver. PS5-only. |
+| 0087 | SDL dependency | PS5 sound output and controllers, one for each signed-in user, with rumble and the light bar. PS5-only. |
 
 ## Aligned TMEM loads
 

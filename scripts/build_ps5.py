@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the PS5 graphics test title into dist/PPSA99641.
+"""Build the PS5 console test title into dist/PPSA99641.
 
     python scripts/build_ps5.py
 
@@ -61,15 +61,15 @@ DOWNLOADS = {
 MESON_PACKAGES = ["meson==1.11.1", "mako==1.3.10", "pyyaml==6.0.3", "packaging==25.0"]
 
 SDL_SOURCES = [
-    "src", "src/atomic", "src/audio", "src/audio/dummy", "src/core/unix", "src/cpuinfo", "src/dynapi",
+    "src", "src/atomic", "src/audio", "src/audio/dummy", "src/audio/ps5", "src/core/unix", "src/cpuinfo", "src/dynapi",
     "src/events", "src/file", "src/filesystem/dummy", "src/haptic", "src/haptic/dummy", "src/hidapi",
-    "src/joystick", "src/joystick/dummy", "src/loadso/dlopen", "src/locale",
+    "src/joystick", "src/joystick/ps5", "src/loadso/dlopen", "src/locale",
     "src/locale/dummy", "src/misc", "src/misc/dummy", "src/power", "src/render", "src/render/software",
     "src/sensor", "src/sensor/dummy", "src/stdlib", "src/thread", "src/thread/pthread", "src/timer",
     "src/timer/unix", "src/video", "src/video/ps5", "src/video/yuv2rgb",
 ]
 SDL_INCLUDES = ["include", "src/video/khronos"]
-APP_SOURCES = [ROOT / "ps5/graphics_test.cpp", ROOT / "ps5/platform.cpp", PLUME / "plume_vulkan.cpp"]
+APP_SOURCES = [ROOT / "ps5/console_test.cpp", ROOT / "ps5/platform.cpp", PLUME / "plume_vulkan.cpp"]
 APP_INCLUDES = [
     ROOT / "ps5", SOURCES / "SDL/include", PLUME, PLUME / "contrib/volk",
     PLUME / "contrib/Vulkan-Headers/include", PLUME / "contrib/VulkanMemoryAllocator/include",
@@ -254,7 +254,7 @@ def write_icon(path, size=512):
 
 
 def package(converted):
-    parameters = ROOT / "ps5/sce_sys/graphics-test.json"
+    parameters = ROOT / "ps5/sce_sys/console-test.json"
     title = ROOT / "dist" / json.loads(parameters.read_text(encoding="utf-8"))["titleId"]
     shutil.rmtree(title, ignore_errors=True)
     for directory in ("sce_sys", "sce_module", "licenses"):

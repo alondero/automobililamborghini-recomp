@@ -112,3 +112,4 @@
 # The same SDL revision, fetched by scripts/build_ps5.py.
 [build-ps5/deps/SDL]
 0086-sdl-ps5-video.patch                                        ps5
+0087-sdl-ps5-audio-and-controller.patch                         ps5

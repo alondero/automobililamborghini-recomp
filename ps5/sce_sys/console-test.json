@@ -10,7 +10,7 @@
   "conceptId": "99641",
   "contentBadgeType": 1,
   "contentId": "UP9000-PPSA99641_00-LAMBOGFXTEST0000",
-  "contentVersion": "01.000.000",
+  "contentVersion": "01.001.000",
   "downloadDataSize": 256,
   "gameIntent": {
     "permittedIntents": [
@@ -22,7 +22,7 @@
   "localizedParameters": {
     "defaultLanguage": "en-US",
     "en-US": {
-      "titleName": "Lamborghini Graphics Test"
+      "titleName": "Lamborghini Console Test"
     }
   },
   "masterVersion": "01.00",
