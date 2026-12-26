@@ -59,7 +59,8 @@
       "{data}",
       "--play",
       "--no-update-check"
-    ]
+    ],
+    "opens": "game"
   },
   "config": [
     {
