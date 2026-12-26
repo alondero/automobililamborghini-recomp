@@ -47,6 +47,7 @@ extern int8_t hh_pad_stick_x, hh_pad_stick_y;
 void hh_input_poll(void);
 void hh_os_post_event(uint32_t e);
 void hhSpinWait(void);
+void osYieldThread(void);
 void osViSwapBuffer(void *fb);
 void osViBlack(uint8_t on);
 const char *hh_plat_save_dir(void);
@@ -188,6 +189,16 @@ static void joybus_answer_guest(uint32_t buf)
     }
     for (i = 0; i < JOYBUS_FRAME; i++)
         hh_wr8(buf + i, frame[i]);
+}
+
+/* libultra's give-up-processor helper. The recompiled console OS bodies call it,
+ * but the handheld runtime replaces those bodies and schedules game threads as
+ * coroutines in hh_os.c, so a direct call maps to a coroutine yield. */
+void func_8007D95C(uint8_t *rdram, recomp_context *ctx)
+{
+    (void)rdram;
+    (void)ctx;
+    osYieldThread();
 }
 
 /* The game's SI routine (a1 = the PIF buffer). The SI event completes at once. The controller-probe routine that
