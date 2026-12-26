@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Build the PS5 console test title into dist/PPSA99641.
+"""Build a PS5 title into dist/.
 
-    python scripts/build_ps5.py
+    python scripts/build_ps5.py                 # the game, dist/PPSA99640
+    python scripts/build_ps5.py --console-test  # the console test, dist/PPSA99641
 
-This builds a small test program, not the game. It fetches pinned revisions of
-the PS5 payload SDK, the Vulkan driver (Mesa RADV) and SDL into build-ps5/, so
-the first run takes several minutes. See docs/PS5.md for what it needs.
+The game needs your USA ROM at the repository root, as every build does. The
+script fetches pinned revisions of the PS5 payload SDK, the Vulkan driver (Mesa
+RADV), SDL and FreeType into build-ps5/, so the first run takes several
+minutes. See docs/PS5.md for what it needs.
 """
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -23,6 +26,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.build_android import DEPS as ANDROID_DEPS  # noqa: E402
+from scripts.stage_release_notices import stage as stage_release_notices  # noqa: E402
 from tools.apply_patches import apply_platform  # noqa: E402
 
 WORK = ROOT / "build-ps5"
@@ -30,6 +34,7 @@ SOURCES = WORK / "deps"
 # PS5_Vulkan finds the other two PS5 repositories beside itself by these names.
 DEPS = {
     "SDL": ANDROID_DEPS["SDL"],
+    "freetype": ANDROID_DEPS["freetype"],
     "PS5_Vulkan": ("https://github.com/mihawk-99/PS5_Vulkan.git", "7f492b4c6f67a4e8c8c67a4272cfeef22abea9cc"),
     "PS5_PayloadSDK": ("https://github.com/mihawk-99/PS5_PayloadSDK.git", "611893fc25ef3e138f5bc2c90d829d8b58174cd2"),
     "PS5_Mesa": ("https://github.com/mihawk-99/PS5_Mesa.git", "1ba9874f478657ccf6da72ce55f0260164cc0bd0"),
@@ -69,11 +74,17 @@ SDL_SOURCES = [
     "src/timer/unix", "src/video", "src/video/ps5", "src/video/yuv2rgb",
 ]
 SDL_INCLUDES = ["include", "src/video/khronos"]
-APP_SOURCES = [ROOT / "ps5/console_test.cpp", ROOT / "ps5/platform.cpp", PLUME / "plume_vulkan.cpp"]
-APP_INCLUDES = [
+TEST_SOURCES = [ROOT / "ps5/console_test.cpp", ROOT / "ps5/platform.cpp", PLUME / "plume_vulkan.cpp"]
+TEST_INCLUDES = [
     ROOT / "ps5", SOURCES / "SDL/include", PLUME, PLUME / "contrib/volk",
     PLUME / "contrib/Vulkan-Headers/include", PLUME / "contrib/VulkanMemoryAllocator/include",
 ]
+# ps5/platform.cpp ends the title without a crash report and has functions that
+# the console gives no title. The SDK's fork always fails; Dear ImGui would use
+# it to open a web browser.
+WRAPPED = ["exit", "_Exit", "quick_exit"]
+PROVIDED = {"getcwd": "lambo_ps5_getcwd", "pathconf": "lambo_ps5_pathconf", "timegm": "lambo_ps5_timegm",
+            "fork": "ps5_fork"}
 # Their stubs satisfy the linker, but the console gives a title neither module,
 # so a function that only they define is a null pointer at run time.
 UNAVAILABLE_LIBRARIES = {"libkernel_sys.so", "libScePosixForWebKit.so"}
@@ -152,8 +163,8 @@ def build_toolchain(env):
     run("bash", VULKAN / "tools/build-radv.sh", "release", env=meson_env)
 
 
-def compile_all(env):
-    """Compile SDL, the test program and the startup code; return the objects."""
+def compile_objects(env, console_test):
+    """Compile SDL, the startup code and maybe the test program; return the objects."""
     objects = WORK / "obj"
     shutil.rmtree(objects, ignore_errors=True)
     objects.mkdir(parents=True)
@@ -164,19 +175,37 @@ def compile_all(env):
     def add(source, *flags):
         target = objects / (source.as_posix().strip("/").replace("/", "_") + ".o")
         jobs.append([*wrapper, "-O2", *flags, "-c", source, "-o", target])
-        return target
 
     for directory in SDL_SOURCES:
         for source in sorted((sdl / directory).glob("*.c")):
             add(source, "-std=gnu11", *(f"-I{sdl / include}" for include in SDL_INCLUDES))
-    for source in APP_SOURCES:
+    for source in TEST_SOURCES if console_test else []:
         add(source, "-std=c++17", "-DNDEBUG", "-DPLUME_SDL_VULKAN_ENABLED=1",
             *(["-w"] if PLUME in source.parents else ["-Wall", "-Wextra"]),
-            *(f"-isystem{include}" for include in APP_INCLUDES))
+            *(f"-isystem{include}" for include in TEST_INCLUDES))
     add(VULKAN / "tooling/native/app_crt.cpp", "-std=c++20", "-fno-exceptions", "-fno-rtti")
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         list(pool.map(lambda command: run(*command, env=env), jobs))
     return [job[-1] for job in jobs]
+
+
+def build_game(env, jobs):
+    """Recompile the ROM and build the game's libraries; return linker inputs."""
+    host = WORK / "host"
+    run("cmake", "-S", ROOT / "android/host-tools", "-B", host, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
+    run("cmake", "--build", host, "--target", "N64RecompCLI", "RSPRecomp", "file_to_c", "-j", jobs)
+    # CMake compiles every funcs_*.c here, so one left by an earlier output would define its functions twice.
+    for stale in (ROOT / "RecompiledFuncs").glob("funcs_*.c"):
+        stale.unlink()
+    run(host / "bin/N64Recomp", "lamborghini.us.toml")
+    run(host / "bin/RSPRecomp", "aspMain.us.toml")
+    game = WORK / "game"
+    run("cmake", "-S", ROOT, "-B", game, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+        f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/ps5/toolchain.cmake'}", f"-DLAMBO_HOST_TOOLS={host / 'bin'}", env=env)
+    run("cmake", "--build", game, "--target", "lamborghini_modern", "-j", jobs, env=env)
+    program = game / "liblamborghini_modern.a"
+    libraries = sorted(library for library in game.rglob("*.a") if library != program)
+    return ["--whole-archive", program, "--no-whole-archive", "--start-group", *libraries, "--end-group"]
 
 
 def build_stubs(env):
@@ -219,17 +248,27 @@ def missing_imports(program, libraries):
     return sorted(dynamic_symbols(program, "--undefined-only") - available)
 
 
-def link(objects, env):
+def link(inputs, env):
     stubs = build_stubs(env)
     libraries = sorted((SDK / "target/lib").glob("*.so"))
-    flags, inputs = link_recipe(env)
+    flags, driver = link_recipe(env)
     program = WORK / "program.elf"
+    # A name bound with --defsym would otherwise be exported, which the converter refuses.
+    local_symbols = WORK / "platform.map"
+    local_symbols.write_text("{ local: " + "".join(f"{name}; " for name in PROVIDED) + "};\n", encoding="utf-8")
+    # The compiler lists the space it leaves for mod hooks in a section that
+    # nothing reads. It lands where the converter puts the process parameters.
+    discarded = WORK / "discard.ld"
+    discarded.write_text("SECTIONS { /DISCARD/ : { *(__patchable_function_entries) } }\n", encoding="utf-8")
     # Mesa names thousands of optional functions weakly and tests them for null.
     # --no-dynamic-linker sets the absent ones to null here; without it LLD 18
     # lists them as imports, which the console's format cannot express.
-    run(SDK / "bin/prospero-lld", *flags, "--eh-frame-hdr", "--exclude-libs=ALL", "--no-dynamic-linker",
-        "--version-script", VULKAN / "tooling/native/app-symbols.map", "-e", "_start", "-o", program,
-        *objects, *stubs, *inputs, "--as-needed", *libraries)
+    run(SDK / "bin/prospero-lld", *flags, "-T", discarded, "--eh-frame-hdr", "--exclude-libs=ALL", "--no-dynamic-linker",
+        "--strip-debug", "--gc-sections", *(f"--wrap={name}" for name in WRAPPED),
+        *(f"--defsym={name}={target}" for name, target in PROVIDED.items()),
+        "--version-script", VULKAN / "tooling/native/app-symbols.map",
+        "--version-script", local_symbols, "-e", "_start", "-o", program,
+        *inputs, *stubs, *driver, "--as-needed", *libraries)
     missing = missing_imports(program, [*libraries, *stubs])
     if missing:
         raise RuntimeError("The console has no module with these functions: " + ", ".join(missing))
@@ -253,8 +292,8 @@ def write_icon(path, size=512):
                      + chunk(b"IDAT", zlib.compress(row * size)) + chunk(b"IEND", b""))
 
 
-def package(converted):
-    parameters = ROOT / "ps5/sce_sys/console-test.json"
+def package(converted, console_test):
+    parameters = ROOT / "ps5/sce_sys" / ("console-test.json" if console_test else "game.json")
     title = ROOT / "dist" / json.loads(parameters.read_text(encoding="utf-8"))["titleId"]
     shutil.rmtree(title, ignore_errors=True)
     for directory in ("sce_sys", "sce_module", "licenses"):
@@ -262,29 +301,49 @@ def package(converted):
     run(NATIVE_TOOL, "self", "--sign", "--in", converted, "--out", title / "eboot.bin", "--magic", "0x1D3D154F")
     run(NATIVE_TOOL, "self", "--inspect", "--file", title / "eboot.bin")
     shutil.copy2(parameters, title / "sce_sys/param.json")
-    write_icon(title / "sce_sys/icon0.png")
     shutil.copy2(VULKAN / "runtime/libc.prx", title / "sce_module")
-    shutil.copy2(ROOT / "LICENSE", title / "LICENSE")
+    if console_test:
+        write_icon(title / "sce_sys/icon0.png")
+        shutil.copy2(ROOT / "LICENSE", title / "LICENSE")
+        shutil.copy2(PLUME / "LICENSE", title / "licenses/plume.txt")
+    else:
+        shutil.copy2(ROOT / "assets/frontend/lambo-fan-art.png", title / "sce_sys/icon0.png")
+        shutil.copytree(WORK / "game/assets", title / "assets")
+        # Names the game's functions in a crash report.
+        shutil.copy2(ROOT / "lamborghini.syms.toml", title)
+        shutil.copy2(SOURCES / "freetype/docs/FTL.TXT", title / "licenses/FreeType.txt")
+        stage_release_notices(title, "linux")
     shutil.copy2(SOURCES / "SDL/LICENSE.txt", title / "licenses/SDL.txt")
-    shutil.copy2(PLUME / "LICENSE", title / "licenses/plume.txt")
     shutil.copy2(VULKAN / "LICENSE", title / "licenses/PS5_Vulkan.txt")
     shutil.copy2(SOURCES / "PS5_PayloadSDK/LICENSE", title / "licenses/PS5_PayloadSDK.txt")
     shutil.copytree(SOURCES / "PS5_Mesa/licenses", title / "licenses/Mesa")
     (title / "licenses/SOURCES.txt").write_text(
         "Built from this project and:\n" + "".join(f"{url} at {revision}\n" for url, revision in DEPS.values()),
         encoding="utf-8")
+    for file in title.rglob("*"):
+        if file.suffix.lower() in (".z64", ".v64", ".n64", ".mpk", ".pak"):
+            raise RuntimeError(f"Forbidden game data in the title: {file}")
     return title
 
 
 def main():
-    run("git", "submodule", "update", "--init", "--recursive", "lib/rt64")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--console-test", action="store_true", help="Build the console test instead of the game")
+    parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 4, 12))
+    args = parser.parse_args()
+    if not args.console_test and not (ROOT / "Automobili Lamborghini (USA).z64").is_file():
+        parser.error("Place your USA ROM at the repository root before building the game")
+    run("git", "submodule", "update", "--init", "--recursive")
     with ThreadPoolExecutor() as pool:
         list(pool.map(fetch_dependency, DEPS))
     apply_platform("ps5")
     compiler = find_clang()
     env = dict(os.environ, PS5_PAYLOAD_SDK=str(SDK), PS5_CLANG=compiler)
     build_toolchain(env)
-    title = package(link(compile_all(env), env))
+    inputs = compile_objects(env, args.console_test)
+    if not args.console_test:
+        inputs += build_game(env, args.jobs)
+    title = package(link(inputs, env), args.console_test)
     print(f"Built {title}")
 
 

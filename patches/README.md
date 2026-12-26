@@ -122,6 +122,9 @@ significant single-space lines from `git diff --check`;
 | 0085 | Plume | Takes every Vulkan function from `vk_icdGetInstanceProcAddr` on PS5. The console has no Vulkan loader, so the RADV driver is linked into the program. Pinned Plume always looks for a loader library. Other platforms are unchanged. Applied after 0077. Not run on a console. |
 | 0086 | SDL dependency | PS5 configuration and a video driver with one full-screen Vulkan window on the linked driver. PS5-only. |
 | 0087 | SDL dependency | PS5 sound output and controllers, one for each signed-in user, with rumble and the light bar. PS5-only. |
+| 0088 | N64ModernRuntime | Takes guest memory from direct memory on PS5, inside one reserved range. The console charges anonymous mappings to a budget that is too small. Other platforms are unchanged. Applied after 0082. Not run on a console. |
+| 0089 | RT64 | Lets the including project supply `file_to_c` and `nfd`. A cross-compile needs a host `file_to_c`, and PS5 has no file picker. Builds that supply neither are unchanged. Not applied on Android, where 0013 rewrites the same lines. |
+| 0090 | RecompFrontend | On PS5 the Mods buttons say that mods are unavailable, and `.prx` counts as native code. Pinned RecompFrontend stops the build there. Other platforms are unchanged. Not run on a console. |
 
 ## Aligned TMEM loads
 

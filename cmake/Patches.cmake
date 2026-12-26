@@ -5,6 +5,8 @@
 find_package(Git REQUIRED)
 if(ANDROID)
     set(LAMBO_PATCH_PLATFORM android)
+elseif(LAMBO_PS5)
+    set(LAMBO_PATCH_PLATFORM ps5)
 elseif(WIN32)
     set(LAMBO_PATCH_PLATFORM windows)
 else()

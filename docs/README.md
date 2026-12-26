@@ -25,8 +25,8 @@ Developers need evidence, ownership, and exact boundaries.
   notes.
 - [Miyoo Mini](MIYOO.md) covers the experimental stock-game build for the
   Miyoo Mini handhelds.
-- [PS5](PS5.md) covers the console test, the first step of a PS5 version that is
-  still in development.
+- [PS5](PS5.md) covers the homebrew PS5 build, which is still in development, and
+  its console test.
 - [Texture packs](TEXTURES.md) describes the supported texture replacement
   format.
 - [World Driver Championship tracks](wdc-tracks.md) covers setup in the desktop

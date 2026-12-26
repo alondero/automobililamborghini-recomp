@@ -52,6 +52,8 @@
 #if defined(__ANDROID__)
 #include <sys/system_properties.h>
 #include "lambo_log_redirect.h"
+#elif defined(__PROSPERO__)
+#include "../ps5/platform.h"
 #endif
 #include "lambo_rt64.h"
 #include "lambo_achievements.h"
@@ -968,6 +970,7 @@ static bool has_stored_startup_rom(const recomp::GameEntry& game) {
     return recomp::is_rom_valid(game.game_id);
 }
 
+#if !defined(__PROSPERO__)
 static StartupRomResult pick_startup_rom(const char* detail, const recomp::GameEntry& game) {
     constexpr SDL_MessageBoxButtonData buttons[] = {
         {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Browse…"},
@@ -1017,6 +1020,7 @@ static StartupRomResult pick_startup_rom(const char* detail, const recomp::GameE
     }
 }
 #endif
+#endif
 
 static StartupRomResult prepare_startup_rom(const lambo::LaunchOptions& launch,
                                            const std::optional<std::filesystem::path>& executable_dir,
@@ -1032,7 +1036,13 @@ static StartupRomResult prepare_startup_rom(const lambo::LaunchOptions& launch,
 #if !defined(__ANDROID__)
     if (!explicit_rom && lambo_rt64::enabled()) {
         if (!path && has_stored_startup_rom(game)) return StartupRomResult::Ready;
+#if defined(__PROSPERO__)
+        // The console has no file picker.
+        ps5_notify((std::string(path ? detail : "The game could not find a ROM.") +
+                    "\nCopy Automobili Lamborghini (USA).z64 into the game's folder.").c_str());
+#else
         return pick_startup_rom(path ? detail : "The game could not find a ROM.", game);
+#endif
     }
 #endif
     if (explicit_rom) lambo_log_open_parent_console();
@@ -1491,6 +1501,13 @@ int main(int argc, char** argv) {
     if (__system_property_get("debug.lambo.sdl_logging", sdl_logging) > 0) {
         SDL_SetHint(SDL_HINT_LOGGING, sdl_logging);
     }
+#endif
+#if defined(__PROSPERO__)
+    ps5_game_start();
+    char program[] = "/app0/eboot.bin", option[] = "--data-dir", folder[] = PS5_DATA_FOLDER;
+    char* arguments[] = {program, option, folder, nullptr};
+    argc = 3;
+    argv = arguments;
 #endif
     return application_main(argc, argv);
 }
