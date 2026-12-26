@@ -119,6 +119,7 @@ significant single-space lines from `git diff --check`;
 | 0082 | N64ModernRuntime | Lets the runtime compile for PS5 (`__PROSPERO__`). The window handle is an SDL window, as on Linux, and threads are named with `pthread_set_name_np`. Pinned N64ModernRuntime defines neither for this platform. Other platforms are unchanged. Applied after 0072. Not run on a console. |
 | 0083 | RT64 | Names threads with `pthread_set_name_np` on PS5 and leaves their priority alone, as on Linux. Its own window setup uses SDL there too. Pinned RT64 stops the build with "Unimplemented". Other platforms are unchanged. Applied after 0081. Not run on a console. |
 | 0084 | RecompFrontend | Passes the SDL window to RT64 on PS5, as on Linux. Pinned RecompFrontend leaves the window unset there. Other platforms are unchanged. Applied after 0079. Not run on a console. |
+| 0085 | Plume | Takes every Vulkan function from `vk_icdGetInstanceProcAddr` on PS5. The console has no Vulkan loader, so the RADV driver is linked into the program. Pinned Plume always looks for a loader library. Other platforms are unchanged. Applied after 0077. Not run on a console. |
 
 ## Aligned TMEM loads
 

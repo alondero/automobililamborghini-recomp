@@ -78,6 +78,7 @@
 0069-plume-vulkan-pipeline-failure.patch
 0077-plume-hdr-swap-chain.patch
 0082-plume-vulkan-mobile-capabilities.patch
+0085-plume-ps5-linked-driver.patch
 
 [lib/RecompFrontend]
 0017-recompfrontend-lamborghini-integration.patch

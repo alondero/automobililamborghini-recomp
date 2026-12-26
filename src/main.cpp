@@ -398,7 +398,7 @@ static ultramodern::renderer::WindowHandle create_window_stub(void* /*gfx_data*/
 #if defined(__ANDROID__)
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 #endif
-#if defined(__linux__)
+#if defined(__linux__) || defined(__PROSPERO__)
         flags |= SDL_WINDOW_VULKAN;
 #endif
         // Window size and the effective startup mode are loaded before
@@ -428,7 +428,7 @@ static ultramodern::renderer::WindowHandle create_window_stub(void* /*gfx_data*/
         set_application_icon(window);
         lambo::ui::set_window(window);
         lambo::ui::initialize_frontend_controllers();
-#if defined(__linux__)
+#if defined(__linux__) || defined(__PROSPERO__)
         LAMBO_LOG("rt64", "SDL window created (%dx%d, Vulkan surface)\n",
                      win_size.width, win_size.height);
         return ultramodern::renderer::WindowHandle{window};
