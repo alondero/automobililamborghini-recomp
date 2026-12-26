@@ -173,9 +173,9 @@ The [guest-source candidate audit](guest-source-candidates.md) records the
 pre-migration ranking and bridge inventory that led to these replacements.
 Host lifecycle work and mechanical relocations remain separate from guest-owned
 behavior reconstruction. The vehicle updater's per-port brake ramp lives at
-`0x80901440..0x80901450`, inside the existing race snapshot region. The four
-[physics rate](physics-rate.md) words follow at `0x80901450..0x80901460` and are
-zero outside the engine update; input
+`0x80901440..0x80901450`, inside the existing race snapshot region. The ten
+[physics rate](physics-rate.md) words follow at `0x80901450..0x80901478`. The
+first four are zero outside the engine update; input
 publication and diagnostic counters stay on the host.
 
 ## Runtime, threads, and failure behavior

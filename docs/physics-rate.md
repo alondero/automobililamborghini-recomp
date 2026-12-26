@@ -22,36 +22,46 @@ back with the ones it was recorded with.
 [`guest/engine_update.c`](../guest/engine_update.c) repeats the last two 2 or 4
 times. The game update itself stays at 30 Hz.
 
+Not everything in those two functions gains from shorter steps. Whatever reacts to
+the road or to the last whole update stays at one an update, exactly as in the
+original:
+
+| When | What |
+| --- | --- |
+| First step | Weight transfer, suspension, the engine's push on the rear wheels, wheel spin |
+| Every step | Tire grip and slip, yaw, brakes, drag, movement along the road, walls |
+| Last step | Gravity, road contact, take-off and landing, body tilt |
+
 Vehicle records keep their units: velocity, yaw and tilt are always per update.
 A step divides only what it adds. The rest of the game, save states and mods
 therefore see nothing new, and the rate can change during a race. The helpers are
 in [`guest/physics_rate.h`](../guest/physics_rate.h). With one step each returns
 its argument.
 
-Four port words at `0x80901450..0x80901460` hold the log2 of the steps, the steps
-left, the grip percentage and the wall option. The game thread sets them before
-the steps of a car and clears them after, so a hook or a test that calls one body
-on its own gets the original.
+Ten port words at `0x80901450..0x80901478` belong to it. The first four hold the
+log2 of the steps, the steps left, the grip percentage and the wall option. The game
+thread sets them before the steps of a car and clears them after, so a hook or a test
+that calls one body on its own gets the original. The other six carry the engine's
+push, the wheel spin and the direction of the car from the first step to the others.
+The original's one step does not write them.
 
 ## Audit of the equations
 
-*Shared* means that each of n steps adds 1/n. *Per update* means that only the last
-step, or the code around the steps, does it.
+*Shared* means that each of n steps adds 1/n. *Per update* means that one of the
+steps, or the code around them, does the whole of it.
 
 ### `vehicle_physics.c`
 
 | Equation | Original, per update | With n steps |
 | --- | --- | --- |
-| Suspension damping | 0.32 on the ground, 0.45 in the air | `1 - (1 - loss)^(1/n)` |
-| Suspension force and travel | Added to travel rate, then to travel | Shared. The rest zone of 2 is divided too. |
-| Bump and droop stops, landing rumble | An event | Unchanged |
+| Suspension, bump and droop stops, landing rumble | Follow the load and the road | Per update |
 | Air drag | 0.0003 of the velocity | Shared |
 | Rest speed | Below sqrt(0.1) the car stops | Threshold divided; see [Thresholds](#thresholds) |
 | Tire | Removes `min(slip, grip)` | See [Tires](#tires) |
-| Steering angle of the front wheels | Changes once an update | Reached with the last step; see [Steering](#steering) |
+| Steering angle of the front wheels | Changes once an update | Three quarters at once, the rest by the last step; see [Steering](#steering) |
 | Front self-steer | 0.05 | Shared |
 | Rolling drag | 0.15 front, 0.225 rear | Shared |
-| Drive, wheel spin and engine braking | Added to the wheel velocity | Shared |
+| Drive, wheel spin and engine braking | Power over wheel speed, added to the wheel velocity | Worked out per update, then shared; see [Engine push](#engine-push) |
 | Brakes, brake release drag, engine limit | Ask the wheel for a slower rate | Slip scaled like the tire's |
 | Brake lock, below rate 2000 | A state | Unchanged |
 | Wheel rate read by the engine | Holds this wheel's whole push | Half of the earlier pushes and their drag added; see [Engine rate](#engine-rate) |
@@ -59,23 +69,17 @@ step, or the code around the steps, does it.
 | Tire wear | Added | Shared |
 | Tire warning, smoke, throttle lift in wheel spin | A countdown or an event | Per update |
 | Yaw damping in a drift | `1 ± 3.5 sin` | Shared |
-| Facing | Turns by the yaw | Turns by yaw / n |
+| Facing | Turns by the yaw | Turns by yaw / n; its length is kept, see [Direction](#direction) |
 | Weight transfer | Velocity change of the last update | See [Weight](#weight) |
 
 ### `vehicle_motion.c`
 
 | Equation | Original, per update | With n steps |
 | --- | --- | --- |
-| Gravity | 3 units | Shared |
-| Position | Adds the velocity | Adds velocity / n |
-| Vertical velocity | Height gained | Height gained × n |
-| Body tilt | Turns by a stored angle | Turns by angle / n |
-| New tilt angle | Between the last two ground normals | The same turn, scaled to an update |
-| Fall limit of 151, landing below -40 | A state and an event | Unchanged |
-| Reach of a wheel, 8 units above the road | Beyond it for every wheel, the car takes off | Take-off divided; see [Crests](#crests) |
-
-The pitch and roll from `func_80037BC0` follow every step. With stale values the
-tires drag.
+| Position along the road | Adds the velocity | Adds velocity / n |
+| Gravity, height and vertical velocity | 3 units an update, then the road | Per update |
+| Body tilt | Turns by a stored angle | Per update |
+| Road contact, take-off, landing | Every wheel 8 units above the road | Per update; see [Road contact](#road-contact) |
 
 ### `engine_update.c`
 
@@ -98,11 +102,11 @@ scrape cap of 4 more often. That difference remains.
 
 Unchanged. `func_800657CC` runs once, after every car has moved.
 
-## Four traps
+## Traps
 
-The straight-line tests pass without any of these. Without the first two the car
-spins in a long corner at 60 Hz, and sooner at 120 Hz. Without the other two it is
-slow.
+A short straight-line test passes without any of these. Without the first two the car
+spins in a long corner at 60 Hz, and sooner at 120 Hz. Without the others it has the
+wrong pace.
 
 ### Tires
 
@@ -119,35 +123,58 @@ which decides wear, marks, smoke, rumble and telemetry, counts from that point:
 
 ### Weight
 
-The game finds the load on each axle from the last velocity change, seen from
-where the car points now. In a corner the car has turned since, so part of the
+The game finds the load on each axle from the velocity change of the last update, seen
+from where the car points now. In a corner the car has turned since, so part of the
 sideways change looks like acceleration and puts weight on the rear tires. The
-original's stability depends on this lag of one update. A step turns less, so the
-port turns the stored change back by the rest of the update's yaw.
+original's stability depends on this lag of one update.
+
+So the steps of an update add up their changes, and the next update's first step uses
+the sum. A later step pushes from a direction that has already turned, which shortens
+the lag. The port therefore turns its change back to where the car pointed when the
+update began.
 
 ### Steering
 
 The steering angle changes once an update. The original's front tires answer that
-change once. If every step sees the whole change, the tires answer it again in each
-step, and each answer costs speed. A held corner does not show this. A straight does,
-because a driver corrects by a degree or two all the time: near top speed such
-corrections cost a third more speed at 120 Hz.
+change once. If every step sees the whole change, the tires answer it more than once,
+and each answer costs speed. A held corner does not show this. A straight does, because a
+driver corrects by a degree or two all the time.
 
-So the front wheels turn a part of the change in each step and reach the new angle
-with the last one. The first wheel part still holds the angle of the update before,
-so this needs no memory of its own.
+If the change is spread evenly over the steps, quick corrections cost too little
+instead: down to half at 120 Hz. In a model of four tires that hold, a quarter of the
+change that waits, in equal parts until the last step, gives the original's cost within
+7% at both rates, for corrections of one update to ten. The game's own code on a flat
+plane agrees within 10% for corrections of one and of ten updates. The first wheel part
+still holds the angle of the update before, so this needs no memory of its own.
 
-### Crests
+### Road contact
 
 A wheel within 8 units of the road counts as on it, and the car is set back down. Over
 a crest the original's car rises more than that in one update and takes off. A step
-lifts it only a part of the way, so with the whole reach every step sets it down again:
-at 120 Hz cars never left the road, and scrubbed off speed where the original flies.
+lifts it only a part of the way, so steps that each look for the road set it down again.
+At 120 Hz the car then follows the road down where the original flies, lands early, and
+arrives at the next corner with other wheels on the ground. On circuit 1 the hairpin
+after the long straight comes right after such a crest, and this cost half a second.
 
-A step therefore takes the car off when it lifts every wheel by more than `8 / n`,
-without the stroke of the suspension. The car then stays off while the road drops away
-faster than it falls. As soon as they close, it lands within the whole 8 units, as in
-the original.
+No smaller reach fixes this for every crest, so contact is decided once an update.
+
+### Engine push
+
+The engine sets its power once an update, and the push is that power over the speed of
+the wheel. If each step divides by the speed that the earlier steps have gained, the push
+is 1 to 3% smaller in the lower gears.
+
+### Direction
+
+The car's direction is a sine and cosine pair. Each turn multiplies it with a rounded
+pair, which shortens it by about one part in 100 million. The game never corrects this.
+The rolling speed of a wheel is measured along this pair, so a short pair makes every
+tire seem to slip, and to drag. The original loses a little speed this way as a race goes
+on. Four turns an update lose four times as much: at 120 Hz the drag on a straight was five
+times the original's by the end of the first lap, and it grew with every lap.
+
+A step now keeps the length of the pair. The last one applies the loss of the
+original's one turn, which follows from the yaw pair.
 
 ## Engine rate
 
@@ -183,83 +210,80 @@ python tools/compare_physics_rates.py
 
 | launch | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
-| seconds to 50 | 2.10 | 2.13 | 2.17 |
-| seconds to 100 | 3.47 | 3.47 | 3.50 |
-| seconds to 150 | 5.50 | 5.50 | 5.53 |
-| seconds to gear 2 | 3.13 | 3.17 | 3.20 |
-| seconds to gear 3 | 5.03 | 5.07 | 5.10 |
+| seconds to 50 | 2.10 | 2.10 | 2.10 |
+| seconds to 100 | 3.47 | 3.47 | 3.47 |
+| seconds to 150 | 5.50 | 5.50 | 5.50 |
+| seconds to gear 2 | 3.13 | 3.13 | 3.13 |
+| seconds to gear 3 | 5.03 | 5.07 | 5.07 |
 | seconds to gear 4 | - | - | - |
-| speed after 5 s | 140 | 140 | 139 |
-| distance after 5 s | 9484 | 9384 | 9259 |
+| speed after 5 s | 140 | 140 | 140 |
+| distance after 5 s | 9484 | 9449 | 9433 |
 
 | brake | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
-| speed at the brakes | 159 | 159 | 158 |
+| speed at the brakes | 159 | 159 | 159 |
 | seconds to stop | 1.03 | 1.03 | 1.03 |
-| stopping distance | 2799 | 2836 | 2839 |
+| stopping distance | 2799 | 2840 | 2858 |
 
 | corner | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
-| speed at turn-in | 115 | 114 | 113 |
-| yaw rate, degrees a second | 81.7 | 81.4 | 81.3 |
-| sideways acceleration, units/update2 | 5.37 | 5.33 | 5.28 |
-| speed at the end | 124 | 123 | 122 |
+| speed at turn-in | 115 | 115 | 115 |
+| yaw rate, degrees a second | 81.7 | 81.6 | 81.3 |
+| sideways acceleration, units/update2 | 5.37 | 5.36 | 5.33 |
+| speed at the end | 124 | 124 | 124 |
 
 | wall | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
-| seconds to the wall | 0.80 | 0.80 | 0.83 |
-| speed before | 134 | 133 | 133 |
-| speed 10 updates later | 107 | 111 | 110 |
-| velocity change at the hit | 77.5 | 78.1 | 74.5 |
+| seconds to the wall | 0.80 | 0.80 | 0.80 |
+| speed before | 134 | 134 | 134 |
+| speed 10 updates later | 107 | 102 | 111 |
+| velocity change at the hit | 77.5 | 75.1 | 76.6 |
 
 The field test runs the computer cars of all six circuits for 110 seconds:
 
 | field | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: |
-| cars that finished a lap | 26 of 30 | 28 of 30 | 25 of 30 |
-| spins | 17 | 15 | 27 |
-| mean speed | 204.9 | 206.3 | 200.0 |
+| cars that finished a lap | 26 of 30 | 28 of 30 | 28 of 30 |
+| spins | 17 | 20 | 17 |
+| mean speed | 204.9 | 202.0 | 204.5 |
 | drift angle, median | 0.20 | 0.11 | 0.13 |
-| drift angle, 95th percentile | 1.56 | 1.37 | 1.64 |
+| drift angle, 95th percentile | 1.56 | 1.88 | 1.72 |
 | cars compared, all | 24 | 24 | 24 |
-| mean lap, seconds, all | 60.31 | 59.55 | 60.83 |
-| median lap, seconds, all | 56.73 | 56.50 | 57.72 |
-| cars compared, without a spin | 9 | 9 | 9 |
-| mean lap, seconds, without a spin | 48.16 | 49.79 | 49.17 |
-| median lap, seconds, without a spin | 40.66 | 41.09 | 41.59 |
+| mean lap, seconds, all | 59.85 | 60.17 | 59.81 |
+| median lap, seconds, all | 56.73 | 55.99 | 57.02 |
+| cars compared, without a spin | 8 | 8 | 8 |
+| mean lap, seconds, without a spin | 45.90 | 46.65 | 46.13 |
+| median lap, seconds, without a spin | 45.38 | 47.46 | 46.04 |
 
 Cars are compared only when they finished the lap at every rate. One race is a small
-sample, because one contact changes the rest of it. The spins at 120 Hz are one such
-result: six more races on circuits 3 to 5 with other cars gave 35 with the present code
-and 29 without its steering and take-off rules, at the same mean speed and laps.
+sample, because one contact changes the rest of it.
 
 A test driver that follows a recorded human line gives a cleaner comparison. It holds
 full throttle, brakes for the same corners and steers for the line. It is not part of
-the repository. Flying and standing laps, mean in seconds:
+the repository. Time for all finished laps of one race, in seconds:
 
-| circuit | 30 Hz | 120 Hz | difference |
-| --- | ---: | ---: | ---: |
-| 1 | 43.7 | 45.0 | 3% |
-| 2 | 60.1 | 61.1 | 2% |
-| 3 | 62.6 | 63.1 | 1% |
+| circuit | laps | 30 Hz | 60 Hz | 120 Hz |
+| --- | ---: | ---: | ---: | ---: |
+| 1, mean of three races | 3 | 129.9 | 129.2 | 129.1 |
+| 2 | 2 | 120.0 | 120.2 | 120.1 |
+| 3 | 2 | 125.5 | 125.3 | 125.5 |
+| 4 | 1 | 83.2 | 83.2 | 83.2 |
 
-The arcade countdown is not part of the physics. It takes the same time at every rate, so
-a car that is slower at 120 Hz has less time left. For the original's balance use 30 Hz.
+Circuit 1 can differ by about half a second a lap between two such races at one rate.
+
+The arcade countdown is not part of the physics and runs at the same speed at every
+rate. In two Arcade races each on circuit 1, the clock at every one of nine checkpoints
+showed the same seconds as at 30 Hz, or one more or less. Other circuits were not
+measured in Arcade, because the test driver cannot pass traffic there.
 
 `tests/test_physics_rate.cpp` drives one car on a flat plane. It holds launch, gear
-shifts, coasting, falls, held corners, slides, small steering corrections, flights over a
-crest and wall hits near the 30 Hz result.
+shifts, coasting, falls, held corners, slides, small steering corrections, the length of
+the direction pair, flights over a crest and wall hits near the 30 Hz result.
 
 Known differences at 60 and 120 Hz:
 
-- A start is late by one update at 60 Hz and two at 120 Hz: 0.03 and 0.07 seconds.
-  The original halves the torque until the engine passes its idle speed, and the car
-  reaches that later. The gap does not grow.
-- Full braking from 154 units takes 7 to 9% more distance in that test. Weight
-  moves off the rear tires within the first update instead of after it, and the
-  wheels lock one update later.
-- Pace on a fast, bumpy straight is up to 2% lower at 120 Hz. The suspension moves more
-  between two updates there. The cause of the loss is not fully known.
+- Full braking takes 1 to 4% more distance.
+- A car that is thrown into a slide on a flat plane drifts up to 0.1 radian further.
 - Near the limit of the tires a small difference decides when a slide starts.
   Lap times change. Do not compare them with times set at 30 Hz.
 

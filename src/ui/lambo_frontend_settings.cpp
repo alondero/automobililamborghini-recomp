@@ -530,7 +530,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     std::vector<recomp::config::ConfigOptionEnumOption> physics_rates;
     for (const int hertz : port::kPhysicsRates) physics_rates.emplace_back(uint32_t(hertz), std::to_string(hertz) + " Hz");
     choice(enhancements, "physics_rate", "Physics rate (experimental)",
-        "How often the game works out how the cars move. Higher rates change how cars drive and make laps a little slower, so the arcade clock is harder to beat. 30 Hz is the original game.",
+        "How often the game works out how the cars move. Higher rates work out the tires in finer steps. Lap times stay about the same, but slides can differ. 30 Hz is the original game.",
         physics_rates, uint32_t(port::physics_rate()),
         [](uint32_t hertz) { port::set_physics_rate(int(hertz)); });
     choice(enhancements, "handling", "Handling",

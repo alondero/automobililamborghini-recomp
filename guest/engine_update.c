@@ -234,9 +234,6 @@ static void move_car(const Vehicle *vehicle, Racer *racer) {
         func_8001EC1C(now_vehicle);
         func_800170C4(now_vehicle);
         if (physics_steps_left == 0) break;
-        /* The caller does this after the last step. The next step needs the pitch
-         * and roll of the ground that this one reached; stale ones drag the tires. */
-        func_80037BC0(now_vehicle);
     }
     physics_step_shift = 0;
     tuning_grip = 0;

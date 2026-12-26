@@ -212,7 +212,7 @@ class ScenarioRunnerTests(unittest.TestCase):
                      "LAMBO_RT_SHADOW_SKY_OPEN": "0.6", "LAMBO_RT_SHADOW_CACHE": "2",
                      "LAMBO_ENGINE_AUDIO": "1", "LAMBO_ENGINE_AUDIO_TRACE": "1",
                      "LAMBO_WDC_COURSE": "43", "LAMBO_CAMERA_ORBIT": "60:-10",
-                     "LAMBO_CAMERA_VIEW": "2"}
+                     "LAMBO_CAMERA_VIEW": "2", "LAMBO_PHYSICS_RATE": "120"}
         completed, artifact = self.run_scenario({"schema": 1, "name": "dev", "developer_env": developer})
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         environment = json.loads((artifact / "harness-environment.json").read_text())

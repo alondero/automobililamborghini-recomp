@@ -112,7 +112,7 @@ The port adds these keys:
 | wdc_scenery_brightness | 0.8 | How bright the scenery is on imported World Driver Championship tracks, from 0 to 1. 0 looks like that game. 1 looks like that game with its gamma option on. Cars and the HUD do not change. |
 | race_cars | 6 | Total cars (2-16) in single-player races. Takes effect at the next race or championship; time trials, demos and multiplayer keep their original sizes. |
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
-| physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Experimental: higher rates make laps up to 3% slower, but the arcade clock stays the same, so you have less time left. See [physics rate](physics-rate.md). |
+| physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Higher rates move the tires in finer steps. Experimental: lap times stay about the same, but slides can differ. See [physics rate](physics-rate.md). |
 | handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
 | glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |

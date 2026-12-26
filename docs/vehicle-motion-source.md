@@ -34,8 +34,8 @@ thread. The argument is an s16 vehicle index.
 The last position and surface of each player's wheels are stored for tire marks
 and spray.
 
-It can run as one of several steps in an update; see
-[physics rate](physics-rate.md).
+It can run as one of several steps in an update. A step before the last one only
+moves the car along and tests the walls; see [physics rate](physics-rate.md).
 
 ## Original behavior kept on purpose
 

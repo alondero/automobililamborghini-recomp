@@ -150,7 +150,8 @@ struct Drive {
     std::array<double, 6> creep;        // pace on a light throttle, from rest
     std::array<int, 3> stop;            // updates to a full stop without throttle
     std::array<double, 4> engine_lead;  // wheel rate for the engine, beyond the car's own pace
-    std::array<double, 2> weave;        // speed that small corrections cost near top speed
+    std::array<double, 4> weave;        // speed that small corrections cost near top speed
+    double facing_loss;                 // of the facing pair's length after a minute of corrections
     std::array<double, 6> wear;         // of all tires after a sideways push, in thousandths
     double launch, gear, distance, coasted, braked, turn, limit_turn, limit_speed, limit_drift, slide_drift, fall, flight, rest, wall_speed, wall_push;
 };
@@ -210,7 +211,7 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
     d.fall = updates;
     // Over a crest at speed, from six places in the stride of an update: updates with
     // every wheel off the road. Steps that each stood the car on the road again held
-    // it down.
+    // it down, so road contact belongs to the update.
     d.flight = 0;
     for (int place = 0; place < 6; ++place) {
         Car jumper(base, shift);
@@ -248,22 +249,32 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
         slow.push(0, kPace[i]);
         for (d.stop[i] = 0; slow.pace() > 0 && d.stop[i] < 100; ++d.stop[i]) slow.run({}, 1);
     }
-    // A driver corrects by a degree or two, all the time. Steps that each answered the
-    // whole change of the steering made these cost a third more speed at 120 Hz.
+    // A driver corrects by a degree or two, all the time: here in every update, and in
+    // every tenth. Steps that each answered the whole change of the steering made the
+    // quick ones cost a quarter more speed at 120 Hz.
     Car straight(base, shift);
     straight.run({100}, 450);
     const std::vector<uint8_t> before = straight.memory;
     straight.run({100}, 300);
-    for (int degrees = 1; degrees <= 2; ++degrees) {
+    for (size_t i = 0; i < d.weave.size(); ++i) {
+        const int degrees = i % 2 ? 2 : 1, period = i < 2 ? 1 : 10;
         Car weaving(base, shift);
         weaving.memory = before;
         weaving.rdram = weaving.memory.data();
         weaving.throttle = 100;
-        for (int i = 0; i < 300; ++i) {
-            weaving.steering = i / 4 % 2 ? -degrees : degrees;
-            weaving.run({100, 0, weaving.steering}, 1);
-        }
-        d.weave[degrees - 1] = straight.pace() - weaving.pace();
+        const auto weave = [&](int updates) {
+            for (int update = 0; update < updates; ++update) {
+                weaving.steering = update / period % 2 ? -degrees : degrees;
+                weaving.run({100, 0, weaving.steering}, 1);
+            }
+        };
+        weave(300);
+        d.weave[i] = straight.pace() - weaving.pace();
+        if (i != 2) continue;
+        // Rounding shortens the facing pair with every turn, and a short pair drags on
+        // all four tires. Four turns an update made each lap at 120 Hz slower than the last.
+        weave(1800);
+        d.facing_loss = 1e6 * (1.0 - std::hypot(double(weaving.real(0x40)), double(weaving.real(0x44))));
     }
     Car start(base, shift);
     for (double& lead : d.engine_lead) {
@@ -272,7 +283,9 @@ static Drive drive(const std::vector<uint8_t>& base, int shift) {
     }
     std::cout << "  wear";
     for (double worn : d.wear) std::cout << ' ' << worn;
-    std::cout << " weave " << d.weave[0] << ' ' << d.weave[1] << " creep";
+    std::cout << " weave";
+    for (double lost : d.weave) std::cout << ' ' << lost;
+    std::cout << " facing loss " << d.facing_loss << " creep";
     for (double pace : d.creep) std::cout << ' ' << pace;
     std::cout << " stop";
     for (int updates : d.stop) std::cout << ' ' << updates;
@@ -293,10 +306,9 @@ int main(int argc, char** argv) {
         const Drive d = drive(base, shift);
         const std::string rate = " at " + std::to_string(30 << shift) + " Hz";
         expect_close(d.rest, original.rest, 0, 1, "ride height" + rate);
-        expect_close(d.launch, original.launch, 0.02, 0, "speed after 6 s" + rate);
+        expect_close(d.launch, original.launch, 0.005, 0, "speed after 6 s" + rate);
         expect_close(d.gear, original.gear, 0, 0, "gear after 6 s" + rate);
-        // The start reaches full torque one update later; docs/physics-rate.md.
-        expect_close(d.distance, original.distance, 0.025, 0, "distance after 6 s" + rate);
+        expect_close(d.distance, original.distance, 0.01, 0, "distance after 6 s" + rate);
         expect_close(d.coasted, original.coasted, 0.02, 0, "speed after coasting" + rate);
         // Weight reaches the front axle one step after the brakes, not one update.
         expect_close(d.braked, original.braked, 0.12, 0, "stopping distance" + rate);
@@ -309,15 +321,16 @@ int main(int argc, char** argv) {
         const auto total = [](const auto& wear) { return std::accumulate(wear.begin(), wear.end(), 0.0); };
         expect_close(total(d.wear), total(original.wear), 0.1, 0, "tire wear" + rate);
         for (size_t i = 0; i < d.weave.size(); ++i)
-            expect_close(d.weave[i], original.weave[i], 0.15, 0, "speed lost to small corrections" + rate);
+            expect_close(d.weave[i], original.weave[i], 0.1, 0, "speed lost to small corrections" + rate);
+        expect_close(d.facing_loss, original.facing_loss, 0.5, 0, "length lost by the facing pair" + rate);
         for (size_t i = 0; i < d.creep.size(); ++i)
             expect_close(d.creep[i], original.creep[i], 0.02, 0.25, "pace on a light throttle" + rate);
         for (size_t i = 0; i < d.stop.size(); ++i)
             expect_close(d.stop[i], original.stop[i], 0, 1, "updates to a stop" + rate);
         for (size_t i = 0; i < d.engine_lead.size(); ++i)
             expect_close(d.engine_lead[i], original.engine_lead[i], 0.15, 0, "wheel rate for the engine" + rate);
-        expect_close(d.fall, original.fall, 0, 1, "updates to land" + rate);
-        expect_close(d.flight, original.flight, 0.3, 0, "updates in the air after a crest" + rate);
+        expect_close(d.fall, original.fall, 0, 0, "updates to land" + rate);
+        expect_close(d.flight, original.flight, 0, 1, "updates in the air after a crest" + rate);
         expect_close(d.wall_speed, original.wall_speed, 0.1, 0, "speed after the wall" + rate);
         expect_close(d.wall_push, original.wall_push, 0.1, 1, "speed into the wall" + rate);
     }
