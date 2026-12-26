@@ -48,13 +48,15 @@ class PlanTests(unittest.TestCase):
         replaced = set(miyoo.NATIVE) | set(self.hle.values())
         self.assertFalse(set(self.trapped) & replaced)
 
-    def test_unreachable_console_os_helpers_are_not_emitted(self):
-        for name in miyoo.HANDHELD_UNREACHABLE:
-            self.assertIn(name, self.names)
-            self.assertIn(name, self.ignored)
-            self.assertIn(name, self.trapped)
-            self.assertNotIn(name, self.stubs)
-            self.assertNotIn(name, self.hle)
+    def test_console_os_yield_is_a_handheld_native(self):
+        name = "func_8007D95C"
+        self.assertIn(name, miyoo.NATIVE)
+        self.assertIn(name, self.ignored)
+        self.assertNotIn(name, self.trapped)
+        self.assertNotIn(name, self.stubs)
+        self.assertNotIn(name, self.hle)
+        source = (ROOT / "miyoo/hh/hh_lambo.c").read_text(encoding="utf-8")
+        self.assertIn(f"void {name}(uint8_t *rdram, recomp_context *ctx)", source)
 
 
 class HookTests(unittest.TestCase):
