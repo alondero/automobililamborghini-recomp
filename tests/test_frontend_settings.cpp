@@ -1102,6 +1102,86 @@ int main(int argc, char** argv) {
             "duplicate device event leaked a controller reference");
         SDL_JoystickDetachVirtual(startup_device);
         lambo::ui::initialize_frontend_controllers();
+
+        // Controllers that connect, disconnect and return after startup.
+        const auto deliver_device_events = [] {
+            SDL_JoystickUpdate();
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
+                if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED)
+                    lambo::ui::handle_controller_device_event(event);
+        };
+        const auto attach = [&](Uint16 product) {
+            SDL_VirtualJoystickDesc desc{};
+            desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+            desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+            desc.naxes = 6;
+            desc.nbuttons = 15;
+            desc.vendor_id = 0x1209;
+            desc.product_id = product;
+            desc.name = "Late controller";
+            const int device = SDL_JoystickAttachVirtualEx(&desc);
+            require(device >= 0, "late controller attach");
+            const auto instance = SDL_JoystickGetDeviceInstanceID(device);
+            deliver_device_events();
+            return instance;
+        };
+        const auto detach = [&](SDL_JoystickID instance) {
+            for (int device = 0; device < SDL_NumJoysticks(); ++device)
+                if (SDL_JoystickGetDeviceInstanceID(device) == instance) {
+                    SDL_JoystickDetachVirtual(device);
+                    break;
+                }
+            deliver_device_events();
+        };
+        const auto uses = [](int player, SDL_JoystickID instance) {
+            auto* controller = players::get_player(player).controller;
+            return controller && controller == get_controller_from_joystick_id(instance);
+        };
+        SDL_FlushEvents(SDL_CONTROLLERDEVICEADDED, SDL_CONTROLLERDEVICEREMOVED);
+        require(players::get_player(0).keyboard_enabled, "player one does not start on the keyboard");
+        const auto late = attach(10);
+        require(uses(0, late) && !players::get_player(0).keyboard_enabled,
+            "a controller that connects after startup is not given to player one");
+        SDL_JoystickSetVirtualButton(SDL_GameControllerGetJoystick(players::get_player(0).controller), SDL_CONTROLLER_BUTTON_A, 1);
+        SDL_JoystickUpdate();
+        poll_inputs();
+        profiles::get_n64_input(0, &startup_buttons, &startup_x, &startup_y);
+        require(startup_buttons & 0x8000, "a late controller does not drive guest A");
+        const auto second = attach(11);
+        require(uses(0, late), "a second controller took player one from the first");
+        detach(late);
+        require(uses(0, second), "player one did not move to the remaining controller");
+        detach(second);
+        require(players::get_player(0).keyboard_enabled && !players::get_player(0).controller &&
+                profiles::get_input_profile_for_player(0, InputDevice::Keyboard) >= 0,
+            "player one did not fall back to the keyboard");
+        auto returned = attach(10);
+        require(uses(0, returned), "a controller did not return to player one");
+        // Assigned by hand: player one keeps the keyboard, player two the controller.
+        playerassignment::start();
+        playerassignment::add_keyboard_player();
+        playerassignment::add_controller_player(players::get_player(0).controller);
+        playerassignment::commit_player_assignment();
+        const auto stranger = attach(12);
+        require(players::get_player(0).keyboard_enabled && !players::get_player(0).controller && uses(1, returned),
+            "a new controller changed devices the player assigned");
+        detach(returned);
+        require(players::get_player(0).keyboard_enabled && !uses(1, stranger),
+            "another controller took an assigned player");
+        returned = attach(10);
+        require(players::get_player(0).keyboard_enabled && uses(1, returned),
+            "a controller did not return to its assigned player");
+        playerassignment::start();
+        playerassignment::add_keyboard_player();
+        playerassignment::commit_player_assignment();
+        detach(returned);
+        detach(stranger);
+        const auto ignored = attach(10);
+        require(players::get_player(0).keyboard_enabled && !players::get_player(0).controller,
+            "a controller replaced a keyboard the player chose");
+        detach(ignored);
+        lambo::ui::initialize_frontend_controllers();
         profiles::set_input_profile_for_player(0, p1, InputDevice::Keyboard);
         playerassignment::start();
         SDL_Event idle{};

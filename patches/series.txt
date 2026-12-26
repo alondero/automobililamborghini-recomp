@@ -102,6 +102,7 @@
 0079-recompfrontend-controls-migrations.patch
 0084-recompfrontend-ps5-window.patch
 0090-recompfrontend-ps5-mods.patch
+0091-recompfrontend-player-controller.patch
 
 [lib/RecompFrontend/recompui/lib/RmlUi]
 0075-rmlui-sdl-f16-f17.patch

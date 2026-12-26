@@ -120,11 +120,16 @@ significant single-space lines from `git diff --check`;
 | 0083 | RT64 | Names threads with `pthread_set_name_np` on PS5 and leaves their priority alone, as on Linux. Its own window setup uses SDL there too. Pinned RT64 stops the build with "Unimplemented". Other platforms are unchanged. Applied after 0081. Not run on a console. |
 | 0084 | RecompFrontend | Passes the SDL window to RT64 on PS5, as on Linux. Pinned RecompFrontend leaves the window unset there. Other platforms are unchanged. Applied after 0079. Not run on a console. |
 | 0085 | Plume | Takes every Vulkan function from `vk_icdGetInstanceProcAddr` on PS5. The console has no Vulkan loader, so the RADV driver is linked into the program. Pinned Plume always looks for a loader library. Other platforms are unchanged. Applied after 0077. Not run on a console. |
+| 0082 | N64ModernRuntime | Lets the runtime compile for PS5 (`__PROSPERO__`). The window handle is an SDL window, as on Linux, and threads are named with `pthread_set_name_np`. Pinned N64ModernRuntime defines neither for this platform. Other platforms are unchanged. Applied after 0072. |
+| 0083 | RT64 | Names threads with `pthread_set_name_np` on PS5 and leaves their priority alone, as on Linux. Its own window setup uses SDL there too. Pinned RT64 stops the build with "Unimplemented". Other platforms are unchanged. Applied after 0081. |
+| 0084 | RecompFrontend | Passes the SDL window to RT64 on PS5, as on Linux. Pinned RecompFrontend leaves the window unset there. Other platforms are unchanged. Applied after 0079. |
+| 0085 | Plume | Takes every Vulkan function from `vk_icdGetInstanceProcAddr` on PS5. The console has no Vulkan loader, so the RADV driver is linked into the program. Pinned Plume always looks for a loader library. Other platforms are unchanged. Applied after 0077. |
 | 0086 | SDL dependency | PS5 configuration and a video driver with one full-screen Vulkan window on the linked driver. PS5-only. |
 | 0087 | SDL dependency | PS5 sound output and controllers, one for each signed-in user, with rumble and the light bar. PS5-only. |
-| 0088 | N64ModernRuntime | Takes guest memory from direct memory on PS5, inside one reserved range. The console charges anonymous mappings to a budget that is too small. Other platforms are unchanged. Applied after 0082. Not run on a console. |
+| 0088 | N64ModernRuntime | Takes guest memory from direct memory on PS5, inside one reserved range. The console charges anonymous mappings to a budget that is too small. Other platforms are unchanged. Applied after 0082. |
 | 0089 | RT64 | Lets the including project supply `file_to_c` and `nfd`. A cross-compile needs a host `file_to_c`, and PS5 has no file picker. Builds that supply neither are unchanged. Not applied on Android, where 0013 rewrites the same lines. |
 | 0090 | RecompFrontend | On PS5 the Mods buttons say that mods are unavailable, and `.prx` counts as native code. Pinned RecompFrontend stops the build there. Other platforms are unchanged. Not run on a console. |
+| 0091 | RecompFrontend | Adds `players::set_player_controller`, which gives one assigned player another controller or the keyboard. Pinned RecompFrontend can only replace every player at once. The port uses it when a controller connects or disconnects. Applied after 0090. |
 
 ## Aligned TMEM loads
 
