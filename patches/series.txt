@@ -1,12 +1,12 @@
 # Dependency patch series: which patch applies to which dependency, in which
 # order, on which platforms. This is the only list. tools/apply_patches.py
-# reads it, and CMake configure, build.sh, build.ps1 and
-# scripts/build_android.py all apply patches through that tool.
+# reads it, and CMake configure, build.sh, build.ps1, scripts/build_android.py
+# and scripts/build_ps5.py all apply patches through that tool.
 #
 # [directory] starts a dependency's series; the path is repository-relative.
 # Each following line is a patch file in patches/, in application order,
 # optionally followed by the only platforms it applies to (windows, linux,
-# android). A patch without platforms applies everywhere.
+# android, ps5). A patch without platforms applies everywhere.
 #
 # Append new patches to the end of their series. Why each patch exists is in
 # patches/README.md.
@@ -108,3 +108,7 @@
 0015-sdl-android-usb-receiver.patch                             android
 0048-sdl-android-vulkan-surface-lifecycle.patch                 android
 0054-sdl-android-native-window-generation.patch                 android
+
+# The same SDL revision, fetched by scripts/build_ps5.py.
+[build-ps5/deps/SDL]
+0086-sdl-ps5-video.patch                                        ps5
