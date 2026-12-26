@@ -80,7 +80,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build python3 clang lld pkg-config \
+            build-essential cmake ninja-build python3 python3-pil python3-numpy clang lld pkg-config \
             libsdl2-dev libvulkan-dev libfreetype-dev \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
             libdbus-1-dev

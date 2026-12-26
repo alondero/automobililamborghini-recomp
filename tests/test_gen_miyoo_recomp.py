@@ -48,6 +48,14 @@ class PlanTests(unittest.TestCase):
         replaced = set(miyoo.NATIVE) | set(self.hle.values())
         self.assertFalse(set(self.trapped) & replaced)
 
+    def test_unreachable_console_os_helpers_are_not_emitted(self):
+        for name in miyoo.HANDHELD_UNREACHABLE:
+            self.assertIn(name, self.names)
+            self.assertIn(name, self.ignored)
+            self.assertIn(name, self.trapped)
+            self.assertNotIn(name, self.stubs)
+            self.assertNotIn(name, self.hle)
+
 
 class HookTests(unittest.TestCase):
     """The only patches carried over from the desktop config."""
