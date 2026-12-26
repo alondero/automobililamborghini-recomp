@@ -46,6 +46,15 @@ WIDE_HELPERS = [
 ]
 NATIVE += WIDE_HELPERS
 
+# Console OS helpers whose retail bodies are never reached on the handheld: the
+# hh_os runtime replaces the libultra thread scheduler and every caller of these
+# helpers is one of those replaced bodies. func_8007D95C saves 64-bit registers,
+# which the 32-bit recompiler context cannot hold, so opt_miyoo_recomp.py refuses
+# its recompiled body. Leave them trapped rather than emitting them.
+HANDHELD_UNREACHABLE = [
+    "func_8007D95C",  # give up the processor; called by the replaced libultra OS
+]
+
 # Replaced on desktop by readable sources in guest/, which the handheld does
 # not build: the retail bodies are recompiled instead, except those the handheld
 # runtime replaces itself.
@@ -93,6 +102,7 @@ def plan(section, patches):
     # replacement are unreachable on desktop too; the function table traps them.
     ignored = [name for name in patches["ignored"] if name in present and name not in RETAIL_BODIES]
     ignored = [name for name in ignored if name not in stubs] + [n for n in WIDE_HELPERS if n not in patches["ignored"]]
+    ignored += [name for name in HANDHELD_UNREACHABLE if name in present]
     trapped = [name for name in ignored if name not in NATIVE]
     ignored_out = sorted(set(ignored) | set(hle.values()))
     return funcs, hle, stubs, ignored_out, trapped
