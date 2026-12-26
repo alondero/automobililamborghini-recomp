@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <thread>
 #include <vector>
 
@@ -270,6 +271,8 @@ int main() {
     }
     lambo::config::load_and_apply_graphics();
     expect(lambo::config::wdc_scenery_brightness() == 0, "a file cannot lower scenery brightness below zero");
+    lambo::config::set_wdc_scenery_brightness(std::numeric_limits<double>::quiet_NaN());
+    expect(lambo::config::wdc_scenery_brightness() == 0.8, "scenery brightness that is not a number is the default");
     lambo::config::set_wdc_scenery_brightness(0.8);
 
     lambo::config::flush_pending_graphics_updates();

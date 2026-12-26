@@ -58,7 +58,7 @@ steps, or the code around them, does the whole of it.
 | Air drag | 0.0003 of the velocity | Shared |
 | Rest speed | Below sqrt(0.1) the car stops | Threshold divided; see [Thresholds](#thresholds) |
 | Tire | Removes `min(slip, grip)` | See [Tires](#tires) |
-| Steering angle of the front wheels | Changes once an update | Three quarters at once, the rest by the last step; see [Steering](#steering) |
+| Steering angle of the front wheels | Changes once an update | Most at once, all of it by the last step; see [Steering](#steering) |
 | Front self-steer | 0.05 | Shared |
 | Rolling drag | 0.15 front, 0.225 rear | Shared |
 | Drive, wheel spin and engine braking | Power over wheel speed, added to the wheel velocity | Worked out per update, then shared; see [Engine push](#engine-push) |
@@ -141,11 +141,18 @@ and each answer costs speed. A held corner does not show this. A straight does, 
 driver corrects by a degree or two all the time.
 
 If the change is spread evenly over the steps, quick corrections cost too little
-instead: down to half at 120 Hz. In a model of four tires that hold, a quarter of the
-change that waits, in equal parts until the last step, gives the original's cost within
-7% at both rates, for corrections of one update to ten. The game's own code on a flat
-plane agrees within 10% for corrections of one and of ten updates. The first wheel part
-still holds the angle of the update before, so this needs no memory of its own.
+instead: down to half at 120 Hz. So a step holds back a quarter of the change, times the
+part of the update that is still to come:
+
+| Rate | Held back by each step |
+| --- | --- |
+| 60 Hz | 1/8, 0 |
+| 120 Hz | 3/16, 1/8, 1/16, 0 |
+
+In a model of four tires that hold, this gives the original's cost within 7% at both
+rates, for corrections of one update to ten. The game's own code on a flat plane agrees
+within 10% for corrections of one and of ten updates. The first wheel part still holds
+the angle of the update before, so this needs no memory of its own.
 
 ### Road contact
 
@@ -264,17 +271,17 @@ the repository. Time for all finished laps of one race, in seconds:
 
 | circuit | laps | 30 Hz | 60 Hz | 120 Hz |
 | --- | ---: | ---: | ---: | ---: |
-| 1, mean of three races | 3 | 129.9 | 129.2 | 129.1 |
-| 2 | 2 | 120.0 | 120.2 | 120.1 |
-| 3 | 2 | 125.5 | 125.3 | 125.5 |
-| 4 | 1 | 83.2 | 83.2 | 83.2 |
+| 1 | 3 | 130.2 | 129.1 | 128.8 |
+| 2 | 2 | 120.0 | 120.1 | 120.0 |
+| 3 | 2 | 125.5 | 125.3 | 125.3 |
+| 4 | 1 | 83.2 | 83.3 | 83.2 |
 
 Circuit 1 can differ by about half a second a lap between two such races at one rate.
 
 The arcade countdown is not part of the physics and runs at the same speed at every
-rate. In two Arcade races each on circuit 1, the clock at every one of nine checkpoints
-showed the same seconds as at 30 Hz, or one more or less. Other circuits were not
-measured in Arcade, because the test driver cannot pass traffic there.
+rate. In two Arcade races each on circuit 1, the clock at nine checkpoints showed from
+one second less than at 30 Hz to two seconds more. Other circuits were not measured in
+Arcade, because the test driver cannot pass traffic there.
 
 `tests/test_physics_rate.cpp` drives one car on a flat plane. It holds launch, gear
 shifts, coasting, falls, held corners, slides, small steering corrections, the length of

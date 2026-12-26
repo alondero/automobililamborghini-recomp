@@ -152,8 +152,12 @@ llvmpipe on these tracks, before and after this change: the driver reads a buffe
 through an empty descriptor once every pixel of a block has left the shader. The
 test build moves the shader's early exits to its end.
 
-The shader itself was checked with Lamborghini's art: marked with an exponent of 2.2, six
-points of a frame matched the computed colour to within one step of 255.
+The normal build's shader was checked with Lamborghini's art. A whole frame of circuit 1
+was marked with an exponent of 2.2 and compared with the colours computed from the same
+frame without it. 92% of the colour values matched to within one step of 255, and every
+one of the 19,809 black values stayed black. The others are where surfaces blend: edges,
+the car's shadow and the see-through parts of the HUD, because each layer gets the
+exponent before it is blended. Direct3D 12, Metal and a physical GPU were not run.
 
 `SceneLists` marks its surfaces with `G_SETCONVERT`, which neither game's
 scenery needs, and patch 0081 applies the exponent in RT64's raster shader. The

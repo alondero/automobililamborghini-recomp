@@ -15,6 +15,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -398,6 +399,12 @@ int main(int argc, char** argv) {
             std::exit(1);
         }
     };
+
+    check(scenery_exponent_command(0) == (0xec000000 | 220 << 13), "0% brightness must offset the gamma.");
+    check(scenery_exponent_command(0.8) == (0xec000000 | 124 << 13), "80% brightness has an exponent of 1.24.");
+    check(scenery_exponent_command(1) == 0xec000000, "100% brightness must need no exponent.");
+    check(scenery_exponent_command(std::numeric_limits<double>::quiet_NaN()) == 0xec000000,
+          "A brightness that is not a number must leave the colours alone.");
 
     const std::array<float, 3> keys{1, 2, 4};
     const auto loop = animation_key(keys, 2, 5.5f);

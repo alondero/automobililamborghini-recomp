@@ -679,17 +679,18 @@ static void fly_rear_wheel(s16 car, Vehicle *vehicle) {
 
 /* The steering angle changes once an update. The original's tires answer the whole
  * change once; steps that all saw it would answer it more than once, and every small
- * correction would cost more speed. So a quarter of the change waits, and arrives in
- * equal parts until the last step. That share gives a correction of any length nearly
- * the cost that it has in the original. The first wheel part still has the angle of
+ * correction would cost more speed. So a step holds back a quarter of the change, times
+ * the part of the update that is still to come: 1/8, 0 with two steps and 3/16, 1/8,
+ * 1/16, 0 with four. That gives a correction of any length nearly the cost that it has
+ * in the original. The first wheel part still has the angle of
  * the update before, because turn_wheels() in engine_update.c runs after the steps. */
-#define STEERING_WAITS 0.25
+#define STEERING_HELD_BACK 0.25
 static f64 steering_for_step(const Vehicle *vehicle) {
     const f64 demand = (f64)vehicle->steering_demand;
     f64 change;
     if (physics_step_shift == 0) return demand;
     change = demand - (f64)(90 - parts[vehicle->first_part].steer_angle);
-    return demand - for_step_f64(change * (f64)physics_steps_left) * STEERING_WAITS;
+    return demand - for_step_f64(change * (f64)physics_steps_left) * STEERING_HELD_BACK;
 }
 
 static void update_front_wheels(s16 car, Vehicle *vehicle) {
@@ -782,10 +783,13 @@ static void integrate_yaw(Vehicle *vehicle) {
  * where the car pointed when the update began, and it has turned a whole update since
  * when the load is worked out. In a corner that lag looks like acceleration, which
  * keeps weight on the rear tires. So a later step's change is turned back by what the
- * car has turned in this update; without that the car oversteers more with each step. */
+ * car has turned in this update; without that the car oversteers more with each step.
+ * Both facing pairs have the same length but for rounding, because only the last step
+ * applies a loss. */
 static void add_velocity_change(const Vehicle *vehicle) {
-    const f32 turned_sine = old_facing_x * held_facing_z - old_facing_z * held_facing_x;
-    const f32 turned_cosine = old_facing_x * held_facing_x + old_facing_z * held_facing_z;
+    const f32 squared = held_facing_x * held_facing_x + held_facing_z * held_facing_z;
+    const f32 turned_sine = (old_facing_x * held_facing_z - old_facing_z * held_facing_x) / squared;
+    const f32 turned_cosine = (old_facing_x * held_facing_x + old_facing_z * held_facing_z) / squared;
     const f32 x = tangent_x * turned_cosine - tangent_z * turned_sine;
     const f32 z = tangent_z * turned_cosine + tangent_x * turned_sine;
     tangent_x = vehicle->field_78 + x;

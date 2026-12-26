@@ -64,7 +64,8 @@ The game's flare guesses where the sun is from the flat picture. `guest/sun_flar
 asks the port with `lambo_get_sun_line` instead, and the port projects the sun of the
 ring with the same view matrix. The sun is at the game's own heading for the circuit
 and 43.3 units above the horizon, which is where the original puts it. When the ring
-was not drawn, the original's line is used.
+was not drawn, the original's line is used. Split screen has no flare, as in the
+original, so the port answers for one player only.
 
 ## Guest bridge and lifetime
 

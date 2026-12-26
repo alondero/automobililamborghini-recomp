@@ -1,7 +1,7 @@
 diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
 --- a/src/shaders/RasterPS.hlsl
 +++ b/src/shaders/RasterPS.hlsl
-@@ -159,6 +159,18 @@
+@@ -159,6 +159,20 @@
          resultColor.rgb *= FbParams.spot.ambient + FbParams.spot.color*saturate(beam*FbParams.spot.gain);
      }
  
@@ -14,7 +14,9 @@ diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
 +        instanceRDPParams[instanceIndex].convertK[3] | instanceRDPParams[instanceIndex].convertK[4] |
 +        instanceRDPParams[instanceIndex].convertK[5];
 +    if ((displayExponent > 0) && (otherFactors == 0)) {
-+        resultColor.rgb = pow(saturate(resultColor.rgb), displayExponent / 100.0f);
++        // The floor is far below one step of any target. It keeps log2(0) out of backends that lower
++        // pow() to logarithms and assume that no value is infinite.
++        resultColor.rgb = pow(max(saturate(resultColor.rgb), 1e-6f), displayExponent / 100.0f);
 +    }
 +
      // Add highlight color to the last step.

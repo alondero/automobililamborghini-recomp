@@ -309,7 +309,16 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
 // middle of the view, with the sun 1.5 lengths from the middle. Part 0 is its length
 // across and part 1 the sky pitch that gives its length down. One-player views only,
 // after the world, on the game thread; it reads the view matrix that the sky used.
-// `authored` stands for every other sky.
+// `authored` stands for every other sky, and for a task pointer that is not one of the
+// game's two buffers.
+// Guest reads, all big-endian through MEM_H and MEM_W, listed with their evidence in
+// docs/sky-panorama.md, "Guest bridge and lifetime":
+// - 0x800A2FB8, s16, heading of the sun in whole degrees. The race setup stores it for the
+//   circuit before the first view is drawn, and it stays for the race. Any value is safe:
+//   it only goes through a sine and a cosine. sun_heading in guest/guest_globals.h.
+// - 0x800CE6A4, s16, player count. 0x800A2BFC, u32, current graphics-task buffer, whose
+//   view matrix at +0xC0 is s15.16.
+// To be replaced by arguments from guest/sun_flare.c, which can read the same fields.
 extern "C" float lambo_sky_sun_line(uint8_t* rdram, int part, float authored) {
     const auto half = [&](uint32_t address) { return MEM_H(0, static_cast<gpr>(static_cast<int32_t>(address))); };
     if (!s_ring_drawn || half(0x800CE6A4u) > 1) return authored;
