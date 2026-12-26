@@ -231,9 +231,12 @@ std::unique_ptr<SymbolTable> find_and_load_symbol_table() {
     }
 #else
     {
-        std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe");
-        candidates.emplace_back(self.parent_path() / "lamborghini.syms.toml");
-        candidates.emplace_back(self.parent_path().parent_path() / "lamborghini.syms.toml");
+        std::error_code error;
+        const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
+        if (!error) {
+            candidates.emplace_back(self.parent_path() / "lamborghini.syms.toml");
+            candidates.emplace_back(self.parent_path().parent_path() / "lamborghini.syms.toml");
+        }
     }
 #endif
     for (const auto& p : candidates) {

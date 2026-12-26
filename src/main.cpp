@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <latch>
 #include <memory>
 #include <mutex>
@@ -940,11 +942,21 @@ static recomp::RomValidationError validate_startup_rom(const std::filesystem::pa
     LAMBO_LOG("probe", "ROM: %s\n", path_to_utf8(path).c_str());
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
-    if (error) return RomValidationError::FailedToOpen;
+    if (error) {
+        LAMBO_LOG_WARN("rom", "Cannot open '%s': %s\n", path_to_utf8(path).c_str(), error.message().c_str());
+        return RomValidationError::FailedToOpen;
+    }
     // The runtime reads the cartridge header and loads the whole file to hash it.
     if (size < 64) return RomValidationError::NotARom;
     if (size > 4 * 1024 * 1024) return RomValidationError::IncorrectRom;
-    return recomp::select_rom(path, game_id);
+    const auto result = recomp::select_rom(path, game_id);
+    if (result == RomValidationError::FailedToOpen) {
+        errno = 0;
+        std::ifstream file(path, std::ios::binary);
+        LAMBO_LOG_WARN("rom", "Cannot read '%s': %s\n", path_to_utf8(path).c_str(),
+                       file ? "the file opens, but its contents could not be read" : std::strerror(errno));
+    }
+    return result;
 }
 
 static const char* rom_error_message(recomp::RomValidationError error) {

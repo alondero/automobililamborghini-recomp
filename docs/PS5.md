@@ -1,8 +1,8 @@
 # PS5
 
-Status: in development. The game builds and links for the PS5, but **it has not
-run on a console yet**. A smaller console test, for the screen, sound and
-controllers, has.
+Status: in development. The game starts on a PS5, but **nobody has played it
+there yet**: the first try stopped because it did not find its ROM. A smaller
+console test, for the screen, sound and controllers, works.
 
 This is a homebrew title for consoles that can already run homebrew. It
 draws with Mesa's RADV Vulkan driver, which is linked into the program because
@@ -16,7 +16,7 @@ Only list a result here after someone has run it.
 
 | Firmware | Screen | Sound | Controllers | Game |
 | --- | --- | --- | --- | --- |
-| 14.00 | Works | Works | Works, rumble not confirmed | Not tested |
+| 14.00 | Works | Works | Works, rumble not confirmed | Starts, not played yet |
 
 The first three columns are the console test, as its tester reported it.
 
