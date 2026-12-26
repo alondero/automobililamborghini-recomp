@@ -44,6 +44,7 @@ int lambo_field_roster(uint8_t* rdram) {
 void lambo_mod_scene_reset(uint8_t* rdram, recomp_context*) { parity::record("scene reset", rdram, {}); }
 void lambo_sky_panorama_start(uint8_t* rdram) { parity::record("sky begin", rdram, {}); }
 void lambo_sky_extend_panorama(uint8_t* rdram) { parity::record("sky end", rdram, {}); }
+float lambo_sky_sun_line(uint8_t*, int, float authored) { return authored; }
 // Queries of the minimap and the large font, whose tests answer them directly.
 uint32_t lambo_wdc_map_percent(uint8_t*) { std::abort(); }
 uint32_t lambo_field_digit_texture(uint8_t*, int, uint32_t) { std::abort(); }

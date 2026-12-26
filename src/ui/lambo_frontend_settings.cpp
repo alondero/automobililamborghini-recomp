@@ -290,6 +290,7 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "fog_match", port::widescreen_fog_match());
     sync_value(enhancements, "sky_match", port::widescreen_sky_match());
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
+    sync_value(enhancements, "wdc_scenery_brightness", to_percent(port::wdc_scenery_brightness()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
     sync_value(enhancements, "physics_rate", uint32_t(port::physics_rate()));
@@ -529,7 +530,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     std::vector<recomp::config::ConfigOptionEnumOption> physics_rates;
     for (const int hertz : port::kPhysicsRates) physics_rates.emplace_back(uint32_t(hertz), std::to_string(hertz) + " Hz");
     choice(enhancements, "physics_rate", "Physics rate (experimental)",
-        "How often the game works out how the cars move. Higher rates change how cars drive and your lap times. 30 Hz is the original game.",
+        "How often the game works out how the cars move. Higher rates work out the tires in finer steps. Lap times stay about the same, but slides can differ. 30 Hz is the original game.",
         physics_rates, uint32_t(port::physics_rate()),
         [](uint32_t hertz) { port::set_physics_rate(int(hertz)); });
     choice(enhancements, "handling", "Handling",
@@ -596,6 +597,11 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Hide the decorative blue strip shown during races.",
         port::remove_blue_hud_bar(), port::set_remove_blue_hud_bar);
 
+    percent(enhancements, "wdc_scenery_brightness", "World Driver Championship brightness",
+        "How bright the scenery is on imported World Driver Championship tracks. "
+        "0% looks like that game. 100% looks like that game with its gamma option on. Cars and the HUD stay the same.",
+        port::wdc_scenery_brightness(), 0, 100, port::set_wdc_scenery_brightness);
+
     // Split screen
     boolean(enhancements, "fog_match", "Clearer fog in 3-4 player races",
         "Use the lighter single-player fog. The original game uses thick fog here.",
@@ -607,7 +613,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Races", {{"race_cars"}, {"automatic_pit_stops"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}}},
-        {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}}},
+        {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"wdc_scenery_brightness"}}},
         {"On screen", {{"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});

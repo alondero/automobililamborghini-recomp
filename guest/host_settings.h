@@ -53,6 +53,8 @@ HOST_ANSWER(u32 lambo_scene_row_more(u32 authored, s32 next_slot), authored)
 HOST_ANSWER(u32 lambo_scene_drawn_slot(u32 count), count)
 HOST_ANSWER(s32 lambo_flow_sky_visible(s32 authored), authored)
 HOST_ANSWER(s32 lambo_is_sun_hidden(void), 0)
+/* Part 0 is sun_x of guest/sun_flare.c and part 1 the sky pitch for sun_y. */
+HOST_ANSWER(f32 lambo_get_sun_line(s32 part, f32 authored), authored)
 
 /* Imported courses. */
 HOST_ANSWER(s32 lambo_scene_row_residual(u32 segment, u32 axis), 0)

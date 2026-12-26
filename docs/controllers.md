@@ -42,6 +42,7 @@ Every player has their own camera. The options are under **Driving**, **Camera**
 | Right stick camera | On | Off gives the stick back to the C buttons. |
 | Select changes the view | On | Off makes Select open Settings at any time. V then does nothing. |
 | Camera speed | 1.00 | How fast the stick turns the camera. |
+| Camera deadzone | 0.25 | How far to push the stick before the camera moves. Raise it if the camera drifts while your thumb rests on the stick. |
 | Return behind the car | On | Off keeps the camera where you leave it until you change the view, with Select, V or the D-pad. |
 | Invert camera left and right, up and down | Off | Reverse a direction. |
 

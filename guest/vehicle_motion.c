@@ -22,6 +22,7 @@ _Static_assert(__builtin_offsetof(WheelPoint, ground) == 0x18, "ground");
 #define wheels ((WheelPoint *)0x800982c0u)
 #define UP_VECTOR 4
 #define BODY_POINT 5
+#define GROUND_REACH 8.0f   /* a wheel this far above the road still touches it */
 
 /* Set by the ground query func_80014390: the triangle and its edge. */
 #define ground_triangle ((const Sector *)triangle_address)
@@ -74,14 +75,17 @@ _Static_assert(__builtin_offsetof(WheelPoint, ground) == 0x18, "ground");
 #define LARGEST_TURN_COS F32_AT(0x8008d97cu)    /* 0.99939 */
 #define SHORTEST_AXIS F64_AT(0x8008d980u)       /* 0.000000001 */
 
-static void apply_velocity(Vehicle *vehicle) {
-    delta_y = vehicle->velocity_y - for_step(3.0f);
+static void move_along(Vehicle *vehicle) {
+    vehicle->position_x = vehicle->position_x + for_step(vehicle->velocity_x);
+    vehicle->position_z = vehicle->position_z + for_step(vehicle->velocity_z);
+}
+
+static void fall(Vehicle *vehicle) {
+    delta_y = vehicle->velocity_y - 3.0f;
     if (delta_y < -151.0f) delta_y = -151.0f;
     if (151.0f < delta_y) delta_y = 151.0f;
     old_height = vehicle->position_y;
-    vehicle->position_x = vehicle->position_x + for_step(vehicle->velocity_x);
-    vehicle->position_y = vehicle->position_y + for_step(delta_y);
-    vehicle->position_z = vehicle->position_z + for_step(vehicle->velocity_z);
+    vehicle->position_y = vehicle->position_y + delta_y;
 }
 
 /* Pitch and roll of the body whose up vector is near_x, near_y, near_z. */
@@ -119,7 +123,6 @@ static void turn_body(Vehicle *vehicle) {
         return;
     }
     sine = vehicle->tilt_sin;
-    turn_for_step(&sine, &cosine);
     normal_x = vehicle->field_20;
     normal_y = vehicle->field_24;
     normal_z = vehicle->field_28;
@@ -175,7 +178,7 @@ static void place_wheel(s16 index) {
     point->y = local_y;
     local_z = local_z + frame_up_z;
     point->z = local_z;
-    point->y = point->y - 8.0f;
+    point->y = point->y - GROUND_REACH;
 }
 
 static void find_ground(const Vehicle *vehicle) {
@@ -316,7 +319,7 @@ static void fly(Vehicle *vehicle) {
         vehicle->field_24 = near_y;
         vehicle->field_28 = near_z;
     }
-    vehicle->velocity_y = per_update(vehicle->position_y - old_height);
+    vehicle->velocity_y = vehicle->position_y - old_height;
     vehicle->fall_speed = vehicle->velocity_y;
 }
 
@@ -338,21 +341,8 @@ static void solve_plane(Vehicle *vehicle) {
     delta_x = pivot_x * normal_x + pivot_y * normal_y + pivot_z * normal_z;
     delta_y = vehicle->position_z * normal_z + vehicle->position_x * normal_x;
     vehicle->position_y = (delta_x - delta_y) / normal_y;
-    vehicle->velocity_y = per_update(vehicle->position_y - old_height);
+    vehicle->velocity_y = vehicle->position_y - old_height;
     vehicle->fall_speed = touching_count < 3 ? vehicle->velocity_y : 0.0f;
-}
-
-/* Cosine of the angle that the ground normal would turn in a whole update at the
- * pace of this step. Works from the distance between the two unit normals,
- * because a cosine this close to one has no digits left for a small angle. */
-static f32 cosine_per_update(void) {
-    const f32 x = normal_x - near_x, y = normal_y - near_y, z = normal_z - near_z;
-    f32 versine = (x * x + y * y + z * z) * 0.5f;
-    for (s32 i = 0; i < physics_step_shift; ++i) {
-        versine = 2.0f * versine * (2.0f - versine);
-        if (versine > 1.0f) return 0.0f;
-    }
-    return 1.0f - versine;
 }
 
 /* Chooses how far the body turns toward the new normal in the next update. */
@@ -368,7 +358,6 @@ static void set_tilt(Vehicle *vehicle) {
     vehicle->field_24 = normal_y;
     vehicle->field_28 = normal_z;
     cosine = normal_x * near_x + normal_y * near_y + normal_z * near_z;
-    if (physics_step_shift != 0) cosine = cosine_per_update();
     cosine = (f32)((f64)cosine + (f64)(1.0f - cosine * cosine) * NORMAL_SMOOTHING);
     if ((f64)cosine < SMALL_TURN) cosine = SMALL_TURN_COS;
     if (normal_y < near_y) cosine = (f32)((f64)cosine * (1.0 - (f64)(1.0f - normal_y) * SLOPE_TURN));
@@ -398,7 +387,12 @@ __attribute__((section(".recomp_patch")))
 void func_800170C4(s32 index_argument) {
     const s16 index = (s16)index_argument;
     Vehicle *vehicle = &vehicles[index];
-    apply_velocity(vehicle);
+    move_along(vehicle);
+    if (!is_last_step()) {
+        func_8005AC84(index);
+        return;
+    }
+    fall(vehicle);
     turn_body(vehicle);
     func_8005AC84(index);
 

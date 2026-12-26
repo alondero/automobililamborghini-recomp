@@ -3,6 +3,7 @@
 #include "lambo_wdc.h"
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <span>
 #include <utility>
@@ -18,6 +19,17 @@ struct AnimatedImage {
     std::vector<uint32_t> frames, commands;
 };
 using AnimatedImages = std::vector<AnimatedImage>;
+
+// WDC leaves the video interface's gamma off unless the player turns on its "gamma
+// correct" option (0x80024D38), and Lamborghini always turns it on. WDC scenery is
+// drawn with an exponent that offsets it: 0 is WDC with that option off, 1 with it on.
+// Patch 0081 reads the exponent, in hundredths, from K0 of G_SETCONVERT. A brightness
+// that is not a number leaves the colours alone.
+inline uint32_t scenery_exponent_command(double brightness) {
+    if (!std::isfinite(brightness)) brightness = 1.0;
+    const auto hundredths = static_cast<uint32_t>(std::lround(220.0 - 120.0 * std::clamp(brightness, 0.0, 1.0)));
+    return 0xec000000 | (hundredths == 100 ? 0 : hundredths << 13);
+}
 
 // Keep guest pointers as relative byte offsets until the allocation succeeds.
 class SceneLists {
@@ -97,6 +109,7 @@ class SceneLists {
     }
 public:
     AnimatedImages animations;
+    std::vector<uint32_t> exponents; // Commands that take scenery_exponent_command.
     std::array<uint32_t, actors_row + 1> rows{};
     uint32_t billboard_matrices{};
 
@@ -183,6 +196,8 @@ public:
             emit(0xba000020, row == sky_row ? 0x00082000 : 0x00182000); // Bilinear, perspective-correct.
             emit(0xb9000020, row == sky_row ? 0x00552048 : 0x00552079); // AA Z-buffered cutout surfaces.
             emit(0xf9000000, 0x00000080);
+            exponents.push_back(offset());
+            emit(scenery_exponent_command(0));
             if (wide) {
                 emit(0x64000031, 1); // gEXSetVertexSegment(G_EX_VERTEX_POSITION)
                 pointers.push_back(words.size());
@@ -218,6 +233,7 @@ public:
             }
             if (current_instance) emit(0xbd000000);
             emit(0xe7000000);
+            emit(0xec000000);
             if (wide) {
                 emit(0x64000031, 0);
                 emit(0, 0);
@@ -238,6 +254,7 @@ public:
             for (auto& pos : anim.commands) pos += base;
             for (auto& pos : anim.frames) pos += base;
         }
+        for (auto& pos : exponents) pos += base;
         for (const size_t i : pointers) words[i] += base;
         for (auto& row : rows) row += base;
         billboard_matrices += base;

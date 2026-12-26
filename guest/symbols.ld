@@ -155,3 +155,6 @@ lambo_get_tire_display = 0x8F000150;
 /* Player camera control; docs/race-camera-source.md. */
 lambo_race_camera_view = 0x8F000154;
 lambo_race_camera_orbit = 0x8F000158;
+
+/* The sun in the port's own sky; docs/sky-panorama.md. */
+lambo_get_sun_line = 0x8F00015C;

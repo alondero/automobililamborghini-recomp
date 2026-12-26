@@ -112,6 +112,30 @@ void test_orbit() {
     require(off.yaw() == 0.0f && off.pitch() == 0.0f, "a broken sample does nothing");
 }
 
+// A thumb that rests on the stick is not a push, in any direction.
+void test_deadzone() {
+    const Settings settings;
+    for (float angle = 0; angle < 6.28f; angle += 0.4f) {
+        Orbit orbit;
+        const Stick rest{0.24f * std::cos(angle), 0.24f * std::sin(angle)};
+        for (int i = 0; i < 3000; ++i) orbit.step(rest, settings, false);
+        require(orbit.yaw() == 0.0f && orbit.pitch() == 0.0f, "a resting thumb never moves the camera");
+        for (int i = 0; i < 10; ++i) orbit.step({1.0f, 0.5f}, settings, false);
+        require(orbit.yaw() != 0.0f && orbit.pitch() != 0.0f, "a push does");
+        for (int i = 0; i < 200; ++i) orbit.step(rest, settings, false);
+        require(orbit.yaw() == 0.0f && orbit.pitch() == 0.0f, "a resting thumb does not hold back the return");
+    }
+    Orbit edge, full, open;
+    edge.step({0.27f, 0.0f}, settings, false);
+    require(edge.yaw() > 0.0f && edge.yaw() < 0.05f, "the camera starts slowly past the deadzone");
+    full.step({1.0f, 0.0f}, settings, false);
+    require(std::abs(full.yaw() - 170.0f / 30.0f) < 0.001f, "full stick keeps its speed");
+    Settings none;
+    none.deadzone = 0.0f;
+    open.step({0.1f, 0.0f}, none, false);
+    require(open.yaw() > 0.0f, "zero turns the deadzone off");
+}
+
 void test_race() {
     publish_settings({});
     race(2);
@@ -261,6 +285,7 @@ int main(int argc, char** argv) {
     }
     test_cycle();
     test_orbit();
+    test_deadzone();
     test_race();
     test_game_view_buttons();
     test_cockpit_limit();

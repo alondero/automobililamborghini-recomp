@@ -18,6 +18,7 @@ extern "C" void lambo_race_camera_orbit(uint8_t*, recomp_context*);
 extern "C" void lambo_race_grid_slot(uint8_t*, recomp_context*);
 extern "C" void lambo_race_roster(uint8_t*, recomp_context*);
 extern "C" void lambo_is_sun_hidden(uint8_t*, recomp_context*);
+extern "C" void lambo_get_sun_line(uint8_t*, recomp_context*);
 extern "C" void lambo_get_map_percent(uint8_t*, recomp_context*);
 extern "C" void lambo_get_digit_texture(uint8_t*, recomp_context*);
 
@@ -48,6 +49,12 @@ NATIVE(lambo_sky_extend_panorama)
 void lambo_mod_scene_reset(uint8_t* rdram, recomp_context* ctx) {
     seen = ctx ? rdram : nullptr;
     ran.push_back("lambo_mod_scene_reset");
+}
+int sun_part = 0;
+float lambo_sky_sun_line(uint8_t* rdram, int part, float authored) {
+    seen = rdram;
+    sun_part = part;
+    return authored + 1;
 }
 int filled = 0;
 int lambo_field_roster(uint8_t* rdram) {
@@ -165,6 +172,12 @@ int main() {
         lambo_is_sun_hidden(memory, &sun);
         require(sun.r2 == (mode ? 1 : 0) && seen == memory, "the sun query uses the wrong registers");
     }
+    recomp_context line{};
+    line.r4 = 1;
+    line.r5 = 0x40200000; // 2.5
+    seen = nullptr;
+    lambo_get_sun_line(memory, &line);
+    require(line.f0.fl == 3.5f && sun_part == 1 && seen == memory, "the sun line query uses the wrong registers");
     recomp_context map{};
     seen = nullptr;
     lambo_get_map_percent(memory, &map);

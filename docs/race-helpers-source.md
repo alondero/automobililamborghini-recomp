@@ -140,6 +140,7 @@ is on. The guest asks only when the player has not earned the reverse tracks.
 | `lambo_get_map_percent()` | `0x8F0000A4` | Map scale in percent, 100 for a stock course. |
 | `lambo_get_digit_texture(digit, address)` | `0x8F0000A8` | Address of the picture to draw. |
 | `lambo_is_sun_hidden()` | `0x8F0000AC` | Nonzero while it rains. It also records the flare's art for the shadow probe. |
+| `lambo_get_sun_line(part, authored)` | `0x8F00015C` | Where the sun is in the port's [sky](sky-panorama.md): part 0 is its distance across the view, part 1 the sky pitch that gives its height. The authored value for any other sky. |
 | `lambo_course_step(step)` | `0x8F0000EC` | None. The host moves its own selection, and sets the circuit that the usual step then ends on. |
 | `lambo_wdc_draw_name(circuit)` | `0x8F0000F0` | None. It draws the title of a selected imported course. |
 

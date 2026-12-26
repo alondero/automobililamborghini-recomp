@@ -40,6 +40,13 @@ again. Closing the picker cancels setup. During preparation, select **Cancel**
 on desktop or **Cancel course preparation** on Android. A failed or cancelled
 import leaves your current setup in place.
 
+## Scenery brightness
+
+If the scenery looks too dark or too washed out, open **Settings >
+Enhancements** and change **World Driver Championship brightness**. 0% looks
+like the original game. 100% looks like the original game with its **gamma
+correct** option on. Your cars and the HUD stay the same.
+
 ## Track proportions
 
 The importer converts one WDC metre to 100 Lamborghini centimetres. Road
@@ -103,6 +110,58 @@ Circuit 1's waypoint event halfword at plus `0x0a` marks its tunnel entries
 with 3 and exits with 4. USA `0x80028380` switches cars to the tunnel lamp
 lights between them. Imported courses clear those two events, because WDC
 scenery carries its own lighting.
+
+## Video gamma
+
+Lamborghini turns on the N64 video interface's gamma, which lifts dark colours,
+and its cars, HUD and effects are drawn for it. WDC lets the player choose. Each
+frame, USA `0x80024D38` turns the gamma on or off by the byte at `0x80099982`. That
+byte is the **gamma correct** line of WDC's options, and it is off in the ROM.
+`0x8000154C` also turns the gamma off when the video mode changes. One frame has
+only one video mode. The port keeps Lamborghini's mode and draws the WDC scenery
+and sky with an exponent that offsets the gamma.
+
+An exponent of 2.2 cancels the gamma, which is WDC with the option off (0%
+brightness). An exponent of 1 leaves the gamma alone, which is WDC with it on
+(100%).
+
+The default of 80% uses 1.24. It gives WDC roads the same average brightness as
+Lamborghini's. This is the median brightness of the road beside the car on the
+starting grid, from 0 to 1, over the six stock circuits and layout A of the ten
+WDC locations:
+
+| Scenery | Mean | Darkest | Brightest |
+| --- | ---: | ---: | ---: |
+| Stock circuits | 0.43 | 0.32 | 0.64 |
+| WDC at 0% | 0.24 | 0.09 | 0.40 |
+| WDC at 60% | 0.37 | 0.19 | 0.54 |
+| WDC at 80% | 0.43 | 0.25 | 0.60 |
+| WDC at 100% | 0.51 | 0.33 | 0.66 |
+
+The 100% row was measured on rendered frames. The others are computed from it with
+the exponent. Frames of Hawaii A and Les Gets A at 60% matched the computed values
+to within 0.001.
+
+WDC itself was run beside it, in the World Driver Championship recompilation with
+the option off. The road behind the car on Hawaii A, Les Gets A and Sydney A had a
+median of 0.185, 0.294 and 0.373. The imported tracks at 0% have 0.172, 0.302 and
+0.374. The cameras of the two games differ a little.
+
+These frames came from Mesa's llvmpipe in a test build. The normal build crashes in
+llvmpipe on these tracks, before and after this change: the driver reads a buffer
+through an empty descriptor once every pixel of a block has left the shader. The
+test build moves the shader's early exits to its end.
+
+The normal build's shader was checked with Lamborghini's art. A whole frame of circuit 1
+was marked with an exponent of 2.2 and compared with the colours computed from the same
+frame without it. 92% of the colour values matched to within one step of 255, and every
+one of the 19,809 black values stayed black. The others are where surfaces blend: edges,
+the car's shadow and the see-through parts of the HUD, because each layer gets the
+exponent before it is blended. Direct3D 12, Metal and a physical GPU were not run.
+
+`SceneLists` marks its surfaces with `G_SETCONVERT`, which neither game's
+scenery needs, and patch 0081 applies the exponent in RT64's raster shader. The
+software renderer does not read it and shows this scenery at full gamma.
 
 ## Turn arrows
 

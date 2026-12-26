@@ -7,6 +7,8 @@
 #include "lambo_rain.h"
 #include "../guest/race_seam.h"
 
+#include <bit>
+
 extern "C" {
 unsigned int lambo_camera_height_bits(unsigned int authored_bits, uint8_t* rdram);
 unsigned int lambo_camera_scale_bits(unsigned int authored_bits, uint8_t* rdram);
@@ -23,6 +25,7 @@ void lambo_mod_scene_reset(uint8_t* rdram, recomp_context* ctx);
 void lambo_rt_probe_sun_art(uint8_t* rdram);
 void lambo_sky_extend_panorama(uint8_t* rdram);
 void lambo_sky_panorama_start(uint8_t* rdram);
+float lambo_sky_sun_line(uint8_t* rdram, int part, float authored);
 void lambo_track_patch_on_track_loaded(uint8_t* rdram);
 uint32_t lambo_wdc_map_percent(uint8_t* rdram);
 void lambo_wdc_on_track_loaded(uint8_t* rdram);
@@ -74,6 +77,13 @@ extern "C" void lambo_race_camera_orbit(uint8_t* rdram, recomp_context* ctx) {
 // Nonzero in v0 when the sky hides the sun.
 extern "C" void lambo_is_sun_hidden(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = lambo_rain_active(rdram) != 0;
+}
+
+// A part of the line through the sun in a0 and the authored value in a1; the value
+// to use in f0.
+extern "C" void lambo_get_sun_line(uint8_t* rdram, recomp_context* ctx) {
+    ctx->f0.fl = lambo_sky_sun_line(rdram, static_cast<int32_t>(ctx->r4),
+                                    std::bit_cast<float>(static_cast<uint32_t>(ctx->r5)));
 }
 
 // The map scale of the loaded course in v0, in percent.

@@ -8,6 +8,7 @@
 
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -113,6 +114,13 @@ std::atomic_bool g_hdr{false};
 std::atomic<double> g_hdr_paper_white{200.0};
 std::atomic<int> g_hdr_peak_brightness{0};
 std::atomic<double> g_hdr_highlights{0.5};
+
+constexpr double kDefaultSceneryBrightness = 0.8;
+std::atomic<double> g_wdc_scenery_brightness{kDefaultSceneryBrightness};
+
+double clamp_scenery_brightness(double share) {
+    return std::isfinite(share) ? std::clamp(share, 0.0, 1.0) : kDefaultSceneryBrightness;
+}
 
 int snap_shadow_rays(int rays) {
     if (rays <= 6) return 4;
@@ -287,6 +295,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"hdr_paper_white", g_hdr_paper_white.load()},
         {"hdr_peak_brightness", g_hdr_peak_brightness.load()},
         {"hdr_highlights", g_hdr_highlights.load()},
+        {"wdc_scenery_brightness", g_wdc_scenery_brightness.load()},
         {"show_launcher", g_show_launcher.load()},
     });
     return result;
@@ -343,6 +352,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     double hdr_paper_white = g_hdr_paper_white.load();
     int hdr_peak_brightness = g_hdr_peak_brightness.load();
     double hdr_highlights = g_hdr_highlights.load();
+    double wdc_scenery_brightness = g_wdc_scenery_brightness.load();
     from_or_default(j, "widescreen_fog_match", widescreen_fog_match);
     from_or_default(j, "widescreen_sky_match", widescreen_sky_match);
     from_or_default(j, "no_lod", no_lod);
@@ -372,6 +382,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "hdr_paper_white", hdr_paper_white);
     from_or_default(j, "hdr_peak_brightness", hdr_peak_brightness);
     from_or_default(j, "hdr_highlights", hdr_highlights);
+    from_or_default(j, "wdc_scenery_brightness", wdc_scenery_brightness);
     g_widescreen_fog_match.store(widescreen_fog_match);
     g_widescreen_sky_match.store(widescreen_sky_match);
     g_no_lod.store(no_lod);
@@ -401,6 +412,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_hdr_paper_white.store(std::clamp(hdr_paper_white, 80.0, 500.0));
     g_hdr_peak_brightness.store(snap_hdr_peak(hdr_peak_brightness));
     g_hdr_highlights.store(std::clamp(hdr_highlights, 0.0, 1.0));
+    g_wdc_scenery_brightness.store(clamp_scenery_brightness(wdc_scenery_brightness));
     // Sanity-bound the size read from the file: below the N64 framebuffer is
     // useless, above 8K is a typo -- either way the window could not be created
     // and the port would run permanently headless, so reset to defaults instead.
@@ -974,6 +986,16 @@ void set_hdr_peak_brightness(int nits) {
     g_hdr_peak_brightness.store(snap_hdr_peak(nits));
     lambo::settings::changed();
     save_graphics_updates({{"hdr_peak_brightness", g_hdr_peak_brightness.load()}});
+}
+
+double wdc_scenery_brightness() {
+    return g_wdc_scenery_brightness.load();
+}
+
+void set_wdc_scenery_brightness(double share) {
+    g_wdc_scenery_brightness.store(clamp_scenery_brightness(share));
+    lambo::settings::changed();
+    save_graphics_updates({{"wdc_scenery_brightness", g_wdc_scenery_brightness.load()}});
 }
 
 double hdr_highlights() {

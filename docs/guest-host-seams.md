@@ -61,6 +61,7 @@ guest memory.
 | `lambo_scene_drawn_slot` | `0x8F000048` | `count` |
 | `lambo_flow_sky_visible` | `0x8F000060` | `authored` |
 | `lambo_is_sun_hidden` | `0x8F0000AC` | `0` |
+| `lambo_get_sun_line` | `0x8F00015C` | `authored` |
 | `lambo_scene_row_residual` | `0x8F000040` | `0` |
 | `lambo_scene_near_row` | `0x8F000044` | `0` |
 | `lambo_get_map_percent` | `0x8F0000A4` | `100` |

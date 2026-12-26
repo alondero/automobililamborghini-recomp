@@ -280,6 +280,13 @@ void set_rt_shadow_rays(int rays);
 double rt_shadow_softness();
 void set_rt_shadow_softness(double degrees);
 
+// How bright imported World Driver Championship scenery is drawn, 0..1. At 0 it
+// looks as that game shows it, without video gamma; at 1 it gets the same gamma as
+// Lamborghini's own art. graphics.json key "wdc_scenery_brightness", default 0.8.
+// Applies live.
+double wdc_scenery_brightness();
+void set_wdc_scenery_brightness(double share);
+
 // Optional HDR display output (docs/hdr.md). Off by default; RT64 keeps the
 // normal output whenever the display does not offer HDR. Changes apply live.
 // graphics.json keys "hdr" (bool, default false; LAMBO_HDR=1/0 overrides),

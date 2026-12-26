@@ -19,31 +19,6 @@ inline double lambo_clamp_vertical_fov(double degrees) {
     return std::clamp(degrees, 1.0, 170.0);
 }
 
-// The finite panorama retains its authored vertical coverage even while the
-// world camera is widened. Return the Y projection multiplier mapping
-// cot(adjusted / 2) back to cot(authored / 2). Never apply this to X: that would
-// magnify heading-driven scroll. Extra panorama columns provide X coverage.
-// Narrower cameras already overfill the panorama.
-inline double lambo_backdrop_fov_restore_scale(double authored_degrees,
-                                                double adjusted_degrees) {
-    if (!std::isfinite(authored_degrees) || !std::isfinite(adjusted_degrees) ||
-        !(adjusted_degrees > authored_degrees)) {
-        return 1.0;
-    }
-
-    constexpr double pi = 3.14159265358979323846;
-    const double authored_radians = authored_degrees * pi / 180.0;
-    const double adjusted_radians = adjusted_degrees * pi / 180.0;
-    if (!(authored_radians > 0.0) || authored_radians >= pi ||
-        !(adjusted_radians > 0.0) || adjusted_radians >= pi) {
-        return 1.0;
-    }
-
-    const double restore = std::tan(adjusted_radians * 0.5) /
-                           std::tan(authored_radians * 0.5);
-    return (std::isfinite(restore) && restore > 0.0) ? restore : 1.0;
-}
-
 // The scene builder (func_8000A6C0) culls visibility-list entries against an
 // authored forward view cone stored as a cosine threshold (kAuthoredViewConeCos,
 // ~27.6 degree half-angle). The constant was authored for the N64 frustum:
@@ -82,5 +57,3 @@ inline double lambo_view_cone_cos(double authored_cone_cos,
     // the game's own front-half-plane fallbacks; clamp to a hair above zero.
     return std::clamp(widened, 1.0e-4, 1.0);
 }
-
-extern "C" unsigned int lambo_camera_backdrop_projection_scale_bits(uint8_t* rdram);

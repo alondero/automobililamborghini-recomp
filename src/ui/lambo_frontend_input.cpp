@@ -113,6 +113,7 @@ void read_camera() {
     camera.invert_y = std::get<bool>(page.get_option_value("camera_invert_y"));
     camera.recentre = std::get<bool>(page.get_option_value("camera_return"));
     camera.sensitivity = float(std::get<double>(page.get_option_value("camera_sensitivity")));
+    camera.deadzone = float(std::get<double>(page.get_option_value("camera_deadzone")));
     lambo::camera::publish_settings(camera);
 }
 using namespace recompinput;
@@ -327,10 +328,11 @@ void create_frontend_driving_settings() {
     page.add_bool_option("camera_stick", "Right stick camera", "Look around the car with the right stick during races. Off gives the right stick back to the C buttons.<br/><br/>The handbrake is also on the left stick button. A right stick that you drive with in Controls keeps that use.", camera.stick);
     page.add_bool_option("camera_view_button", "Select changes the view", "During a race, Select (V on a keyboard) steps through the views: in car, close, far, high and wide. To open this menu from a race, pause first, or press Esc.<br/><br/>Off makes Select open this menu at any time, and V does nothing.", camera.view_button);
     page.add_number_option("camera_sensitivity", "Camera speed", "How fast the right stick turns the camera.", lambo::camera::kMinSensitivity, lambo::camera::kMaxSensitivity, .05, 2, false, camera.sensitivity);
+    page.add_number_option("camera_deadzone", "Camera deadzone", "How far to push the right stick before the camera moves. Raise it if the camera drifts while your thumb rests on the stick.", 0, lambo::camera::kMaxDeadzone, .05, 2, false, camera.deadzone);
     page.add_bool_option("camera_return", "Return behind the car", "The camera goes back to its place a second after you let go of the stick. Off keeps it where you leave it until you change the view.", camera.recentre);
     page.add_bool_option("camera_invert_x", "Invert camera left and right", "Reverse the sideways direction.", camera.invert_x);
     page.add_bool_option("camera_invert_y", "Invert camera up and down", "Reverse the up and down direction.", camera.invert_y);
-    for (const char* id : {"camera_sensitivity", "camera_return", "camera_invert_x", "camera_invert_y"})
+    for (const char* id : {"camera_sensitivity", "camera_deadzone", "camera_return", "camera_invert_x", "camera_invert_y"})
         page.add_option_hidden_dependency(id, "camera_stick", false);
 
     // Only Android has the phone sensors this reads, so other builds keep the saved
@@ -355,7 +357,7 @@ void create_frontend_driving_settings() {
     recompui::config::set_tab_layout("driving-controls", {"How the car responds to player one's controls during races. The camera options are for every player. To change which button does what, open the Controls tab.<br/><br/>Choose Apply to save your changes.", {
         {"Assists", {{"auto_accelerate"}, {"gyro"}, {"gyro_range"}, {"gyro_deadzone"}, {"gyro_invert"}}},
         {"Steering", {{"steering_sensitivity"}, {"steering_direct"}}},
-        {"Camera", {{"camera_stick"}, {"camera_view_button"}, {"camera_sensitivity"}, {"camera_return"},
+        {"Camera", {{"camera_stick"}, {"camera_view_button"}, {"camera_sensitivity"}, {"camera_deadzone"}, {"camera_return"},
                     {"camera_invert_x"}, {"camera_invert_y"}}},
         {"Pedals", {{"throttle_mode"}, {"throttle_axis"}, {"throttle_negative"}, {"throttle_deadzone"}, {"throttle_saturation"},
                     {"brake_mode"}, {"brake_axis"}, {"brake_negative"}, {"brake_deadzone"}, {"brake_saturation"}}},

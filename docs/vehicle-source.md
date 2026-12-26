@@ -70,8 +70,9 @@ inside the existing snapshotted race region, after race metadata at
 `0x80901400` (current fields end at +`0x08`) and before racer storage at
 `0x80902000`. The guest updates it on the game thread. It is not patch BSS.
 
-The next four words, `0x80901450..0x80901460`, belong to the
-[physics rate](physics-rate.md). They are zero between car updates.
+The next ten words, `0x80901450..0x80901478`, belong to the
+[physics rate](physics-rate.md). The first four are zero between car updates; the
+others hold what one step leaves for the next.
 
 Normal transitions preserve the old bridge's behavior, including its early
 return in digital mode when diagnostics are off. A physical B fallback clears

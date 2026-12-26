@@ -181,6 +181,7 @@ void lambo_emitter_end(uint8_t*, recomp_context*);
 void lambo_get_map_percent(uint8_t*, recomp_context*);
 void lambo_get_digit_texture(uint8_t*, recomp_context*);
 void lambo_is_sun_hidden(uint8_t*, recomp_context*);
+void lambo_get_sun_line(uint8_t*, recomp_context*);
 void lambo_mod_boot(uint8_t*, recomp_context*);
 void lambo_engine_sound(uint8_t*, recomp_context*);
 void lambo_engine_sound_reset(uint8_t*, recomp_context*);

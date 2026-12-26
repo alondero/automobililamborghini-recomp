@@ -60,15 +60,14 @@ consumer gate, it failed with:
 FAIL: state exit must neutralize backdrop without another FOV hook
 ```
 
-All three consumers now pass RDRAM to the shared gate. Outside player countdowns
-and driving, the backdrop returns float bits `0x3F800000`, the view cone returns
-the exact authored double bits `0x3FEC5A1CAC083127`, and the sky returns the most recently
+Every consumer now passes RDRAM to the shared gate. Outside player countdowns
+and driving, the view cone returns the exact authored double bits `0x3FEC5A1CAC083127`, and the sky returns the most recently
 supplied **authored** FOV. Keeping that authored value removes only the configured
 contribution; it does not guess a new projection for scenes without FOV hooks.
-The renderer receives the correction in its display-list tag, so its worker
-thread does not read guest state or live configuration.
+A third companion, the backdrop's own vertical scale, went away with the flat
+panorama; the [sky](sky-panorama.md) now uses the world's projection.
 
-In the RT64 run, active modified racing reported sky FOV 60, backdrop bits
+In the RT64 run of that time, active modified racing reported sky FOV 60, backdrop bits
 `0x3FCB0A77`, and cone bits `0x3FE89F1653F35E3D`. A later title sample in the same
 process, after quitting, reported 40, `0x3F800000`, and `0x3FEC5A1CAC083127`.
 

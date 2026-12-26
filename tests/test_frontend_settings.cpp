@@ -344,12 +344,13 @@ int main(int argc, char** argv) {
         driving.set_option_value("camera_return", false);
         driving.set_option_value("camera_invert_y", true);
         driving.set_option_value("camera_sensitivity", 1.5);
+        driving.set_option_value("camera_deadzone", 0.4);
         require(lambo::camera::settings().stick && lambo::camera::settings().view_button, "unapplied camera change escaped");
         require(driving.save_config() && driving.load_config(), "camera settings save failed");
         {
             const auto camera = lambo::camera::settings();
             require(camera.stick && !camera.view_button && !camera.recentre && camera.invert_y && !camera.invert_x &&
-                    camera.sensitivity == 1.5f, "camera options did not persist or reach the game thread");
+                    camera.sensitivity == 1.5f && camera.deadzone == 0.4f, "camera options did not persist or reach the game thread");
         }
         lambo::camera::publish_settings({});
         // Steering response: stock defaults, then a saved change reaches the game thread.

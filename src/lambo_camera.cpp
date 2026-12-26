@@ -85,7 +85,6 @@ unsigned int scaled_bits(unsigned int authored_bits, double scale, const char* t
 
 double g_dist_last = -1.0;
 double g_height_last = -1.0;
-std::atomic<unsigned int> g_backdrop_projection_scale_bits{0x3F800000u};
 std::atomic<float> g_sky_vertical_fov{40.0f};
 std::atomic<float> g_authored_sky_vertical_fov{40.0f};
 // Bits of the scene-builder forward-view-cone cosine (a full double, NOT a
@@ -93,8 +92,7 @@ std::atomic<float> g_authored_sky_vertical_fov{40.0f};
 // alongside each guPerspective FOV so the cull cone tracks the rendered frustum
 // (see lambo_view_cone_cos in lambo_camera_projection.h).
 //
-// Last-writer-wins across the five guPerspective call sites, same accepted
-// assumption as g_backdrop_projection_scale_bits: within a frame the camera
+// Last-writer-wins across the five guPerspective call sites: within a frame the camera
 // layout's projection is computed immediately before its scene build, so the
 // bits that the scene builder asks for belong to that viewport.
 std::atomic<unsigned long long> g_view_cone_cos_bits{0x3FEC5A1CAC083127ull};
@@ -126,10 +124,6 @@ extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_
     // the first scripted projection after racing must restore authored values.
     g_authored_sky_vertical_fov.store(authored, std::memory_order_release);
     g_sky_vertical_fov.store(static_cast<float>(out), std::memory_order_release);
-    const float backdrop_scale = static_cast<float>(
-        lambo_backdrop_fov_restore_scale(static_cast<double>(authored), out));
-    g_backdrop_projection_scale_bits.store(float_bits(backdrop_scale),
-                                            std::memory_order_release);
     // Keep the scene builder's view-cone cosine in step with the rendered FOV
     // (lambo_scene_cone in lambo_scene_seams.cpp returns it). Stored as full
     // double bits: at stock the identity path returns kAuthoredViewConeCos, the
@@ -152,22 +146,6 @@ extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_
 // Consumers also gate against current guest state: a scene outside the race
 // dispatcher may never call the FOV hooks. Strip the configured contribution
 // without requiring a new projection, retaining the last authored sky FOV.
-// The display-list tag embeds the correction computed alongside the exact FOV
-// passed to guPerspective. RT64 therefore never re-reads live configuration for
-// an older workload when a menu change lands between game and render threads.
-extern "C" unsigned int lambo_camera_backdrop_projection_scale_bits(uint8_t* rdram) {
-    if (!overrides_allowed(rdram)) return 0x3F800000u;
-    const unsigned int bits = g_backdrop_projection_scale_bits.load(std::memory_order_acquire);
-    static int remaining = 5;
-    if (cam_trace() && remaining > 0) {
-        --remaining;
-        float scale;
-        std::memcpy(&scale, &bits, sizeof(scale));
-        LAMBO_LOG("camera", "backdrop projection restore %.4f\n", (double)scale);
-    }
-    return bits;
-}
-
 extern "C" float lambo_camera_sky_vertical_fov(uint8_t* rdram) {
     if (!overrides_allowed(rdram)) {
         return g_authored_sky_vertical_fov.load(std::memory_order_acquire);

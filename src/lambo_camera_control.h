@@ -16,6 +16,7 @@ inline constexpr int kWideBase = 2;
 inline constexpr float kWideZoom = 0.6f;
 inline constexpr float kMinSensitivity = 0.25f;
 inline constexpr float kMaxSensitivity = 2.0f;
+inline constexpr float kMaxDeadzone = 0.6f;
 
 struct Settings {
     bool stick{true};         // the right stick turns the camera
@@ -24,6 +25,10 @@ struct Settings {
     bool invert_y{};
     bool recentre{true};      // go back behind the car when the stick is let go
     float sensitivity{1.0f};
+    // Share of the stick's travel that counts as let go, on top of the frontend's
+    // small deadzone for every stick. A resting thumb would otherwise tilt the
+    // camera slowly and hold back its return.
+    float deadzone{0.25f};
 };
 
 struct Stick {
