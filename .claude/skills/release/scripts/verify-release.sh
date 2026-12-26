@@ -87,7 +87,7 @@ fi
 if [[ "$IS_PRERELEASE" == "false" ]]; then
   note_pass "prerelease: false"
 else
-  note_fail "prerelease: ${IS_PRERELEASE:-<unset>} (expected false — 'Pre-release quality' is body copy only)"
+  note_fail "prerelease: ${IS_PRERELEASE:-<unset>} (expected false)"
 fi
 
 # Check 5: match asset names exactly and require completed, nonempty uploads.
