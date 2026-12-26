@@ -57,20 +57,20 @@ release tag points at the squash commit at the tip of `main` rather than a
 two-parent merge. The point of the rule is unchanged: tag the commit that
 carries the merged work, never a commit that still lives on a feature branch.
 
-## 3. The release's `prerelease` flag is `false` — "Pre-release quality" is body copy
+## 3. The release's `prerelease` flag is `false`
 
-This is a contradiction in the project's release naming that's confused
+This is a contradiction in the project's older release naming that has confused
 every new contributor (and me, twice):
 
-- The older release notes' opening blockquote says "**Pre-release quality.**"
-  (releases from v0.11.0 onwards dropped the blockquote and kept the rule)
+- Very early release notes (through v0.4.2) called the build pre-release quality
+  in their opening blockquote. Releases from v0.11.0 onward dropped that
+  blockquote, and v1.0.0 is a full release.
 - The GitHub release's `prerelease` flag is **false**.
 
-The blockquote is the *project's* self-description (mirror of semver's
-"anything <1.0 is pre-release"). The flag is GitHub's mechanism for showing
-the release with a "Pre-release" badge in the UI. The project has decided
-not to use the badge — confirmed by inspecting the v0.1.0/v0.3.0/v0.4.0
-releases via the GitHub API, all of which have `prerelease: false`.
+The flag is GitHub's mechanism for showing the release with a "Pre-release"
+badge in the UI. The project has decided not to use the badge — confirmed by
+inspecting the v0.1.0/v0.3.0/v0.4.0 releases via the GitHub API, all of which
+have `prerelease: false`.
 
 `verify-release.sh` checks this and will fail loudly if a release gets
 flagged `prerelease: true` — that's a deliberate gate so we don't

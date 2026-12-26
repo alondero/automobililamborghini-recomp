@@ -4,17 +4,18 @@ The shape of v0.1.0 / v0.3.0 / v0.4.0 / v0.4.1 / v0.4.2 release notes,
 side-by-side. Use this to match voice and structure when drafting the next
 release — readers compare releases by scanning these sections in parallel.
 
-## Common header (every release)
+## Common header (releases through v0.4.2)
 
-Every prior release opens with this exact blockquote:
+Releases through v0.4.2 opened with this exact blockquote:
 
 > **Pre-release quality.** Built from `main` for early testing and feedback.
 > Expect rough edges — crashes, audio glitches, and missing native
 > translations are still the rule, not the exception. Please open issues
 > rather than running off the latest commit silently.
 
-Don't paraphrase. The "Pre-release quality" word "Pre-release" is the
-project's voice; rewriting it dilutes the convention.
+That blockquote belongs to those older releases; releases from v0.11.0 onward
+dropped it, and v1.0.0 is a full release. Do not use the blockquote in new
+release notes.
 
 The "## ⚠️ You must supply your own ROM" section is also identical across
 releases — same three-step "extract → drop ROM → launch" instructions,
@@ -109,16 +110,13 @@ make the change concrete. Inline code for env vars (`LAMBO_PAK_TRACE`,
 
 ## What's not done yet
 
-The opening paragraph is fixed:
-
-> This is still pre-1.0 — plenty of `force_stub.txt` still includes real
-> game primitives rather than no-ops. The tracker is the canonical "what's
-> next" list.
-
-Below that, optional follow-up paragraph(s) name specific known gaps with
-issue numbers. v0.4.2 has one — about explicit-Vulkan-on-old-Iris-Xe
-runtime device-loss (tracked in #114). These are good to include because
-they tell users where to report if they hit the edge case.
+List the specific open follow-ups that apply to the release. Do not open with a
+project-status disclaimer; the port has shipped as 1.0.0 and is no longer
+described as pre-release. Below that, optional follow-up paragraph(s) name
+specific known gaps with issue numbers. v0.4.2 has one — about
+explicit-Vulkan-on-old-Iris-Xe runtime device-loss (tracked in #114). These are
+good to include because they tell users where to report if they hit the edge
+case.
 
 ## How to run
 

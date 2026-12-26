@@ -11,8 +11,7 @@ included.
 
 The port keeps the original cars, circuits and rules, then adds widescreen and
 high-resolution rendering, smoother presentation, larger race fields, modern
-input options, synthesized engine audio, mods and extra courses. It is pre-1.0
-and under active development.
+input options, synthesized engine audio, mods and extra courses.
 
 ### [Download the latest release](https://github.com/alondero/automobililamborghini-recomp/releases/latest)
 
@@ -92,7 +91,7 @@ is experimental and is not supported by release builds.
 - Local multiplayer: yes, up to four players.
 - Online play: no.
 - Steam Deck: unverified; no end-to-end Steam Deck check is documented.
-- Completeness: Beta (pre-1.0, under active development).
+- Completeness: 1.0 release.
 - AI-assisted: yes. AI tools help draft code and analysis; the source, tests,
   and reviewed pull requests are the project record.
 
@@ -330,8 +329,8 @@ does not support general custom tracks, collision, navigation, or AI. See
 - No current macOS release or end-to-end support claim is documented.
 - HDR output is experimental and has not been checked on a real HDR screen.
 - Mod support is experimental; mods cannot hook stubbed or native functions.
-- The port is pre-1.0 and under active development. A problem may depend on
-  the graphics driver, controller, save format, or platform.
+- A problem may depend on the graphics driver, controller, save format, or
+  platform.
 
 For developer information, start at the
 [documentation map](docs/README.md). The short build path is in
