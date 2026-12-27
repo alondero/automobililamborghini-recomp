@@ -139,7 +139,7 @@ driver compatibility varies. See the [Android guide](docs/ANDROID.md).
 Experimental Miyoo Mini packages are also published with each release. The
 package holds the handheld build only and still needs your own USA ROM on the
 SD card. See the [Miyoo Mini guide](docs/MIYOO.md) for installation, controls,
-and which fixes remain unconfirmed on a device.
+and what has been checked on a device.
 
 ## Launcher and command-line integration
 
@@ -324,8 +324,8 @@ does not support general custom tracks, collision, navigation, or AI. See
 - Windows x64 and Linux x64 are the documented desktop release targets.
 - Android is experimental with device-specific driver limits. The optional
   JP weather code mod crashes at startup on the tested SM-T720.
-- Miyoo Mini is experimental. Packages are published with each release, but
-  speed, sound and some fixes still need a device check.
+- Miyoo Mini is experimental. It holds 30 frames per second in the sessions
+  logged on one Miyoo Mini with Onion. Other models and systems are unchecked.
 - No current macOS release or end-to-end support claim is documented.
 - HDR output is experimental and has not been checked on a real HDR screen.
 - Mod support is experimental; mods cannot hook stubbed or native functions.
