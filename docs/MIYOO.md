@@ -77,7 +77,8 @@ the audio player registration.
 The runtime in `miyoo/` comes from
 [miyoo64](https://github.com/mr-finster/miyoo64) (MIT, commit `fe82033`), from
 its Dr. Mario 64 port. Its licence is `miyoo/LICENSE.miyoo64`. Changes made
-here are under this repository's licence.
+here are under this repository's licence. The zip carries both, and N64Recomp's,
+in `App/AutomobiliLamborghini/licenses`.
 
 ## Performance work
 

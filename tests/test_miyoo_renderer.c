@@ -75,6 +75,17 @@ static void a_full_palette_fills_every_slot(void) {
     for (int i = 0; i < 16; i++) CHECK(slots[i] == big + i * 32);
 }
 
+static void a_short_palette_replaces_the_one_before_it(void) {
+    static const uint8_t full[32], brief[16], pair[48];
+    const uint8_t *slots[16] = { 0 };
+    tlut_slots_load(slots, full, 0x100, 16);
+    tlut_slots_load(slots, full, 0x110, 16);
+    tlut_slots_load(slots, brief, 0x100, 8);
+    CHECK(slots[0] == brief && slots[1] == full);
+    tlut_slots_load(slots, pair, 0x100, 24);
+    CHECK(slots[0] == pair && slots[1] == pair + 32);
+}
+
 static void loads_outside_the_palette_area_are_ignored(void) {
     static const uint8_t a[32];
     const uint8_t *slots[16] = { 0 };
@@ -125,6 +136,7 @@ int main(void) {
     odd_row_swap_covers_whole_words_of_a_short_row();
     palettes_loaded_side_by_side_stay_apart();
     a_full_palette_fills_every_slot();
+    a_short_palette_replaces_the_one_before_it();
     loads_outside_the_palette_area_are_ignored();
     gamma_curve();
     gamma_keeps_alpha_and_channel_order();
