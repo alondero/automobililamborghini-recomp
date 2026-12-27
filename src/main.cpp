@@ -51,6 +51,7 @@
 #endif
 #if defined(__ANDROID__)
 #include <sys/system_properties.h>
+#include "lambo_log_redirect.h"
 #endif
 #include "lambo_rt64.h"
 #include "lambo_achievements.h"
@@ -1473,9 +1474,8 @@ int main(int argc, char** argv) {
     }
     // Android does not forward native stdout/stderr to logcat. Preserve RT64
     // and driver diagnostics alongside the application's structured logs.
-    FILE* native_log = std::freopen("native.log", "w", stdout);
-    FILE* native_errors = std::freopen("native-errors.log", "w", stderr);
-    if (native_log == nullptr || native_errors == nullptr) {
+    if (!lambo::log::redirect(STDOUT_FILENO, "native.log") ||
+        !lambo::log::redirect(STDERR_FILENO, "native-errors.log")) {
         std::fprintf(stderr, "[android] cannot open native log files\n");
         return 2;
     }
