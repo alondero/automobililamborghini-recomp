@@ -25,26 +25,37 @@ TEST = ROOT / "tests/android/PickerResultsTest.java"
 CODES = {"IMPORT_ROM", "IMPORT_DRIVER", "EXPORT_DIAGNOSTICS", "WDC_ROM"}
 
 
-def picker_requests():
-    """Request-code argument of every startActivityForResult call in the app's own sources."""
+def picker_requests(call=r"(?:openFile|startPicker)"):
+    """Request-code argument of every picker the app's own sources open."""
     found = []
     for path in sorted(JAVA.glob("*.java")):
         source = strip_non_code(path.read_text(encoding="utf-8"))
-        for match in re.finditer(r"startActivityForResult\(", source):
+        for match in re.finditer(rf"(?<!void )(?<!boolean ){call}\(", source):
             depth, end = 1, match.end()
             while depth:
                 depth += {"(": 1, ")": -1}.get(source[end], 0)
                 end += 1
-            found.append((path.name, source[match.end():end - 1].rsplit(",", 1)[1].strip()))
+            found.append((path.name, source[match.end():end - 1].rsplit(",", 1)[-1].strip()))
     return found
 
 
 class LauncherResultSourceTests(unittest.TestCase):
     def test_every_picker_uses_a_routed_request_code(self):
-        requests = picker_requests()
+        # openFile passes its own argument on to startPicker.
+        requests = [item for item in picker_requests() if item != ("LauncherActivity.java", "request")]
         for name, code in requests:
             self.assertRegex(code, r"^PickerResults\.[A-Z_]+$", f"{name} starts a picker with {code}")
         self.assertEqual({code.split(".")[1] for _, code in requests}, CODES)
+
+    def test_a_device_without_a_picker_does_not_close_the_app(self):
+        self.assertEqual(picker_requests("startActivityForResult"), [("LauncherActivity.java", "request")],
+                         "every picker must go through startPicker")
+        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
+        body = method_body(source, r"boolean\s+startPicker\s*\([^)]*\)\s*\{")
+        self.assertIn("catch (ActivityNotFoundException", body)
+        # The photo picker answers this one and restarts itself forever without the document picker.
+        for path in JAVA.glob("*.java"):
+            self.assertNotIn("ACTION_GET_CONTENT", strip_non_code(path.read_text(encoding="utf-8")), path.name)
 
     def test_launcher_delivers_results_to_the_router(self):
         source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")

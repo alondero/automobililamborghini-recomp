@@ -2,6 +2,7 @@ package io.github.alondero.lamborghinirecomp;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.ColorStateList;
@@ -50,6 +51,8 @@ public final class LauncherActivity extends Activity {
     private static final String WELCOME =
         "This app does not include the game. Choose your own USA cartridge dump (.z64, .v64 or .n64). "
         + "It is checked and copied into this app.";
+    private static final String NO_PICKER =
+        "Android's file picker (the Files app) is missing or turned off. Turn it on in Android settings, then try again.";
     private static final ExecutorService IMPORTS = Executors.newSingleThreadExecutor();
     // When Play last started the game, kept across launcher restarts: Android may end the
     // launcher's process while the game runs in its own.
@@ -270,8 +273,7 @@ public final class LauncherActivity extends Activity {
         list.addView(safeGraphics);
         list.addView(ui.divider());
         driver = ui.row("Import GPU driver ZIP", "");
-        driver.setOnClickListener(v -> startActivityForResult(
-            new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PickerResults.IMPORT_DRIVER));
+        driver.setOnClickListener(v -> openFile(PickerResults.IMPORT_DRIVER));
         list.addView(driver);
         list.addView(ui.divider());
         systemDriver = ui.row("Use system GPU driver", "Go back to the driver that came with this device.");
@@ -291,7 +293,7 @@ public final class LauncherActivity extends Activity {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                 .putExtra(Intent.EXTRA_TITLE, "lamborghini-diagnostics.zip");
-            startActivityForResult(intent, PickerResults.EXPORT_DIAGNOSTICS);
+            if (!startPicker(intent, PickerResults.EXPORT_DIAGNOSTICS)) status.setText(NO_PICKER);
         });
         list.addView(diagnostics);
         list.addView(ui.divider());
@@ -390,11 +392,26 @@ public final class LauncherActivity extends Activity {
         }
     }
 
-    private void pickRom() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        startActivityForResult(intent, PickerResults.IMPORT_ROM);
+    private void pickRom() { openFile(PickerResults.IMPORT_ROM); }
+
+    /**
+     * Some TV boxes and handhelds ship without the system document picker, and
+     * starting it there throws: say so instead of closing the app. Do not fall
+     * back to ACTION_GET_CONTENT. Android's photo picker answers it, looks for
+     * the same missing picker and restarts itself forever on a black screen.
+     */
+    void openFile(int request) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        if (!startPicker(intent, request)) status.setText(NO_PICKER);
+    }
+
+    private boolean startPicker(Intent intent, int request) {
+        try {
+            startActivityForResult(intent, request);
+            return true;
+        } catch (ActivityNotFoundException missing) {
+            return false;
+        }
     }
 
     /** First run shows one action, Import ROM. Once a ROM is stored it becomes Play. */
@@ -412,8 +429,8 @@ public final class LauncherActivity extends Activity {
 
     private void showDriver() {
         driver.detail.setText("In use: " + DriverImport.description(this)
-            + ". If graphics fail or look wrong on an Adreno device, import a Mesa Turnip driver ZIP made for your GPU."
-            + " Adreno 7xx needs a recent Turnip build.");
+            + ". For Qualcomm Adreno GPUs only, not Mali or others. If graphics fail or look wrong,"
+            + " import a Mesa Turnip driver ZIP made for your GPU. Adreno 7xx needs a recent Turnip build.");
         systemDriver.setVisibility(DriverImport.imported(this) ? View.VISIBLE : View.GONE);
     }
 
