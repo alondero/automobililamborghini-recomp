@@ -271,6 +271,12 @@ static int shown(int logical) {
     return logical >= MB_A && logical <= MB_SELECT ? map_inv(logical) : logical;
 }
 
+/* the row's name in the swap question: a port action (no N64 button) goes by the Miyoo button it is on now */
+static const char *swap_name(const struct miyoo_remap_row *r) {
+    const int b = r->n64 < MR_TEXT ? 0 : shown(r->btn);
+    return r->n64 < MR_TEXT ? kN64Name[r->n64] : b > 0 && b < MB_COUNT ? kName[b] : "-";
+}
+
 /* the first row (other than skip) that `logical` gives, or -1 */
 static int row_using(int logical, int skip) {
     for (int i = 0; i < miyoo_remap_nrows; i++) {
@@ -332,7 +338,7 @@ static void compose(SDL_Surface *draw, SDL_Surface *backdrop, int cur, int top, 
     if (mode == M_LISTEN) {
         text_c(px + pw / 2, fy, 2, "PRESS THE NEW BUTTON  MENU: CANCEL", C_SEL);
     } else if (mode == M_SWAP) {
-        snprintf(buf, sizeof(buf), "SWAP WITH %.10s? A: YES  B: NO", row_name(&miyoo_remap_rows[pend >> 8]));
+        snprintf(buf, sizeof(buf), "SWAP WITH %.10s? A: YES  B: NO", swap_name(&miyoo_remap_rows[pend >> 8]));
         text_c(px + pw / 2, fy, 2, buf, C_SEL);
     } else if (mode == M_RESET) {
         text_c(px + pw / 2, fy, 2, "RESET ALL? A: YES  B: NO", C_SEL);

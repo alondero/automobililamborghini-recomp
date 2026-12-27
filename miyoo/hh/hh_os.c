@@ -287,6 +287,16 @@ void hh_os_pause_end(void)
     g_pause_t0 = 0;
 }
 
+/* the game's clock later by ns (earlier: negative), by fractions of a millisecond: onto the panel's (gfx/hh_panel.h) */
+void hh_os_shift_clock(long ns) { if (g_paced) g_real_base_ns += (u64)(int64_t)ns; }
+
+/* the host time (ns) of retrace v of the game's clock, passed or to come; 0 when unpaced (gfx/hh_even.h) */
+uint64_t hh_vi_host_ns(unsigned v)
+{
+    if (!g_paced) return 0;
+    return g_real_base_ns + hh_counts_to_ns(g_next_vi + (u64)(int64_t)((int)(v - g_vi_count) - 1) * HH_VI_COUNTS);
+}
+
 u64 hh_os_now(void) { return g_vnow; }
 
 /* ------------------------------------------------------------------------------------ */

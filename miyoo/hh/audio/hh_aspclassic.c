@@ -6,6 +6,7 @@
  * s16, and so are the state blocks in N64 RAM (only this file reads them). The audio heap's addresses come as K0 or
  * physical addresses, both reached through the RAM mapped at 0x80000000. Host side. */
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -36,7 +37,12 @@ static inline int16_t rd16(uint32_t a) { return *(int16_t *)ram(a ^ 2); }
 static inline void wr16(uint32_t a, int16_t v) { *(int16_t *)ram(a ^ 2) = v; }
 static void load16(int16_t *d, uint32_t a, int n) { int i; for (i = 0; i < n; i++) d[i] = rd16(a + 2 * i); }
 static void save16(uint32_t a, const int16_t *s, int n) { int i; for (i = 0; i < n; i++) wr16(a + 2 * i, s[i]); }
+#if defined(__arm__) && defined(__ARM_FEATURE_SAT)
+/* the ARM's saturating instruction (gcc 8 made two compares and branches of the C below): the same values */
+static inline int16_t clamp16(int32_t v) { int32_t r; __asm__("ssat %0, #16, %1" : "=r"(r) : "r"(v)); return (int16_t)r; }
+#else
 static inline int16_t clamp16(int32_t v) { return v < -32768 ? -32768 : v > 32767 ? 32767 : (int16_t)v; }
+#endif
 static inline int16_t *S(uint32_t a) { return (int16_t *)(dmem + (a & 0xFFE)); }
 
 /* ADPCMDEC: the output starts with the 16 samples of the frame before (the state, or the loop's state), then the
@@ -112,6 +118,7 @@ static void resample(uint32_t flags, uint32_t pitch, uint32_t state)
     sv[5] = (int16_t)accu;
 }
 
+static int sEnvFast = -1; /* LAMBO_ENVFAST (see envmixer), read in hh_aspclassic_run */
 /* the envelope mixer (the classic microcode's exponential ramp): every 8 samples the ramp's next point is the last one
  * times the 16.16 rate, and the volume moves to it in 8 equal steps (stopping at the target); the dry and wet gains
  * are the volume times the send, rounded. Until TEST3 the volume jumped once per 8 samples (a 2.7 kHz zipper on
@@ -140,6 +147,28 @@ static void envmixer(uint32_t flags, uint32_t state)
     for (c = 0; c < 2; c++) step[c] = tgt[c] - val[c];
     for (i = 0; i < n; i++) {
         int32_t s = in[i], g[2];
+        if (step[0] == 0 && step[1] == 0 && sEnvFast) {
+            /* both ramps done (a held note: most of the music): the loop below would keep val (or set it to
+             * the target once, at this sample) and never step again, so the gains are constant to the end. The same
+             * sums, without the per-sample ramp work. LAMBO_ENVFAST=0: the loop below. */
+            int32_t gl, gr, wgl = 0, wgr = 0;
+            for (c = 0; c < 2; c++) {
+                if (val[c] <= tgt[c]) val[c] = tgt[c];
+                g[c] = (int16_t)(val[c] >> 16);
+            }
+            gl = clamp16((g[0] * dry + 0x4000) >> 15); gr = clamp16((g[1] * dry + 0x4000) >> 15);
+            if (flags & 8) { wgl = clamp16((g[0] * wet + 0x4000) >> 15); wgr = clamp16((g[1] * wet + 0x4000) >> 15); }
+            for (; i < n; i++) {
+                s = in[i];
+                dl[i] = clamp16(dl[i] + ((s * gl) >> 15));
+                dr[i] = clamp16(dr[i] + ((s * gr) >> 15));
+                if (flags & 8) {
+                    wl[i] = clamp16(wl[i] + ((s * wgl) >> 15));
+                    wr[i] = clamp16(wr[i] + ((s * wgr) >> 15));
+                }
+            }
+            break;
+        }
         if ((i & 7) == 0) {
             for (c = 0; c < 2; c++) {
                 if (step[c] != 0) {
@@ -222,6 +251,7 @@ void hh_aspclassic_run(const uint32_t *cmd, int count)
 {
     if (resample_ready == 0) hh_resample_find();
     int k, i;
+    if (sEnvFast < 0) { const char *e = getenv("LAMBO_ENVFAST"); sEnvFast = !(e && e[0] == '0'); }
     for (k = 0; k < count; k++, cmd += 2) {
         const uint32_t w0 = cmd[0], w1 = cmd[1];
         const uint32_t flags = (w0 >> 16) & 0xFF;

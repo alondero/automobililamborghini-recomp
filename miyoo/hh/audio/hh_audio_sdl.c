@@ -52,6 +52,7 @@ static uint32_t sRate SAVESTATE_EXCLUDE;
 volatile uint32_t hh_audio_underruns SAVESTATE_EXCLUDE, hh_audio_overruns SAVESTATE_EXCLUDE;
 uint32_t hh_audio_fill_ms(void) { return sState == 1 ? (sWrite - sRead) * 1000u / OUT_FREQ : 0; }
 
+extern int hh_panel_ppm __attribute__((weak)); /* gfx/hh_panel.h: the game's clock follows the panel, that much off 60 Hz */
 static volatile int sMuted SAVESTATE_EXCLUDE; /* the kit's EXIT GAME: silence through the exit save */
 
 /* the port kit hooks (port/kit/platform: the menu and save states). The game's mixer runs in its own
@@ -258,6 +259,8 @@ void hh_audio_push(const void *pcm, uint32_t bytes, uint32_t rate)
         static int sRateCtl SAVESTATE_EXCLUDE = -1;
         uint32_t step = (uint32_t)(((uint64_t)sRate << 16) / OUT_FREQ);
         uint32_t out = 0, room, fill;
+        if (&hh_panel_ppm != NULL && hh_panel_ppm != 0) /* as much more output from each input frame, or the ring would settle low */
+            step = (uint32_t)((int64_t)step * (1000000 + hh_panel_ppm) / 1000000);
         SDL_LockAudio();
         fill = sWrite - sRead;
         room = RING_FRAMES - fill;

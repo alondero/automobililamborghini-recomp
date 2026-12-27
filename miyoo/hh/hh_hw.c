@@ -117,8 +117,9 @@ s32 osPiStartDma(OSIoMesg *mb, s32 priority, s32 direction, u32 devAddr, void *d
  * filled in (hdr.type at 0, retQueue 4, dramAddr 8, devAddr 12, size 16) and sent to the queue */
 s32 hh_pi_dma(void *mbp, s32 direction, u32 devAddr, u32 dram, u32 size, OSMesgQueue *mq)
 {
-    static u8 *tmp;
-    static u32 tmp_size;
+    /* not saved: after a resume the pointer was the last run's heap, and the game crashed at its next odd-sized read */
+    static u8 *tmp SAVESTATE_EXCLUDE;
+    static u32 tmp_size SAVESTATE_EXCLUDE;
     const u32 mb = (u32)(uintptr_t)mbp;
     u32 off = devAddr & 0x0FFFFFFFu;
     if (direction != OS_READ)

@@ -383,6 +383,14 @@ static void hh_perf_frame(uint32_t render_us)
                         (unsigned)hh_audio_underruns, (unsigned)hh_audio_overruns, (unsigned)hh_ai_drops,
                         (unsigned)hh_audio_fill_ms(), (unsigned)(hh_rsp_yields - sPerfYields));
 #endif
+#if defined(MIYOO)
+        { /* how many refreshes of the panel the pictures stayed up (gfx/hh_even.h) */
+            extern unsigned hh_shown[4];
+            if (hh_shown[0] + hh_shown[1] + hh_shown[2] + hh_shown[3])
+                port_log_always("SHOWN refreshes 1: %u, 2: %u, 3: %u, more: %u\n", hh_shown[0], hh_shown[1], hh_shown[2], hh_shown[3]);
+            memset(hh_shown, 0, sizeof hh_shown);
+        }
+#endif
         sPerfYields = hh_rsp_yields;
 #if defined(MIYOO)
         sPerfSteps = 0;
@@ -445,6 +453,9 @@ void hh_gfx_run_task(OSTask *task)
         return;
     { extern int hh_vi_black_game; hh_frame_black = hh_vi_black_game; }
     t0 = port_time_us();
+#if defined(MIYOO)
+    { extern void gfx_present_held(void); gfx_present_held(); } /* gfx_pc.c: the last picture, if no retrace brought it */
+#endif
     gfx_start_frame();
     gfx_run(dl);
     gfx_end_frame();
