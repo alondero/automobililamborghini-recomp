@@ -137,11 +137,16 @@ final class TouchControls {
         if (len > stickR) { dx *= stickR / len; dy *= stickR / len; len = stickR; }
         knobX = dx; knobY = dy;
         boolean live = len > stickR * DEAD_ZONE; // radial, so diagonals need no more travel than straights
-        // The amount goes out before a key goes down, so a new press never starts at full lock.
-        float travel = (Math.abs(dx) / stickR - STEER_START) / (STEER_FULL - STEER_START);
-        setSteering(live ? Math.copySign(Math.max(0.05f, Math.min(1f, travel)), dx) : 0);
-        setStick(0, live && dx / len < -AXIS_SHARE);
-        setStick(1, live && dx / len > AXIS_SHARE);
+        boolean left = live && dx / len < -AXIS_SHARE, right = live && dx / len > AXIS_SHARE;
+        // An amount goes out before its key goes down, and zero only after the key is up: zero means
+        // "use the key", so either the other way round would be full lock for a moment.
+        if (left || right) {
+            float travel = (Math.abs(dx) / stickR - STEER_START) / (STEER_FULL - STEER_START);
+            setSteering(Math.copySign(Math.max(0.05f, Math.min(1f, travel)), dx));
+        }
+        setStick(0, left);
+        setStick(1, right);
+        if (!left && !right) setSteering(0);
         setStick(2, live && dy / len < -AXIS_SHARE);
         setStick(3, live && dy / len > AXIS_SHARE);
     }
