@@ -3,6 +3,7 @@
 #include <string.h>
 #include "../miyoo/hh/gfx/vi_gamma.h"
 #include "../miyoo/hh/gfx/tile_fold.h"
+#include "../miyoo/hh/gfx/alpha_cut.h"
 #include "../miyoo/hh/gfx/tlut_slots.h"
 #include "../miyoo/hh/gfx/tmem_oddswap.h"
 #include "../miyoo/hh/gfx/tex_pad.h"
@@ -86,6 +87,20 @@ static void a_short_palette_replaces_the_one_before_it(void) {
     CHECK(slots[0] == pair && slots[1] == pair + 32);
 }
 
+/* The arcade menu's circuit maps: half-strength lines, compared against a blend alpha of 0x20. */
+static void the_game_sets_the_alpha_cut(void) {
+    const int cut = alpha_cut_min(true, alpha_cut_threshold(true, false, 0x20));
+    CHECK(cut == 0x20);
+    CHECK(128 * 64 / 255 >= cut && 128 * 60 / 255 < cut);
+    CHECK(alpha_cut_min(true, alpha_cut_threshold(true, false, 0)) == 1);
+}
+
+static void other_draws_keep_their_alpha_cut(void) {
+    CHECK(alpha_cut_min(true, alpha_cut_threshold(true, true, 0x20)) == 0x55);
+    CHECK(alpha_cut_min(true, alpha_cut_threshold(false, true, 0x20)) == 0x55);
+    CHECK(alpha_cut_min(false, alpha_cut_threshold(false, false, 0x20)) == 8);
+}
+
 static void loads_outside_the_palette_area_are_ignored(void) {
     static const uint8_t a[32];
     const uint8_t *slots[16] = { 0 };
@@ -137,6 +152,8 @@ int main(void) {
     palettes_loaded_side_by_side_stay_apart();
     a_full_palette_fills_every_slot();
     a_short_palette_replaces_the_one_before_it();
+    the_game_sets_the_alpha_cut();
+    other_draws_keep_their_alpha_cut();
     loads_outside_the_palette_area_are_ignored();
     gamma_curve();
     gamma_keeps_alpha_and_channel_order();

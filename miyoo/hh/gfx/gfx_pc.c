@@ -38,6 +38,7 @@
 #include "port.h"
 #ifdef TARGET_HANDHELD
 #include "savestate.h" /* SAVESTATE_EXCLUDE for the tuning knobs below */
+#include "alpha_cut.h"
 #include "tile_fold.h"
 #include "tlut_slots.h"
 #include "tmem_oddswap.h"
@@ -3133,6 +3134,17 @@ int gfx_front_n64filter;
 /* gSPTexture's level (the mip levels the draw may read, minus 1): the RDP's last LOD tile (LAMBO_MIPLOD) */
 static uint8_t gfx_tex_level;
 
+static uint8_t gfx_blend_alpha; /* G_SETBLENDCOLOR's alpha: the alpha compare's threshold */
+/* LAMBO_ALPHACUT=0: every compare cuts at 0x55 (A/B). */
+static void gfx_set_alpha_cut(void) {
+    static int on SAVESTATE_EXCLUDE = -1, cur SAVESTATE_EXCLUDE = -1;
+    extern void gfx_soft_set_alpha_cut(int threshold);
+    if (on < 0) { const char *e = getenv("LAMBO_ALPHACUT"); on = !(e && e[0] == '0'); }
+    const int cut = !on ? 0 : alpha_cut_threshold((rdp.other_mode_l & (3U << G_MDSFT_ALPHACOMPARE)) == G_AC_THRESHOLD,
+                                                  (rdp.other_mode_l & CVG_X_ALPHA) == CVG_X_ALPHA, gfx_blend_alpha);
+    if (cut != cur) { gfx_flush(); gfx_soft_set_alpha_cut(cut); cur = cut; }
+}
+
 static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
     gfx_prof_rebuilds++;
     {
@@ -3231,6 +3243,7 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
     if (use_alpha) cc_id |= SHADER_OPT_ALPHA;
     if (use_fog) cc_id |= SHADER_OPT_FOG;
     if (texture_edge) cc_id |= SHADER_OPT_TEXTURE_EDGE;
+    gfx_set_alpha_cut();
     if (use_noise) cc_id |= SHADER_OPT_NOISE;
     if (!use_alpha) {
         cc_id &= ~0xfff000;
@@ -4237,6 +4250,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
     if (use_alpha) cc_id |= SHADER_OPT_ALPHA;
     if (use_fog) cc_id |= SHADER_OPT_FOG;
     if (texture_edge) cc_id |= SHADER_OPT_TEXTURE_EDGE;
+    gfx_set_alpha_cut();
     if (use_noise) cc_id |= SHADER_OPT_NOISE;
 
     if (!use_alpha) {
@@ -5814,6 +5828,9 @@ static void gfx_run_dl(Gfx* cmd) {
                     tri_state.valid = false;
                 }
                 gfx_dp_set_prim_color(C1(24, 8), C1(16, 8), C1(8, 8), C1(0, 8));
+                break;
+            case G_SETBLENDCOLOR:
+                gfx_blend_alpha = (uint8_t) C1(0, 8);
                 break;
             case G_SETFOGCOLOR:
                 gfx_dp_set_fog_color(C1(24, 8), C1(16, 8), C1(8, 8), C1(0, 8));

@@ -34,6 +34,7 @@ extern void port_log(const char *fmt, ...);
 #include "gfx_pc.h"
 #include "vi_gamma.h"
 #include "tex_pad.h"
+#include "alpha_cut.h"
 #include "gfx_cc.h"
 #include "gfx_rendering_api.h"
 
@@ -832,12 +833,13 @@ static bool sUiMode;       /* HUD/menu triangles (game UI tags): never bilinear;
  * images on 3D models (GoldenEye's legal page and folder screens), where the world's mipmaps
  * thicken thin strokes and the magnified-only bilinear breaks them into dots. */
 static bool sN64Filter, sTexLod;
+static int sAlphaCut SAVESTATE_EXCLUDE; /* the draw's alpha-compare threshold, 0 when it sets none (alpha_cut.h) */
 static int sMaxLevel; /* gSPTexture's level (mip levels - 1) of a G_TL_LOD draw, 0 otherwise (gfx_scegu_set_lod_level) */
 typedef struct { /* every render-state global raster_tri reads (the rest are fixed knobs); raster_tri
                   * and what it calls read them through tlRs only, so that two threads can draw with different states */
     bool depth_test, depth_mask, zdecal, use_alpha, tex_add, tex_lerp, force_in, ui_mode, n64_filter, tex_lod, own;
     int vpx, vpy, vpw, vph, scx0, scy0, scx1, scy1, lerp_r, lerp_g, lerp_b;
-    int bilinear, magbilin, max_level;
+    int bilinear, magbilin, max_level, alpha_cut;
     float gate_scale, mip_scale;
     struct ShaderProgram *shader;
     /* the draw's texture and target, and raster_tri's per-row hook (DEF_OP_*, the deferred batch's id): rs_now */
@@ -3590,7 +3592,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
 static int raster_tri(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *v2, bool use_z) {
     RastState *const rs = tlRs;
     if (!rs->use_alpha || !rs->shader || !rs->shader->cc.opt_texture_edge) return raster_tri_body(v0, v1, v2, use_z);
-    if (!sCvgAlpha) return raster_tri_body(v0, v1, v2, use_z);
+    if (!sCvgAlpha || rs->alpha_cut) return raster_tri_body(v0, v1, v2, use_z);
     /* raster_tri_body's a_tex: the texture supplies the alpha only when a valid texture is bound */
     const SoftTex *tex = (rs->shader->cc.used_textures[0] || rs->shader->cc.used_textures[1])
                              ? rs->tex : NULL;
@@ -3980,7 +3982,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
 #endif
     sDbgBilin = use_bilin;
     const bool cvg_nb = sCvgMixed; /* LAMBO_CVGALPHA's mixed triangle: cut at 32, never blended (see raster_tri) */
-    const int amin = cvg_nb ? 32 : tex_edge ? 0x55 : 8; /* alpha reject: texture-edge or near-zero (only under sUseAlpha) */
+    const int amin = cvg_nb ? 32 : alpha_cut_min(tex_edge, rs->alpha_cut); /* alpha reject: texture-edge or near-zero (only under sUseAlpha) */
     const bool rgb_tex = tex && rs->shader && rs->shader->rgb_tex, rgb_in = !rs->shader || rs->shader->rgb_in || rs->force_in;
     const bool a_tex = tex && rs->shader && rs->shader->a_tex, a_in = !rs->shader || rs->shader->a_in || rs->force_in;
     const bool rgb_texa = rs->shader && rs->shader->rgb_texa;
@@ -4808,7 +4810,7 @@ static void rs_save(RastState *r) {
     r->scx0 = sScX0; r->scy0 = sScY0; r->scx1 = sScX1; r->scy1 = sScY1;
     r->lerp_r = sLerpR; r->lerp_g = sLerpG; r->lerp_b = sLerpB;
     r->bilinear = gfx_soft_bilinear; r->magbilin = gfx_soft_magbilin;
-    r->gate_scale = sGateScale; r->mip_scale = sMipScale; r->shader = sCurShader;
+    r->gate_scale = sGateScale; r->mip_scale = sMipScale; r->shader = sCurShader; r->alpha_cut = sAlphaCut;
 }
 static void rs_load(const RastState *r) {
     sDepthTest = r->depth_test; sDepthMask = r->depth_mask; sZDecal = r->zdecal; sUseAlpha = r->use_alpha;
@@ -4818,7 +4820,7 @@ static void rs_load(const RastState *r) {
     sScX0 = r->scx0; sScY0 = r->scy0; sScX1 = r->scx1; sScY1 = r->scy1;
     sLerpR = r->lerp_r; sLerpG = r->lerp_g; sLerpB = r->lerp_b;
     gfx_soft_bilinear = r->bilinear; gfx_soft_magbilin = r->magbilin;
-    sGateScale = r->gate_scale; sMipScale = r->mip_scale; sCurShader = r->shader;
+    sGateScale = r->gate_scale; sMipScale = r->mip_scale; sCurShader = r->shader; sAlphaCut = r->alpha_cut;
 }
 /* the globals' state as the state this thread draws with */
 static void rs_now(void) {
@@ -5577,7 +5579,7 @@ void gfx_scegu_draw_triangles_2d(float buf_vbo[], size_t buf_vbo_len, size_t num
          * texel is the final colour (no combiner input, or a white opaque
          * prim, which is what nearly every HUD sprite and menu tile uses). */
         const bool use_alpha = sUseAlpha;
-        const int amin = use_alpha ? ((sCurShader && sCurShader->cc.opt_texture_edge) ? 0x55 : 8) : 0;
+        const int amin = use_alpha ? alpha_cut_min(sCurShader && sCurShader->cc.opt_texture_edge, sAlphaCut) : 0;
         if (!tex && (!use_alpha || ca >= 255) && cx0 == 0 && cy0 == 0 && cx1 == sW && cy1 == sH && sFB == sNatFB) {
             /* covers the whole target: deferred (see sNatFill) */
             sNatStale = true;
@@ -6246,6 +6248,7 @@ static void gfx_soft_finish_render(void) { PEND_FLUSH(); }
 void gfx_scegu_set_texfunc_add(bool on) { PEND_FLUSH(); sTexAdd = on; }
 void gfx_scegu_reset_texfunc_add(void) { PEND_FLUSH(); sTexAdd = false; }
 void gfx_scegu_set_force_in(bool on) { PEND_FLUSH(); sForceIn = on; }
+void gfx_soft_set_alpha_cut(int threshold) { if (threshold != sAlphaCut) PEND_FLUSH(); sAlphaCut = threshold; }
 void gfx_scegu_set_n64_filter(bool on, bool tex_lod) { PEND_FLUSH(); sN64Filter = on; sTexLod = tex_lod; }
 void gfx_scegu_set_lod_level(int max_level) { if (max_level != sMaxLevel) PEND_FLUSH(); sMaxLevel = max_level; }
 void gfx_scegu_set_ui_mode(bool on) { PEND_FLUSH();
