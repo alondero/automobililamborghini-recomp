@@ -199,6 +199,7 @@ PC build, set them in the environment.
 | `LAMBO_FQREFUSE=<n>` | Keep every n-th draw out of the frame queue (test of mixed drawing paths) |
 | `LAMBO_THREADS=1` | Turn off the second drawing thread. The present thread still runs |
 | `LAMBO_AUDIO=0` | Disable audio output |
+| `LAMBO_ALPHACUT=0` | Ignore the game's own alpha-compare threshold (A/B test) |
 | `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
 | `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |
 | `LAMBO_FRAMELOG`, `LAMBO_LOGVERBOSE` | Log per-frame and verbose runtime details |
