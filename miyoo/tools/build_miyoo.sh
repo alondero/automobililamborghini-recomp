@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # miyoo/tools/build_miyoo.sh <build tree> [zip]: the Miyoo zip from the tree miyoo/tools/setup.sh made.
-#   ZIP default: AutomobiliLamborghini-miyoo.zip in miyoo/. HH_RELEASE=<name> (default the Makefile's), JOBS=<n>.
+#   ZIP default: AutomobiliLamborghini-miyoo.zip in miyoo/. HH_RELEASE=<name> (default CMakeLists.txt's version), JOBS=<n>.
 # Gates (all fatal) on the files that ship:
 #   V. the executable carries this commit and the release name;
 #   2. leak scan (tools/leak_scan.py): every 32-byte block of the ROM and of every raw-deflate stream in it inflated, in
@@ -16,7 +16,8 @@ rm -f "$OUT"
 TC="${MIYOO_TOOLCHAIN:-/opt/miyoomini-toolchain}/usr/bin/arm-linux-gnueabihf-"
 GAME="$HERE/pack/game.json"
 VER=${HH_VERSION:-$(git -C "$HERE" rev-parse --short HEAD)}
-REL=${HH_RELEASE:-$(sed -n 's/^HH_RELEASE ?= *//p' "$HERE/hh/Makefile.handheld")}
+REL=${HH_RELEASE:-$(sed -n 's/^project(lamborghini_modern VERSION \([0-9.]*\).*/\1/p' "$HERE/../CMakeLists.txt")}
+[ -n "$REL" ] || { echo "FAIL: no version in CMakeLists.txt"; exit 1; }
 echo "build $REL ($VER)"
 make -C "$TREE" -f "$HERE/hh/Makefile.handheld" GEN=gen PLAT=miyoo BUILD_DIR=build/miyoo HH_VERSION="$VER" HH_RELEASE="$REL" \
   -j"${JOBS:-$(nproc)}" | tail -1
