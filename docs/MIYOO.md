@@ -75,14 +75,14 @@ Controller Pak answers, the private video-interface state the game keeps, and
 the audio player registration.
 
 The runtime in `miyoo/` comes from
-[miyoo64](https://github.com/mr-finster/miyoo64) (MIT, commit `fe82033`), from
-its Dr. Mario 64 port. Its licence is `miyoo/LICENSE.miyoo64`. Changes made
+[miyoo64](https://github.com/mr-finster/miyoo64) (MIT, release 1.7.0, commit
+`459dc642`), from its Dr. Mario 64 port. Its licence is `miyoo/LICENSE.miyoo64`. Changes made
 here are under this repository's licence. The zip carries both, and N64Recomp's,
 in `App/AutomobiliLamborghini/licenses`.
 
 ## Performance work
 
-The game runs its logic 30 times a second, so one frame has 33.3 ms. Three
+The game runs its logic 30 times a second, so one frame has 33.3 ms. These
 changes cut the work per frame. None of them changes the picture or the game.
 
 - **Registers.** `scripts/opt_miyoo_recomp.py` runs after N64Recomp. It works
@@ -97,6 +97,9 @@ changes cut the work per frame. None of them changes the picture or the game.
 - **Span loops.** The game uses clamped textures with sizes such as 31x32.
   They get a copy padded to a power of two, so the fast loops can draw them.
   Draws without a depth test use the fast loops too.
+- **Row functions.** From miyoo64 1.7.0. Common kinds of triangle and 2D row
+  have a function of their own, which draws four pixels at a time and skips rows
+  hidden behind nearer ones. They draw the same pixels.
 - **Gamma correction.** On a 640x480 screen the present thread corrects the
   picture while it doubles it. On a larger panel, or with `LAMBO_PRESCOPY=1`
   or `LAMBO_FILL=1`, the game thread still does it.
@@ -199,6 +202,8 @@ PC build, set them in the environment.
 | `LAMBO_FQREFUSE=<n>` | Keep every n-th draw out of the frame queue (test of mixed drawing paths) |
 | `LAMBO_THREADS=1` | Turn off the second drawing thread. The present thread still runs |
 | `LAMBO_AUDIO=0` | Disable audio output |
+| `LAMBO_PANEL=0` | Show each picture as soon as it is drawn. By default it waits for its own refresh of the screen, which keeps the steps even |
+| `LAMBO_QROW=0`, `LAMBO_ROWFAST=0`, `LAMBO_ROWQ=0`, `LAMBO_ROWZ=0`, `LAMBO_ROW2D=0`, `LAMBO_WHITESPAN=0` | Turn off one kind of fast row (A/B test) |
 | `LAMBO_ALPHACUT=0` | Ignore the game's own alpha-compare threshold (A/B test) |
 | `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
 | `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |
