@@ -8,6 +8,7 @@
 #include "lambo_native_options.h"
 #include "lambo_mods.h"
 #include "lambo_startup.h"
+#include "lambo_touch_steering.h"
 #include "lambo_reset.h"
 #include "lambo_wdc_setup.h"
 #include "lambo_achievements_ui.h"
@@ -367,5 +368,10 @@ void save_frontend_preferences() {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_io_github_alondero_lamborghinirecomp_NativeMenu_nativeIsOpen(JNIEnv*, jclass) {
     return lambo::ui::captures_input() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_alondero_lamborghinirecomp_NativeSteering_nativeSet(JNIEnv*, jclass, jfloat amount) {
+    lambo::touch::steering.store(amount, std::memory_order_release);
 }
 #endif

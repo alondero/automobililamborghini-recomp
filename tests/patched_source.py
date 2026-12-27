@@ -1,5 +1,7 @@
 """Replay the port's patched dependency sources for ROM-free host fixtures."""
+import io
 import subprocess
+import tarfile
 from pathlib import Path
 from tools.apply_patches import load_series
 
@@ -49,6 +51,22 @@ def patched_file(submodule, path, tree):
                 raise RuntimeError(f"Patch replay exited {result.returncode}: {subprocess.list2cmdline(command)}\n"
                                    f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
     return target.read_text(encoding="utf-8")
+
+
+def patched_rt64_shaders(tree):
+    """Write RT64's shader sources, with the port's series applied, to tree/src."""
+    rt64 = ROOT / "lib/rt64"
+    folders = ("src/shaders", "src/shared")
+    archive = subprocess.run(["git", "archive", "--format=tar", "HEAD", *folders],
+                             cwd=rt64, check=True, capture_output=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as files:
+        files.extractall(tree, filter="data")
+    includes = [f"--include={folder}/*" for folder in folders]
+    for entry in load_series(ROOT):
+        text = entry.patch.read_text(encoding="utf-8")
+        if entry.directory == "lib/rt64" and any(f"+++ b/{folder}/" in text for folder in folders):
+            subprocess.run(["git", "apply", *includes, str(entry.patch)], cwd=tree, check=True, capture_output=True)
+    return Path(tree) / "src"
 
 
 def patched_plume_vulkan(tree):

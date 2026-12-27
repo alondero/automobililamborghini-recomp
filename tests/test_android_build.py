@@ -1,6 +1,8 @@
 """Android packaging regression: the APK asset tree the launcher expects."""
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -47,6 +49,25 @@ class AssetLayoutTests(unittest.TestCase):
         self.assertTrue((self.assets / "lamborghini.syms.toml").is_file())
         self.assertTrue((self.assets / "LICENSE").is_file())
         self.assertTrue((self.assets / "licenses" / "SDL.txt").is_file())
+
+
+class AbiTests(unittest.TestCase):
+    def test_only_the_arm64_app_carries_the_driver_loader_hooks(self):
+        names = {abi: {path.name for path in android.abi_libraries(Path("native"), abi)}
+                 for abi in android.ABI_TRIPLES}
+        self.assertEqual(names["arm64-v8a"] - names["x86_64"], {"libmain_hook.so", "libhook_impl.so"})
+        self.assertLessEqual(names["x86_64"], names["arm64-v8a"])
+
+    def test_each_abi_builds_in_its_own_directory(self):
+        self.assertEqual(android.native_directory("arm64-v8a").name, "native")
+        self.assertEqual(android.native_directory("x86_64").name, "native-x86_64")
+
+    def test_a_release_cannot_be_an_emulator_build(self):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/build_android.py"), "--release", "--abi", "x86_64", "--sdk", "unused"],
+            capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Releases are ARM64 only", result.stderr)
 
 
 if __name__ == "__main__":

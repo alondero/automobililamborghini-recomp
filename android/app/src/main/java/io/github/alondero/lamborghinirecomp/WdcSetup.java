@@ -1,7 +1,6 @@
 package io.github.alondero.lamborghinirecomp;
 
 import android.app.AlertDialog;
-import android.content.Intent;
 import android.net.Uri;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -93,8 +92,7 @@ final class WdcSetup {
             .setNegativeButton("Cancel", null)
             .setPositiveButton(state == ENABLED ? "Disable" : prepared ? "Enable" : "Choose ROM", (dialog, which) -> {
                 if (prepared) changeEnabled(state == DISABLED);
-                else activity.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PickerResults.WDC_ROM);
+                else activity.openFile(PickerResults.WDC_ROM);
             })
             .show();
     }

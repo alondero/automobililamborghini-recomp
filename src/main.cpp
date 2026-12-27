@@ -51,6 +51,7 @@
 #endif
 #if defined(__ANDROID__)
 #include <sys/system_properties.h>
+#include "lambo_log_redirect.h"
 #endif
 #include "lambo_rt64.h"
 #include "lambo_achievements.h"
@@ -71,9 +72,11 @@
 #include "lambo_input_gate.h"
 #include "lambo_analog_throttle.h"
 #include "lambo_analog_brake.h"
+#include "lambo_driving_assists.h"
 #include "lambo_harness_report.h"
 #include "lambo_replay_runtime.h"
 #include "lambo_startup.h"
+#include "lambo_touch_steering.h"
 #include "lambo_track_patch.h"
 #include "lambo_wdc_track.h"
 #include "ui/lambo_ui.h"
@@ -737,6 +740,7 @@ static void input_sample() {
         recompinput::set_right_analog_suppressed(lambo::ui::sample_frontend_camera(player));
         if (connected) recompinput::profiles::get_n64_input(player, &buttons, &x, &y);
         recompinput::set_right_analog_suppressed(false);
+        if (player == 0) x = lambo::touch::steer(x, lambo::touch::steering.load(std::memory_order_acquire), lambo::driving::racing());
         const int8_t stick_x = int8_t(std::clamp(x, -1.0f, 1.0f) * N64_STICK_MAX);
         const int8_t stick_y = int8_t(std::clamp(y, -1.0f, 1.0f) * N64_STICK_MAX);
         const uint32_t packed = uint32_t(buttons) | (uint32_t(uint8_t(stick_x)) << 16) | (uint32_t(uint8_t(stick_y)) << 24);
@@ -1473,9 +1477,8 @@ int main(int argc, char** argv) {
     }
     // Android does not forward native stdout/stderr to logcat. Preserve RT64
     // and driver diagnostics alongside the application's structured logs.
-    FILE* native_log = std::freopen("native.log", "w", stdout);
-    FILE* native_errors = std::freopen("native-errors.log", "w", stderr);
-    if (native_log == nullptr || native_errors == nullptr) {
+    if (!lambo::log::redirect(STDOUT_FILENO, "native.log") ||
+        !lambo::log::redirect(STDERR_FILENO, "native-errors.log")) {
         std::fprintf(stderr, "[android] cannot open native log files\n");
         return 2;
     }

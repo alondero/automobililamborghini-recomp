@@ -16,11 +16,13 @@ On first start the launcher shows one main button, **Import ROM**. After the
 ROM is accepted that button becomes **Play**. **Import ROM again**, under
 **If something goes wrong**, replaces the stored ROM. Optional setup is listed
 below the main button, or beside it on a wide screen.
-Status: **Unverified** on a device. The launcher has not been built into an
-APK since this layout was added, so its theme and logo resources, its handling
-of system bars, and its appearance are untested. A host test checks only that
-each file picker result reaches its action
-(`tests/test_android_launcher_results.py`).
+Importing needs Android's own file picker, part of the Files app. If that is
+missing or turned off, the launcher says so.
+
+Status: on 2026-12-27 the portrait layout, its logo and its text were checked
+on an Android 16 emulator at 720x1600. The wide layout and real phones are
+**unverified**. A host test checks that each file picker result reaches its
+action (`tests/test_android_launcher_results.py`).
 
 Importing stays on the launcher. Choose **Play** when you are ready.
 
@@ -64,6 +66,10 @@ interaction remain unverified.
 Touch controls provide a steering stick, A and B, a small C pad for the camera, Start, and Menu (the port settings, top right). Z is not shown. It is a second accelerator button in the game, so A covers it. SDL gamepads and
 keyboards use the desktop control mappings. Importing a ROM does not replace
 your saves.
+
+The stick steers gradually during a race: push it further to turn more. Full
+lock is at 90% of its travel. In menus it works like the arrow keys. A new
+direction still needs a push past the dead zone.
 
 The touch controls hide while a Bluetooth or USB gamepad is connected. The game
 reads the keyboard and the gamepad at the same time, so both pads would drive
@@ -963,6 +969,42 @@ the budget; a frame-time-driven limit is
 ```sh
 python -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_patch_composability -v
 ```
+
+## Renderer checks for mobile GPUs
+
+Mobile drivers often lack features that desktop drivers have, and some follow
+the Vulkan rules more literally. Patches 0082 to 0084 handle three cases:
+
+- No dual-source blending. Text and other translucent art was drawn as solid
+  blocks.
+- Storage images declared with the wrong format. Every texture was scrambled.
+- Texel buffers limited to 65536 elements, less than one 320x240 frame.
+
+A player reported "very buggy" graphics on a Xiaomi 2412DPC0AG with a MediaTek
+MT6899 and Android 16. **The cause on that phone is not confirmed.** The first
+two faults were reproduced on an Android 16 emulator, whose SwiftShader driver
+has these limits. No Mali GPU has been tested with the fix.
+
+To test without a phone, build for the emulator. This APK is for testing only;
+releases stay ARM64:
+
+```sh
+python3 scripts/build_android.py --abi x86_64
+```
+
+A desktop Linux build can use the same driver, which is much faster than the
+emulator. SwiftShader needs `VK_EXT_descriptor_indexing` hidden because it
+crashes on variable-size descriptor sets:
+
+```sh
+VK_DRIVER_FILES="$ANDROID_HOME/emulator/lib64/vulkan/vk_swiftshader_icd.json" \
+SDL_VIDEODRIVER=x11 SDL_X11_XCB_LIBRARY=libX11-xcb.so.1 \
+PLUME_VULKAN_HIDE=VK_EXT_descriptor_indexing \
+LAMBO_WARP=1:1:0:1 ./build/lamborghini_modern
+```
+
+`PLUME_VULKAN_HIDE` also works with other drivers. For example, `dualSrcBlend`
+selects the single-source shaders on a desktop GPU.
 
 ## Build locally
 
