@@ -499,6 +499,33 @@ static int do_load_file(const char *path, int slot) {
     return ok;
 }
 
+/* fread into the program's memory, leaving out the C library's stdin/stdout/stderr pointers where the link put copies of
+ * them inside a range (glibc's R_ARM_COPY: at the start of .bss). The other threads log while a state is read, and for the time from the fread to the end of the load the pointer was the process's that
+ * wrote the state: Mario Party 3 crashed there (vfprintf, 2026-12-22). The bytes are read past, never written. */
+static size_t ss_fread(char *dst, size_t len, FILE *f) {
+    size_t got = 0;
+#ifdef __GLIBC__
+    while (got < len) {
+        char *at = dst + got, *const end = dst + len, *hole = NULL;
+        char *const h[3] = { (char *) &stdin, (char *) &stdout, (char *) &stderr };
+        for (int i = 0; i < 3; i++) if (h[i] >= at && h[i] < end && (!hole || h[i] < hole)) hole = h[i];
+        const size_t run = (size_t) ((hole ? hole : end) - at);
+        if (run && fread(at, 1, run, f) != run) return got;
+        got += run;
+        if (hole) {
+            char skip[sizeof(FILE *)];
+            size_t n = (size_t) (end - hole);
+            if (n > sizeof(skip)) n = sizeof(skip);
+            if (fread(skip, 1, n, f) != n) return got;
+            got += n;
+        }
+    }
+    return got;
+#else
+    return fread(dst, 1, len, f);
+#endif
+}
+
 /* 1 = loaded. 0 = nothing changed (no file, another build, a read error before
  * any game memory was touched) or a short read (game memory is then partly
  * restored; only a card failing mid-read gets there). */
@@ -544,7 +571,7 @@ static int do_load_file_locked(const char *path, int slot) {
             sparse = (h.nranges & SS_SPARSE_FLAG) != 0;
         fseek(f, pos, SEEK_SET);
         for (int i = 0; i < n; i++) {
-            if (!sparse) { if (r[i].size) got += fread(r[i].base, 1, r[i].size, f); continue; }
+            if (!sparse) { if (r[i].size) got += ss_fread(r[i].base, r[i].size, f); continue; }
             const size_t np = ss_pages(r[i].size), nb = (np + 7) / 8;
             unsigned char bm[2048];
             if (nb > sizeof(bm) || fread(bm, 1, nb, f) != nb) break;
@@ -552,7 +579,7 @@ static int do_load_file_locked(const char *path, int slot) {
                 const int present = (bm[p >> 3] >> (p & 7)) & 1;
                 size_t q = p, len = 0;
                 while (q < np && (int) ((bm[q >> 3] >> (q & 7)) & 1) == present) len += ss_page_len(&r[i], q++);
-                if (present) got += fread(r[i].base + p * SS_PAGE, 1, len, f);
+                if (present) got += ss_fread(r[i].base + p * SS_PAGE, len, f);
                 else {
                     /* k1.7 proposal (the DKR port 2da5231): only a page that isn't zero already is written. A page
                      * this process never touched (the N64 DRAM's free heap, unused thread stacks, on a resume at
