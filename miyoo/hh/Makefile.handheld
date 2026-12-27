@@ -10,7 +10,7 @@
 
 PLAT    ?= miyoo
 GEN     ?= gen
-HH_RELEASE ?= 0.1.0
+HH_RELEASE ?= dev
 HH      := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 HH_VERSION ?= $(shell git -C $(HH) rev-parse --short HEAD 2>/dev/null || echo dev)
 .DEFAULT_GOAL := all

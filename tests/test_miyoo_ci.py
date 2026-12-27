@@ -1,6 +1,8 @@
 """The release workflow builds, gates, smoke-tests and publishes the Miyoo package."""
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 import unittest
 
@@ -69,6 +71,17 @@ class MiyooReleaseJobTests(unittest.TestCase):
         self.assertIn("set -euo pipefail", build_script)
         for gate in ("gate V:", "gate 2:", "gate M:", "gate 3:"):
             self.assertIn(gate, build_script)
+
+    def test_the_miyoo_program_carries_the_project_version(self):
+        script = (ROOT / "miyoo/tools/build_miyoo.sh").read_text(encoding="utf-8")
+        line = next(line for line in script.splitlines() if line.startswith("REL="))
+        version = re.search(r"project\(lamborghini_modern VERSION ([0-9.]+)", (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")).group(1)
+        environment = {name: value for name, value in os.environ.items() if name != "HH_RELEASE"}
+        shown = subprocess.run(
+            ["bash", "-s"], input=f'HERE=miyoo\n{line}\nprintf %s "$REL"\n'.encode(),
+            cwd=ROOT, env=environment, check=True, capture_output=True, timeout=30,
+        ).stdout.decode()
+        self.assertEqual(shown, version)
 
     def test_arm_build_runs_every_way_of_drawing_before_the_upload(self):
         command = 'miyoo/tools/smoke_arm.sh "${{ runner.temp }}/miyoo-build"'
