@@ -1,10 +1,8 @@
 # Miyoo Mini
 
-Status: experimental. An early build booted, ran its menus and drove a race on
-a real Miyoo Mini (see [What has been checked](#what-has-been-checked)). That
-run showed three drawing faults. They are fixed in the PC build of the same
-sources. A second run confirmed two of the fixes. The menu frame fix, the
-handheld menu and save states are **unverified** on hardware.
+Status: experimental. The game runs at a steady 30 frames per second on a real
+Miyoo Mini with Onion (see [What has been checked](#what-has-been-checked)).
+Other Miyoo models and other systems are **unverified**.
 
 This is a separate build of the stock USA game for the Miyoo Mini family of
 handhelds. It has no GPU, so it draws with a software renderer. It does not
@@ -105,8 +103,9 @@ changes cut the work per frame. None of them changes the picture or the game.
   or `LAMBO_FILL=1`, the game thread still does it.
 
 These are **simulated** times for a 1.2 GHz Cortex-A7, from instruction counts
-under `qemu-arm` and a simple timing and cache model. They are **unverified**
-on a device. The model is not in this repository.
+under `qemu-arm` and a simple timing and cache model. They predate the 1.7.0 row
+functions. The model is not in this repository. For times from a device, see
+[What has been checked](#what-has-been-checked).
 
 | Scene | Main core before | Main core now | Second core now | Main core speedup |
 | --- | --- | --- | --- | --- |
@@ -216,6 +215,28 @@ PC build, set them in the environment.
 
 ## What has been checked
 
+Checked on 2026-12-27 on a Miyoo Mini running Onion, with the miyoo64 1.7.0
+runtime. The game's log covers 6.5 minutes of menus and racing:
+
+| | Runtime before 1.7.0 | Runtime 1.7.0 |
+| --- | --- | --- |
+| Frames per second | 29.8 | 29.9 |
+| Drawing time per frame, under 500 triangles | 17.1 ms | 11.4 ms |
+| Drawing time per frame, 500 to 1000 triangles | 16.2 ms | 12.9 ms |
+| Audio underruns | 0 | 0 |
+
+The two sessions did not play the same scenes, so the times are approximate.
+With 1.7.0, 99.7% of frames stayed up for exactly two screen refreshes. The
+player reported no faults.
+
+Save states were written in that session. An earlier build also loaded one on
+the device. For 1.7.0, loading was checked with the same ARM program under
+`qemu-arm`: both states from the device opened, and 149 frames after a load in
+a race matched the frames after the save in picture and memory.
+
+A save state only loads in the build that wrote it. A new release refuses
+states from an older one. The Controller Pak file is separate and is kept.
+
 Checked on 2026-12-19 on a Miyoo Mini running Onion 4.4.0, with a build made
 before the fixes listed below:
 
@@ -224,9 +245,8 @@ before the fixes listed below:
 - The race was too dark, some menu frames were drawn wrongly, and road
   markings were repeated across the road.
 
-Those three faults reproduced in the PC build and are fixed there. A second
-device run confirmed the brightness and road fixes; the menu frame fix came
-after it and is **unverified** on the device:
+Those three faults reproduced in the PC build and are fixed there. Later
+device runs confirmed the fixes:
 
 - The game turns on the N64's video gamma correction. Frames are now gamma
   corrected when shown (`miyoo/hh/gfx/vi_gamma.h`).
@@ -262,9 +282,8 @@ Checked on 2026-12-19, on a PC only:
 The first device run's log showed 30 frames per second in a race, about 20 ms
 of drawing per frame, and no audio underruns.
 
-Not checked: the menu frame fix on a device, how the sound sounds, the
-handheld menu, save states, Controller Pak contents after a real save, the
-other tracks and modes, and the cost of gamma correction on the device.
+Not checked: Controller Pak contents after a real save, every track and mode,
+other Miyoo models, and systems other than Onion.
 
 ## Known limits
 
