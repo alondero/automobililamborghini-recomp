@@ -43,7 +43,15 @@ else()
 endif()
 set(PLUME_SDL_VULKAN_ENABLED ON CACHE BOOL "" FORCE)
 add_link_options("-Wl,-z,max-page-size=16384")
-add_subdirectory("${LAMBO_ANDROID_DEPS}/adrenotools" "${CMAKE_BINARY_DIR}/adrenotools")
 add_library(lambo_vulkan SHARED "${CMAKE_SOURCE_DIR}/src/android/lambo_vulkan_loader.cpp")
-target_link_libraries(lambo_vulkan PRIVATE adrenotools log dl)
-add_dependencies(lambo_vulkan main_hook hook_impl)
+target_link_libraries(lambo_vulkan PRIVATE log dl)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    add_subdirectory("${LAMBO_ANDROID_DEPS}/adrenotools" "${CMAKE_BINARY_DIR}/adrenotools")
+    target_link_libraries(lambo_vulkan PRIVATE adrenotools)
+    add_dependencies(lambo_vulkan main_hook hook_impl)
+else()
+    # AdrenoTools is ARM64 only. The x86_64 build is for the Android Emulator
+    # and always uses the system driver; its loader needs only Vulkan headers.
+    target_include_directories(lambo_vulkan PRIVATE
+        "${CMAKE_SOURCE_DIR}/lib/rt64/src/contrib/plume/contrib/Vulkan-Headers/include")
+endif()
