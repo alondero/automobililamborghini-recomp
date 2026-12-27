@@ -3159,11 +3159,15 @@ static uint8_t gfx_blend_alpha; /* G_SETBLENDCOLOR's alpha: the alpha compare's 
 /* LAMBO_ALPHACUT=0: every compare cuts at 0x55 (A/B). */
 static void gfx_set_alpha_cut(void) {
     static int on SAVESTATE_EXCLUDE = -1, cur SAVESTATE_EXCLUDE = -1;
-    extern void gfx_soft_set_alpha_cut(int threshold);
+    static int cur_cvg SAVESTATE_EXCLUDE = -1;
+    extern void gfx_soft_set_alpha_cut(int threshold), gfx_soft_set_cvg_x_alpha(bool on);
     if (on < 0) { const char *e = getenv("LAMBO_ALPHACUT"); on = !(e && e[0] == '0'); }
-    const int cut = !on ? 0 : alpha_cut_threshold((rdp.other_mode_l & (3U << G_MDSFT_ALPHACOMPARE)) == G_AC_THRESHOLD,
-                                                  (rdp.other_mode_l & CVG_X_ALPHA) == CVG_X_ALPHA, gfx_blend_alpha);
+    const int cvg = (rdp.other_mode_l & CVG_X_ALPHA) == CVG_X_ALPHA;
+    const int cut = !on ? ALPHA_CUT_NONE
+                        : alpha_cut_threshold((rdp.other_mode_l & (3U << G_MDSFT_ALPHACOMPARE)) == G_AC_THRESHOLD,
+                                              (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_COPY, gfx_blend_alpha);
     if (cut != cur) { gfx_flush(); gfx_soft_set_alpha_cut(cut); cur = cut; }
+    if (cvg != cur_cvg) { gfx_flush(); gfx_soft_set_cvg_x_alpha(cvg); cur_cvg = cvg; }
 }
 
 static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
@@ -5903,7 +5907,10 @@ static void gfx_run_dl(Gfx* cmd) {
                 gfx_dp_set_prim_color(C1(24, 8), C1(16, 8), C1(8, 8), C1(0, 8));
                 break;
             case G_SETBLENDCOLOR:
-                gfx_blend_alpha = (uint8_t) C1(0, 8);
+                if (gfx_blend_alpha != (uint8_t) C1(0, 8)) {
+                    gfx_blend_alpha = (uint8_t) C1(0, 8);
+                    tri_state.valid = false;
+                }
                 break;
             case G_SETFOGCOLOR:
                 gfx_dp_set_fog_color(C1(24, 8), C1(16, 8), C1(8, 8), C1(0, 8));
