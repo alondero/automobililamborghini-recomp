@@ -116,6 +116,9 @@ class SingleSourceBlendTests(unittest.TestCase):
             tree = Path(directory)
             source = patched_file(RT64, "src/render/rt64_raster_shader.cpp", tree)
             patched_file(PLUME, "plume_render_interface_types.h", tree)
+            # The header names X11's window types on Linux; CI has no X11 headers.
+            (tree / "X11").mkdir()
+            (tree / "X11/Xlib.h").write_text("typedef struct _XDisplay Display;\ntypedef unsigned long Window;\n")
             cpp = tree / "fixture.cpp"
             cpp.write_text(FIXTURE % method(source, "RasterShader::createPipeline("), encoding="utf-8")
             exe = tree / "fixture.exe"
