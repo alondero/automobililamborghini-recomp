@@ -53,6 +53,8 @@
 0078-rt64-hdr-output.patch
 0080-rt64-cpu-hot-paths.patch
 0081-rt64-gamma-free-surfaces.patch
+0083-rt64-single-source-blend.patch
+0084-rt64-exact-storage-formats.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows
@@ -73,6 +75,7 @@
 0064-plume-vulkan-scissor-offsets.patch
 0069-plume-vulkan-pipeline-failure.patch
 0077-plume-hdr-swap-chain.patch
+0082-plume-vulkan-mobile-capabilities.patch
 
 [lib/RecompFrontend]
 0017-recompfrontend-lamborghini-integration.patch
