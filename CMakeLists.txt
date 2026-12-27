@@ -597,6 +597,13 @@ if(BUILD_TESTING)
     target_include_directories(lambo_driving_assists_tests PRIVATE src)
     add_test(NAME lambo_input_driving_assists COMMAND lambo_driving_assists_tests)
 
+    if(NOT WIN32)
+        add_executable(lambo_log_redirect_tests tests/test_log_redirect.cpp)
+        target_include_directories(lambo_log_redirect_tests PRIVATE src)
+        target_link_libraries(lambo_log_redirect_tests PRIVATE Threads::Threads)
+        add_test(NAME lambo_log_redirect COMMAND lambo_log_redirect_tests)
+    endif()
+
     add_executable(lambo_main_loop_idle_tests tests/test_main_loop_idle.cpp src/lambo_main_loop_idle.cpp)
     target_include_directories(lambo_main_loop_idle_tests PRIVATE src
         ${N64MR}/ultramodern/include

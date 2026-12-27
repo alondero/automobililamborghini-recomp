@@ -14,8 +14,9 @@ import android.view.WindowInsets;
 /**
  * Draws the on-screen controls and feeds touches to {@link TouchControls}.
  *
- * The game sees keyboard keys (the default keyboard profile), so the stick is digital:
- * it holds the arrow keys while pushed past a dead zone. Layout, landscape:
+ * The game sees keyboard keys (the default keyboard profile): the stick holds the arrow keys
+ * while pushed past a dead zone. {@link NativeSteering} adds how far it is pushed sideways, so
+ * steering is gradual in a race. Layout, landscape:
  * stick bottom-left, A/B bottom-right, small C pad above them, Start bottom-centre,
  * and Menu top-right in an outline style because it is not a gamepad button.
  * Z is not shown: it is a second accelerator button in the game (docs/analog-throttle.md),
@@ -63,6 +64,7 @@ final class TouchOverlay extends View {
             new int[] {KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN},
             a, b, cUp, cDown, cLeft, cRight, start, menu);
+        controls.steerSink = NativeSteering::set;
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.DEFAULT_BOLD);
         stroke.setStyle(Paint.Style.STROKE);

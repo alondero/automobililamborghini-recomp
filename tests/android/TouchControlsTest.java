@@ -72,6 +72,27 @@ public final class TouchControlsTest {
         c.up(0);
         check(c.knobX == 0 && !log.get(log.size() - 1).startsWith("+"), "stick recentres");
 
+        // The sideways amount goes out before the key and is cleared after it, so the car
+        // never sees full lock while the thumb is only part of the way across.
+        c = make();
+        c.steerSink = amount -> log.add(String.format(java.util.Locale.ROOT, "s%.2f", amount));
+        c.down(0, 100, 400);
+        c.move(0, 100 + 30, 400);   // half travel
+        c.move(0, 100 - 60, 400);   // full left
+        c.up(0);
+        expect("gradual steering", "s0.50", "+" + RIGHT, "s-1.00", "+" + LEFT, "-" + RIGHT, "-" + LEFT, "s0.00");
+
+        // A push with no direction key sideways reports no steering, or a physical keyboard
+        // held at the same time would be limited by it.
+        c = make();
+        c.steerSink = amount -> log.add(String.format(java.util.Locale.ROOT, "s%.2f", amount));
+        c.down(0, 100, 400);
+        c.move(0, 100 + 30, 400);   // right
+        c.move(0, 100, 400 - 60);   // straight up
+        c.move(0, 100 + 10, 400 - 58); // up, slightly off
+        c.up(0);
+        expect("a vertical push does not steer", "s0.50", "+" + RIGHT, "-" + RIGHT, "s0.00", "+" + UP, "-" + UP);
+
         // Dead zone is radial: 30% of 60px = 18px.
         c = make();
         c.down(0, 100, 400);

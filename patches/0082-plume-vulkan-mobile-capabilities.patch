@@ -1,0 +1,155 @@
+diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
+index 8f1eb73..cd047ab 100644
+--- a/plume_d3d12.cpp
++++ b/plume_d3d12.cpp
+@@ -3979,6 +3979,9 @@ namespace plume {
+ #   endif
+         
+         // Fill capabilities.
++        capabilities.dualSourceBlend = true;
++        capabilities.depthClamp = true;
++        capabilities.rgba16UnormTargets = true;
+         capabilities.descriptorIndexing = true;
+         capabilities.scalarBlockLayout = true;
+         capabilities.bufferDeviceAddress = true;
+diff --git a/plume_metal.cpp b/plume_metal.cpp
+index e3273cc..8162143 100644
+--- a/plume_metal.cpp
++++ b/plume_metal.cpp
+@@ -3824,6 +3824,9 @@ namespace plume {
+         capabilities.resolveRegion = true;
+         capabilities.resolveModes = false;
+         capabilities.scalarBlockLayout = true;
++        capabilities.dualSourceBlend = true;
++        capabilities.depthClamp = true;
++        capabilities.rgba16UnormTargets = true;
+         capabilities.presentWait = true;
+         capabilities.preferHDR = mtl->recommendedMaxWorkingSetSize() > (512 * 1024 * 1024);
+         capabilities.dynamicDepthBias = true;
+diff --git a/plume_render_interface_types.h b/plume_render_interface_types.h
+index cdc986a..e4c7200 100644
+--- a/plume_render_interface_types.h
++++ b/plume_render_interface_types.h
+@@ -1809,6 +1809,15 @@ namespace plume {
+         // HDR.
+         bool preferHDR = false;
+ 
++        // Whether R16G16B16A16_UNORM can be rendered to with blending and written as a storage image.
++        bool rgba16UnormTargets = false;
++
++        // Blending. Some mobile GPUs, Arm Mali among them, have no second blend source.
++        bool dualSourceBlend = false;
++
++        // Rasterization.
++        bool depthClamp = false;
++
+         // Draw.
+         bool triangleFan = false;
+         bool dynamicDepthBias = false;
+diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
+index 42c03e2..b92a14a 100644
+--- a/plume_vulkan.cpp
++++ b/plume_vulkan.cpp
+@@ -103,6 +103,49 @@ namespace plume {
+ 
+     // Common functions.
+ 
++    // PLUME_VULKAN_HIDE is a comma-separated list of core feature and extension names to treat as missing. It
++    // reproduces a less capable driver, such as a mobile one, on a development machine.
++    static bool isHidden(const char *name) {
++        static const std::string hidden = []() {
++            const char *value = std::getenv("PLUME_VULKAN_HIDE");
++            return (value != nullptr) ? "," + std::string(value) + "," : std::string();
++        }();
++
++        return !hidden.empty() && (hidden.find("," + std::string(name) + ",") != std::string::npos);
++    }
++
++    static void hideDeviceExtensions(std::vector<VkExtensionProperties> &extensions) {
++        extensions.erase(std::remove_if(extensions.begin(), extensions.end(), [](const VkExtensionProperties &extension) {
++            return isHidden(extension.extensionName);
++        }), extensions.end());
++    }
++
++    static void hideDeviceFeatures(VkPhysicalDeviceFeatures &features) {
++        const std::pair<const char *, VkBool32 *> hideable[] = {
++            { "depthClamp", &features.depthClamp },
++            { "dualSrcBlend", &features.dualSrcBlend },
++            { "fillModeNonSolid", &features.fillModeNonSolid },
++            { "geometryShader", &features.geometryShader },
++            { "independentBlend", &features.independentBlend },
++            { "logicOp", &features.logicOp },
++            { "shaderClipDistance", &features.shaderClipDistance },
++            { "shaderFloat64", &features.shaderFloat64 },
++            { "shaderInt16", &features.shaderInt16 },
++            { "shaderInt64", &features.shaderInt64 },
++            { "shaderStorageImageExtendedFormats", &features.shaderStorageImageExtendedFormats },
++            { "shaderStorageImageMultisample", &features.shaderStorageImageMultisample },
++            { "shaderStorageImageReadWithoutFormat", &features.shaderStorageImageReadWithoutFormat },
++            { "shaderStorageImageWriteWithoutFormat", &features.shaderStorageImageWriteWithoutFormat },
++            { "textureCompressionBC", &features.textureCompressionBC },
++        };
++
++        for (const auto &[name, feature] : hideable) {
++            if (isHidden(name)) {
++                *feature = VK_FALSE;
++            }
++        }
++    }
++
+     static uint32_t roundUp(uint32_t value, uint32_t powerOf2Alignment) {
+         return (value + powerOf2Alignment - 1) & ~(powerOf2Alignment - 1);
+     }
+@@ -1659,7 +1702,7 @@ namespace plume {
+ 
+         VkPipelineRasterizationStateCreateInfo rasterization = {};
+         rasterization.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+-        rasterization.depthClampEnable = !desc.depthClipEnabled;
++        rasterization.depthClampEnable = !desc.depthClipEnabled && device->capabilities.depthClamp;
+         rasterization.rasterizerDiscardEnable = VK_FALSE;
+         rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+         rasterization.lineWidth = 1.0f;
+@@ -4363,6 +4406,9 @@ namespace plume {
+         std::vector<VkExtensionProperties> availableExtensions(extensionCount);
+         vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extensionCount, availableExtensions.data());
+ 
++        hideDeviceExtensions(availableExtensions);
++        extensionCount = uint32_t(availableExtensions.size());
++
+         std::unordered_set<std::string> missingRequiredExtensions = RequiredDeviceExtensions;
+         std::unordered_set<std::string> supportedOptionalExtensions;
+ #   if DLSS_ENABLED
+@@ -4465,6 +4511,7 @@ namespace plume {
+         deviceFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+         deviceFeatures.pNext = featuresChain;
+         vkGetPhysicalDeviceFeatures2(physicalDevice, &deviceFeatures);
++        hideDeviceFeatures(deviceFeatures.features);
+ 
+         // Check for properties.
+         if (rayTracingFound) {
+@@ -4686,6 +4733,8 @@ namespace plume {
+ 
+         // Fill capabilities.
+         capabilities.geometryShader = deviceFeatures.features.geometryShader;
++        capabilities.dualSourceBlend = deviceFeatures.features.dualSrcBlend;
++        capabilities.depthClamp = deviceFeatures.features.depthClamp;
+         capabilities.raytracing = rayTracingSupported;
+         capabilities.raytracingStateUpdate = false;
+         capabilities.sampleLocations = (sampleLocationProperties.sampleLocationSampleCounts != 0);
+@@ -4698,7 +4747,15 @@ namespace plume {
+         capabilities.presentWait = presentWaitSupported;
+         capabilities.displayTiming = supportedOptionalExtensions.find(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME) != supportedOptionalExtensions.end();
+         capabilities.maxTextureSize = physicalDeviceProperties.limits.maxImageDimension2D;
+-        capabilities.preferHDR = memoryHeapSize > (512 * 1024 * 1024);
++
++        // Vulkan does not require any use of this format, and storage images need a feature to declare it.
++        VkFormatProperties rgba16Properties = {};
++        vkGetPhysicalDeviceFormatProperties(physicalDevice, VK_FORMAT_R16G16B16A16_UNORM, &rgba16Properties);
++        const VkFormatFeatureFlags rgba16Required = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
++            VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
++        capabilities.rgba16UnormTargets = ((rgba16Properties.optimalTilingFeatures & rgba16Required) == rgba16Required) &&
++            deviceFeatures.features.shaderStorageImageExtendedFormats;
++        capabilities.preferHDR = capabilities.rgba16UnormTargets && (memoryHeapSize > (512 * 1024 * 1024));
+         capabilities.dynamicDepthBias = true;
+         capabilities.queryPools = true;
+         capabilities.uma = (description.type == RenderDeviceType::INTEGRATED) && hasHostVisibleDeviceLocalMemory;

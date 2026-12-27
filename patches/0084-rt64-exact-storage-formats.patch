@@ -1,0 +1,519 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 51098c8..8d38107 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -566,13 +566,17 @@ build_compute_shader(rt64 "src/shaders/FbChangesClearCS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/FbChangesDrawColorPS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/FbChangesDrawDepthPS.hlsl")
+ build_compute_shader(rt64 "src/shaders/FbReadAnyChangesCS.hlsl" "src/shaders/FbReadAnyChangesCS.hlsl" "-O0")
++build_compute_shader(rt64 "src/shaders/FbReadAnyChangesCS.hlsl" "src/shaders/FbReadAnyChangesCSHDR.hlsl" "-O0" "-D HDR_COLOR_STORAGE")
+ build_compute_shader(rt64 "src/shaders/FbReinterpretCS.hlsl" "src/shaders/FbReinterpretCS.hlsl" "-O0")
++build_compute_shader(rt64 "src/shaders/FbReinterpretCS.hlsl" "src/shaders/FbReinterpretCSHDR.hlsl" "-O0" "-D HDR_COLOR_STORAGE")
+ build_compute_shader(rt64 "src/shaders/FbReadAnyFullCS.hlsl" "src/shaders/FbReadAnyFullCS.hlsl" "-O0")
++build_compute_shader(rt64 "src/shaders/FbReadAnyFullCS.hlsl" "src/shaders/FbReadAnyFullCSHDR.hlsl" "-O0" "-D HDR_COLOR_STORAGE")
+ build_compute_shader(rt64 "src/shaders/FbWriteColorCS.hlsl" "src/shaders/FbWriteColorCS.hlsl" "-O0")
+ build_compute_shader(rt64 "src/shaders/FbWriteDepthCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/FbWriteDepthCS.hlsl" "src/shaders/FbWriteDepthCSMS.hlsl" "-D MULTISAMPLING")
+ build_compute_shader(rt64 "src/shaders/GaussianFilterRGB3x3CS.hlsl")
+ build_compute_shader(rt64 "src/shaders/BoxFilterCS.hlsl")
++build_compute_shader(rt64 "src/shaders/BoxFilterCS.hlsl" "src/shaders/BoxFilterCSHDR.hlsl" "-D HDR_COLOR_STORAGE")
+ build_compute_shader(rt64 "src/shaders/BicubicScalingCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/HistogramAverageCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/HistogramClearCS.hlsl")
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+index fb7cda9..320b749 100644
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -301,7 +301,7 @@ namespace RT64 {
+         bool usesHDR;
+         switch (userConfig.internalColorFormat) {
+         case UserConfiguration::InternalColorFormat::High:
+-            usesHDR = true;
++            usesHDR = device->getCapabilities().rgba16UnormTargets;
+             break;
+         case UserConfiguration::InternalColorFormat::Automatic:
+             usesHDR = device->getCapabilities().preferHDR;
+diff --git a/src/hle/rt64_framebuffer_changes.cpp b/src/hle/rt64_framebuffer_changes.cpp
+index 1c847ed..5304864 100644
+--- a/src/hle/rt64_framebuffer_changes.cpp
++++ b/src/hle/rt64_framebuffer_changes.cpp
+@@ -76,7 +76,7 @@ namespace RT64 {
+         }
+ 
+         changes.pixelTexture = renderWorker->device->createTexture(RenderTextureDesc::Texture2D(alignedWidth, alignedHeight, 1, pixelFormat, RenderTextureFlag::STORAGE | RenderTextureFlag::UNORDERED_ACCESS));
+-        changes.booleanTexture = renderWorker->device->createTexture(RenderTextureDesc::Texture2D(alignedWidth, alignedHeight, 1, RenderFormat::R8_UINT, RenderTextureFlag::STORAGE | RenderTextureFlag::UNORDERED_ACCESS));
++        changes.booleanTexture = renderWorker->device->createTexture(RenderTextureDesc::Texture2D(alignedWidth, alignedHeight, 1, RenderFormat::R32_UINT, RenderTextureFlag::STORAGE | RenderTextureFlag::UNORDERED_ACCESS));
+         changes.drawDescSet = std::make_unique<FramebufferDrawChangesDescriptorSet>(renderWorker->device);
+         changes.drawDescSet->setTexture(changes.drawDescSet->gColor, changes.pixelTexture.get(), RenderTextureLayout::SHADER_READ);
+         changes.drawDescSet->setTexture(changes.drawDescSet->gDepth, changes.pixelTexture.get(), RenderTextureLayout::SHADER_READ);
+diff --git a/src/render/rt64_descriptor_sets.h b/src/render/rt64_descriptor_sets.h
+index 740b26b..988537e 100644
+--- a/src/render/rt64_descriptor_sets.h
++++ b/src/render/rt64_descriptor_sets.h
+@@ -87,8 +87,8 @@ namespace RT64 {
+ 
+         FramebufferReadChangesDescriptorBufferSet(RenderDevice *device = nullptr) {
+             builder.begin();
+-            gNewInput = builder.addFormattedBuffer(1);
+-            gCurInput = builder.addFormattedBuffer(2);
++            gNewInput = builder.addStructuredBuffer(1);
++            gCurInput = builder.addStructuredBuffer(2);
+             gOutputCount = builder.addReadWriteStructuredBuffer(3);
+             builder.end();
+ 
+@@ -121,7 +121,7 @@ namespace RT64 {
+ 
+         FramebufferWriteDescriptorBufferSet(RenderDevice *device = nullptr) {
+             builder.begin();
+-            gOutput = builder.addReadWriteFormattedBuffer(1);
++            gOutput = builder.addReadWriteStructuredBuffer(1);
+             builder.end();
+ 
+             if (device != nullptr) {
+diff --git a/src/render/rt64_native_target.cpp b/src/render/rt64_native_target.cpp
+index 6891b7b..26fd291 100644
+--- a/src/render/rt64_native_target.cpp
++++ b/src/render/rt64_native_target.cpp
+@@ -31,28 +31,12 @@ namespace RT64 {
+ 
+     void NativeTarget::createReadBuffer(RenderWorker *worker, ReadBuffer &readBuffer, uint32_t bufferSize) {
+         readBuffer.readDescSet.reset();
+-        readBuffer.nativeBufferView.reset();
+-        readBuffer.nativeBufferNextView.reset();
+-        readBuffer.nativeBufferWriteView.reset();
+         readBuffer.nativeUploadBuffer.reset();
+-        readBuffer.nativeBuffer = worker->device->createBuffer(RenderBufferDesc::DefaultBuffer(bufferSize, RenderBufferFlag::STORAGE | RenderBufferFlag::UNORDERED_ACCESS | RenderBufferFlag::FORMATTED));
+-        readBuffer.nativeBufferSize = bufferSize;
+-    }
+ 
+-    RenderFormat NativeTarget::getBufferFormat(uint8_t siz) const {
+-        switch (siz) {
+-        case G_IM_SIZ_32b:
+-            return RenderFormat::R32_UINT;
+-        case G_IM_SIZ_16b:
+-            return RenderFormat::R16_UINT;
+-        case G_IM_SIZ_8b:
+-            return RenderFormat::R8_UINT;
+-        case G_IM_SIZ_4b:
+-            return RenderFormat::R8_UINT;
+-        default:
+-            assert(false && "Unknown buffer format.");
+-            return RenderFormat::UNKNOWN;
+-        }
++        // The shaders access the buffer as words.
++        bufferSize = (bufferSize + 3) & ~3U;
++        readBuffer.nativeBuffer = worker->device->createBuffer(RenderBufferDesc::DefaultBuffer(bufferSize, RenderBufferFlag::STORAGE | RenderBufferFlag::UNORDERED_ACCESS));
++        readBuffer.nativeBufferSize = bufferSize;
+     }
+ 
+     uint32_t NativeTarget::getNativeSize(uint32_t width, uint32_t height, uint8_t siz) {
+@@ -105,33 +89,15 @@ namespace RT64 {
+             readBuffer.nativeUploadBuffer = worker->device->createBuffer(RenderBufferDesc::UploadBuffer(readBuffer.nativeBufferSize));
+         }
+ 
+-        if ((readBuffer.nativeBufferView == nullptr) || (readBuffer.nativeBufferViewFormat != siz)) {
+-            readBuffer.nativeBufferView = readBuffer.nativeBuffer->createBufferFormattedView(getBufferFormat(siz));
+-            readBuffer.nativeBufferViewFormat = siz;
+-        }
+-
+         if (readBuffer.readDescSet == nullptr) {
+             readBuffer.readDescSet = std::make_unique<FramebufferReadChangesDescriptorBufferSet>(worker->device);
+         }
+ 
+-        readBuffer.readDescSet->setBuffer(readBuffer.readDescSet->gNewInput, readBuffer.nativeBuffer.get(), readBuffer.nativeBufferSize, readBuffer.nativeBufferView.get());
++        readBuffer.readDescSet->setBuffer(readBuffer.readDescSet->gNewInput, readBuffer.nativeBuffer.get(), readBuffer.nativeBufferSize, RenderBufferStructuredView(sizeof(uint32_t)));
+         readBuffer.readDescSet->setBuffer(readBuffer.readDescSet->gOutputCount, changeCountBuffer.get(), RenderBufferStructuredView(sizeof(uint32_t)));
+ 
+         if (previousReadBuffer != nullptr) {
+-            const RenderBufferFormattedView *previousBufferView = nullptr;
+-            if ((previousReadBuffer->nativeBufferView != nullptr) && (previousReadBuffer->nativeBufferViewFormat == siz)) {
+-                previousBufferView = previousReadBuffer->nativeBufferView.get();
+-            }
+-            else if ((previousReadBuffer->nativeBufferNextView != nullptr) && (previousReadBuffer->nativeBufferNextViewFormat == siz)) {
+-                previousBufferView = previousReadBuffer->nativeBufferNextView.get();
+-            }
+-            else {
+-                previousReadBuffer->nativeBufferNextView = previousReadBuffer->nativeBuffer->createBufferFormattedView(getBufferFormat(siz));
+-                previousReadBuffer->nativeBufferNextViewFormat = siz;
+-                previousBufferView = previousReadBuffer->nativeBufferNextView.get();
+-            }
+-
+-            readBuffer.readDescSet->setBuffer(readBuffer.readDescSet->gCurInput, previousReadBuffer->nativeBuffer.get(), previousReadBuffer->nativeBufferSize, previousBufferView);
++            readBuffer.readDescSet->setBuffer(readBuffer.readDescSet->gCurInput, previousReadBuffer->nativeBuffer.get(), previousReadBuffer->nativeBufferSize, RenderBufferStructuredView(sizeof(uint32_t)));
+         }
+ 
+         void *dstData = readBuffer.nativeUploadBuffer->map();
+@@ -304,11 +270,6 @@ namespace RT64 {
+             createReadBuffer(worker, *readBuffer, bufferSize);
+         }
+ 
+-        if ((readBuffer->nativeBufferWriteView == nullptr) || (readBuffer->nativeBufferWriteViewFormat != siz)) {
+-            readBuffer->nativeBufferWriteView = readBuffer->nativeBuffer->createBufferFormattedView(getBufferFormat(siz));
+-            readBuffer->nativeBufferWriteViewFormat = siz;
+-        }
+-
+         if (writeBuffer.nativeReadbackBufferSize < bufferSize) {
+             writeBuffer.nativeReadbackBuffer = worker->device->createBuffer(RenderBufferDesc::ReadbackBuffer(bufferSize));
+             writeBuffer.nativeReadbackBufferSize = bufferSize;
+@@ -318,7 +279,7 @@ namespace RT64 {
+             writeBuffer.writeDescSet = std::make_unique<FramebufferWriteDescriptorBufferSet>(worker->device);
+         }
+ 
+-        writeBuffer.writeDescSet->setBuffer(writeBuffer.writeDescSet->gOutput, readBuffer->nativeBuffer.get(), bufferSize, readBuffer->nativeBufferWriteView.get());
++        writeBuffer.writeDescSet->setBuffer(writeBuffer.writeDescSet->gOutput, readBuffer->nativeBuffer.get(), readBuffer->nativeBufferSize, RenderBufferStructuredView(sizeof(uint32_t)));
+ 
+         if (smallerReadBuffer != nullptr) {
+             RenderBufferBarrier copyBarriers[] = {
+diff --git a/src/render/rt64_native_target.h b/src/render/rt64_native_target.h
+index eb944a4..42df89f 100644
+--- a/src/render/rt64_native_target.h
++++ b/src/render/rt64_native_target.h
+@@ -20,14 +20,8 @@ namespace RT64 {
+         struct ReadBuffer {
+             std::unique_ptr<RenderBuffer> nativeBuffer;
+             std::unique_ptr<RenderBuffer> nativeUploadBuffer;
+-            std::unique_ptr<RenderBufferFormattedView> nativeBufferView;
+-            std::unique_ptr<RenderBufferFormattedView> nativeBufferNextView;
+-            std::unique_ptr<RenderBufferFormattedView> nativeBufferWriteView;
+             std::unique_ptr<FramebufferReadChangesDescriptorBufferSet> readDescSet;
+             uint32_t nativeBufferSize = 0;
+-            uint8_t nativeBufferViewFormat = 0;
+-            uint8_t nativeBufferNextViewFormat = 0;
+-            uint8_t nativeBufferWriteViewFormat = 0;
+         };
+ 
+         struct WriteBuffer {
+@@ -50,7 +44,6 @@ namespace RT64 {
+ 
+         void resetBufferHistory();
+         void createReadBuffer(RenderWorker *worker, ReadBuffer &readBuffer, uint32_t bufferSize);
+-        RenderFormat getBufferFormat(uint8_t siz) const;
+ 
+         // Returns the amount of different pixels.
+         uint32_t copyFromRAM(RenderWorker *worker, FramebufferChange &emptyFbChange, uint32_t width, uint32_t height, uint32_t rowStart, uint8_t siz, uint8_t fmt, const uint8_t *data, bool invalidateTargets, const ShaderLibrary *shaderLibrary);
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+index 4b80b6a..701dd18 100644
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -13,13 +13,17 @@
+ #include "shaders/FbChangesDrawColorPS.hlsl.spirv.h"
+ #include "shaders/FbChangesDrawDepthPS.hlsl.spirv.h"
+ #include "shaders/FbReadAnyChangesCS.hlsl.spirv.h"
++#include "shaders/FbReadAnyChangesCSHDR.hlsl.spirv.h"
+ #include "shaders/FbReadAnyFullCS.hlsl.spirv.h"
++#include "shaders/FbReadAnyFullCSHDR.hlsl.spirv.h"
+ #include "shaders/FbReinterpretCS.hlsl.spirv.h"
++#include "shaders/FbReinterpretCSHDR.hlsl.spirv.h"
+ #include "shaders/FbWriteColorCS.hlsl.spirv.h"
+ #include "shaders/FbWriteDepthCS.hlsl.spirv.h"
+ #include "shaders/FbWriteDepthCSMS.hlsl.spirv.h"
+ #include "shaders/GaussianFilterRGB3x3CS.hlsl.spirv.h"
+ #include "shaders/BoxFilterCS.hlsl.spirv.h"
++#include "shaders/BoxFilterCSHDR.hlsl.spirv.h"
+ #include "shaders/BicubicScalingCS.hlsl.spirv.h"
+ #include "shaders/HdrOutputPS.hlsl.spirv.h"
+ #include "shaders/HistogramAverageCS.hlsl.spirv.h"
+@@ -60,13 +64,17 @@
+ #   include "shaders/FbChangesDrawColorPS.hlsl.dxil.h"
+ #   include "shaders/FbChangesDrawDepthPS.hlsl.dxil.h"
+ #   include "shaders/FbReadAnyChangesCS.hlsl.dxil.h"
++#   include "shaders/FbReadAnyChangesCSHDR.hlsl.dxil.h"
+ #   include "shaders/FbReadAnyFullCS.hlsl.dxil.h"
++#   include "shaders/FbReadAnyFullCSHDR.hlsl.dxil.h"
+ #   include "shaders/FbReinterpretCS.hlsl.dxil.h"
++#   include "shaders/FbReinterpretCSHDR.hlsl.dxil.h"
+ #   include "shaders/FbWriteColorCS.hlsl.dxil.h"
+ #   include "shaders/FbWriteDepthCS.hlsl.dxil.h"
+ #   include "shaders/FbWriteDepthCSMS.hlsl.dxil.h"
+ #   include "shaders/GaussianFilterRGB3x3CS.hlsl.dxil.h"
+ #   include "shaders/BoxFilterCS.hlsl.dxil.h"
++#   include "shaders/BoxFilterCSHDR.hlsl.dxil.h"
+ #   include "shaders/BicubicScalingCS.hlsl.dxil.h"
+ #   include "shaders/HdrOutputPS.hlsl.dxil.h"
+ #   include "shaders/HistogramAverageCS.hlsl.dxil.h"
+@@ -106,13 +114,17 @@
+ #   include "shaders/FbChangesDrawColorPS.hlsl.metal.h"
+ #   include "shaders/FbChangesDrawDepthPS.hlsl.metal.h"
+ #   include "shaders/FbReadAnyChangesCS.hlsl.metal.h"
++#   include "shaders/FbReadAnyChangesCSHDR.hlsl.metal.h"
+ #   include "shaders/FbReadAnyFullCS.hlsl.metal.h"
++#   include "shaders/FbReadAnyFullCSHDR.hlsl.metal.h"
+ #   include "shaders/FbReinterpretCS.hlsl.metal.h"
++#   include "shaders/FbReinterpretCSHDR.hlsl.metal.h"
+ #   include "shaders/FbWriteColorCS.hlsl.metal.h"
+ #   include "shaders/FbWriteDepthCS.hlsl.metal.h"
+ #   include "shaders/FbWriteDepthCSMS.hlsl.metal.h"
+ #   include "shaders/GaussianFilterRGB3x3CS.hlsl.metal.h"
+ #   include "shaders/BoxFilterCS.hlsl.metal.h"
++#   include "shaders/BoxFilterCSHDR.hlsl.metal.h"
+ #   include "shaders/BicubicScalingCS.hlsl.metal.h"
+ #   include "shaders/HistogramAverageCS.hlsl.metal.h"
+ #   include "shaders/HistogramClearCS.hlsl.metal.h"
+@@ -283,7 +295,9 @@ namespace RT64 {
+             layoutBuilder.end();
+             boxFilter.pipelineLayout = layoutBuilder.create(device);
+ 
+-            std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(BoxFilterCSBlobDXIL, BoxFilterCSBlobSPIRV, BoxFilterCSBlobMSL, "CSMain", shaderFormat));
++            std::unique_ptr<RenderShader> computeShader = usesHDR ?
++                device->createShader(CREATE_SHADER_INPUTS(BoxFilterCSHDRBlobDXIL, BoxFilterCSHDRBlobSPIRV, BoxFilterCSHDRBlobMSL, "CSMain", shaderFormat)) :
++                device->createShader(CREATE_SHADER_INPUTS(BoxFilterCSBlobDXIL, BoxFilterCSBlobSPIRV, BoxFilterCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(boxFilter.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             boxFilter.pipeline = device->createComputePipeline(pipelineDesc);
+             notePipeline(rejectedCommonPipelines, "boxFilter", boxFilter);
+@@ -390,11 +404,15 @@ namespace RT64 {
+             fbReadAnyChanges.pipelineLayout = layoutBuilder.create(device);
+             fbReadAnyFull.pipelineLayout = layoutBuilder.create(device);
+ 
+-            std::unique_ptr<RenderShader> anyChangesShader = device->createShader(CREATE_SHADER_INPUTS(FbReadAnyChangesCSBlobDXIL, FbReadAnyChangesCSBlobSPIRV, FbReadAnyChangesCSBlobMSL, "CSMain", shaderFormat));
++            std::unique_ptr<RenderShader> anyChangesShader = usesHDR ?
++                device->createShader(CREATE_SHADER_INPUTS(FbReadAnyChangesCSHDRBlobDXIL, FbReadAnyChangesCSHDRBlobSPIRV, FbReadAnyChangesCSHDRBlobMSL, "CSMain", shaderFormat)) :
++                device->createShader(CREATE_SHADER_INPUTS(FbReadAnyChangesCSBlobDXIL, FbReadAnyChangesCSBlobSPIRV, FbReadAnyChangesCSBlobMSL, "CSMain", shaderFormat));
+             fbReadAnyChanges.pipeline = device->createComputePipeline(RenderComputePipelineDesc(fbReadAnyChanges.pipelineLayout.get(), anyChangesShader.get(), 8, 8, 1));
+             notePipeline(rejectedCommonPipelines, "fbReadAnyChanges", fbReadAnyChanges);
+ 
+-            std::unique_ptr<RenderShader> fullShader = device->createShader(CREATE_SHADER_INPUTS(FbReadAnyFullCSBlobDXIL, FbReadAnyFullCSBlobSPIRV, FbReadAnyFullCSBlobMSL, "CSMain", shaderFormat));
++            std::unique_ptr<RenderShader> fullShader = usesHDR ?
++                device->createShader(CREATE_SHADER_INPUTS(FbReadAnyFullCSHDRBlobDXIL, FbReadAnyFullCSHDRBlobSPIRV, FbReadAnyFullCSHDRBlobMSL, "CSMain", shaderFormat)) :
++                device->createShader(CREATE_SHADER_INPUTS(FbReadAnyFullCSBlobDXIL, FbReadAnyFullCSBlobSPIRV, FbReadAnyFullCSBlobMSL, "CSMain", shaderFormat));
+             fbReadAnyFull.pipeline = device->createComputePipeline(RenderComputePipelineDesc(fbReadAnyFull.pipelineLayout.get(), fullShader.get(), 8, 8, 1));
+             notePipeline(rejectedCommonPipelines, "fbReadAnyFull", fbReadAnyFull);
+         }
+@@ -408,7 +426,9 @@ namespace RT64 {
+             layoutBuilder.end();
+             fbReinterpret.pipelineLayout = layoutBuilder.create(device);
+ 
+-            std::unique_ptr<RenderShader> computeShader = device->createShader(CREATE_SHADER_INPUTS(FbReinterpretCSBlobDXIL, FbReinterpretCSBlobSPIRV, FbReinterpretCSBlobMSL, "CSMain", shaderFormat));
++            std::unique_ptr<RenderShader> computeShader = usesHDR ?
++                device->createShader(CREATE_SHADER_INPUTS(FbReinterpretCSHDRBlobDXIL, FbReinterpretCSHDRBlobSPIRV, FbReinterpretCSHDRBlobMSL, "CSMain", shaderFormat)) :
++                device->createShader(CREATE_SHADER_INPUTS(FbReinterpretCSBlobDXIL, FbReinterpretCSBlobSPIRV, FbReinterpretCSBlobMSL, "CSMain", shaderFormat));
+             RenderComputePipelineDesc pipelineDesc(fbReinterpret.pipelineLayout.get(), computeShader.get(), 8, 8, 1);
+             fbReinterpret.pipeline = device->createComputePipeline(pipelineDesc);
+             notePipeline(rejectedCommonPipelines, "fbReinterpret", fbReinterpret);
+diff --git a/src/shaders/BoxFilterCS.hlsl b/src/shaders/BoxFilterCS.hlsl
+index 87725c0..424a4de 100644
+--- a/src/shaders/BoxFilterCS.hlsl
++++ b/src/shaders/BoxFilterCS.hlsl
+@@ -2,6 +2,8 @@
+ // RT64
+ //
+ 
++#include "StorageFormat.hlsli"
++
+ #define BLOCK_SIZE 8
+ 
+ struct BoxFilterCB {
+@@ -12,7 +14,7 @@ struct BoxFilterCB {
+ 
+ [[vk::push_constant]] ConstantBuffer<BoxFilterCB> gConstants : register(b0);
+ Texture2D<float4> gInput : register(t1);
+-RWTexture2D<float4> gOutput : register(u2);
++VK_COLOR_STORAGE_FORMAT RWTexture2D<float4> gOutput : register(u2);
+ 
+ [numthreads(BLOCK_SIZE, BLOCK_SIZE, 1)]
+ void CSMain(uint2 coord : SV_DispatchThreadID) {
+diff --git a/src/shaders/FbCommon.hlsli b/src/shaders/FbCommon.hlsli
+index 9e3b6d3..044fe95 100644
+--- a/src/shaders/FbCommon.hlsli
++++ b/src/shaders/FbCommon.hlsli
+@@ -6,6 +6,30 @@
+ #include "shared/rt64_fb_common.h"
+ #include "shared/rt64_formats.h"
+ 
++// Native framebuffers are plain word buffers instead of typed ones. A typed buffer can only address as many pixels as
++// the driver's texel buffer limit, which can be as low as 65536 and is less than a 320x240 framebuffer.
++
++uint NativePixelBits(uint siz) {
++    return (siz == G_IM_SIZ_32b) ? 32 : ((siz == G_IM_SIZ_16b) ? 16 : 8);
++}
++
++uint NativePixelMask(uint siz) {
++    return (siz == G_IM_SIZ_32b) ? 0xFFFFFFFF : ((siz == G_IM_SIZ_16b) ? 0xFFFF : 0xFF);
++}
++
++uint NativeWordIndex(uint pixelIndex, uint siz) {
++    return pixelIndex / (32 / NativePixelBits(siz));
++}
++
++uint NativePixelShift(uint pixelIndex, uint siz) {
++    const uint bits = NativePixelBits(siz);
++    return (pixelIndex % (32 / bits)) * bits;
++}
++
++uint ExtractNativeUINT(uint word, uint pixelIndex, uint siz) {
++    return (word >> NativePixelShift(pixelIndex, siz)) & NativePixelMask(siz);
++}
++
+ uint EndianSwapUINT16(uint i) {
+     return ((i << 8) & 0xFF00) | ((i >> 8) & 0xFF);
+ }
+diff --git a/src/shaders/FbReadAnyChangesCS.hlsl b/src/shaders/FbReadAnyChangesCS.hlsl
+index 88f7929..669f0d4 100644
+--- a/src/shaders/FbReadAnyChangesCS.hlsl
++++ b/src/shaders/FbReadAnyChangesCS.hlsl
+@@ -4,12 +4,13 @@
+ 
+ #include "Depth.hlsli"
+ #include "FbCommon.hlsli"
++#include "StorageFormat.hlsli"
+ 
+ [[vk::push_constant]] ConstantBuffer<FbCommonCB> gConstants : register(b0, space0);
+-Buffer<uint> gNewInput : register(t1, space0);
+-Buffer<uint> gCurInput : register(t2, space0);
++StructuredBuffer<uint> gNewInput : register(t1, space0);
++StructuredBuffer<uint> gCurInput : register(t2, space0);
+ RWStructuredBuffer<uint> gOutputCount : register(u3, space0);
+-RWTexture2D<float4> gOutputChangeColor : register(u0, space1);
++VK_COLOR_STORAGE_FORMAT RWTexture2D<float4> gOutputChangeColor : register(u0, space1);
+ RWTexture2D<float> gOutputChangeDepth : register(u1, space1);
+ RWTexture2D<uint> gOutputChangeBoolean : register(u2, space1);
+ 
+@@ -18,8 +19,11 @@ void CSMain(uint2 coord : SV_DispatchThreadID) {
+     if ((coord.x < gConstants.resolution.x) && (coord.y < gConstants.resolution.y)) {
+         const uint bufferIndex = coord.y * gConstants.resolution.x.x + coord.x;
+         const uint2 pixelCoord = gConstants.offset + coord.xy;
+-        if (gNewInput[bufferIndex] != gCurInput[bufferIndex]) {
+-            const uint swappedUint = EndianSwapUINT(gNewInput[bufferIndex], gConstants.siz);
++        const uint wordIndex = NativeWordIndex(bufferIndex, gConstants.siz);
++        const uint newUint = ExtractNativeUINT(gNewInput[wordIndex], bufferIndex, gConstants.siz);
++        const uint curUint = ExtractNativeUINT(gCurInput[wordIndex], bufferIndex, gConstants.siz);
++        if (newUint != curUint) {
++            const uint swappedUint = EndianSwapUINT(newUint, gConstants.siz);
+             if (gConstants.fmt == G_IM_FMT_DEPTH) {
+                 const float newDepth = Depth16ToFloat(swappedUint);
+                 gOutputChangeDepth[pixelCoord] = newDepth;
+diff --git a/src/shaders/FbReadAnyFullCS.hlsl b/src/shaders/FbReadAnyFullCS.hlsl
+index c3b1e88..c685433 100644
+--- a/src/shaders/FbReadAnyFullCS.hlsl
++++ b/src/shaders/FbReadAnyFullCS.hlsl
+@@ -4,10 +4,11 @@
+ 
+ #include "Depth.hlsli"
+ #include "FbCommon.hlsli"
++#include "StorageFormat.hlsli"
+ 
+ [[vk::push_constant]] ConstantBuffer<FbCommonCB> gConstants : register(b0, space0);
+-Buffer<uint> gNewInput : register(t1, space0);
+-RWTexture2D<float4> gOutputChangeColor : register(u0, space1);
++StructuredBuffer<uint> gNewInput : register(t1, space0);
++VK_COLOR_STORAGE_FORMAT RWTexture2D<float4> gOutputChangeColor : register(u0, space1);
+ RWTexture2D<float> gOutputChangeDepth : register(u1, space1);
+ RWTexture2D<uint> gOutputChangeBoolean : register(u2, space1);
+ 
+@@ -16,7 +17,7 @@ void CSMain(uint2 coord : SV_DispatchThreadID) {
+     if ((coord.x < gConstants.resolution.x) && (coord.y < gConstants.resolution.y)) {
+         uint bufferIndex = coord.y * gConstants.resolution.x + coord.x;
+         uint2 pixelCoord = gConstants.offset + coord.xy;
+-        uint swappedUint = EndianSwapUINT(gNewInput[bufferIndex], gConstants.siz);
++        uint swappedUint = EndianSwapUINT(ExtractNativeUINT(gNewInput[NativeWordIndex(bufferIndex, gConstants.siz)], bufferIndex, gConstants.siz), gConstants.siz);
+         if (gConstants.fmt == G_IM_FMT_DEPTH) {
+             const float newDepth = Depth16ToFloat(swappedUint);
+             gOutputChangeDepth[pixelCoord] = newDepth;
+diff --git a/src/shaders/FbReinterpretCS.hlsl b/src/shaders/FbReinterpretCS.hlsl
+index 594e72a..2d5fbe4 100644
+--- a/src/shaders/FbReinterpretCS.hlsl
++++ b/src/shaders/FbReinterpretCS.hlsl
+@@ -9,11 +9,12 @@
+ 
+ #include "Depth.hlsli"
+ #include "Random.hlsli"
++#include "StorageFormat.hlsli"
+ 
+ [[vk::push_constant]] ConstantBuffer<FbReinterpretCB> gConstants : register(b0);
+ Texture2D<float4> gInputColor : register(t1);
+ Texture1D<uint> gInputTLUT : register(t2);
+-RWTexture2D<float4> gOutput : register(u3);
++VK_COLOR_STORAGE_FORMAT RWTexture2D<float4> gOutput : register(u3);
+ 
+ float4 RGBA16toCI8(float4 inputColor, uint2 inputCoord, uint2 outputCoord) {
+     // Drop down the input color to its RGBA16 version.
+diff --git a/src/shaders/FbWriteColorCS.hlsl b/src/shaders/FbWriteColorCS.hlsl
+index cbc9418..e9cf414 100644
+--- a/src/shaders/FbWriteColorCS.hlsl
++++ b/src/shaders/FbWriteColorCS.hlsl
+@@ -6,7 +6,7 @@
+ #include "Random.hlsli"
+ 
+ [[vk::push_constant]] ConstantBuffer<FbCommonCB> gConstants : register(b0, space0);
+-RWBuffer<uint> gOutput : register(u1, space0);
++RWStructuredBuffer<uint> gOutput : register(u1, space0);
+ Texture2D<float4> gInput : register(t0, space1);
+ 
+ [numthreads(FB_COMMON_WORKGROUP_SIZE, FB_COMMON_WORKGROUP_SIZE, 1)]
+@@ -19,6 +19,13 @@ void CSMain(uint2 coord : SV_DispatchThreadID) {
+         uint randomSeed = initRand(gConstants.ditherRandomSeed, dstIndex, 16);
+         uint ditherValue = DitherPatternValue(gConstants.ditherPattern, offsetCoord, randomSeed);
+         uint nativeUint = Float4ToUINT(color, gConstants.siz, gConstants.fmt, oddColumn, ditherValue, gConstants.usesHDR);
+-        gOutput[dstIndex] = EndianSwapUINT(nativeUint, gConstants.siz);
++        const uint swappedUint = EndianSwapUINT(nativeUint, gConstants.siz);
++
++        // Pixels smaller than a word share it with others written in the same dispatch, so only touch this pixel's bits.
++        const uint nativeMask = NativePixelMask(gConstants.siz);
++        const uint nativeShift = NativePixelShift(dstIndex, gConstants.siz);
++        const uint wordIndex = NativeWordIndex(dstIndex, gConstants.siz);
++        InterlockedAnd(gOutput[wordIndex], ~(nativeMask << nativeShift));
++        InterlockedOr(gOutput[wordIndex], (swappedUint & nativeMask) << nativeShift);
+     }
+ }
+\ No newline at end of file
+diff --git a/src/shaders/FbWriteDepthCS.hlsl b/src/shaders/FbWriteDepthCS.hlsl
+index 5ee043f..1a78a9c 100644
+--- a/src/shaders/FbWriteDepthCS.hlsl
++++ b/src/shaders/FbWriteDepthCS.hlsl
+@@ -6,7 +6,7 @@
+ #include "FbCommon.hlsli"
+ 
+ [[vk::push_constant]] ConstantBuffer<FbCommonCB> gConstants : register(b0, space0);
+-RWBuffer<uint> gOutput : register(u1, space0);
++RWStructuredBuffer<uint> gOutput : register(u1, space0);
+ #ifdef MULTISAMPLING
+ Texture2DMS<float> gInput : register(t0, space1);
+ #else
+@@ -25,6 +25,13 @@ void CSMain(uint2 coord : SV_DispatchThreadID) {
+ #   endif
+         float z = clamp(inputDepth, 0.0f, 1.0f);
+         float dz = 0.0f; // TODO
+-        gOutput[dstIndex] = EndianSwapUINT16(FloatToDepth16(z, dz));
++        const uint swappedUint = EndianSwapUINT16(FloatToDepth16(z, dz));
++
++        // Pixels smaller than a word share it with others written in the same dispatch, so only touch this pixel's bits.
++        const uint nativeMask = NativePixelMask(G_IM_SIZ_16b);
++        const uint nativeShift = NativePixelShift(dstIndex, G_IM_SIZ_16b);
++        const uint wordIndex = NativeWordIndex(dstIndex, G_IM_SIZ_16b);
++        InterlockedAnd(gOutput[wordIndex], ~(nativeMask << nativeShift));
++        InterlockedOr(gOutput[wordIndex], (swappedUint & nativeMask) << nativeShift);
+     }
+ }
+\ No newline at end of file
+diff --git b/src/shaders/StorageFormat.hlsli b/src/shaders/StorageFormat.hlsli
+new file mode 100644
+index 0000000..c58d2d3
+--- /dev/null
++++ b/src/shaders/StorageFormat.hlsli
+@@ -0,0 +1,14 @@
++//
++// RT64
++//
++
++#pragma once
++
++// A storage image must be declared with the format of the texture bound to it. Without an explicit format, DXC
++// declares float4 as Rgba32f, and drivers that trust the declaration write 16 bytes per pixel into a smaller texture.
++
++#ifdef HDR_COLOR_STORAGE
++#define VK_COLOR_STORAGE_FORMAT [[vk::image_format("rgba16")]]
++#else
++#define VK_COLOR_STORAGE_FORMAT [[vk::image_format("rgba8")]]
++#endif
+diff --git a/src/shaders/TextureDecodeCS.hlsl b/src/shaders/TextureDecodeCS.hlsl
+index d4fa85a..528af68 100644
+--- a/src/shaders/TextureDecodeCS.hlsl
++++ b/src/shaders/TextureDecodeCS.hlsl
+@@ -18,7 +18,7 @@ struct TextureDecodeCB {
+ 
+ [[vk::push_constant]] ConstantBuffer<TextureDecodeCB> gConstants : register(b0);
+ Texture1D<uint> TMEM : register(t1);
+-RWTexture2D<float4> RGBA32 : register(u2);
++[[vk::image_format("rgba8")]] RWTexture2D<float4> RGBA32 : register(u2);
+ 
+ [numthreads(GROUP_SIZE, GROUP_SIZE, 1)]
+ void CSMain(uint2 coord : SV_DispatchThreadID) {

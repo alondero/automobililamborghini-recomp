@@ -1,0 +1,174 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0145d28..51098c8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -552,6 +552,13 @@ build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/
+ build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/RasterPSSpecConstantMS.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D MULTISAMPLING")
+ build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/RasterPSSpecConstantFlat.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D VERTEX_FLAT_COLOR")
+ build_pixel_shader_spec_constants(rt64 "src/shaders/RasterPS.hlsl" "src/shaders/RasterPSSpecConstantFlatMS.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D VERTEX_FLAT_COLOR" "-D MULTISAMPLING")
++# For Vulkan drivers without dual source blending.
++build_shader_spirv(rt64 "src/shaders/RasterPS.hlsl" "${DXC_PS_OPTS}" "src/shaders/RasterPSSingleSourceDynamic.hlsl" "-D DYNAMIC_RENDER_PARAMS" "-D SINGLE_SOURCE_BLEND")
++build_shader_spirv(rt64 "src/shaders/RasterPS.hlsl" "${DXC_PS_OPTS}" "src/shaders/RasterPSSingleSourceDynamicMS.hlsl" "-D DYNAMIC_RENDER_PARAMS" "-D MULTISAMPLING" "-D SINGLE_SOURCE_BLEND")
++build_shader_spirv(rt64 "src/shaders/RasterPS.hlsl" "${DXC_PS_OPTS}" "src/shaders/RasterPSSingleSourceSpecConstant.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D SINGLE_SOURCE_BLEND")
++build_shader_spirv(rt64 "src/shaders/RasterPS.hlsl" "${DXC_PS_OPTS}" "src/shaders/RasterPSSingleSourceSpecConstantMS.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D MULTISAMPLING" "-D SINGLE_SOURCE_BLEND")
++build_shader_spirv(rt64 "src/shaders/RasterPS.hlsl" "${DXC_PS_OPTS}" "src/shaders/RasterPSSingleSourceSpecConstantFlat.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D VERTEX_FLAT_COLOR" "-D SINGLE_SOURCE_BLEND")
++build_shader_spirv(rt64 "src/shaders/RasterPS.hlsl" "${DXC_PS_OPTS}" "src/shaders/RasterPSSingleSourceSpecConstantFlatMS.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D VERTEX_FLAT_COLOR" "-D MULTISAMPLING" "-D SINGLE_SOURCE_BLEND")
+ build_vertex_shader( rt64 "src/shaders/RasterVS.hlsl" "src/shaders/RasterVSDynamic.hlsl" "-D DYNAMIC_RENDER_PARAMS")
+ build_vertex_shader_spec_constants( rt64 "src/shaders/RasterVS.hlsl" "src/shaders/RasterVSSpecConstant.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS")
+ build_vertex_shader_spec_constants( rt64 "src/shaders/RasterVS.hlsl" "src/shaders/RasterVSSpecConstantFlat.hlsl" "-D SPEC_CONSTANT_RENDER_PARAMS" "-D VERTEX_FLAT_COLOR")
+diff --git a/src/render/rt64_raster_shader.cpp b/src/render/rt64_raster_shader.cpp
+index f2df5ed..58a85c8 100644
+--- a/src/render/rt64_raster_shader.cpp
++++ b/src/render/rt64_raster_shader.cpp
+@@ -14,6 +14,12 @@
+ #include "shaders/RasterPSSpecConstantMS.hlsl.spirv.h"
+ #include "shaders/RasterPSSpecConstantFlat.hlsl.spirv.h"
+ #include "shaders/RasterPSSpecConstantFlatMS.hlsl.spirv.h"
++#include "shaders/RasterPSSingleSourceDynamic.hlsl.spirv.h"
++#include "shaders/RasterPSSingleSourceDynamicMS.hlsl.spirv.h"
++#include "shaders/RasterPSSingleSourceSpecConstant.hlsl.spirv.h"
++#include "shaders/RasterPSSingleSourceSpecConstantMS.hlsl.spirv.h"
++#include "shaders/RasterPSSingleSourceSpecConstantFlat.hlsl.spirv.h"
++#include "shaders/RasterPSSingleSourceSpecConstantFlatMS.hlsl.spirv.h"
+ #include "shaders/RasterVSDynamic.hlsl.spirv.h"
+ #include "shaders/RasterVSSpecConstant.hlsl.spirv.h"
+ #include "shaders/RasterVSSpecConstantFlat.hlsl.spirv.h"
+@@ -69,13 +75,22 @@ namespace RT64 {
+ 
+     // OptimizerCacheSPIRV
+ 
+-    void OptimizerCacheSPIRV::initialize() {
++    // Drivers without dual source blending get shaders that never declare the second output.
++    static void parseVariant(respv::Shader &shader, bool dualSourceBlend, const void *dualSource, size_t dualSourceSize, const void *singleSource, size_t singleSourceSize) {
++        shader.parse(dualSourceBlend ? dualSource : singleSource, dualSourceBlend ? dualSourceSize : singleSourceSize);
++    }
++
++    void OptimizerCacheSPIRV::initialize(bool dualSourceBlend) {
+         rasterVS.parse(RasterVSSpecConstantBlobSPIRV, std::size(RasterVSSpecConstantBlobSPIRV));
+         rasterVSFlat.parse(RasterVSSpecConstantFlatBlobSPIRV, std::size(RasterVSSpecConstantFlatBlobSPIRV));
+-        rasterPS.parse(RasterPSSpecConstantBlobSPIRV, std::size(RasterPSSpecConstantBlobSPIRV));
+-        rasterPSMS.parse(RasterPSSpecConstantMSBlobSPIRV, std::size(RasterPSSpecConstantMSBlobSPIRV));
+-        rasterPSFlat.parse(RasterPSSpecConstantFlatBlobSPIRV, std::size(RasterPSSpecConstantFlatBlobSPIRV));
+-        rasterPSFlatMS.parse(RasterPSSpecConstantFlatMSBlobSPIRV, std::size(RasterPSSpecConstantFlatMSBlobSPIRV));
++        parseVariant(rasterPS, dualSourceBlend, RasterPSSpecConstantBlobSPIRV, std::size(RasterPSSpecConstantBlobSPIRV),
++            RasterPSSingleSourceSpecConstantBlobSPIRV, std::size(RasterPSSingleSourceSpecConstantBlobSPIRV));
++        parseVariant(rasterPSMS, dualSourceBlend, RasterPSSpecConstantMSBlobSPIRV, std::size(RasterPSSpecConstantMSBlobSPIRV),
++            RasterPSSingleSourceSpecConstantMSBlobSPIRV, std::size(RasterPSSingleSourceSpecConstantMSBlobSPIRV));
++        parseVariant(rasterPSFlat, dualSourceBlend, RasterPSSpecConstantFlatBlobSPIRV, std::size(RasterPSSpecConstantFlatBlobSPIRV),
++            RasterPSSingleSourceSpecConstantFlatBlobSPIRV, std::size(RasterPSSingleSourceSpecConstantFlatBlobSPIRV));
++        parseVariant(rasterPSFlatMS, dualSourceBlend, RasterPSSpecConstantFlatMSBlobSPIRV, std::size(RasterPSSpecConstantFlatMSBlobSPIRV),
++            RasterPSSingleSourceSpecConstantFlatMSBlobSPIRV, std::size(RasterPSSingleSourceSpecConstantFlatMSBlobSPIRV));
+         assert(!rasterVS.empty());
+         assert(!rasterVSFlat.empty());
+         assert(!rasterPS.empty());
+@@ -373,12 +388,23 @@ namespace RT64 {
+         pipelineDesc.specConstantsCount = uint32_t(c.specConstants.size());
+ 
+         // Alpha blending is performed by using dual source blending. The blending factor will be in the secondary output.
++        const bool dualSourceBlend = c.device->getCapabilities().dualSourceBlend;
+         RenderBlendDesc &targetBlend = pipelineDesc.renderTargetBlend[0];
+         if (c.alphaBlend && !c.ownerBuffer) {
+             targetBlend.blendEnabled = true;
+-            targetBlend.srcBlend = RenderBlend::SRC1_ALPHA;
+-            targetBlend.dstBlend = RenderBlend::INV_SRC1_ALPHA;
+             targetBlend.blendOp = RenderBlendOperation::ADD;
++            if (dualSourceBlend) {
++                targetBlend.srcBlend = RenderBlend::SRC1_ALPHA;
++                targetBlend.dstBlend = RenderBlend::INV_SRC1_ALPHA;
++            }
++            else {
++                // The only output's alpha holds the blending factor, so there's no coverage to write.
++                // Blended surfaces keep the coverage of whatever they are drawn over.
++                targetBlend.srcBlend = RenderBlend::SRC_ALPHA;
++                targetBlend.dstBlend = RenderBlend::INV_SRC_ALPHA;
++                targetBlend.srcBlendAlpha = RenderBlend::ZERO;
++                targetBlend.dstBlendAlpha = RenderBlend::ONE;
++            }
+         }
+ 
+         // Emulating coverage wrap requires turning the alpha blending into an additive mode.
+@@ -467,9 +493,16 @@ namespace RT64 {
+ #   endif
+         case RenderShaderFormat::SPIRV:
+             VSBlob = RasterVSDynamicBlobSPIRV;
+-            PSBlob = useMSAA ? RasterPSDynamicMSBlobSPIRV : RasterPSDynamicBlobSPIRV;
++            if (device->getCapabilities().dualSourceBlend) {
++                PSBlob = useMSAA ? RasterPSDynamicMSBlobSPIRV : RasterPSDynamicBlobSPIRV;
++                PSBlobSize = uint32_t(useMSAA ? std::size(RasterPSDynamicMSBlobSPIRV) : std::size(RasterPSDynamicBlobSPIRV));
++            }
++            else {
++                PSBlob = useMSAA ? RasterPSSingleSourceDynamicMSBlobSPIRV : RasterPSSingleSourceDynamicBlobSPIRV;
++                PSBlobSize = uint32_t(useMSAA ? std::size(RasterPSSingleSourceDynamicMSBlobSPIRV) : std::size(RasterPSSingleSourceDynamicBlobSPIRV));
++            }
++
+             VSBlobSize = uint32_t(std::size(RasterVSDynamicBlobSPIRV));
+-            PSBlobSize = uint32_t(useMSAA ? std::size(RasterPSDynamicMSBlobSPIRV) : std::size(RasterPSDynamicBlobSPIRV));
+             break;
+ #   ifdef __APPLE__
+         case RenderShaderFormat::METAL:
+diff --git a/src/render/rt64_raster_shader.h b/src/render/rt64_raster_shader.h
+index 5f1ad21..bbe9c02 100644
+--- a/src/render/rt64_raster_shader.h
++++ b/src/render/rt64_raster_shader.h
+@@ -36,7 +36,7 @@ namespace RT64 {
+         respv::Shader rasterPSFlat;
+         respv::Shader rasterPSFlatMS;
+ 
+-        void initialize();
++        void initialize(bool dualSourceBlend);
+     };
+ 
+     struct PipelineCreation {
+diff --git a/src/render/rt64_raster_shader_cache.cpp b/src/render/rt64_raster_shader_cache.cpp
+index bf7b669..37c22ad 100644
+--- a/src/render/rt64_raster_shader_cache.cpp
++++ b/src/render/rt64_raster_shader_cache.cpp
+@@ -107,7 +107,7 @@ namespace RT64 {
+ 
+         // Initialize the re-spirv optimizer cache.
+         if (shaderFormat == RenderShaderFormat::SPIRV) {
+-            optimizerCacheSPIRV.initialize();
++            optimizerCacheSPIRV.initialize(device->getCapabilities().dualSourceBlend);
+         }
+     }
+ 
+diff --git a/src/shaders/RasterPS.hlsl b/src/shaders/RasterPS.hlsl
+index 2e4978c..1c36665 100644
+--- a/src/shaders/RasterPS.hlsl
++++ b/src/shaders/RasterPS.hlsl
+@@ -214,8 +214,10 @@ void PSMain(
+     , out uint2 pixelOwner : SV_TARGET0
+ #else
+     , [[vk::location(0)]] [[vk::index(0)]] out float4 pixelColor : SV_TARGET0
++#if !defined(SINGLE_SOURCE_BLEND)
+     , [[vk::location(0)]] [[vk::index(1)]] out float4 pixelAlpha : SV_TARGET1
+ #endif
++#endif
+ )
+ {
+ #if !defined(DYNAMIC_RENDER_PARAMS)
+@@ -227,12 +229,23 @@ void PSMain(
+     float4 resultColor;
+     float4 resultAlpha;
+     float resultDepth;
+-    if (!RasterPS(getRenderParams(), vertexPosition, vertexUV, vertexSmoothColor, vertexFlatColor, isFrontFace, resultColor, resultAlpha)) {
++    const RenderParams rp = getRenderParams();
++    if (!RasterPS(rp, vertexPosition, vertexUV, vertexSmoothColor, vertexFlatColor, isFrontFace, resultColor, resultAlpha)) {
+         discard;
+     }
+ 
+ #if defined(OWNER_BUFFER)
+     pixelOwner = uint2(gConstants.renderIndex + 1, primitiveID);
++#elif defined(SINGLE_SOURCE_BLEND)
++    // Without a second blend source, the blending factor takes the place of the coverage.
++#if defined(DYNAMIC_RENDER_PARAMS)
++    // One ubershader pipeline draws every surface, so it always blends. Opaque surfaces have a factor of one.
++    pixelColor = float4(resultColor.rgb, resultAlpha.a);
++#else
++    const OtherMode otherMode = { rp.omL, rp.omH };
++    const bool alphaBlend = (otherMode.cycleType() != G_CYC_COPY) && Blender::usesAlphaBlend(otherMode);
++    pixelColor = float4(resultColor.rgb, alphaBlend ? resultAlpha.a : resultColor.a);
++#endif
+ #else
+     pixelColor = resultColor;
+     pixelAlpha = resultAlpha;

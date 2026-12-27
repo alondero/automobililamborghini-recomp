@@ -235,6 +235,7 @@ public class ActivityTest {
                 files.append(str(path))
             files.append(str(JAVA / "TouchControls.java"))
             files.append(str(JAVA / "TouchOverlay.java"))
+            files.append(str(JAVA / "NativeSteering.java"))
             files.append(str(JAVA / "GameActivity.java"))
             files.append(str(JAVA / "TouchOverlayPolicy.java"))
             build = subprocess.run(["javac", "-d", str(tree), *files], capture_output=True, text=True)
