@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.patched_source import PLUME, ROOT, method, patched_file, patched_plume_vulkan
+from tests.patched_source import PLUME, ROOT, method, patched_file, patched_plume_vulkan, patched_rt64_shaders
 
 RT64 = ROOT / "lib/rt64"
 DXC = RT64 / "src/contrib/dxc"
@@ -140,18 +140,16 @@ class SingleSourceBlendTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux" and os.uname().machine == "x86_64" and (DXC / "bin/x64/dxc-linux").is_file(),
                          "the pinned Linux DXC is needed to compile the shaders")
     def test_single_source_shaders_declare_one_output(self):
-        # The shaders come from the patched tree, because they include most of RT64's headers.
-        if "SINGLE_SOURCE_BLEND" not in (RT64 / "src/shaders/RasterPS.hlsl").read_text(encoding="utf-8"):
-            self.skipTest("the dependency patches are not applied to lib/rt64")
         with tempfile.TemporaryDirectory(prefix="lambo-single-source-") as directory:
+            source = patched_rt64_shaders(directory)
             for params in ("DYNAMIC_RENDER_PARAMS", "SPEC_CONSTANT_RENDER_PARAMS"):
                 for defines, expected in (([], [(0, 0), (0, 1)]), (["SINGLE_SOURCE_BLEND"], [(0, 0)])):
                     output = Path(directory) / "shader.spv"
                     command = [str(DXC / "bin/x64/dxc-linux"), "-spirv", "-fspv-target-env=vulkan1.0",
-                               "-fvk-use-dx-layout", f"-I{RT64 / 'src'}", "-E", "PSMain", "-T", "ps_6_3", "-D", params]
+                               "-fvk-use-dx-layout", f"-I{source}", "-E", "PSMain", "-T", "ps_6_3", "-D", params]
                     for define in defines:
                         command += ["-D", define]
-                    command += [str(RT64 / "src/shaders/RasterPS.hlsl"), "-Fo", str(output)]
+                    command += [str(source / "shaders/RasterPS.hlsl"), "-Fo", str(output)]
                     subprocess.run(command, check=True, capture_output=True, text=True,
                                    env={**os.environ, "LD_LIBRARY_PATH": str(DXC / "lib/x64")})
                     self.assertEqual(output_decorations(output.read_bytes()), expected, (params, defines))

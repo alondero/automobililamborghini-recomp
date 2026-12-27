@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.patched_source import ROOT, patched_file
+from tests.patched_source import ROOT, patched_file, patched_rt64_shaders
 
 RT64 = ROOT / "lib/rt64"
 DXC = RT64 / "src/contrib/dxc"
@@ -86,8 +86,6 @@ class StorageFormatTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "linux" and os.uname().machine == "x86_64" and (DXC / "bin/x64/dxc-linux").is_file(),
                          "the pinned Linux DXC is needed to compile the shaders")
     def test_shaders_declare_the_formats_of_the_bound_textures(self):
-        if not (RT64 / "src/shaders/StorageFormat.hlsli").is_file():
-            self.skipTest("the dependency patches are not applied to lib/rt64")
         def read(color):
             return sorted([color, R32F, R32UI])
 
@@ -101,13 +99,14 @@ class StorageFormatTests(unittest.TestCase):
             ("FbWriteColorCS", [], []), ("FbWriteDepthCS", [], []), ("FbWriteDepthCS", ["MULTISAMPLING"], []),
         ]
         with tempfile.TemporaryDirectory(prefix="lambo-storage-") as directory:
+            source = patched_rt64_shaders(directory)
             for shader, defines, expected in cases:
                 output = Path(directory) / "shader.spv"
                 command = [str(DXC / "bin/x64/dxc-linux"), "-spirv", "-fspv-target-env=vulkan1.0", "-fvk-use-dx-layout",
-                           "-O0", f"-I{RT64 / 'src'}", "-E", "CSMain", "-T", "cs_6_3"]
+                           "-O0", f"-I{source}", "-E", "CSMain", "-T", "cs_6_3"]
                 for define in defines:
                     command += ["-D", define]
-                command += [str(RT64 / f"src/shaders/{shader}.hlsl"), "-Fo", str(output)]
+                command += [str(source / f"shaders/{shader}.hlsl"), "-Fo", str(output)]
                 subprocess.run(command, check=True, capture_output=True, text=True,
                                env={**os.environ, "LD_LIBRARY_PATH": str(DXC / "lib/x64")})
                 self.assertEqual(storage_formats(output.read_bytes()), expected, (shader, defines))
