@@ -203,7 +203,11 @@ PC build, set them in the environment.
 | `LAMBO_THREADS=1` | Turn off the second drawing thread. The present thread still runs |
 | `LAMBO_AUDIO=0` | Disable audio output |
 | `LAMBO_PANEL=0` | Show each picture as soon as it is drawn. By default it waits for its own refresh of the screen, which keeps the steps even |
-| `LAMBO_QROW=0`, `LAMBO_ROWFAST=0`, `LAMBO_ROWQ=0`, `LAMBO_ROWZ=0`, `LAMBO_ROW2D=0`, `LAMBO_WHITESPAN=0` | Turn off one kind of fast row (A/B test) |
+| `LAMBO_QROW=0`, `LAMBO_QROW8=0`, `LAMBO_ROWFAST=0`, `LAMBO_ROWNP2=0`, `LAMBO_ROWQ=0`, `LAMBO_ROWE=0`, `LAMBO_ROWZ=0`, `LAMBO_ROW2D=0`, `LAMBO_QUADSPAN=0`, `LAMBO_WHITESPAN=0`, `LAMBO_CMBNOZ=0`, `LAMBO_BLENDBIL=0`, `LAMBO_2DBILNEON=0` | Turn off one kind of fast row or span (A/B test) |
+| `LAMBO_BLEND2=0` | Blend once where the game asks for two blends (A/B test) |
+| `LAMBO_2DFADE=0` | Turn off miyoo64 1.7.0's handling of faded 2D pictures (A/B test) |
+| `LAMBO_ENVFAST=0` | Mix held notes with the general loop (A/B test) |
+| `LAMBO_LOADPIC=0` | Show the boot frames before a resumed save state |
 | `LAMBO_ALPHACUT=0` | Ignore the game's own alpha-compare threshold (A/B test) |
 | `LAMBO_ODDSWAP=0` | Disable odd-row TMEM swap on `LoadBlock` textures (A/B test) |
 | `LAMBO_DECALBIAS=<n>` | Override the decal depth window (default `4`) |

@@ -453,9 +453,6 @@ void hh_gfx_run_task(OSTask *task)
         return;
     { extern int hh_vi_black_game; hh_frame_black = hh_vi_black_game; }
     t0 = port_time_us();
-#if defined(MIYOO)
-    { extern void gfx_present_held(void); gfx_present_held(); } /* gfx_pc.c: the last picture, if no retrace brought it */
-#endif
     gfx_start_frame();
     gfx_run(dl);
     gfx_end_frame();

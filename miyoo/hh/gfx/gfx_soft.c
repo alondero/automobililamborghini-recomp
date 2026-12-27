@@ -1168,11 +1168,11 @@ static const AlphaRows *alpha_rows(uint32_t id, const SoftTex *t) {
 static int alpha_low(uint32_t id, const SoftTex *t) {
     static uint32_t cache[MAX_TEXTURES] SAVESTATE_EXCLUDE; /* the upload's number << 9 | 256 | alpha */
     if (id == 0 || id >= MAX_TEXTURES || t != &sTex[id] || t->is16 || !t->px || t->w * t->h > 65536) return -1;
-    const uint32_t key = (uint32_t)sTexGen[id] << 9 | 256u, c = cache[id];
+    const uint32_t key = (uint32_t)sTexGen[id] << 9 | 256u, c = __atomic_load_n(&cache[id], __ATOMIC_RELAXED);
     if ((c & ~255u) == key) return (int)(c & 255u);
     uint32_t lo = 255;
     for (int i = 0, n = t->w * t->h; i < n && lo; i++) { const uint32_t a = ((const uint32_t *)t->px)[i] >> 24; if (a < lo) lo = a; }
-    cache[id] = key | lo;
+    __atomic_store_n(&cache[id], key | lo, __ATOMIC_RELAXED);
     return (int)lo;
 }
 /* The texel range [lo, hi] as the sampler wraps it: one or two ranges in out[], 0 = unknown. */
@@ -5741,7 +5741,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const uint8_t *const pend = rs->def_op == DEF_OP_RESOLVE ? sPend : NULL; /* the lean rows skip what is covered */
     QRow qr;
     void (*qrow)(QRow *, int, int, int, float32x4_t, float32x4_t, float) = NULL;
-    if (tex && !pend && !t16 && !mip && bilin_l0 && !pshade && !gtex && !zbias && qrow_on() && sCmNeon &&
+    if (tex && !pend && !t16 && !mip && bilin_l0 && !pshade && !gtex && !zbias && qrow_on() && sCmNeon && (skip_clear || !sUseAlpha) &&
         (ws == WRAP_REPEAT ? tmask_u >= 0 : ws == WRAP_CLAMP) && (wt == WRAP_REPEAT ? tmask_v >= 0 : wt == WRAP_CLAMP) &&
         (vk ? !rgb_tex && sUseAlpha && a_tex : cm_mod)) {
         /* blended, but every pixel's alpha is 255 (one shade of alpha 255, no texel under 255): the opaque row's pixels */
@@ -5804,7 +5804,7 @@ static int raster_tri_body(const SoftVtx *v0, const SoftVtx *v1, const SoftVtx *
     const bool spanvec = sSpanVec > 0; /* LAMBO_SPANVEC: the lean rows' _v set-up (set with the HotTri, read with it) */
 #if defined(HH_ROWS)
     const bool leanrow = !qrow && spanvec && sLeanRow && (hotrow || hotnoz || hotblend || (hotvk && sLeanVk));
-    const bool srow1 = !tex && !zbias && qrow8_on() && (unsigned)amin <= 255u; /* no texture: QROW8's srow8_body */
+    const bool srow1 = !tex && !zbias && (skip_clear || !sUseAlpha) && qrow8_on() && (unsigned)amin <= 255u; /* no texture: QROW8's srow8_body */
     const bool rowz = (leanrow || qrow || srow1) && sRowZ > 0 && sZSkip > 0 && ztest && zdx > -0.25f && zdx < 0.25f && z0 > -0.5f && z0 < 1.5f &&
                       z1 > -0.5f && z1 < 1.5f && z2 > -0.5f && z2 < 1.5f && maxx - minx <= PERSP_SPAN * ROWZ_SPANS; /* ROWZ */
     const bool rowq = leanrow && sRowQ > 0; /* ROWQ */
@@ -7569,7 +7569,7 @@ void gfx_scegu_draw_triangles_2d(float buf_vbo[], size_t buf_vbo_len, size_t num
             /* a bilinear row (the magnified tiles and pictures of a scrolling board: half of Mario Party 3's board
              * drawing) with texel, colour or texel x colour: the span function's, the same values. 2DBILNEON=0: below */
             if (mag2 && !boxc && !boxf && rgb_tex && !rgb_texa && !sTexLerp && !sTexAdd && sCmNeon != 0 &&
-                (s2dBilNeon >= 0 ? s2dBilNeon : (s2dBilNeon = !(getenv("LAMBO_2DBILNEON") && getenv("LAMBO_2DBILNEON")[0] == '0')))
+                s2dBilNeon > 0
                ) {
                 const CmTex ct = { texpx, tw, th, ws2, wt2, mu, mv, t16 };
                 const int32x4_t acc = { rgb_in ? cb2 << 16 : 255 << 16, rgb_in ? cg << 16 : 255 << 16,

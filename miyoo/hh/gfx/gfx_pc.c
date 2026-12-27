@@ -1349,7 +1349,7 @@ static void gfx_bl2_state(bool two_cycle) {
     static int on SAVESTATE_EXCLUDE = -1;
     if (on < 0) { const char *e = getenv("LAMBO_BLEND2"); on = !(e && e[0] == '0'); }
     const bool b = on && two_cycle && (rdp.other_mode_l >> 16) == 0x0050 && (rdp.other_mode_l & FORCE_BL);
-    if (b != gfx_bl2) { gfx_bl2 = b; rdp.textures_changed[0] = rdp.textures_changed[1] = true; }
+    if (b != gfx_bl2) { gfx_flush(); gfx_bl2 = b; rdp.textures_changed[0] = rdp.textures_changed[1] = true; }
 }
 static inline uint8_t gfx_bl2_sq(uint8_t a) { return (uint8_t) ((a * a + 127) / 255); }
 #define BL2_HASH (gfx_bl2 ? 0x5BD1E995u : 0u)
@@ -5449,7 +5449,7 @@ static int gfx_hold_on(void) {
     if (on < 0) { const char *e = getenv("LAMBO_PANEL"); on = !(e && e[0] == '0'); }
     return on;
 }
-void gfx_present_held(void) { /* hh_gfx.c, before a task */
+static void gfx_present_held(void) {
     if (!gfx_held || gfx_in_frame || gfx_wapi == NULL) return;
     gfx_held = 0;
     gfx_wapi->swap_buffers_begin();
@@ -6176,6 +6176,9 @@ void gfx_savestate_fixup(void) {
 }
 
 void gfx_start_frame(void) {
+#if defined(HH_XRAM)
+    gfx_present_held(); /* no retrace brought the last picture, and this frame draws over it */
+#endif
 #ifdef PORT_RAWCC
     gfx_rdp_raw_n = 0; /* a command cut off by the last frame's end */
 #endif
