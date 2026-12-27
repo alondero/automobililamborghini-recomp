@@ -30,7 +30,7 @@ grep -a -q "Automobili Lamborghini $REL" "$EXE" && grep -a -q -x -F "$VER" <(str
     { echo "FAIL: the executable does not carry Automobili Lamborghini $REL / $VER"; exit 1; }
 echo "  Automobili Lamborghini $REL, version $VER"
 ICON="$HERE/pack/icon.png"
-SHIPPED=("$EXE" "$ICON" "$HERE"/pack/templates/* "$GAME")
+SHIPPED=("$EXE" "$ICON" "$HERE"/pack/templates/* "$GAME" "$HERE/../LICENSE" "$HERE/LICENSE.miyoo64" "$HERE/hh/recomp/LICENSE.N64Recomp")
 echo "gate 2: leak scan against the ROM and its inflated streams"
 python3 "$HERE/tools/leak_scan.py" "$TREE/rom.z64" 0 "${SHIPPED[@]}"
 echo "gate M: no authoring metadata or host paths"
@@ -49,7 +49,8 @@ python3 - "$OUT" <<'PY'
 import sys, zipfile
 names = zipfile.ZipFile(sys.argv[1]).namelist()
 app = 'App/AutomobiliLamborghini/'
-want = set(app + f for f in ['lamborghini', 'launch.sh', 'config.json', 'icon.png', 'full_resolution'])
+want = set(app + f for f in ['lamborghini', 'launch.sh', 'config.json', 'icon.png', 'full_resolution',
+                             'licenses/LICENSE', 'licenses/LICENSE.miyoo64', 'licenses/LICENSE.N64Recomp'])
 have = set(n for n in names if n.startswith(app))
 bad = sorted(have ^ want)
 bad += [n for n in names if n.lower().endswith(('.md', '.txt', '.z64', '.v64', '.n64', '.bin', '.rom', '.u64'))]

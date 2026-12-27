@@ -4,6 +4,7 @@
   "folder": "AutomobiliLamborghini",
   "exe": "lamborghini",
   "files": ["lamborghini"],
+  "licenses": ["../../LICENSE", "../LICENSE.miyoo64", "../hh/recomp/LICENSE.N64Recomp"],
   "icon": "icon.png",
   "env": "LAMBO",
   "data": "data",

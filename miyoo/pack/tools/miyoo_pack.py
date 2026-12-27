@@ -16,6 +16,7 @@ game.json (one per port, in the port repo's miyoo/):
   folder    "MarioKart64"              App/<folder>
   exe       "mk64"                     the executable in --build
   files     ["mk64", "recipes.bin"]    everything from --build that ships (code and numbers only)
+  licenses  ["../LICENSE"] (optional)  relative to game.json; copied to App/<folder>/licenses/
   icon      "icon.png"                 relative to game.json; 8-bit RGBA PNG, scaled up to 64x64
   env       "MK64"                     the port's environment prefix (<ENV>_DATA, <ENV>_ROTATE)
   data      "data" (default) or "."    <ENV>_DATA: App/<folder>/data, or App/<folder> itself for a
@@ -195,6 +196,8 @@ def main():
     # the game, once: App/<folder>/ (the stock OS and Onion: Apps)
     for f in g['files']:
         z.add(app + f, open(os.path.join(a.build, f), 'rb').read(), exe=(f == exe))
+    for f in g.get('licenses', []):
+        z.add(app + 'licenses/' + os.path.basename(f), open(os.path.join(gdir, f), 'rb').read())
     z.add(app + 'launch.sh', tpl('launch.sh', **kv), exe=True)
     z.add(app + 'config.json', tpl('app_config.json', **kv))
     z.add(app + 'icon.png', icon)
