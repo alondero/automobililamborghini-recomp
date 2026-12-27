@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -13,9 +14,12 @@ inline bool redirect(int standard_fd, const char* path) {
     const int file = ::open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (file < 0) return false;
     if (file == standard_fd) return true;
-    const bool redirected = ::dup2(file, standard_fd) == standard_fd;
+    int redirected;
+    do {
+        redirected = ::dup2(file, standard_fd);
+    } while (redirected < 0 && errno == EINTR);
     ::close(file);
-    return redirected;
+    return redirected == standard_fd;
 }
 
 }
