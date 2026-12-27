@@ -122,7 +122,8 @@ class TouchOverlayDispatchTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(source, encoding="utf-8")
                 files.append(str(path))
-            files += [str(MAIN / "TouchControls.java"), str(MAIN / "TouchOverlay.java"), str(TEST)]
+            files += [str(MAIN / "TouchControls.java"), str(MAIN / "TouchOverlay.java"),
+                      str(MAIN / "NativeSteering.java"), str(TEST)]
             subprocess.run(["javac", "-d", str(tree), *files], check=True, capture_output=True)
             result = subprocess.run(
                 ["java", "-cp", str(tree), "io.github.alondero.lamborghinirecomp.TouchOverlayTest"],

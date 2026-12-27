@@ -16,11 +16,16 @@ final class TouchControls {
     /** Receives key transitions for the game. */
     interface KeySink { void key(int keyCode, boolean down); }
 
+    /** Receives how far the stick is pushed sideways, from -1 to 1, and 0 when it is released. */
+    interface SteerSink { void steer(float amount); }
+
     static final int NONE = -1;
     /** Stick dead zone as a fraction of the stick radius. */
     static final float DEAD_ZONE = 0.30f;
     /** sin(22.5 degrees): a direction key is held when its axis carries more than this share of the push, giving 8-way output. */
     private static final float AXIS_SHARE = 0.38f;
+    /** Sideways travel, as a fraction of the radius, where steering starts and where it reaches full lock. */
+    static final float STEER_START = 0.10f, STEER_FULL = 0.90f;
     /** A press may begin this far outside the stick radius (fraction of the radius). */
     private static final float STICK_GRAB = 1.3f;
 
@@ -49,6 +54,8 @@ final class TouchControls {
 
     final Button[] buttons;
     final KeySink sink;
+    SteerSink steerSink = amount -> { };
+    private float steering;
     private final int[] stickKeys; // left, right, up, down
     private final boolean[] stickDown = new boolean[4];
     float stickX, stickY, stickR; // centre and radius, px
@@ -70,9 +77,7 @@ final class TouchControls {
         if (stickVisible == visible) return;
         stickVisible = visible;
         if (visible) return;
-        stickPointer = NONE;
-        knobX = knobY = 0;
-        for (int d = 0; d < 4; d++) setStick(d, false);
+        centreStick();
     }
 
     /** Shows or hides one button; hiding it releases the key it holds. */
@@ -98,9 +103,7 @@ final class TouchControls {
     void up(int pointer) { release(pointer); }
 
     void releaseAll() {
-        stickPointer = NONE;
-        knobX = knobY = 0;
-        for (int d = 0; d < 4; d++) setStick(d, false);
+        centreStick();
         for (Button b : buttons) { b.owner = NONE; setButton(b, false); }
     }
 
@@ -122,11 +125,7 @@ final class TouchControls {
     }
 
     private void release(int pointer) {
-        if (pointer == stickPointer) {
-            stickPointer = NONE;
-            knobX = knobY = 0;
-            for (int d = 0; d < 4; d++) setStick(d, false);
-        }
+        if (pointer == stickPointer) centreStick();
         for (Button b : buttons) {
             if (b.owner == pointer) { b.owner = NONE; setButton(b, false); }
         }
@@ -138,10 +137,26 @@ final class TouchControls {
         if (len > stickR) { dx *= stickR / len; dy *= stickR / len; len = stickR; }
         knobX = dx; knobY = dy;
         boolean live = len > stickR * DEAD_ZONE; // radial, so diagonals need no more travel than straights
+        // The amount goes out before a key goes down, so a new press never starts at full lock.
+        float travel = (Math.abs(dx) / stickR - STEER_START) / (STEER_FULL - STEER_START);
+        setSteering(live ? Math.copySign(Math.max(0.05f, Math.min(1f, travel)), dx) : 0);
         setStick(0, live && dx / len < -AXIS_SHARE);
         setStick(1, live && dx / len > AXIS_SHARE);
         setStick(2, live && dy / len < -AXIS_SHARE);
         setStick(3, live && dy / len > AXIS_SHARE);
+    }
+
+    private void centreStick() {
+        stickPointer = NONE;
+        knobX = knobY = 0;
+        for (int d = 0; d < 4; d++) setStick(d, false);
+        setSteering(0); // after the keys: zero means "use the key", which would be full lock
+    }
+
+    private void setSteering(float amount) {
+        if (steering == amount) return;
+        steering = amount;
+        steerSink.steer(amount);
     }
 
     private void setStick(int dir, boolean down) {

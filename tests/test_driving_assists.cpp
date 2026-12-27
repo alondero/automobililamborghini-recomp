@@ -1,4 +1,5 @@
 #include "lambo_driving_assists.h"
+#include "lambo_touch_steering.h"
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -81,5 +82,15 @@ int main() {
     buttons = 0x1000; stick = 0;
     apply(demand, true, false, buttons, stick);
     expect(buttons == 0x1000 && stick == 0, "Start never coincides with synthetic menu input");
+
+    using lambo::touch::steer;
+    expect(steer(1.0f, 0.25f, true) == 0.25f && steer(-1.0f, -0.25f, true) == -0.25f,
+           "the on-screen stick steers part way in a race");
+    expect(steer(1.0f, 0.25f, false) == 1.0f, "menus keep the full key press");
+    expect(steer(1.0f, 0.0f, true) == 1.0f, "a keyboard still steers to full lock");
+    expect(steer(0.0f, 0.5f, true) == 0.0f, "suppressed or unbound keys do not steer");
+    expect(steer(-1.0f, 0.5f, true) == -1.0f, "a stale opposite report is ignored");
+    expect(steer(0.4f, 1.0f, true) == 0.4f, "touch never adds steering to another input");
+    expect(steer(1.0f, std::numeric_limits<float>::quiet_NaN(), true) == 1.0f, "a bad value is ignored");
     return failures ? 1 : 0;
 }

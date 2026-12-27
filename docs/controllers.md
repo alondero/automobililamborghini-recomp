@@ -140,6 +140,11 @@ disconnects. The Menu button remains, so Settings stays reachable, and the
 launcher offers **Touch controls: Auto / Always / Never**. See
 [Android](ANDROID.md) for the player-facing description.
 
+The stick also reports how far it is pushed sideways, from zero at 10% of its
+travel to full lock at 90%. While player one is driving, that amount limits the
+steering of the held direction key (`src/lambo_touch_steering.h`). It never adds
+steering, so rebinding, menus and input blocking follow the key alone.
+
 While a port menu is open (the startup launcher, Settings or a prompt), the
 whole overlay hides, Menu included, in every mode. Touches then reach the menu,
 which scrolls by drag and accepts taps; see
