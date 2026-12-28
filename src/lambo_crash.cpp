@@ -48,6 +48,7 @@
     #else
     #include <execinfo.h>
     #endif
+    #include <ucontext.h>
     #include <unistd.h>
     #if defined(__linux__)
     #include <sys/resource.h>
@@ -231,9 +232,12 @@ std::unique_ptr<SymbolTable> find_and_load_symbol_table() {
     }
 #else
     {
-        std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe");
-        candidates.emplace_back(self.parent_path() / "lamborghini.syms.toml");
-        candidates.emplace_back(self.parent_path().parent_path() / "lamborghini.syms.toml");
+        std::error_code error;
+        const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
+        if (!error) {
+            candidates.emplace_back(self.parent_path() / "lamborghini.syms.toml");
+            candidates.emplace_back(self.parent_path().parent_path() / "lamborghini.syms.toml");
+        }
     }
 #endif
     for (const auto& p : candidates) {
@@ -472,9 +476,35 @@ void dump_crash_state(FILE* fp, const char* reason, uint32_t vram_guess) {
     print_ring_impl(fp, "Trace ring");
 }
 
+// Where the program stopped. "program" in the report is final_dump_and_die,
+// so an instruction can be found in a program file whatever its load address.
+struct Fault {
+    bool known = false;
+    int signal = 0, code = 0;
+    const void* address = nullptr;
+    const void* instruction = nullptr;
+};
+
+#if defined(LAMBO_CRASH_POSIX)
+Fault fault_of(int sig, const siginfo_t* info, const void* context) {
+    Fault fault{true, sig, info ? info->si_code : 0, info ? info->si_addr : nullptr, nullptr};
+    if (context != nullptr) {
+        [[maybe_unused]] const auto& machine = static_cast<const ucontext_t*>(context)->uc_mcontext;
+#if defined(__linux__) && defined(__x86_64__)
+        fault.instruction = reinterpret_cast<const void*>(machine.gregs[REG_RIP]);
+#elif defined(__linux__) && defined(__aarch64__)
+        fault.instruction = reinterpret_cast<const void*>(machine.pc);
+#elif defined(__PROSPERO__)
+        fault.instruction = reinterpret_cast<const void*>(machine.mc_rip);
+#endif
+    }
+    return fault;
+}
+#endif
+
 void final_dump_and_die(const char* reason, uint32_t vram_guess,
                         const void* const* native_pcs, int native_pcs_n,
-                        const char* kind) {
+                        const char* kind, const Fault& fault = {}) {
     if (g_crash_file == nullptr && !g_crash_report_path.empty()) {
 #if defined(_WIN32)
         g_crash_file = _wfopen(g_crash_report_path.c_str(), L"wb");
@@ -482,7 +512,16 @@ void final_dump_and_die(const char* reason, uint32_t vram_guess,
         g_crash_file = std::fopen(g_crash_report_path.string().c_str(), "wb");
 #endif
     }
+#if !defined(_WIN32)
+    // Save every line as it is written. A crash in the handler itself, seen on
+    // PS5, otherwise loses the whole report. This also avoids allocating a buffer.
+    if (g_crash_file != nullptr) std::setvbuf(g_crash_file, nullptr, _IONBF, 0);
+#endif
     FILE* report = g_crash_file != nullptr ? g_crash_file : stderr;
+    if (fault.known) {
+        std::fprintf(report, "Fault: signal %d, code %d, address %p, instruction %p, program %p\n", fault.signal,
+                     fault.code, fault.address, fault.instruction, reinterpret_cast<const void*>(&final_dump_and_die));
+    }
     dump_crash_state(report, reason, vram_guess);
     if (native_pcs && native_pcs_n > 0)
         print_native_backtrace(report, native_pcs, native_pcs_n, kind);
@@ -597,7 +636,7 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
 
 #else // POSIX
 
-void posix_signal_handler(int sig, siginfo_t* info, void* /*ucontext*/) {
+void posix_signal_handler(int sig, siginfo_t* info, void* context) {
     const char* reason = nullptr;
     switch (sig) {
         case SIGSEGV: reason = "SIGSEGV (segmentation fault)"; break;
@@ -617,7 +656,7 @@ void posix_signal_handler(int sig, siginfo_t* info, void* /*ucontext*/) {
     void* native_pcs[64];
     int n = backtrace(native_pcs, 64);
     final_dump_and_die(reason, vram_guess,
-                       (const void* const*)native_pcs, n, "POSIX backtrace(3)");
+                       (const void* const*)native_pcs, n, "POSIX backtrace(3)", fault_of(sig, info, context));
     std::_Exit(EXIT_FAILURE);  // unreachable
 }
 

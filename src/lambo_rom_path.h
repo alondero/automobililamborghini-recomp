@@ -24,11 +24,15 @@ inline std::optional<std::filesystem::path> find_rom_in(const std::filesystem::p
 inline std::optional<std::filesystem::path> find_default_rom_path(
     const std::optional<std::filesystem::path>& executable_dir,
     const std::filesystem::path& working_dir = {}) {
-    if (const auto rom = find_rom_in(working_dir)) return *rom;
+    const auto rom = find_rom_in(working_dir);
+    std::error_code error;
+    if (rom && std::filesystem::exists(*rom, error)) return rom;
+    // A PS5 title may be refused lookups in its working directory. An error
+    // there must not hide the ROM beside the executable.
     if (executable_dir) {
-        if (const auto rom = find_rom_in(*executable_dir)) return *rom;
+        if (const auto beside = find_rom_in(*executable_dir)) return beside;
     }
-    return std::nullopt;
+    return rom;
 }
 
 } // namespace lambo

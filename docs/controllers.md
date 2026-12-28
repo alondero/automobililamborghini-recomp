@@ -6,7 +6,11 @@ evidence. It is for input changes and bug reports, not a timeline of research.
 ## Player-facing behavior
 
 Player one uses the preferred connected controller and falls back to the
-keyboard. Players two through four must be assigned in Controls.
+keyboard. This also happens while the game runs: a controller that connects late
+is used at once, and the keyboard takes over if it disconnects. Players two
+through four must be assigned in Controls. After you assign players, the game
+keeps your choice until you close it. A controller that disconnects goes back to
+the same player when it returns.
 Bindings are stored in the RecompFrontend controller profile.
 
 **Driving** holds the throttle and brake configuration and offers **Gyro

@@ -1,0 +1,36 @@
+diff --git a/recompui/src/composites/ui_mod_menu.cpp b/recompui/src/composites/ui_mod_menu.cpp
+--- a/recompui/src/composites/ui_mod_menu.cpp
++++ b/recompui/src/composites/ui_mod_menu.cpp
+@@ -317,13 +317,19 @@
+ #elif defined(__APPLE__)
+     std::string command = "open \"" + mods_directory.string() + "\"";
+     std::system(command.c_str());
++#elif defined(__PROSPERO__)
++    recompui::open_info_prompt("Mods unavailable",
++        "The PS5 version cannot run mods yet.",
++        "OK", {}, recompui::ButtonStyle::Tertiary);
+ #else
+     static_assert(false, "Not implemented for this platform.");
+ #endif
+ }
+ 
+ void ModMenu::open_install_dialog() {
+-#if defined(__ANDROID__)
++#if defined(__PROSPERO__)
++    open_mods_folder();
++#elif defined(__ANDROID__)
+     recompui::open_info_prompt("Mod installation unavailable",
+         "This Android build cannot install packages from this screen yet.",
+         "OK", {}, recompui::ButtonStyle::Tertiary);
+diff --git a/recompui/src/composites/ui_mod_installer.cpp b/recompui/src/composites/ui_mod_installer.cpp
+--- a/recompui/src/composites/ui_mod_installer.cpp
++++ b/recompui/src/composites/ui_mod_installer.cpp
+@@ -15,6 +15,8 @@
+         return file_path.extension() == ".so" || file_path.filename().string().find(".so.") != std::string::npos;
+ #elif defined(__APPLE__)
+         return file_path.extension() == ".dylib";
++#elif defined(__PROSPERO__)
++        return file_path.extension() == ".prx";
+ #else
+         static_assert(false, "Unimplemented for this platform.");
+ #endif

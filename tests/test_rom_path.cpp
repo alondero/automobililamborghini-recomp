@@ -33,6 +33,17 @@ int main() {
     std::filesystem::remove(directory / alternate);
     std::filesystem::create_directory(directory / alternate);
     expect(beside_exe, "a directory is not an alternate ROM file");
+    // A name this long makes the lookup fail with an error, not "not found".
+    const std::filesystem::path refused(std::string(5000, 'x'));
+    if (lambo::find_default_rom_path(executable_dir, refused) != beside_exe) {
+        std::fputs("FAIL: a refused working directory hides the ROM beside the executable\n", stderr);
+        ++failures;
+    }
+    std::filesystem::remove(beside_exe);
+    if (lambo::find_default_rom_path(executable_dir, refused) != refused / lambo::default_rom_filename) {
+        std::fputs("FAIL: the refused path is not reported when there is no other ROM\n", stderr);
+        ++failures;
+    }
     std::filesystem::remove_all(directory);
     if (failures == 0) std::puts("ROM paths: all cases passed");
     return failures == 0 ? 0 : 1;

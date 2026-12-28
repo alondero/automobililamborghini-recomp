@@ -18,7 +18,7 @@ endif()
 # The oracles of a vanilla build leave out the hooks that call the port.
 set(LAMBO_REFERENCE_PYTHON ${CMAKE_COMMAND} -E env "LAMBO_GUEST_VANILLA=$<BOOL:${LAMBO_GUEST_VANILLA}>"
     "${LAMBO_PYTHON_EXECUTABLE}")
-if(ANDROID)
+if(ANDROID OR LAMBO_PS5)
     set(LAMBO_GUEST_RECOMPILER "${LAMBO_HOST_TOOLS}/N64Recomp${CMAKE_HOST_EXECUTABLE_SUFFIX}")
 else()
     set(LAMBO_GUEST_RECOMPILER "$<TARGET_FILE:N64RecompCLI>")

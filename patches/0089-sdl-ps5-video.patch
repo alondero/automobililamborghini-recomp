@@ -1,0 +1,421 @@
+diff --git a/include/SDL_config.h b/include/SDL_config.h
+index eabd78b..e43506e 100644
+--- a/include/SDL_config.h
++++ b/include/SDL_config.h
+@@ -47,6 +47,8 @@
+ #include "SDL_config_emscripten.h"
+ #elif defined(__NGAGE__)
+ #include "SDL_config_ngage.h"
++#elif defined(__PROSPERO__)
++#include "SDL_config_ps5.h"
+ #else
+ /* This is a minimal configuration just to get SDL running on new platforms. */
+ #include "SDL_config_minimal.h"
+diff --git a/include/SDL_config_ps5.h b/include/SDL_config_ps5.h
+new file mode 100644
+index 0000000..829fef7
+--- /dev/null
++++ b/include/SDL_config_ps5.h
+@@ -0,0 +1,162 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++
++#ifndef SDL_config_ps5_h_
++#define SDL_config_ps5_h_
++#define SDL_config_h_
++
++#include "SDL_platform.h"
++
++/**
++ *  \file SDL_config_ps5.h
++ *
++ *  This is a configuration that can be used to build SDL for PS5 homebrew
++ *  with the PS5 payload SDK.
++ */
++
++#include <stdarg.h>
++
++#define HAVE_GCC_ATOMICS 1
++
++#define STDC_HEADERS     1
++#define HAVE_CTYPE_H     1
++#define HAVE_INTTYPES_H  1
++#define HAVE_LIMITS_H    1
++#define HAVE_MATH_H      1
++#define HAVE_SIGNAL_H    1
++#define HAVE_STDINT_H    1
++#define HAVE_STDIO_H     1
++#define HAVE_STDLIB_H    1
++#define HAVE_STRING_H    1
++#define HAVE_SYS_TYPES_H 1
++#define HAVE_PTHREAD_NP_H 1
++
++/* C library functions */
++#define HAVE_DLOPEN 1
++#define HAVE_MALLOC 1
++#define HAVE_CALLOC 1
++#define HAVE_REALLOC    1
++#define HAVE_FREE   1
++#define HAVE_ALLOCA 1
++#define HAVE_GETENV 1
++#define HAVE_SETENV 1
++#define HAVE_PUTENV 1
++#define HAVE_SETENV 1
++#define HAVE_UNSETENV   1
++#define HAVE_QSORT  1
++#define HAVE_BSEARCH 1
++#define HAVE_ABS    1
++#define HAVE_BCOPY  1
++#define HAVE_MEMSET 1
++#define HAVE_MEMCPY 1
++#define HAVE_MEMMOVE    1
++#define HAVE_MEMCMP 1
++#define HAVE_STRLEN 1
++#define HAVE_STRLCPY    1
++#define HAVE_STRLCAT    1
++#define HAVE_STRCHR 1
++#define HAVE_STRRCHR    1
++#define HAVE_STRSTR 1
++#define HAVE_STRTOK_R 1
++#define HAVE_STRTOL 1
++#define HAVE_STRTOUL    1
++#define HAVE_STRTOLL    1
++#define HAVE_STRTOULL   1
++#define HAVE_STRTOD 1
++#define HAVE_ATOI   1
++#define HAVE_ATOF 1
++#define HAVE_STRCMP 1
++#define HAVE_STRNCMP    1
++#define HAVE_STRCASECMP 1
++#define HAVE_STRNCASECMP 1
++#define HAVE_VSSCANF 1
++#define HAVE_VSNPRINTF  1
++#define HAVE_ACOS   1
++#define HAVE_ACOSF  1
++#define HAVE_ASIN   1
++#define HAVE_ASINF  1
++#define HAVE_ATAN   1
++#define HAVE_ATANF  1
++#define HAVE_ATAN2  1
++#define HAVE_ATAN2F 1
++#define HAVE_CEIL   1
++#define HAVE_CEILF  1
++#define HAVE_COPYSIGN   1
++#define HAVE_COPYSIGNF  1
++#define HAVE_COS    1
++#define HAVE_COSF   1
++#define HAVE_EXP    1
++#define HAVE_EXPF   1
++#define HAVE_FABS   1
++#define HAVE_FABSF  1
++#define HAVE_FLOOR  1
++#define HAVE_FLOORF 1
++#define HAVE_FMOD   1
++#define HAVE_FMODF  1
++#define HAVE_LOG    1
++#define HAVE_LOGF   1
++#define HAVE_LOG10  1
++#define HAVE_LOG10F 1
++#define HAVE_LROUND 1
++#define HAVE_LROUNDF 1
++#define HAVE_POW    1
++#define HAVE_POWF   1
++#define HAVE_ROUND  1
++#define HAVE_ROUNDF 1
++#define HAVE_SCALBN 1
++#define HAVE_SCALBNF    1
++#define HAVE_SIN    1
++#define HAVE_SINF   1
++#define HAVE_SQRT   1
++#define HAVE_SQRTF  1
++#define HAVE_TAN    1
++#define HAVE_TANF   1
++#define HAVE_TRUNC    1
++#define HAVE_TRUNCF   1
++#define HAVE_SIGACTION 1
++#define HAVE_SETJMP 1
++#define HAVE_NANOSLEEP  1
++#define HAVE_SYSCONF    1
++#define HAVE_CLOCK_GETTIME  1
++
++#define SIZEOF_VOIDP 8
++
++/* No audio or controller driver yet. */
++#define SDL_AUDIO_DRIVER_DUMMY 1
++#define SDL_JOYSTICK_DISABLED  1
++#define SDL_HAPTIC_DISABLED    1
++#define SDL_HIDAPI_DISABLED    1
++#define SDL_SENSOR_DISABLED    1
++
++#define SDL_LOADSO_DLOPEN 1
++
++#define SDL_THREAD_PTHREAD                 1
++#define SDL_THREAD_PTHREAD_RECURSIVE_MUTEX 1
++
++#define SDL_TIMER_UNIX 1
++
++#define SDL_VIDEO_DRIVER_PS5 1
++#define SDL_VIDEO_VULKAN     1
++
++/* No base or preference path yet. */
++#define SDL_FILESYSTEM_DUMMY 1
++
++#endif /* SDL_config_ps5_h_ */
+diff --git a/src/dynapi/SDL_dynapi.h b/src/dynapi/SDL_dynapi.h
+index b5c9cbb..70bd8e3 100644
+--- a/src/dynapi/SDL_dynapi.h
++++ b/src/dynapi/SDL_dynapi.h
+@@ -67,6 +67,8 @@
+ #define SDL_DYNAMIC_API 0 /* The N-Gage doesn't support dynamic linking either */
+ #elif defined(__3DS__)
+ #define SDL_DYNAMIC_API 0 /* devkitARM doesn't support dynamic linking */
++#elif defined(__PROSPERO__)
++#define SDL_DYNAMIC_API 0 /* SDL is linked statically on PS5 */
+ #elif defined(DYNAPI_NEEDS_DLOPEN) && !defined(HAVE_DLOPEN)
+ #define SDL_DYNAMIC_API 0 /* we need dlopen(), but don't have it.... */
+ #endif
+diff --git a/src/video/SDL_sysvideo.h b/src/video/SDL_sysvideo.h
+index faf598b..1974014 100644
+--- a/src/video/SDL_sysvideo.h
++++ b/src/video/SDL_sysvideo.h
+@@ -480,6 +480,7 @@ extern VideoBootStrap NACL_bootstrap;
+ extern VideoBootStrap VIVANTE_bootstrap;
+ extern VideoBootStrap Emscripten_bootstrap;
+ extern VideoBootStrap QNX_bootstrap;
++extern VideoBootStrap PS5_bootstrap;
+ extern VideoBootStrap OFFSCREEN_bootstrap;
+ extern VideoBootStrap NGAGE_bootstrap;
+ extern VideoBootStrap OS2DIVE_bootstrap;
+diff --git a/src/video/SDL_video.c b/src/video/SDL_video.c
+index 2f6c631..3da2ff1 100644
+--- a/src/video/SDL_video.c
++++ b/src/video/SDL_video.c
+@@ -142,6 +142,9 @@ static VideoBootStrap *bootstrap[] = {
+ #ifdef SDL_VIDEO_DRIVER_NGAGE
+     &NGAGE_bootstrap,
+ #endif
++#ifdef SDL_VIDEO_DRIVER_PS5
++    &PS5_bootstrap,
++#endif
+ #ifdef SDL_VIDEO_DRIVER_OFFSCREEN
+     &OFFSCREEN_bootstrap,
+ #endif
+diff --git a/src/video/ps5/SDL_ps5video.c b/src/video/ps5/SDL_ps5video.c
+new file mode 100644
+index 0000000..998106e
+--- /dev/null
++++ b/src/video/ps5/SDL_ps5video.c
+@@ -0,0 +1,195 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source file.
++*/
++#include "../../SDL_internal.h"
++
++#ifdef SDL_VIDEO_DRIVER_PS5
++
++/* The console has one screen and no window system. There is one window, it
++ * always fills the screen, and only Vulkan draws to it. The Vulkan driver is
++ * linked into the program and shows the screen as a VK_KHR_display. */
++
++#include "../SDL_sysvideo.h"
++#include "../SDL_vulkan_internal.h"
++#include "../../events/SDL_keyboard_c.h"
++#include "../../events/SDL_mouse_c.h"
++
++/* The size the driver reports as the display's physical resolution, which is
++ * the mode SDL_Vulkan_Display_CreateSurface picks. The console scales it to
++ * the TV. */
++#define PS5_DISPLAY_W 3840
++#define PS5_DISPLAY_H 2160
++
++VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName);
++
++static SDL_Window *PS5_window;
++
++static int PS5_VideoInit(_THIS)
++{
++    SDL_DisplayMode mode;
++
++    SDL_zero(mode);
++    mode.format = SDL_PIXELFORMAT_ARGB8888;
++    mode.w = PS5_DISPLAY_W;
++    mode.h = PS5_DISPLAY_H;
++    mode.refresh_rate = 60;
++    if (SDL_AddBasicVideoDisplay(&mode) < 0) {
++        return -1;
++    }
++    SDL_AddDisplayMode(&_this->displays[0], &mode);
++    return 0;
++}
++
++static void PS5_VideoQuit(_THIS)
++{
++}
++
++static int PS5_SetDisplayMode(_THIS, SDL_VideoDisplay *display, SDL_DisplayMode *mode)
++{
++    return 0;
++}
++
++static void PS5_PumpEvents(_THIS)
++{
++}
++
++static void PS5_FillScreen(SDL_Window *window)
++{
++    window->x = window->y = 0;
++    window->w = window->windowed.w = PS5_DISPLAY_W;
++    window->h = window->windowed.h = PS5_DISPLAY_H;
++}
++
++static int PS5_CreateWindow(_THIS, SDL_Window *window)
++{
++    if (PS5_window) {
++        return SDL_SetError("PS5 supports only one window");
++    }
++    PS5_window = window;
++    PS5_FillScreen(window);
++    return 0;
++}
++
++static void PS5_SetWindowSize(_THIS, SDL_Window *window)
++{
++    PS5_FillScreen(window);
++}
++
++static void PS5_GetWindowSizeInPixels(_THIS, SDL_Window *window, int *w, int *h)
++{
++    *w = PS5_DISPLAY_W;
++    *h = PS5_DISPLAY_H;
++}
++
++static void PS5_ShowWindow(_THIS, SDL_Window *window)
++{
++    SDL_SetMouseFocus(window);
++    SDL_SetKeyboardFocus(window);
++}
++
++static void PS5_HideWindow(_THIS, SDL_Window *window)
++{
++    SDL_SetMouseFocus(NULL);
++    SDL_SetKeyboardFocus(NULL);
++}
++
++static void PS5_DestroyWindow(_THIS, SDL_Window *window)
++{
++    if (PS5_window == window) {
++        PS5_window = NULL;
++    }
++}
++
++static int PS5_Vulkan_LoadLibrary(_THIS, const char *path)
++{
++    /* Nothing to load. A path would name another driver, which a program on
++     * this console cannot load. */
++    if (path && *path) {
++        return SDL_SetError("PS5 can only use the Vulkan driver linked into the program");
++    }
++    _this->vulkan_config.vkGetInstanceProcAddr = (void *)vk_icdGetInstanceProcAddr;
++    _this->vulkan_config.vkEnumerateInstanceExtensionProperties =
++        (void *)vk_icdGetInstanceProcAddr(VK_NULL_HANDLE, "vkEnumerateInstanceExtensionProperties");
++    if (!_this->vulkan_config.vkEnumerateInstanceExtensionProperties) {
++        return SDL_SetError("The linked Vulkan driver has no vkEnumerateInstanceExtensionProperties");
++    }
++    return 0;
++}
++
++static void PS5_Vulkan_UnloadLibrary(_THIS)
++{
++    _this->vulkan_config.vkGetInstanceProcAddr = NULL;
++    _this->vulkan_config.vkEnumerateInstanceExtensionProperties = NULL;
++}
++
++static SDL_bool PS5_Vulkan_GetInstanceExtensions(_THIS, SDL_Window *window, unsigned *count, const char **names)
++{
++    static const char *const extensions[] = {
++        VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_DISPLAY_EXTENSION_NAME
++    };
++    return SDL_Vulkan_GetInstanceExtensions_Helper(count, names, SDL_arraysize(extensions), extensions);
++}
++
++static SDL_bool PS5_Vulkan_CreateSurface(_THIS, SDL_Window *window, VkInstance instance, VkSurfaceKHR *surface)
++{
++    return SDL_Vulkan_Display_CreateSurface(_this->vulkan_config.vkGetInstanceProcAddr, instance, surface);
++}
++
++static void PS5_DeleteDevice(SDL_VideoDevice *device)
++{
++    PS5_window = NULL;
++    SDL_free(device);
++}
++
++static SDL_VideoDevice *PS5_CreateDevice(void)
++{
++    SDL_VideoDevice *device = (SDL_VideoDevice *)SDL_calloc(1, sizeof(SDL_VideoDevice));
++    if (!device) {
++        SDL_OutOfMemory();
++        return NULL;
++    }
++
++    device->VideoInit = PS5_VideoInit;
++    device->VideoQuit = PS5_VideoQuit;
++    device->SetDisplayMode = PS5_SetDisplayMode;
++    device->PumpEvents = PS5_PumpEvents;
++    device->CreateSDLWindow = PS5_CreateWindow;
++    device->SetWindowSize = PS5_SetWindowSize;
++    device->GetWindowSizeInPixels = PS5_GetWindowSizeInPixels;
++    device->ShowWindow = PS5_ShowWindow;
++    device->HideWindow = PS5_HideWindow;
++    device->DestroyWindow = PS5_DestroyWindow;
++    device->Vulkan_LoadLibrary = PS5_Vulkan_LoadLibrary;
++    device->Vulkan_UnloadLibrary = PS5_Vulkan_UnloadLibrary;
++    device->Vulkan_GetInstanceExtensions = PS5_Vulkan_GetInstanceExtensions;
++    device->Vulkan_CreateSurface = PS5_Vulkan_CreateSurface;
++    device->free = PS5_DeleteDevice;
++    return device;
++}
++
++VideoBootStrap PS5_bootstrap = {
++    "ps5", "PS5 video driver",
++    PS5_CreateDevice,
++    NULL /* no ShowMessageBox implementation */
++};
++
++#endif /* SDL_VIDEO_DRIVER_PS5 */
++
++/* vi: set ts=4 sw=4 expandtab: */

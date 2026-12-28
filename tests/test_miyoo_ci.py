@@ -94,7 +94,7 @@ class MiyooReleaseJobTests(unittest.TestCase):
 
     def test_release_attaches_the_miyoo_package(self):
         self.assertIn(
-            "needs: [validate-release, build-linux, build-windows, build-android, build-miyoo, package-hd-textures]",
+            "needs: [validate-release, build-linux, build-windows, build-android, build-miyoo, build-ps5, package-hd-textures]",
             self.release,
         )
         self.assertIn("artifacts/lamborghini-recomp-miyoo/AutomobiliLamborghini-miyoo.zip", self.release)

@@ -1,0 +1,3 @@
+#!/bin/sh
+# CMake needs one executable file; the Vulkan driver project's wrapper is not marked as one.
+exec sh "$(dirname "$0")/../../build-ps5/deps/PS5_Vulkan/tooling/prospero-clang18" "$@"

@@ -1,0 +1,24 @@
+diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
+index 42c03e2..43203b1 100644
+--- a/plume_vulkan.cpp
++++ b/plume_vulkan.cpp
+@@ -33,6 +33,19 @@
+ // TODO:
+ // - Fix resource pools.
+ 
++#if defined(__PROSPERO__)
++// The console has no Vulkan loader for volk to open. The driver is linked into the program and this is its only
++// entry point. The call is redirected here because the Android patch rewrites the lines around it.
++extern "C" VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance instance, const char *pName);
++
++static VkResult initializeLinkedDriver() {
++    volkInitializeCustom(vk_icdGetInstanceProcAddr);
++    return (vkCreateInstance != nullptr) ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
++}
++
++#   define volkInitialize initializeLinkedDriver
++#endif
++
+ namespace plume {
+     // Backend constants.
+ 

@@ -333,7 +333,10 @@ bool handle_event(const SDL_Event& event) {
     // events reach it after the port's binding translation above.
     if (!(copy.type == SDL_KEYDOWN && copy.key.repeat) && recompui::is_config_open_event(copy))
         settings_refresh_requested.store(true, std::memory_order_release);
-    recompinput::handle_event(copy);
+    if (copy.type == SDL_CONTROLLERDEVICEADDED || copy.type == SDL_CONTROLLERDEVICEREMOVED)
+        handle_controller_device_event(copy);
+    else
+        recompinput::handle_event(copy);
     return captures_input();
 }
 void open_launcher() { request(Page::Home); }

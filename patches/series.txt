@@ -1,12 +1,12 @@
 # Dependency patch series: which patch applies to which dependency, in which
 # order, on which platforms. This is the only list. tools/apply_patches.py
-# reads it, and CMake configure, build.sh, build.ps1 and
-# scripts/build_android.py all apply patches through that tool.
+# reads it, and CMake configure, build.sh, build.ps1, scripts/build_android.py
+# and scripts/build_ps5.py all apply patches through that tool.
 #
 # [directory] starts a dependency's series; the path is repository-relative.
 # Each following line is a patch file in patches/, in application order,
 # optionally followed by the only platforms it applies to (windows, linux,
-# android). A patch without platforms applies everywhere.
+# android, ps5). A patch without platforms applies everywhere.
 #
 # Append new patches to the end of their series. Why each patch exists is in
 # patches/README.md.
@@ -21,6 +21,8 @@
 0036-runtime-mod-handle-complete-type.patch
 0057-runtime-app-suspension.patch
 0072-runtime-config-validation.patch
+0085-runtime-ps5-window-and-threads.patch
+0091-runtime-ps5-guest-memory.patch
 
 [lib/rt64]
 0006-rt64-interp-angular-velocity-matching.patch
@@ -55,6 +57,8 @@
 0081-rt64-gamma-free-surfaces.patch
 0083-rt64-single-source-blend.patch
 0084-rt64-exact-storage-formats.patch
+0086-rt64-ps5-platform.patch
+0092-rt64-external-build-targets.patch                          windows linux ps5
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows
@@ -76,6 +80,7 @@
 0069-plume-vulkan-pipeline-failure.patch
 0077-plume-hdr-swap-chain.patch
 0082-plume-vulkan-mobile-capabilities.patch
+0088-plume-ps5-linked-driver.patch
 
 [lib/RecompFrontend]
 0017-recompfrontend-lamborghini-integration.patch
@@ -95,6 +100,9 @@
 0074-recompfrontend-keyboard-menu-actions.patch
 0076-recompfrontend-settings-sections.patch
 0079-recompfrontend-controls-migrations.patch
+0087-recompfrontend-ps5-window.patch
+0093-recompfrontend-ps5-mods.patch
+0094-recompfrontend-player-controller.patch
 
 [lib/RecompFrontend/recompui/lib/RmlUi]
 0075-rmlui-sdl-f16-f17.patch
@@ -104,3 +112,8 @@
 0015-sdl-android-usb-receiver.patch                             android
 0048-sdl-android-vulkan-surface-lifecycle.patch                 android
 0054-sdl-android-native-window-generation.patch                 android
+
+# The same SDL revision, fetched by scripts/build_ps5.py.
+[build-ps5/deps/SDL]
+0089-sdl-ps5-video.patch                                        ps5
+0090-sdl-ps5-audio-and-controller.patch                         ps5
