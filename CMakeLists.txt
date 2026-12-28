@@ -30,6 +30,8 @@ include(cmake/Patches.cmake)
 
 if(ANDROID)
     include(cmake/Android.cmake)
+elseif(LAMBO_PS5)
+    include(cmake/Ps5.cmake)
 endif()
 
 include(CTest)
@@ -534,6 +536,17 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME lambo_crash_whitelist COMMAND lambo_crash_whitelist_tests)
     set_tests_properties(lambo_crash_whitelist PROPERTIES SKIP_RETURN_CODE 77)
+
+    # POSIX counterpart: a crash must leave a complete report.
+    add_executable(lambo_crash_report_tests tests/test_crash_report.cpp)
+    if(NOT WIN32)
+        target_sources(lambo_crash_report_tests PRIVATE src/lambo_crash.cpp src/lambo_log.cpp)
+        target_include_directories(lambo_crash_report_tests PRIVATE
+            ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include ${N64MR}/ultramodern/include)
+        target_link_libraries(lambo_crash_report_tests PRIVATE Threads::Threads)
+    endif()
+    add_test(NAME lambo_crash_report COMMAND lambo_crash_report_tests)
+    set_tests_properties(lambo_crash_report PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(lambo_startup_tests
         tests/test_startup.cpp
@@ -1172,6 +1185,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         set_target_properties(lamborghini_modern PROPERTIES OUTPUT_NAME main)
         target_link_libraries(lamborghini_modern PRIVATE SDL2::SDL2 SDL2main android log)
         add_dependencies(lamborghini_modern lambo_vulkan)
+    elseif(LAMBO_PS5)
+        # scripts/build_ps5.py links this library into the program.
+        add_library(lamborghini_modern STATIC ${LAMBO_SOURCES} ps5/platform.cpp)
+        # libc++ 18 has std::jthread but still calls it experimental.
+        set_source_files_properties(src/ui/lambo_wdc_setup.cpp PROPERTIES COMPILE_OPTIONS -fexperimental-library)
     elseif(WIN32)
         add_executable(lamborghini_modern WIN32 ${LAMBO_SOURCES})
     else()

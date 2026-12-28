@@ -271,7 +271,7 @@ public:
         RT64::Application::Core appCore{};
 #if defined(_WIN32)
         appCore.window = window_handle.window;
-#elif defined(__linux__) || defined(__ANDROID__)
+#elif defined(__linux__) || defined(__ANDROID__) || defined(__PROSPERO__)
         appCore.window = window_handle;
 #elif defined(__APPLE__)
         appCore.window.window = window_handle.window;

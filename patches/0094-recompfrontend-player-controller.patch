@@ -1,0 +1,76 @@
+diff --git a/recompinput/include/recompinput/players.h b/recompinput/include/recompinput/players.h
+--- a/recompinput/include/recompinput/players.h
++++ b/recompinput/include/recompinput/players.h
+@@ -25,6 +25,9 @@
+         const Player& get_player(int player_index, bool temp_player = false);
+         bool get_player_is_assigned(int player_index, bool temp_player = false);
+         bool has_enough_players_assigned();
++        // Gives an assigned player another controller, or the keyboard when it is null.
++        // The other players and an open assignment dialog are left alone.
++        void set_player_controller(int player_index, SDL_GameController* controller);
+         InputDevice get_player_input_device(int player_index, bool temp_player = false);
+     }
+ 
+diff --git a/recompinput/src/players.cpp b/recompinput/src/players.cpp
+--- a/recompinput/src/players.cpp
++++ b/recompinput/src/players.cpp
+@@ -129,6 +129,35 @@
+     }
+ }
+ 
++static void assign_player_profile(int player_index) {
++    const Player &player = PlayerState.players[player_index];
++    // Reassignment replaces device ownership, rather than leaving the previous
++    // keyboard/controller profile active on the same N64 port.
++    profiles::set_input_profile_for_player(player_index, -1, InputDevice::Controller);
++    profiles::set_input_profile_for_player(player_index, -1, InputDevice::Keyboard);
++    if (player.controller != nullptr) {
++        int cont_profile_index = profiles::get_controller_profile_index_from_sdl_controller(player.controller);
++        if (cont_profile_index >= 0) {
++            profiles::set_input_profile_for_player(player_index, cont_profile_index, InputDevice::Controller);
++        }
++    } else {
++        profiles::set_input_profile_for_player(player_index, profiles::get_or_create_mp_keyboard_profile_index(player_index), InputDevice::Keyboard);
++    }
++}
++
++void players::set_player_controller(int player_index, SDL_GameController* controller) {
++    if (!PlayerState.players.player_is_assigned(player_index)) {
++        return;
++    }
++    Player &player = PlayerState.players[player_index];
++    player.controller = controller;
++    player.keyboard_enabled = controller == nullptr;
++    assign_player_profile(player_index);
++    if (recompui::controls_page != nullptr) {
++        recompui::controls_page->force_update();
++    }
++}
++
+ // playerassignment start
+ 
+ bool playerassignment::is_active() {
+@@ -153,22 +182,12 @@
+     stop_and_close_modal();
+ 
+     PlayerState.players = PlayerState.temp_players;
+-    // Reassignment replaces device ownership, rather than leaving the previous
+-    // keyboard/controller profile active on the same N64 port.
+     for (size_t i = 0; i < players::get_max_number_of_players(); ++i) {
+         profiles::set_input_profile_for_player(i, -1, InputDevice::Controller);
+         profiles::set_input_profile_for_player(i, -1, InputDevice::Keyboard);
+     }
+     for (int i = 0; i < players::get_number_of_assigned_players(); i++) {
+-        Player &player = PlayerState.players[i];
+-        if (player.controller != nullptr) {
+-            int cont_profile_index = profiles::get_controller_profile_index_from_sdl_controller(player.controller);
+-            if (cont_profile_index >= 0) {
+-                profiles::set_input_profile_for_player(i, cont_profile_index, InputDevice::Controller);
+-            }
+-        } else {
+-            profiles::set_input_profile_for_player(i, profiles::get_or_create_mp_keyboard_profile_index(i), InputDevice::Keyboard);
+-        }
++        assign_player_profile(i);
+     }
+ }
+ 

@@ -35,6 +35,10 @@ void translate_keyboard_menu_event(SDL_Event& event);
 void load_controller_mappings();
 // Call after SDL controller initialization and profile loading, before polling.
 void initialize_frontend_controllers();
+// Takes SDL_CONTROLLERDEVICEADDED and SDL_CONTROLLERDEVICEREMOVED. Until the player
+// assigns devices in Controls, player one uses a connected controller, or the
+// keyboard when there is none. After that, a controller returns to its own player.
+void handle_controller_device_event(const SDL_Event& event);
 void import_frontend_profiles();
 void save_frontend_preferences();
 lambo::controls::EvaluatedState sample_frontend_pedals();

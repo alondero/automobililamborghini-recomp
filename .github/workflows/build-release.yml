@@ -528,8 +528,64 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-ps5:
+    needs: [validate-release, package-hd-textures]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build python3 python3-venv pkg-config \
+            clang-18 lld-18 llvm-18-dev libclang-18-dev libclang-rt-18-dev \
+            libclc-18 llvm-spirv-18 libllvmspirvlib-18-dev glslang-tools spirv-tools \
+            libdrm-dev bison flex rsync wget unzip zip \
+            libsdl2-dev libvulkan-dev libfreetype-dev
+
+      - name: Download the HD texture pack
+        uses: actions/download-artifact@v4
+        with:
+          name: lamborghini-hd-textures
+          path: hd-textures
+
+      - name: Fetch ROM from private assets repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.ROM_ASSETS_REPO }}
+          token: ${{ secrets.ROM_ASSETS_PAT }}
+          path: rom-assets
+
+      - name: Place ROM
+        run: |
+          cp "rom-assets/$ROM_FILENAME" "./$ROM_FILENAME"
+          rm -rf rom-assets
+
+      - name: Build and package
+        run: |
+          set -euo pipefail
+          python3 scripts/build_ps5.py --hd-textures hd-textures
+          cd dist
+          zip -qr "lamborghini-recomp-${{ needs.validate-release.outputs.version }}-ps5.zip" PPSA91300
+
+      - name: Remove ROM before upload
+        if: always()
+        run: rm -rf "$ROM_FILENAME" rom-assets
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lamborghini-recomp-ps5
+          path: dist/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-ps5.zip
+          if-no-files-found: error
+          retention-days: 14
+
   release:
-    needs: [validate-release, build-linux, build-windows, build-android, build-miyoo, package-hd-textures]
+    needs: [validate-release, build-linux, build-windows, build-android, build-miyoo, build-ps5, package-hd-textures]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -554,6 +610,7 @@ jobs:
             echo "- Linux x64: portable tar.gz archive."
             echo "- Android arm64: experimental signed APK."
             echo "- Miyoo Mini: experimental ZIP package, AutomobiliLamborghini-miyoo.zip."
+            echo "- PS5: experimental homebrew ZIP package for consoles that can run homebrew. Includes the HD texture pack, turned off."
             echo
             echo "### Required game copy"
             echo "Automobili Lamborghini (USA), 4194304 bytes. Accepted extensions: .z64, .n64, .v64."
@@ -567,6 +624,7 @@ jobs:
             "artifacts/lamborghini-recomp-windows-x64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-windows-x64.zip" \
             "artifacts/lamborghini-recomp-android-arm64/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-android-arm64.apk" \
             artifacts/lamborghini-recomp-miyoo/AutomobiliLamborghini-miyoo.zip \
+            "artifacts/lamborghini-recomp-ps5/lamborghini-recomp-${{ needs.validate-release.outputs.version }}-ps5.zip" \
             artifacts/lamborghini-jp-weather/lambo_jp_weather.nrm \
             artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd.rtz \
             artifacts/lamborghini-hd-textures/automobili-lamborghini-rt64-hd-metadata.zip \

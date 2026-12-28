@@ -1,0 +1,54 @@
+diff --git a/librecomp/src/rdram_memory.cpp b/librecomp/src/rdram_memory.cpp
+--- a/librecomp/src/rdram_memory.cpp
++++ b/librecomp/src/rdram_memory.cpp
+@@ -2,6 +2,14 @@
+ 
+ #ifdef _WIN32
+ #include <windows.h>
++#elif defined(__PROSPERO__)
++#include <cstring>
++#include <ps5platform/shm.h>
++
++// The console charges anonymous mappings to a small budget, so guest memory
++// comes from its direct memory pool instead.
++static ps5_shm rdram_backing;
++static std::size_t rdram_backing_size;
+ #else
+ #include <sys/mman.h>
+ #endif
+@@ -22,6 +30,24 @@
+         return nullptr;
+     }
+     return rdram;
++#elif defined(__PROSPERO__)
++    void* base = nullptr;
++    if (ps5_vrange_reserve(allocation_size, nullptr, 0x10000, &base) != 0) return nullptr;
++    if (ps5_shm_create(accessible_size, &rdram_backing) != 0) {
++        ps5_vrange_release(base, allocation_size);
++        return nullptr;
++    }
++    void* view = nullptr;
++    if (ps5_shm_map(&rdram_backing, 0, accessible_size, base, PS5_SHM_READ | PS5_SHM_WRITE,
++                    PS5_SHM_FIXED, &view) != 0) {
++        ps5_shm_destroy(&rdram_backing);
++        ps5_vrange_release(base, allocation_size);
++        return nullptr;
++    }
++    // Direct memory keeps what its last user left in it.
++    std::memset(view, 0, accessible_size);
++    rdram_backing_size = accessible_size;
++    return static_cast<std::uint8_t*>(view);
+ #else
+     auto* rdram = reinterpret_cast<std::uint8_t*>(
+         mmap(nullptr, allocation_size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0));
+@@ -38,6 +64,10 @@
+ #ifdef _WIN32
+     (void)allocation_size;
+     return VirtualFree(rdram, 0, MEM_RELEASE) != 0;
++#elif defined(__PROSPERO__)
++    if (ps5_shm_unmap(rdram, rdram_backing_size, PS5_SHM_KEEP_RESERVED) != 0) return false;
++    ps5_shm_destroy(&rdram_backing);
++    return ps5_vrange_release(rdram, allocation_size) == 0;
+ #else
+     return munmap(rdram, allocation_size) != -1;
+ #endif

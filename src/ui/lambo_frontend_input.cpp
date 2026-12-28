@@ -656,35 +656,94 @@ void load_controller_mappings() {
     load(profile_file);
 }
 
-void initialize_frontend_controllers() {
+namespace {
+// Player one's controller is chosen automatically until the player confirms the
+// Assign Players dialog, which stamps every player anew.
+std::chrono::high_resolution_clock::duration automatic_assignment{};
+
+bool player_one_is_automatic() {
+    return players::get_number_of_assigned_players() == 1 &&
+           players::get_player(0).last_button_press_timestamp == automatic_assignment;
+}
+
+// Share the framework hotplug path so sensors and profile registration agree.
+void add_controller(SDL_Event event) {
+    const int device = event.cdevice.which;
+    // Match the legacy SDL GUID against the actual device. Never replace a
+    // profile choice already saved by the framework.
+    if (auto* probe = SDL_GameControllerOpen(device)) {
+        char guid[33]{};
+        SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(SDL_GameControllerGetJoystick(probe)), guid, sizeof(guid));
+        const auto identity = profiles::get_guid_from_sdl_controller(probe);
+        const int imported = profiles::get_input_profile_by_key(std::string("legacy-") + guid);
+        if (imported >= 0 && profiles::get_controller_by_guid(identity) < 0)
+            profiles::add_controller(identity, imported);
+        SDL_GameControllerClose(probe);
+    }
+    handle_event(event);
+}
+
+SDL_GameController* preferred_controller() {
     const auto legacy = lambo::controls::load_config();
     SDL_GameController* selected = nullptr;
-    // Share the framework hotplug path so sensors and profile registration agree.
     for (int device = 0; device < SDL_NumJoysticks(); ++device) {
-        if (!SDL_IsGameController(device)) continue;
+        auto* controller = get_controller_from_joystick_id(SDL_JoystickGetDeviceInstanceID(device));
+        if (!controller || !SDL_GameControllerGetAttached(controller)) continue;
         char guid[33]{};
         SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(device), guid, sizeof(guid));
-        // Match the legacy SDL GUID against the actual device. Never replace a
-        // profile choice already saved by the framework.
-        if (auto* probe = SDL_GameControllerOpen(device)) {
-            const auto identity = profiles::get_guid_from_sdl_controller(probe);
-            const int imported = profiles::get_input_profile_by_key(std::string("legacy-") + guid);
-            if (imported >= 0 && profiles::get_controller_by_guid(identity) < 0)
-                profiles::add_controller(identity, imported);
-            SDL_GameControllerClose(probe);
+        if (!selected || legacy.config.preferred_controller_guid == guid) selected = controller;
+    }
+    return selected;
+}
+
+// A controller that disconnected has a new SDL identity when it returns.
+void return_controller_to_its_player() {
+    const int count = int(players::get_number_of_assigned_players());
+    for (int device = 0; device < SDL_NumJoysticks(); ++device) {
+        auto* controller = get_controller_from_joystick_id(SDL_JoystickGetDeviceInstanceID(device));
+        if (!controller || !SDL_GameControllerGetAttached(controller)) continue;
+        int owner = -1;
+        for (int player = 0; player < count; ++player) {
+            auto* assigned = players::get_player(player).controller;
+            if (assigned == controller) { owner = -1; break; }
+            if (owner < 0 && assigned && !SDL_GameControllerGetAttached(assigned) &&
+                profiles::get_guid_from_sdl_controller(assigned).hash ==
+                    profiles::get_guid_from_sdl_controller(controller).hash) owner = player;
         }
+        if (owner >= 0) players::set_player_controller(owner, controller);
+    }
+}
+} // namespace
+
+void initialize_frontend_controllers() {
+    for (int device = 0; device < SDL_NumJoysticks(); ++device) {
+        if (!SDL_IsGameController(device)) continue;
         SDL_Event added{};
         added.type = SDL_CONTROLLERDEVICEADDED;
         added.cdevice.which = device;
-        handle_event(added);
-        auto* controller = get_controller_from_joystick_id(SDL_JoystickGetDeviceInstanceID(device));
-        if (!controller) continue;
-        if (!selected || legacy.config.preferred_controller_guid == guid) selected = controller;
+        add_controller(added);
     }
     playerassignment::start();
-    if (selected) playerassignment::add_controller_player(selected);
+    if (auto* selected = preferred_controller()) playerassignment::add_controller_player(selected);
     else playerassignment::add_keyboard_player();
     playerassignment::commit_player_assignment();
+    automatic_assignment = players::get_player(0).last_button_press_timestamp;
+}
+
+void handle_controller_device_event(const SDL_Event& event) {
+    SDL_Event copy = event;
+    if (event.type == SDL_CONTROLLERDEVICEADDED) add_controller(copy);
+    else handle_event(copy);
+    if (!player_one_is_automatic()) {
+        return_controller_to_its_player();
+        return;
+    }
+    auto* current = players::get_player(0).controller;
+    if (current && SDL_GameControllerGetAttached(current)) return;
+    auto* selected = preferred_controller();
+    if (selected == current) return;
+    players::set_player_controller(0, selected);
+    LAMBO_LOG_INFO("input", "Player one now uses %s\n", selected ? "a controller" : "the keyboard");
 }
 
 lambo::controls::EvaluatedState sample_frontend_pedals() {

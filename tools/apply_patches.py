@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Apply the dependency patch series listed in patches/series.txt.
 
-Every build path calls this tool: CMake configure, build.sh, build.ps1 and
-scripts/build_android.py. Repeated runs are safe. A dependency is brought to
+Every build path calls this tool: CMake configure, build.sh, build.ps1,
+scripts/build_android.py and scripts/build_ps5.py. Repeated runs are safe. A dependency is brought to
 the end of its series without resetting anything; local edits that conflict
 with the series stop the build instead of being overwritten.
 """
@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORMS = ("windows", "linux", "android")
+PLATFORMS = ("windows", "linux", "android", "ps5")
 # Composition is checked strictly against the pinned blobs. Working trees may
 # hold CRLF checkouts, so whitespace-only context differences are tolerated.
 WORKTREE_FLAGS = ("--ignore-whitespace",)
