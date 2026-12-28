@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lambo_texture_pack_ui.h"
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__PROSPERO__)
 #include "lambo_file.h"
 #include "lambo_log.h"
 #include "lambo_paths.h"
@@ -19,7 +19,7 @@
 
 namespace lambo::ui {
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__PROSPERO__)
 namespace {
 
 using namespace recompui;

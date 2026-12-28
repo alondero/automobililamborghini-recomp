@@ -1272,7 +1272,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     else()
         target_sources(lamborghini_modern PRIVATE
             src/lambo_achievements.cpp src/lambo_achievements_runtime.cpp
-            src/lambo_achievement_chime.cpp src/lambo_http.cpp src/lambo_texture_pack.cpp)
+            src/lambo_achievement_chime.cpp src/lambo_http.cpp)
+        if(NOT LAMBO_PS5)
+            target_sources(lamborghini_modern PRIVATE src/lambo_texture_pack.cpp)
+        endif()
         target_link_libraries(lamborghini_modern PRIVATE rcheevos ${CMAKE_DL_LIBS})
         if(WIN32)
             target_link_libraries(lamborghini_modern PRIVATE winhttp)

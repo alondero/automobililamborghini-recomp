@@ -75,7 +75,11 @@ void create_frontend_mods_tab() {
     recompui::config::create_tab(recompui::config::mods::tab_name, recompui::config::mods::id,
         [notice_provider](ContextId context, Element* parent) {
             context.create_element<ModMenu>(parent,
-                std::vector<BuiltinMod>{create_texture_pack_entry(), create_wdc_mod_entry()}, notice_provider);
+                std::vector<BuiltinMod>{
+#if !defined(__PROSPERO__)
+                    create_texture_pack_entry(),
+#endif
+                    create_wdc_mod_entry()}, notice_provider);
         });
 #endif
 }

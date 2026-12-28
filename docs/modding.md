@@ -39,7 +39,7 @@ player presses **Download**. The file must match the size and SHA-256 that GitHu
 lists before it is installed. If the pack is already installed, the button is
 **Update**. An update downloaded during play waits as `.rtz.update` and is
 installed at the next start, because an open pack cannot be replaced. Linux
-needs `libcurl`. Android does not have this row. The code is in
+needs `libcurl`. Android and PS5 do not have this row. The code is in
 `src/lambo_texture_pack.cpp` and `src/ui/lambo_texture_pack_ui.cpp`.
 
 Packages live in the `mods/` directory under the
