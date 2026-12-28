@@ -42,8 +42,9 @@ Your saves and settings are in the `data` folder beside the ROM. **To update,
 copy the new files over the old ones.** If you delete the folder first, you lose
 your saves.
 
-If the game does not start, look at `data/console.log` and the newest file in
-`data/logs`. Remove anything private before you share them.
+If the game does not start or stops, look at `data/console.log` and the newest
+files in `data/logs` and `data/crashes`. Copy them before you start the game
+again. Remove anything private before you share them.
 
 ## Run the console test
 
