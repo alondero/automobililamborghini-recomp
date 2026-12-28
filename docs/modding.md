@@ -32,6 +32,16 @@ Finish copying a package before pressing Refresh. A package discovered before
 its copy finishes may need a restart. Refreshing a large mods folder can pause
 the game for a moment.
 
+On Windows and Linux, the **HD texture pack** row at the end of the list
+downloads the newest `automobili-lamborghini-rt64-hd.rtz` from this project's
+GitHub releases and puts it in the mods folder. Nothing is requested until the
+player presses **Download**. The file must match the size and SHA-256 that GitHub
+lists before it is installed. If the pack is already installed, the button is
+**Update**. An update downloaded during play waits as `.rtz.update` and is
+installed at the next start, because an open pack cannot be replaced. Linux
+needs `libcurl`. Android and PS5 do not have this row. The code is in
+`src/lambo_texture_pack.cpp` and `src/ui/lambo_texture_pack_ui.cpp`.
+
 Packages live in the `mods/` directory under the
 [configuration directory](configuration.md#where-files-live). The Mods tab has
 an Open Mods Folder button. `mods.json` stores selection and order;
