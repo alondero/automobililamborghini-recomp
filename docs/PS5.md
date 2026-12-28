@@ -38,6 +38,10 @@ game closes.
 Cross accelerates, and the touch pad button opens the port's menu. You can
 change the driving controls there.
 
+The release includes the HD texture pack, turned off. To use it, press the touch
+pad button, open **Mods** and turn on **Automobili Lamborghini RT64 HD**. An
+update keeps your choice.
+
 Your saves and settings are in the `data` folder beside the ROM. **To update,
 copy the new files over the old ones.** If you delete the folder first, you lose
 your saves.
@@ -81,6 +85,9 @@ python scripts/build_ps5.py                 # the game
 python scripts/build_ps5.py --console-test  # the console test
 ~~~
 
+To include the HD pack, download `automobili-lamborghini-rt64-hd.rtz` and its
+metadata ZIP from a release into one folder and add `--hd-textures <folder>`.
+
 The game needs your USA ROM at the repository root, as every build does. The
 results are `dist/PPSA91300/` and `dist/PPSA91301/`. The first run also builds the
 driver and takes several minutes. Everything it downloads is pinned and stays in `build-ps5/`.
@@ -111,4 +118,4 @@ repositories. They are GPL-3.0, like this project.
 - Mods. The console does not allow memory to be made executable in the usual
   way, and mods need that.
 - Motion sensors, for gyro steering.
-- RetroAchievements and texture packs have not been tried.
+- RetroAchievements have not been tried.

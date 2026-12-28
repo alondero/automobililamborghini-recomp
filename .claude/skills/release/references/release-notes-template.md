@@ -53,6 +53,10 @@ below, and the approximate in-game location.
   follow the [Miyoo Mini guide](https://github.com/alondero/automobililamborghini-recomp/blob/<TAG>/docs/MIYOO.md)
   to copy the package and your USA ROM to the SD card. Device verification
   remains partial.
+- **PS5, experimental:** for consoles that can already run homebrew. Follow the
+  [PS5 guide](https://github.com/alondero/automobililamborghini-recomp/blob/<TAG>/docs/PS5.md)
+  to copy `lamborghini-recomp-<VERSION>-ps5.zip` and your USA ROM. It includes
+  the HD texture pack, turned off.
 
 This release also attaches `lambo_jp_weather.nrm`, the JP weather
 <MOD_VERSION> package. It needs port <MIN_VERSION> or newer, so install it

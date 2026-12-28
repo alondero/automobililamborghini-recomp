@@ -3,6 +3,7 @@
 
     python scripts/build_ps5.py                 # the game, dist/PPSA91300
     python scripts/build_ps5.py --console-test  # the console test, dist/PPSA91301
+    python scripts/build_ps5.py --hd-textures textures  # the game with the HD pack
 
 The game needs your USA ROM at the repository root, as every build does. The
 script fetches pinned revisions of the PS5 payload SDK, the Vulkan driver (Mesa
@@ -14,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -21,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +65,10 @@ DOWNLOADS = {
         "https://github.com/mesonbuild/wrapdb/releases/download/zlib_1.3.1-1/zlib_1.3.1-1_patch.zip",
         "e79b98eb24a75392009cec6f99ca5cdca9881ff20bfa174e8b8926d5c7a47095"),
 }
+HD_PACK = "automobili-lamborghini-rt64-hd.rtz"
+HD_METADATA = "automobili-lamborghini-rt64-hd-metadata.zip"
+HD_NOTICES = ["CREDITS.md", "LICENSE.md", "NOTICE.md", "PROVENANCE.md", "Lato-OFL.txt", "Yellowtail-APACHE-2.0.txt"]
+
 # Mesa needs a newer Meson than Ubuntu 24.04 has.
 MESON_PACKAGES = ["meson==1.11.1", "mako==1.3.10", "pyyaml==6.0.3", "packaging==25.0"]
 
@@ -292,15 +299,50 @@ def write_icon(path, size=512):
                      + chunk(b"IDAT", zlib.compress(row * size)) + chunk(b"IEND", b""))
 
 
-def package(converted, console_test):
+def add_hd_textures(title, release):
+    """Put the HD pack where the game looks for mods, turned off until the player wants it.
+
+    The release folder holds the pack and its metadata ZIP as published. An update
+    keeps the player's own choice, which is in data/mods.json.
+    """
+    pack = title / "data/mods" / HD_PACK
+    pack.parent.mkdir(parents=True)
+    shutil.copyfile(release / HD_PACK, pack)
+    with zipfile.ZipFile(pack, "a", zipfile.ZIP_DEFLATED) as archive:
+        # Python cannot unpack the textures' compression, so leave them as they
+        # are and replace only this entry in the directory at the end.
+        manifest = json.loads(archive.read("mod.json"))
+        archive.filelist.remove(archive.NameToInfo.pop("mod.json"))
+        archive.writestr("mod.json", json.dumps(manifest | {"enabled_by_default": False}, indent=2) + "\n")
+    notices = title / "licenses/hd-textures"
+    notices.mkdir()
+    with zipfile.ZipFile(release / HD_METADATA) as metadata:
+        for name in HD_NOTICES:
+            (notices / name).write_bytes(metadata.read(name))
+    # The program that copies the title owns this folder, and the game saves in it.
+    for folder in (title / "data", pack.parent):
+        folder.chmod(0o777)
+
+
+def content_version():
+    """The project's version as the console writes it: 1.0.1 is 01.000.001."""
+    project = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    major, minor, patch = map(int, re.search(r"project\(lamborghini_modern VERSION (\d+)\.(\d+)\.(\d+)", project).groups())
+    return f"{major:02}.{minor:03}.{patch:03}"
+
+
+def package(converted, console_test, hd_textures=None):
     parameters = ROOT / "ps5/sce_sys" / ("console-test.json" if console_test else "game.json")
-    title = ROOT / "dist" / json.loads(parameters.read_text(encoding="utf-8"))["titleId"]
+    values = json.loads(parameters.read_text(encoding="utf-8"))
+    if not console_test:
+        values["contentVersion"] = content_version()
+    title = ROOT / "dist" / values["titleId"]
     shutil.rmtree(title, ignore_errors=True)
     for directory in ("sce_sys", "sce_module", "licenses"):
         (title / directory).mkdir(parents=True)
     run(NATIVE_TOOL, "self", "--sign", "--in", converted, "--out", title / "eboot.bin", "--magic", "0x1D3D154F")
     run(NATIVE_TOOL, "self", "--inspect", "--file", title / "eboot.bin")
-    shutil.copy2(parameters, title / "sce_sys/param.json")
+    (title / "sce_sys/param.json").write_text(json.dumps(values, indent=2) + "\n", encoding="utf-8")
     shutil.copy2(VULKAN / "runtime/libc.prx", title / "sce_module")
     if console_test:
         write_icon(title / "sce_sys/icon0.png")
@@ -313,6 +355,8 @@ def package(converted, console_test):
         shutil.copy2(ROOT / "lamborghini.syms.toml", title)
         shutil.copy2(SOURCES / "freetype/docs/FTL.TXT", title / "licenses/FreeType.txt")
         stage_release_notices(title, "linux")
+        if hd_textures:
+            add_hd_textures(title, hd_textures)
     shutil.copy2(SOURCES / "SDL/LICENSE.txt", title / "licenses/SDL.txt")
     shutil.copy2(VULKAN / "LICENSE", title / "licenses/PS5_Vulkan.txt")
     shutil.copy2(SOURCES / "PS5_PayloadSDK/LICENSE", title / "licenses/PS5_PayloadSDK.txt")
@@ -329,10 +373,18 @@ def package(converted, console_test):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--console-test", action="store_true", help="Build the console test instead of the game")
+    parser.add_argument("--hd-textures", type=Path, metavar="FOLDER",
+                        help=f"Include the HD pack from a folder with {HD_PACK} and {HD_METADATA}")
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 4, 12))
     args = parser.parse_args()
     if not args.console_test and not (ROOT / "Automobili Lamborghini (USA).z64").is_file():
         parser.error("Place your USA ROM at the repository root before building the game")
+    if args.hd_textures:
+        if args.console_test:
+            parser.error("The console test has no textures")
+        for name in (HD_PACK, HD_METADATA):
+            if not (args.hd_textures / name).is_file():
+                parser.error(f"{args.hd_textures / name} is missing")
     run("git", "submodule", "update", "--init", "--recursive")
     with ThreadPoolExecutor() as pool:
         list(pool.map(fetch_dependency, DEPS))
@@ -343,7 +395,7 @@ def main():
     inputs = compile_objects(env, args.console_test)
     if not args.console_test:
         inputs += build_game(env, args.jobs)
-    title = package(link(inputs, env), args.console_test)
+    title = package(link(inputs, env), args.console_test, args.hd_textures)
     print(f"Built {title}")
 
 
