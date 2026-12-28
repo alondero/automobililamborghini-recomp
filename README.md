@@ -4,7 +4,8 @@
 
 Automobili Lamborghini: Recompiled is a native port of the North American
 Nintendo 64 racing game for Windows and Linux, with experimental 64-bit ARM
-Android builds and experimental Miyoo Mini handheld packages. Static
+Android builds, experimental Miyoo Mini handheld packages and an experimental
+PS5 homebrew package. Static
 recompilation translates the original game code into a native program. You
 need your own legally dumped USA cartridge copy (ROM). No game data is
 included.
@@ -60,9 +61,9 @@ is experimental and is not supported by release builds.
   accelerator, gear changes and stereo position. Turbocharged cars vent boost.
   The original engine loops remain available as a launch-time option.
 - **Mods, texture packs and extra courses.** The Mods tab installs texture
-  packs and code mods. An optional
-  [high-definition texture pack](https://github.com/alondero/automobili-lamborghini-textures/releases/latest)
-  remasters cars, scenery, skies, signage and interface art. The built-in
+  packs and code mods. On Windows and Linux it can also download the optional
+  [high-definition texture pack](https://github.com/alondero/automobili-lamborghini-textures/releases/latest),
+  which remasters cars, scenery, skies, signage and interface art. The built-in
   World Driver Championship importer uses your own North American World Driver
   Championship cartridge to prepare 58 experimental layout and direction
   variants for Time Trials and Single Race.
@@ -140,6 +141,11 @@ Experimental Miyoo Mini packages are also published with each release. The
 package holds the handheld build only and still needs your own USA ROM on the
 SD card. See the [Miyoo Mini guide](docs/MIYOO.md) for installation, controls,
 and what has been checked on a device.
+
+Experimental PS5 homebrew packages are also published with each release. They
+need a console that can already run homebrew and your own USA ROM. See the
+[PS5 guide](docs/PS5.md) for installation, controls, and what has been checked
+on a console.
 
 ## Launcher and command-line integration
 
@@ -332,6 +338,8 @@ does not support general custom tracks, collision, navigation, or AI. See
   JP weather code mod crashes at startup on the tested SM-T720.
 - Miyoo Mini is experimental. It holds 30 frames per second in the sessions
   logged on one Miyoo Mini with Onion. Other models and systems are unchecked.
+- PS5 is experimental homebrew and has only been tried on one console with
+  firmware 14.00. Mods and motion sensors are unavailable.
 - No current macOS release or end-to-end support claim is documented.
 - HDR output is experimental and has not been checked on a real HDR screen.
 - Mod support is experimental; mods cannot hook stubbed or native functions.

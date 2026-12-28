@@ -1,6 +1,6 @@
 # PS5
 
-Status: in development. The game runs and plays on a PS5. It has been tried on
+Status: experimental. The game runs and plays on a PS5. It has been tried on
 one console so far.
 
 This is a homebrew title for consoles that can already run homebrew. It
