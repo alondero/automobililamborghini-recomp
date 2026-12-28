@@ -80,6 +80,12 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         target_include_directories(lambo_race_launch_tests PRIVATE src "${N64MR}/N64Recomp/include")
         lambo_test_guest_functions(lambo_race_launch_tests func_800028D0)
         add_test(NAME lambo_race_launch COMMAND lambo_race_launch_tests)
+        add_executable(lambo_brake_lamp_tests tests/test_brake_lamp.cpp src/lambo_interpolation.cpp)
+        target_include_directories(lambo_brake_lamp_tests PRIVATE src lib/rt64/include "${N64MR}/N64Recomp/include")
+        lambo_test_guest_functions(lambo_brake_lamp_tests func_80019D20 func_80029DCC func_8002A070
+            func_80012E7C func_800131A8 func_8000A6C0)
+        add_test(NAME lambo_brake_lamp COMMAND lambo_brake_lamp_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     endif()
     set(SCENE_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/scene-reference")
     add_custom_command(OUTPUT "${SCENE_REFERENCE_DIR}/scene_reference.c"
@@ -104,8 +110,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         VERBATIM)
     add_executable(lambo_vehicle_parity_tests tests/test_vehicle_update_parity.cpp
         "${VEHICLE_REFERENCE_DIR}/vehicle_reference.c"
-        tests/vehicle_reference/lambo_analog_throttle.cpp tests/vehicle_reference/lambo_analog_brake.cpp
-        tests/vehicle_reference/lambo_steering.cpp)
+        tests/vehicle_reference/lambo_analog_throttle.cpp tests/vehicle_reference/lambo_steering.cpp)
     target_include_directories(lambo_vehicle_parity_tests PRIVATE src "${LAMBO_GUEST_DIR}"
         "${VEHICLE_REFERENCE_DIR}" "${N64MR}/N64Recomp/include")
     # The harness stands in for the race/AI body, which is guest source too.

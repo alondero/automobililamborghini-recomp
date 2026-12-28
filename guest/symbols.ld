@@ -158,3 +158,6 @@ lambo_race_camera_orbit = 0x8F000158;
 
 /* The sun in the port's own sky; docs/sky-panorama.md. */
 lambo_get_sun_line = 0x8F00015C;
+
+/* The brake lamp's own matrix group; docs/interpolation.md. */
+lambo_scene_lamp_begin = 0x8F000160;

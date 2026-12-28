@@ -1,5 +1,6 @@
 // Complete linked-object update parity against the independently generated ROM.
 // Services are deterministic test doubles; this is not a physics/playthrough test.
+// The brakes are the buttons here, as in the ROM; test_brake_lamp.cpp has the pedal.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13,13 +14,11 @@
 #include "recomp.h"
 #include "guest_patch_data.inc"
 #include "vehicle_reference/lambo_analog_throttle.h"
-#include "vehicle_reference/lambo_analog_brake.h"
 #include "vehicle_reference/lambo_steering.h"
 #include "lambo_log.h"
 
 extern "C" void func_80019D20(uint8_t*, recomp_context*);
 extern "C" void func_80019D20_reference(uint8_t*, recomp_context*);
-extern "C" float vehicle_reference_brake_ramp(unsigned);
 extern "C" { volatile int g_log_threshold = -1; }
 extern "C" void lambo_log_write(LamboLogLevel, const char*, const char*, ...) {}
 static std::vector<std::array<uint32_t, 4>> calls;
@@ -91,13 +90,11 @@ extern "C" void func_80075730(uint8_t*, recomp_context* c) { math_service(10,c);
 extern "C" void func_800758F0(uint8_t*, recomp_context* c) { math_service(11,c); }
 
 static bool ignored(size_t offset) {
-    return (offset >= 0x7fe000 && offset < 0x7ff020) ||
-           (offset >= 0x901440 && offset < 0x901450);
+    return offset >= 0x7fe000 && offset < 0x7ff020;
 }
 static bool compare(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b, int n) {
     if(std::memcmp(a.data(),b.data(),0x7fe000)==0 &&
-       std::memcmp(a.data()+0x7ff020,b.data()+0x7ff020,0x901440-0x7ff020)==0 &&
-       std::memcmp(a.data()+0x901450,b.data()+0x901450,a.size()-0x901450)==0) return true;
+       std::memcmp(a.data()+0x7ff020,b.data()+0x7ff020,a.size()-0x7ff020)==0) return true;
     for (size_t i=0;i<a.size();++i) if(a[i]!=b[i] && !ignored(i)) {
         std::cerr << "vehicle case " << std::dec << n << " RAM " << std::hex << 0x80000000u+i
                   << " reference=" << unsigned(a[i]) << " source=" << unsigned(b[i]) << '\n';
@@ -110,15 +107,6 @@ static bool compare(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b
 }
 static recomp_context context(int first) {
     recomp_context c{}; c.r29=addr(0x807ff000); c.r4=(gpr)(int32_t)first; return c;
-}
-static void reset_reference(uint8_t* rdram) {
-    lambo::reference_analog_brake::set_probe(true);
-    for(unsigned p=0;p<4;++p) {
-        lambo::reference_analog_brake::publish(p,false,0);
-        half(rdram,0x800CE6AA,p+1); half(rdram,0x80098398,0);
-        vehicle_reference_lambo_analog_brake_apply(rdram);
-    }
-    lambo::reference_analog_brake::set_probe(false);
 }
 int main(int argc, char** argv) {
     const char* path=argc>1?argv[1]:"Automobili Lamborghini (USA).z64";
@@ -134,7 +122,7 @@ int main(int argc, char** argv) {
     // All dispatch values, input schemes, difficulty, live settings and service stages.
     for(int channel=0;channel<=15;++channel) for(int variant=0;variant<48;++variant) {
         const bool toggle=variant>=40 && variant<44;
-        auto initial=base; auto* rdram=initial.data(); reset_reference(rdram);
+        auto initial=base; auto* rdram=initial.data();
         half(rdram,0x800CE6A4,1+variant%4); half(rdram,0x800CE6B4,toggle?2:1+variant%4);
         half(rdram,0x800CE6B0,variant%8==0?2:3); half(rdram,0x800CE79C,variant%2);
         half(rdram,0x800CE7A8,(variant/2)%2); half(rdram,0x800B6758,0);
@@ -151,10 +139,10 @@ int main(int argc, char** argv) {
             half(rdram,0x800A3A0Eu+(p+1)*2,variant%3);
             const uint16_t normalized=uint16_t((variant%5)*65535/4);
             const bool analog=variant%4!=0;
-            samples[p][0]=samples[p][1]=(analog?0x80000000u:0)|normalized;
+            samples[p][0]=(analog?0x80000000u:0)|normalized;
+            samples[p][1]=normalized;
             samples[p][2]=unsigned(deadzones[variant%4])|(direct?256u:0u)|512u;
             lambo::reference_analog_throttle::publish(p,analog,float(normalized)/65535.f);
-            lambo::reference_analog_brake::publish(p,analog,float(normalized)/65535.f);
         }
         lambo::reference_steering::publish({direct,deadzones[variant%4]});
         const int records=variant%2?3:1;
@@ -177,19 +165,16 @@ int main(int argc, char** argv) {
         }
         auto reference=initial, source=initial;
         const int first=channel==0 && variant==0?-1:0;
-        // Repeated updates exercise the host and guest ramp persistence.
         for(int tick=0;tick<3;++tick) {
-            // Disable and restore analog input with/without diagnostics. The
-            // original digital no-probe path intentionally retains its ramp.
+            // Disable and restore analog input with/without diagnostics.
             const bool probe=toggle && (variant&1);
             lambo::reference_analog_throttle::set_probe(probe);
-            lambo::reference_analog_brake::set_probe(probe);
             for(unsigned p=0;p<4;++p) {
                 const uint16_t normalized=uint16_t((variant%5)*65535/4);
                 const bool analog=variant%4!=0 && !(toggle && tick==1);
-                samples[p][0]=samples[p][1]=(analog?0x80000000u:0)|(probe?0x40000000u:0)|normalized;
+                samples[p][0]=(analog?0x80000000u:0)|(probe?0x40000000u:0)|normalized;
+                samples[p][1]=(probe?0x40000000u:0)|normalized;
                 lambo::reference_analog_throttle::publish(p,analog,float(normalized)/65535.f);
-                lambo::reference_analog_brake::publish(p,analog,float(normalized)/65535.f);
             }
             const bool restore_check=channel==1 && variant==1 && tick==1;
             const auto saved=restore_check?source:std::vector<uint8_t>{};
@@ -202,27 +187,13 @@ int main(int argc, char** argv) {
             calls.clear(); c=context(first); c.f_odd=&c.f0.u32h; func_80019D20(source.data(),&c);
             if(calls!=expected) { std::cerr << "vehicle service mismatch case " << count << '\n'; return 1; }
             if(!compare(reference,source,count)) return 1;
-            for(unsigned p=0;p<4;++p) {
-                const float ramp=vehicle_reference_brake_ramp(p); uint32_t bits;
-                std::memcpy(&bits,&ramp,4); auto* rdram=source.data();
-                if(uint32_t(MEM_W(0,addr(0x80901440+p*4)))!=bits) {
-                    std::cerr << "vehicle brake ramp mismatch case " << count << " port " << p << '\n';
-                    return 1;
-                }
-            }
             if(restore_check) {
                 const auto after=source;
                 const auto after_calls=calls;
-#ifndef LAMBO_GUEST_VANILLA
-                if(std::memcmp(saved.data()+0x901440,after.data()+0x901440,4)==0) {
-                    std::cerr << "snapshot fixture did not advance the guest brake ramp\n"; return 1;
-                }
-#endif
                 source=saved; calls.clear(); c=context(first); c.f_odd=&c.f0.u32h;
                 func_80019D20(source.data(),&c);
-                if(calls!=after_calls || !compare(after,source,count) ||
-                   std::memcmp(after.data()+0x901440,source.data()+0x901440,16)!=0) {
-                    std::cerr << "vehicle guest ramp snapshot replay failed\n"; return 1;
+                if(calls!=after_calls || !compare(after,source,count)) {
+                    std::cerr << "vehicle snapshot replay failed\n"; return 1;
                 }
             }
             ++count;
@@ -246,9 +217,5 @@ int main(int argc, char** argv) {
         return 1;
     }
 #endif
-    std::cout << "Vehicle update parity: " << count << " cases; "
-#ifndef LAMBO_GUEST_VANILLA
-              << "guest ramp "
-#endif
-              << "snapshot replay passed\n";
+    std::cout << "Vehicle update parity: " << count << " cases; snapshot replay passed\n";
 }

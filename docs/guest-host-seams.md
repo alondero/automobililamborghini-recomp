@@ -84,6 +84,7 @@ commands, or play a sound.
 | `lambo_scene_end` | `0x8F00001C` | nothing |
 | `lambo_scene_object_begin` | `0x8F000020` | nothing |
 | `lambo_scene_object_end` | `0x8F000024` | nothing |
+| `lambo_scene_lamp_begin` | `0x8F000160` | nothing |
 | `lambo_scene_road` | `0x8F000030` | nothing |
 | `lambo_scene_spray` | `0x8F00004C` | nothing |
 | `lambo_car_card` | `0x8F0000B4` | nothing |

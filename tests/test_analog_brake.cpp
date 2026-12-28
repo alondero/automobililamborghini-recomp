@@ -4,8 +4,7 @@
 #include <limits>
 #include "lambo_analog_brake.h"
 
-// Host publication contract. Guest demand/ramp/fallback behavior is tested by
-// test_vehicle_update_parity.cpp against the complete original ROM updater.
+// Host publication contract. test_brake_lamp.cpp tests what the guest does with it.
 int main() {
     using namespace lambo::analog_brake;
     int failures = 0;

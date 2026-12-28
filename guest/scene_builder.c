@@ -563,9 +563,13 @@ void func_8000A6C0(s16 object) {
 
                 /* Stage 8: the object's attached draw nodes. */
                 if (hidden == 0) {
+                    s32 nodes = 0;
+                    const s32 lamp_from = object_flags & CAR_IN_RACE ? WHEELS : PART_SLOTS;
                     node_index = vehicles[object].first_part;
                     while (node_index != -1) {
                         Part *node = &parts[node_index];
+                        /* A car's fifth part is its brake lamp, which comes and goes. */
+                        if (nodes++ == lamp_from) lambo_scene_lamp_begin((u16)object);
                         GFX(0xfa000000u,
                             (u32)node->color[3] | ((u32)node->color[0] << 24) | ((u32)node->color[1] << 16) | ((u32)node->color[2] << 8));
                         fourth_index = (s16)parts[node_index].flags;
@@ -643,6 +647,7 @@ void func_8000A6C0(s16 object) {
                         }
                         node_index = parts[node_index].next_part;
                     }
+                    if (nodes > lamp_from) lambo_scene_object_end();
                 }
             } else {
                 vehicles[object].matrix = (s16)0xffff;

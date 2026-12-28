@@ -43,6 +43,19 @@ interpolation; explicit projection tags retain control of their own policy.
 This prevents the singular midpoint of a front-to-rear camera reversal.
 It is an angular cut detector, not a detector of every possible camera teleport.
 
+## Brake lamp
+
+A car draws a fifth part after its wheels while its brake lamp is lit. In the
+car's own group, that part changes the transform count when the brakes go on
+or off. RT64 then draws the whole car without interpolation for one frame while
+the camera still moves smoothly, which looks like a camera jolt.
+`lambo_scene_lamp_begin(object)` gives the lamp a group of its own, with bit
+`0x40000` set in the ID. The car's group always holds a body and four wheels.
+
+A temporary trace of the RT64 matcher showed the change in a windowed run of
+`scenarios/pedal-brake.json` before the fix: group `0x10010001` went from 5 to
+6 transforms on a button press at 105 speed units, and back at 81.
+
 ## Regression evidence
 
 The September 2026 Viewer reproduction runs at 30 Hz game updates and
@@ -61,8 +74,10 @@ local artifacts and the instrumentation is removed from the shipped patch.
 Automated coverage:
 
 - `lambo_interpolation_tags`: production GBI emission, balanced groups,
-  record identity, car/scenery ordering, four distinct viewport IDs and stable
+  record identity, brake lamp identity, car/scenery ordering, four distinct viewport IDs and stable
   identities across lap high-water marks 0 through 30.
+- `lambo_brake_lamp`: the ROM's brake and part code with the guest vehicle update
+  and scene builder. The car's group is the same with the lamp on and off.
 - `lambo_rt64_scene_matching`: real RT64 frame matching, reordered objects,
   newly visible objects, the stationary-wheel phase trap, changed part counts,
   a 180-degree camera cut, and explicit projection policy. Switching car ordering back to AUTO reproduces
@@ -82,5 +97,5 @@ With the viewport fix, that same Arcade replay retains all five mappings and
 translation interpolation through workloads 240 through 243; no player-part
 mapping is lost after the initial scene appears during the 600-update run.
 
-The two guest calls are registered in `src/lambo_guest_patches.cpp`.
+The three guest calls are registered in `src/lambo_guest_patches.cpp`.
 Changes to patch 0006 use the existing desktop, Android and CI patch paths.

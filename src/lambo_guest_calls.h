@@ -42,6 +42,7 @@ void lambo_scene_begin(uint8_t*, recomp_context*);
 void lambo_scene_end(uint8_t*, recomp_context*);
 void lambo_scene_object_begin(uint8_t*, recomp_context*);
 void lambo_scene_object_end(uint8_t*, recomp_context*);
+void lambo_scene_lamp_begin(uint8_t*, recomp_context*);
 void lambo_scene_object_distance(uint8_t*, recomp_context*);
 void lambo_scene_radius(uint8_t*, recomp_context*);
 void lambo_physics_option(uint8_t*, recomp_context*);

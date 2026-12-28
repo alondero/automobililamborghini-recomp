@@ -73,7 +73,6 @@ def build(recompiler, output):
         text += hook(pc, code)
     for pc, name in ((0x80019FBC, "lambo_analog_throttle_begin"),
                      (0x8001A120, "lambo_analog_throttle_apply"),
-                     (0x8001A9A0, "lambo_analog_brake_apply"),
                      (0x8001B8E0, "lambo_steering_direct")):
         name = "vehicle_reference_" + name
         text += hook(pc, f"{{ extern void {name}(uint8_t*); {name}(rdram); }}")

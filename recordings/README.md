@@ -27,6 +27,10 @@ medium, full and reversed deflections with neutral gaps. Run it with
 `LAMBO_STEERING_TRACE` to record the steering chain per update; see
 [Steering response](../docs/steering.md). It is a mechanism trace, not a driven lap.
 
+`pedal-brake.jsonl` drives with analog pedals and brakes with the button, the pedal
+and one straight after the other. See [Analog brake](../docs/analog-brake.md). It is a
+mechanism trace, not a driven lap.
+
 `native-options-walk.jsonl` opens OPTIONS and each of the port's screens from the
 START menu, steps choice and number rows with A, left and right, and leaves by
 Back and DONE. Its scenario checks the logged option values and saves a frame of each screen. See

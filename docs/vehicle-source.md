@@ -50,9 +50,8 @@ throttle demand, brake demand/latch, steering work and accumulator updates.
 | 3, steering input | Bits 8-15 pass the signed raw stick byte, bit 16 marks direct mode, and bit 17 marks the one query per steering update that may advance smoothing. The host returns the shaped/smoothed signed stick value. |
 
 The throttle query remains at both the pre-digital capture and common merge,
-preserving the existing sampling points. Brake rises by one demand unit per
-update and drops immediately to its target; digital B hands ownership to the
-stock branch. Throttle retains the ten-unit ramp and A/Z fallback. Player-one
+preserving the existing sampling points. The [brakes](#brakes)
+read one sample per update. Throttle retains the ten-unit ramp and A/Z fallback. Player-one
 steering retains the scheme-2 exclusion and the centered-stick special case,
 including a configured deadzone of zero.
 
@@ -63,32 +62,35 @@ The host observer reads guest state on the game thread and writes no game RAM.
 For steering, the pre-override work value and the settings snapshot are passed
 explicitly so the existing CSV's authored/demand distinction is preserved.
 
-## Brake history and snapshots
+## Brakes
 
-Four float32 ramp values occupy `0x80901440..0x80901450`. This reserved space is
-inside the existing snapshotted race region, after race metadata at
-`0x80901400` (current fields end at +`0x08`) and before racer storage at
-`0x80902000`. The guest updates it on the game thread. It is not patch BSS.
+The brake pedal uses the same guest functions as the brake button.
+`func_80029DCC` brightens the brake lamp and advances the latch at vehicle
+offset +0xAC. `func_8002A070` fades the lamp, frees it, then clears the latch and
+the demand. The low 15 bits of the latch therefore mean both "the car is braking"
+and "a lamp part exists", so nothing else may write them.
 
-The next ten words, `0x80901450..0x80901478`, belong to the
-[physics rate](physics-rate.md). The first four are zero between car updates; the
-others hold what one step leaves for the next.
+`brake_with_pedal()` runs only where the ROM would release the brakes: no brake
+button is down, and the car is not out of time. A pedal at rest, or no
+analog pedal, takes the ROM's release path. A pressed pedal takes the press path,
+then sets the demand at +0xA0. The demand rises by one unit per update to the pedal's
+target and drops to it at once. It carries on from the button's demand, so a
+change from one control to the other does not let go of the brakes.
 
-Normal transitions preserve the old bridge's behavior, including its early
-return in digital mode when diagnostics are off. A physical B fallback clears
-the corresponding ramp. Entering a new race does not introduce a new reset.
-Snapshot restore now restores this history with game RAM; previously the host
-array survived a RAM restore. This deliberate lifecycle change makes repeated
-restores deterministic. It is not a claim that developer snapshots serialize
-the complete native runtime.
+All of this is ROM state, so a game snapshot covers it. The ten port words at
+`0x80901450..0x80901478` belong to the [physics rate](physics-rate.md). The first
+four are zero between car updates; the others hold what one step leaves for the
+next.
 
 ## Verification boundary
 
 [The oracle builder](../tests/build_vehicle_reference.py) recompiles the full
-ROM body independently with frozen old input helpers and the existing race
+ROM body independently with frozen old throttle and steering helpers and the existing race
 relocations. [The parity harness](../tests/test_vehicle_update_parity.cpp)
-compares persistent RAM and ordered external calls. Compiler stack scratch and
-the newly guest-owned ramp have separate treatment. Service stubs cannot prove
+compares persistent RAM and ordered external calls, except compiler stack scratch.
+Its brakes are the buttons, as in the ROM. `lambo_brake_lamp` covers the pedal with
+the ROM's own lamp code: lamp on and off, repeated presses, a change of control, pedal
+force and a car that is out of time. Service stubs cannot prove
 full downstream physics or presentation behavior ([vehicle physics](vehicle-physics-source.md)
 has its own oracle), so the full build, driving
 smoke, mod-hook compatibility and interactive checks must be reported separately.
@@ -97,9 +99,8 @@ The parity matrix passed 2,304 updates: 16 channels, 48 variants and three
 successive updates, using one or three linked records. Cases include schemes
 0..2, difficulty, button combinations, analog modes, deadzones 0/4/10/20,
 negative speeds, throttle limits -1/0/10/100/32767, AI service states 0..3 and
-racer status 0..2. Each update also compares all four guest ramp values with
-the frozen bridge's host history. A separate source-only snapshot replay
-restores guest RAM after advancing the brake ramp, then verifies the same
+racer status 0..2. A separate source-only snapshot replay
+restores guest RAM after an update, then verifies the same
 input reproduces the same updated RAM and ordered service calls.
 The native publication tests now exercise the actual packed input interface;
 they no longer test retired host functions that wrote guest state.
