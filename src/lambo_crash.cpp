@@ -476,7 +476,7 @@ void dump_crash_state(FILE* fp, const char* reason, uint32_t vram_guess) {
     print_ring_impl(fp, "Trace ring");
 }
 
-// Where the program stopped. "program" in the report is this file's fault_of,
+// Where the program stopped. "program" in the report is final_dump_and_die,
 // so an instruction can be found in a program file whatever its load address.
 struct Fault {
     bool known = false;
@@ -520,7 +520,7 @@ void final_dump_and_die(const char* reason, uint32_t vram_guess,
     FILE* report = g_crash_file != nullptr ? g_crash_file : stderr;
     if (fault.known) {
         std::fprintf(report, "Fault: signal %d, code %d, address %p, instruction %p, program %p\n", fault.signal,
-                     fault.code, fault.address, fault.instruction, reinterpret_cast<const void*>(&fault_of));
+                     fault.code, fault.address, fault.instruction, reinterpret_cast<const void*>(&final_dump_and_die));
     }
     dump_crash_state(report, reason, vram_guess);
     if (native_pcs && native_pcs_n > 0)
