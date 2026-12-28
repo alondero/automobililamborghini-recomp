@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 from scripts import build_ps5
@@ -43,6 +44,33 @@ class HdTexturesTests(unittest.TestCase):
                              "a settings file here would replace the player's on every update")
             self.assertEqual({file.name for file in (title / "licenses/hd-textures").iterdir()},
                              set(build_ps5.HD_NOTICES))
+
+
+class ToolchainTests(unittest.TestCase):
+    def test_finds_versioned_lld_installed_by_lld_18(self):
+        with mock.patch.object(build_ps5.shutil, "which",
+                               side_effect=lambda name: "/usr/bin/ld.lld-18" if name == "ld.lld-18" else None):
+            self.assertEqual(build_ps5.find_linker(), "/usr/bin/ld.lld-18")
+
+    def test_finds_plain_lld_when_no_versioned_name_exists(self):
+        with mock.patch.object(build_ps5.shutil, "which",
+                               side_effect=lambda name: "/usr/bin/ld.lld" if name == "ld.lld" else None):
+            self.assertEqual(build_ps5.find_linker(), "/usr/bin/ld.lld")
+
+    def test_missing_lld_names_the_package(self):
+        with mock.patch.object(build_ps5.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "lld-18"):
+                build_ps5.find_linker()
+
+    def test_game_build_passes_its_guest_tools_to_cmake(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(build_ps5, "WORK", Path(folder)), \
+                mock.patch.object(build_ps5, "run") as run:
+            build_ps5.build_game({}, 2, "/usr/bin/clang-18", "/usr/bin/ld.lld-18")
+        configure = next(call for call in run.call_args_list
+                         if call.args[:2] == ("cmake", "-S") and call.args[2] == build_ps5.ROOT)
+        self.assertIn("-DLAMBO_GUEST_CLANG=/usr/bin/clang-18", configure.args)
+        self.assertIn("-DLAMBO_GUEST_LINKER=/usr/bin/ld.lld-18", configure.args)
 
 
 class ReleaseTests(unittest.TestCase):

@@ -33,15 +33,22 @@ int main() {
     std::filesystem::remove(directory / alternate);
     std::filesystem::create_directory(directory / alternate);
     expect(beside_exe, "a directory is not an alternate ROM file");
-    // A name this long makes the lookup fail with an error, not "not found".
+    // A name this long makes the lookup fail on POSIX. Windows may report it as
+    // not found instead; either way it must not hide the ROM beside the exe.
     const std::filesystem::path refused(std::string(5000, 'x'));
     if (lambo::find_default_rom_path(executable_dir, refused) != beside_exe) {
         std::fputs("FAIL: a refused working directory hides the ROM beside the executable\n", stderr);
         ++failures;
     }
     std::filesystem::remove(beside_exe);
-    if (lambo::find_default_rom_path(executable_dir, refused) != refused / lambo::default_rom_filename) {
-        std::fputs("FAIL: the refused path is not reported when there is no other ROM\n", stderr);
+    std::error_code refused_error;
+    const bool refused_exists = std::filesystem::exists(refused / lambo::default_rom_filename, refused_error);
+    const std::optional<std::filesystem::path> expected_default =
+        (refused_error || refused_exists)
+            ? std::optional<std::filesystem::path>(refused / lambo::default_rom_filename)
+            : std::nullopt;
+    if (lambo::find_default_rom_path(executable_dir, refused) != expected_default) {
+        std::fputs("FAIL: the refused path is not reported when the lookup fails\n", stderr);
         ++failures;
     }
     std::filesystem::remove_all(directory);

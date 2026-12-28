@@ -139,6 +139,13 @@ def find_clang():
     return compiler
 
 
+def find_linker():
+    linker = shutil.which("ld.lld-18") or shutil.which("ld.lld")
+    if not linker:
+        raise RuntimeError("ld.lld was not found; install lld-18 (see docs/PS5.md for the packages to install)")
+    return linker
+
+
 def install_sdk():
     """Install the program's SDK from an export of its pinned revision."""
     source, revision = SOURCES / "PS5_PayloadSDK", DEPS["PS5_PayloadSDK"][1]
@@ -196,7 +203,7 @@ def compile_objects(env, console_test):
     return [job[-1] for job in jobs]
 
 
-def build_game(env, jobs):
+def build_game(env, jobs, compiler, linker):
     """Recompile the ROM and build the game's libraries; return linker inputs."""
     host = WORK / "host"
     run("cmake", "-S", ROOT / "android/host-tools", "-B", host, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
@@ -208,7 +215,8 @@ def build_game(env, jobs):
     run(host / "bin/RSPRecomp", "aspMain.us.toml")
     game = WORK / "game"
     run("cmake", "-S", ROOT, "-B", game, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-        f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/ps5/toolchain.cmake'}", f"-DLAMBO_HOST_TOOLS={host / 'bin'}", env=env)
+        f"-DCMAKE_TOOLCHAIN_FILE={ROOT / 'cmake/ps5/toolchain.cmake'}", f"-DLAMBO_HOST_TOOLS={host / 'bin'}",
+        f"-DLAMBO_GUEST_CLANG={compiler}", f"-DLAMBO_GUEST_LINKER={linker}", env=env)
     run("cmake", "--build", game, "--target", "lamborghini_modern", "-j", jobs, env=env)
     program = game / "liblamborghini_modern.a"
     libraries = sorted(library for library in game.rglob("*.a") if library != program)
@@ -390,11 +398,12 @@ def main():
         list(pool.map(fetch_dependency, DEPS))
     apply_platform("ps5")
     compiler = find_clang()
+    linker = "" if args.console_test else find_linker()
     env = dict(os.environ, PS5_PAYLOAD_SDK=str(SDK), PS5_CLANG=compiler)
     build_toolchain(env)
     inputs = compile_objects(env, args.console_test)
     if not args.console_test:
-        inputs += build_game(env, args.jobs)
+        inputs += build_game(env, args.jobs, compiler, linker)
     title = package(link(inputs, env), args.console_test, args.hd_textures)
     print(f"Built {title}")
 
