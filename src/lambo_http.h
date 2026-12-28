@@ -16,9 +16,9 @@ struct Request {
     std::string post_data;     // Sent with POST when not empty; GET otherwise.
     std::string content_type;
     std::string user_agent;
-    std::function<bool()> stopped;  // Optional. True ends the request; Windows asks between reads.
-    // For large files: receives the body in pieces, whatever the status, and
-    // returns false to give up. There is then no size limit here and no total
+    std::function<bool()> stopped;  // Optional. True ends the request, even while it is connecting.
+    // For large files: receives the body of a successful reply in
+    // pieces, and returns false to give up. An error reply gives only its status. There is then no size limit here and no total
     // time limit; the request fails only when it stalls.
     std::function<bool(const char* data, std::size_t size)> sink;
 };

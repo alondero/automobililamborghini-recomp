@@ -837,6 +837,9 @@ if(NOT ANDROID)
         endif()
         add_test(NAME lambo_texture_pack COMMAND lambo_texture_pack_tests
             "${CMAKE_CURRENT_BINARY_DIR}/texture-pack-test-profile")
+        add_test(NAME lambo_http COMMAND "${LAMBO_PYTHON_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/http_client_server.py"
+            $<TARGET_FILE:lambo_texture_pack_tests>)
     endif()
 endif()
 

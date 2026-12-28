@@ -38,6 +38,15 @@ jobs:
             -I$runtime/N64Recomp/include tests/test_crash_whitelist.cpp src/lambo_crash.cpp src/lambo_log.cpp \
             -static -ldbghelp -o test_crash_whitelist.exe
           ./test_crash_whitelist.exe
+      - name: Build and run the texture pack and HTTP client tests
+        # Windows has its own HTTP client and file replacement.
+        shell: bash
+        run: |
+          g++ -std=c++20 -Isrc -Ilib/N64ModernRuntime/thirdparty tests/test_texture_pack.cpp \
+            src/lambo_texture_pack.cpp src/lambo_http.cpp src/lambo_file.cpp src/lambo_log.cpp \
+            -static -lwinhttp -o test_texture_pack.exe
+          ./test_texture_pack.exe texture-pack-test-profile
+          python tests/http_client_server.py ./test_texture_pack.exe
 
   native:
     runs-on: ubuntu-latest

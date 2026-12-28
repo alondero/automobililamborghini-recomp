@@ -3,6 +3,7 @@
 
 #if !defined(__ANDROID__) && !defined(__PROSPERO__)
 #include "lambo_file.h"
+#include "lambo_http.h"
 #include "lambo_log.h"
 #include "lambo_paths.h"
 #include "lambo_texture_pack.h"

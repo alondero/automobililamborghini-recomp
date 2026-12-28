@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lambo_texture_pack.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -72,6 +73,7 @@ void test_release_list() {
              "[" + release("v2", file_name, "\"3\"", pack_hash, pack_url) + "]",
              "[" + release("v2", file_name, "99999999999", pack_hash, pack_url) + "]",
              "[" + release("v2", file_name, "3", "ba78", pack_url) + "]",
+             "[" + release("v2", file_name, "3", std::string(64, 'z'), pack_url) + "]",
              "[" + release("v2", file_name, "3", pack_hash, "https://example.com/pack.rtz") + "]"})
         require(!newest_release(bad), "an unusable release list is refused");
 }
@@ -89,6 +91,7 @@ void test_fetch(const fs::path& directory) {
         if (!request.sink) return {list_status, list, "no network"};
         require(request.url == pack_url, "download address");
         ++downloads;
+        if (body_status != 200) return {body_status, {}, {}};
         for (const char byte : body) {
             if (stop_midway) stop.request_stop();
             if (request.stopped() || !request.sink(&byte, 1)) return {0, {}, "stopped"};
@@ -122,6 +125,7 @@ void test_fetch(const fs::path& directory) {
     body = pack;
     body_status = 404;
     refused("a missing pack is refused");
+    require(run().error.find("404") != std::string::npos, "the player sees the status");
     body_status = 200;
     list_status = 0;
     refused("no network");
@@ -143,13 +147,55 @@ void test_pending(const fs::path& directory) {
     write(mods / "renamed.rtz", "old");
     write(pending_path(mods / "renamed.rtz"), "new");
     write(mods / "other.nrm.update", "kept");
+    fs::create_directories(mods / "folder.rtz.update");
     apply_pending(mods);
     require(read(mods / "renamed.rtz") == "new" && !fs::exists(mods / "renamed.rtz.update"), "a waiting update is installed");
+    require(fs::is_directory(mods / "folder.rtz.update") && !fs::exists(mods / "folder.rtz"), "a folder is not an update");
     require(!fs::exists(mods / "other.nrm") && read(mods / "other.nrm.update") == "kept", "other files are left alone");
+}
+
+// Runs the real HTTP client against tests/http_client_server.py.
+void test_http(const std::string& server) {
+    using Clock = std::chrono::steady_clock;
+    std::string received;
+    const auto get = [&](const std::string& path, std::size_t limit, std::function<bool()> stopped = {}) {
+        received.clear();
+        return lambo::http::perform({.url = server + path, .user_agent = "test", .stopped = std::move(stopped),
+            .sink = [&received, limit](const char* data, std::size_t size) {
+                if (size > limit - received.size()) return false;
+                received.append(data, size);
+                return true;
+            }});
+    };
+    require(get("/file", 1'000'000).status == 200 && received == std::string(1'000'000, 'x'), "a file is streamed");
+    require(get("/redirect", 1'000'000).status == 200 && received.size() == 1'000'000, "a redirect is followed");
+    require(get("/file", 10).status == 0, "a sink can refuse the body");
+    for (const int status : {403, 404, 500})
+        for (const std::size_t limit : {std::size_t(3), std::size_t(1'000'000)})
+            require(get("/status/" + std::to_string(status), limit).status == status && received.empty(),
+                    "an error reply gives its status and no body");
+    const auto plain = lambo::http::perform({.url = server + "/status/404", .user_agent = "test"});
+    require(plain.status == 404 && !plain.body.empty(), "a request without a sink keeps the error body");
+    const auto echo = lambo::http::perform({.url = server + "/echo", .post_data = "a=1", .content_type = "text/plain",
+                                            .user_agent = "test"});
+    require(echo.status == 200 && echo.body == "text/plain a=1", "post data is sent");
+
+    // The server accepts these and then says nothing, or stops halfway.
+    for (const char* path : {"/silent", "/halfway"}) {
+        const auto start = Clock::now();
+        const auto stopped = [&] { return Clock::now() - start > std::chrono::milliseconds(500); };
+        require(get(path, 1'000'000, stopped).status == 0, "a stopped request fails");
+        require(Clock::now() - start < std::chrono::seconds(3), "a stalled request stops quickly");
+    }
 }
 }
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string_view(argv[1]) == "--http") {
+        test_http(argv[2]);
+        std::cout << "HTTP client tests passed\n";
+        return 0;
+    }
     // Developer check against the real service: --live <directory>
     if (argc == 3 && std::string_view(argv[1]) == "--live") {
         const fs::path directory = argv[2];

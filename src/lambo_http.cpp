@@ -14,6 +14,11 @@
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#include <array>
+#include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
 #elif defined(__linux__) && !defined(__ANDROID__)
 #include <dlfcn.h>
 #endif
@@ -25,10 +30,13 @@ constexpr std::size_t max_body = 16 * 1024 * 1024;
 constexpr int connect_timeout_seconds = 10;
 constexpr int total_timeout_seconds = 30;
 
-bool accept(const Request& request, Response& response, const char* data, std::size_t size) {
+bool success(int status) { return status >= 200 && status < 300; }
+
+// False ends the transfer. The sink never sees the body of an error reply.
+bool accept(const Request& request, Response& response, int status, const char* data, std::size_t size) {
     if (request.stopped && request.stopped()) return false;
-    if (request.sink) return request.sink(data, size);
-    if (response.body.size() + size > max_body) return false;
+    if (request.sink) return success(status) && request.sink(data, size);
+    if (size > max_body - response.body.size()) return false;
     response.body.append(data, size);
     return true;
 }
@@ -55,8 +63,55 @@ std::wstring widen(const std::string& text) {
     return wide;
 }
 
-Response failed(const char* step) {
-    return {0, {}, std::string(step) + " failed (Windows error " + std::to_string(GetLastError()) + ")"};
+Response failed(const char* step, DWORD error = GetLastError()) {
+    return {0, {}, std::string(step) + " failed (Windows error " + std::to_string(error) + ")"};
+}
+
+// One asynchronous request. A blocking WinHTTP call cannot be interrupted
+// safely, so each step starts the call and waits for it here. WinHTTP may use
+// this until the request handle reports that it is closing, which can be after
+// perform() has returned; it therefore holds its own reference.
+struct Transfer {
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool finished = false;
+    DWORD error = 0;
+    DWORD count = 0;
+    std::string post_data;
+    std::array<char, 16 * 1024> buffer{};
+
+    void finish(DWORD result, DWORD bytes = 0) {
+        const std::lock_guard lock(mutex);
+        finished = true;
+        error = result;
+        count = bytes;
+        changed.notify_one();
+    }
+
+    // Call after a step has started. Returns the Windows error, or 0.
+    DWORD wait(const std::function<bool()>& stopped) {
+        std::unique_lock lock(mutex);
+        while (!finished) {
+            changed.wait_for(lock, std::chrono::milliseconds(50));
+            if (!finished && stopped && stopped()) return ERROR_WINHTTP_OPERATION_CANCELLED;
+        }
+        finished = false;
+        return error;
+    }
+};
+
+void CALLBACK on_status(HINTERNET, DWORD_PTR context, DWORD status, void* data, DWORD size) {
+    auto* owner = reinterpret_cast<std::shared_ptr<Transfer>*>(context);
+    if (!owner) return;
+    switch (status) {
+    case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+    case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE: (*owner)->finish(0); break;
+    case WINHTTP_CALLBACK_STATUS_READ_COMPLETE: (*owner)->finish(0, size); break;
+    case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+        (*owner)->finish(static_cast<WINHTTP_ASYNC_RESULT*>(data)->dwError);
+        break;
+    case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING: delete owner; break;
+    }
 }
 }
 
@@ -72,8 +127,8 @@ Response perform(const Request& request) {
     std::wstring path(parts.lpszUrlPath, parts.dwUrlPathLength);
     if (parts.dwExtraInfoLength) path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
 
-    const Handle session(WinHttpOpen(widen(request.user_agent).c_str(),
-        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+    const Handle session(WinHttpOpen(widen(request.user_agent).c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
     if (!session) return failed("Starting the connection");
     WinHttpSetTimeouts(session, connect_timeout_seconds * 1000, connect_timeout_seconds * 1000,
                        total_timeout_seconds * 1000, total_timeout_seconds * 1000);
@@ -84,25 +139,46 @@ Response perform(const Request& request) {
         WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
         parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0));
     if (!handle) return failed("Preparing the request");
+
+    const auto transfer = std::make_shared<Transfer>();
+    transfer->post_data = request.post_data;
+    auto* owner = new std::shared_ptr<Transfer>(transfer);
+    auto context = reinterpret_cast<DWORD_PTR>(owner);
+    if (!WinHttpSetOption(handle, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof(context))) {
+        const DWORD error = GetLastError();
+        delete owner;
+        return failed("Preparing the request", error);
+    }
+    if (WinHttpSetStatusCallback(handle, on_status, WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS |
+            WINHTTP_CALLBACK_FLAG_HANDLES, 0) == WINHTTP_INVALID_STATUS_CALLBACK) {
+        const DWORD error = GetLastError();
+        delete owner;
+        return failed("Preparing the request", error);
+    }
+
+    const auto wait = [&](BOOL started) { return started ? transfer->wait(request.stopped) : GetLastError(); };
     const std::wstring header = post ? L"Content-Type: " + widen(request.content_type) : std::wstring{};
-    if (!WinHttpSendRequest(handle, post ? header.c_str() : WINHTTP_NO_ADDITIONAL_HEADERS,
-                            post ? DWORD(-1) : 0,
-                            post ? const_cast<char*>(request.post_data.data()) : WINHTTP_NO_REQUEST_DATA,
-                            DWORD(request.post_data.size()), DWORD(request.post_data.size()), 0) ||
-        !WinHttpReceiveResponse(handle, nullptr))
-        return failed("The request");
+    const DWORD post_size = DWORD(transfer->post_data.size());
+    if (const DWORD error = wait(WinHttpSendRequest(handle, post ? header.c_str() : WINHTTP_NO_ADDITIONAL_HEADERS,
+            post ? DWORD(-1) : 0, post ? transfer->post_data.data() : WINHTTP_NO_REQUEST_DATA,
+            post_size, post_size, context)))
+        return failed("The request", error);
+    if (const DWORD error = wait(WinHttpReceiveResponse(handle, nullptr))) return failed("The request", error);
 
     Response response;
     DWORD status = 0, size = sizeof(status);
     if (!WinHttpQueryHeaders(handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                              WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
         return failed("Reading the status");
+    if (request.sink && !success(int(status))) return {int(status), {}, {}};
     for (;;) {
-        char buffer[16 * 1024];
-        DWORD count = 0;
-        if (!WinHttpReadData(handle, buffer, sizeof(buffer), &count)) return failed("Reading the response");
+        if (const DWORD error = wait(WinHttpReadData(handle, transfer->buffer.data(),
+                DWORD(transfer->buffer.size()), nullptr)))
+            return failed("Reading the response", error);
+        const DWORD count = transfer->count;
         if (count == 0) break;
-        if (!accept(request, response, buffer, count)) return {0, {}, "The response was not accepted"};
+        if (!accept(request, response, int(status), transfer->buffer.data(), count))
+            return {0, {}, "The response was not accepted"};
     }
     response.status = int(status);
     return response;
@@ -161,12 +237,16 @@ const Curl& curl() {
 struct Transfer {
     const Request& request;
     Response& response;
+    const Curl& api;
+    void* handle;
 };
 
 std::size_t receive_body(char* data, std::size_t size, std::size_t count, void* target) {
     const auto& transfer = *static_cast<Transfer*>(target);
     const std::size_t bytes = size * count;
-    return accept(transfer.request, transfer.response, data, bytes) ? bytes : 0;
+    long status = 0;
+    transfer.api.easy_getinfo(transfer.handle, info_response_code, &status);
+    return accept(transfer.request, transfer.response, int(status), data, bytes) ? bytes : 0;
 }
 
 // curl_off_t is 64-bit in every libcurl.so.4. A nonzero result ends the request.
@@ -184,7 +264,7 @@ Response perform(const Request& request) {
     void* handle = api.easy_init();
     if (!handle) return {0, {}, "libcurl could not start"};
     Response response;
-    Transfer transfer{request, response};
+    Transfer transfer{request, response, api, handle};
     void* headers = nullptr;
     api.easy_setopt(handle, opt_url, request.url.c_str());
     api.easy_setopt(handle, opt_useragent, request.user_agent.c_str());
@@ -213,9 +293,11 @@ Response perform(const Request& request) {
         api.easy_setopt(handle, opt_httpheader, headers);
     }
     const int result = api.easy_perform(handle);
-    if (result == 0) {
-        long status = 0;
-        api.easy_getinfo(handle, info_response_code, &status);
+    long status = 0;
+    api.easy_getinfo(handle, info_response_code, &status);
+    // An error reply to a sink request ends early on purpose; its status is the answer.
+    const bool refused = request.sink && status >= 400;
+    if (result == 0 || refused) {
         response.status = int(status);
     } else {
         response = {0, {}, api.easy_strerror(result)};

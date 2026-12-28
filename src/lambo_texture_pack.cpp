@@ -128,9 +128,10 @@ std::optional<Release> newest_release(std::string_view json) {
             if (!asset.is_object() || text(asset, "name") != file_name) continue;
             const auto size = asset.find("size");
             const std::string digest = text(asset, "digest");
+            const bool hexadecimal = digest.find_first_not_of("0123456789abcdef", 7) == std::string::npos;
             Release result{text(release, "tag_name"), text(asset, "browser_download_url"), 0, {}};
             if (size == asset.end() || !size->is_number_unsigned() || !digest.starts_with("sha256:") ||
-                digest.size() != 7 + 64 || !result.url.starts_with(download_prefix)) continue;
+                digest.size() != 7 + 64 || !hexadecimal || !result.url.starts_with(download_prefix)) continue;
             result.size = size->get<std::uint64_t>();
             result.sha256 = digest.substr(7);
             if (result.size == 0 || result.size > max_pack_size) continue;
@@ -213,6 +214,8 @@ void apply_pending(const std::filesystem::path& mods_directory) {
     std::error_code ec;
     std::vector<std::filesystem::path> pending;
     for (std::filesystem::directory_iterator entry(mods_directory, ec), end; !ec && entry != end; entry.increment(ec)) {
+        std::error_code type_error;
+        if (!entry->is_regular_file(type_error)) continue;
         auto target = entry->path();
         if (target.extension() == ".update" && target.replace_extension().extension() == ".rtz")
             pending.push_back(target);
