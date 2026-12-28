@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build a PS5 title into dist/.
 
-    python scripts/build_ps5.py                 # the game, dist/PPSA99640
-    python scripts/build_ps5.py --console-test  # the console test, dist/PPSA99641
+    python scripts/build_ps5.py                 # the game, dist/PPSA91300
+    python scripts/build_ps5.py --console-test  # the console test, dist/PPSA91301
 
 The game needs your USA ROM at the repository root, as every build does. The
 script fetches pinned revisions of the PS5 payload SDK, the Vulkan driver (Mesa

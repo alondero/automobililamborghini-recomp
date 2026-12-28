@@ -7,9 +7,9 @@
   "attribute": 0,
   "attribute2": 0,
   "attribute3": 0,
-  "conceptId": "99641",
+  "conceptId": "91301",
   "contentBadgeType": 1,
-  "contentId": "UP9000-PPSA99641_00-LAMBOGFXTEST0000",
+  "contentId": "UP9000-PPSA91301_00-LAMBOGFXTEST0000",
   "contentVersion": "01.001.000",
   "downloadDataSize": 256,
   "gameIntent": {
@@ -33,6 +33,6 @@
   },
   "requiredSystemSoftwareVersion": "0x0000000000000000",
   "sdkVersion": "0x0000000000000000",
-  "titleId": "PPSA99641",
+  "titleId": "PPSA91301",
   "versionFileUri": ""
 }

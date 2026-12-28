@@ -7,10 +7,10 @@
   "attribute": 0,
   "attribute2": 0,
   "attribute3": 0,
-  "conceptId": "99640",
+  "conceptId": "91300",
   "contentBadgeType": 1,
-  "contentId": "UP9000-PPSA99640_00-LAMBORECOMP00000",
-  "contentVersion": "00.012.000",
+  "contentId": "UP9000-PPSA91300_00-LAMBORECOMP00000",
+  "contentVersion": "01.000.001",
   "downloadDataSize": 256,
   "gameIntent": {
     "permittedIntents": [
@@ -33,6 +33,6 @@
   },
   "requiredSystemSoftwareVersion": "0x0000000000000000",
   "sdkVersion": "0x0000000000000000",
-  "titleId": "PPSA99640",
+  "titleId": "PPSA91300",
   "versionFileUri": ""
 }

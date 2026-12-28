@@ -27,9 +27,9 @@ You need your own USA ROM. The title does not contain one.
 1. Start your homebrew enabler, with its FTP server and
    [ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus) or another
    loader that starts titles from `/data/homebrew`.
-2. Copy the folder `PPSA99640` to `/data/homebrew/` on the console.
+2. Copy the folder `PPSA91300` to `/data/homebrew/` on the console.
 3. Name your ROM `Automobili Lamborghini (USA).z64` and copy it into
-   `/data/homebrew/PPSA99640/`.
+   `/data/homebrew/PPSA91300/`.
 4. Start **Automobili Lamborghini: Recompiled** from the home screen.
 
 If the ROM is missing or is the wrong one, the console shows a message and the
@@ -48,7 +48,7 @@ If the game does not start, look at `data/console.log` and the newest file in
 ## Run the console test
 
 1. Start your homebrew enabler and its FTP server, as for the game.
-2. Copy the folder `PPSA99641` to `/data/homebrew/` on the console. Replace the
+2. Copy the folder `PPSA91301` to `/data/homebrew/` on the console. Replace the
    old one if you have it.
 3. Start **Lamborghini Console Test** from the home screen.
 
@@ -60,7 +60,7 @@ If the game does not start, look at `data/console.log` and the newest file in
 
 Press OPTIONS to end the test. It also ends after 60 seconds.
 
-The file `/data/homebrew/PPSA99641/console-test.txt` lists every button you
+The file `/data/homebrew/PPSA91301/console-test.txt` lists every button you
 pressed and any step that failed. If there is no such file, the test either did
 not start or could not write to its folder. In that case, its messages are in
 the console's log.
@@ -81,7 +81,7 @@ python scripts/build_ps5.py --console-test  # the console test
 ~~~
 
 The game needs your USA ROM at the repository root, as every build does. The
-results are `dist/PPSA99640/` and `dist/PPSA99641/`. The first run also builds the
+results are `dist/PPSA91300/` and `dist/PPSA91301/`. The first run also builds the
 driver and takes several minutes. Everything it downloads is pinned and stays in `build-ps5/`.
 
 The SDK and the driver build come from
@@ -90,7 +90,7 @@ repositories. They are GPL-3.0, like this project.
 
 ## How it fits together
 
-- Patches 0082 to 0090 hold the dependency changes; see
+- Patches 0085 to 0093 hold the dependency changes; see
   [patches/README.md](../patches/README.md).
 - CMake cross-compiles the game into static libraries with
   `cmake/ps5/toolchain.cmake` and `cmake/Ps5.cmake`. `scripts/build_ps5.py` links
@@ -99,7 +99,7 @@ repositories. They are GPL-3.0, like this project.
   supplies a few functions the console gives no title.
 - `ps5/console_test.cpp` uses the game's SDL drivers, Plume layer and Vulkan
   driver, but not RT64.
-- The driver SDK's heap serves `malloc` from direct memory, and patch 0088 puts
+- The driver SDK's heap serves `malloc` from direct memory, and patch 0091 puts
   guest memory there too. The console's own heap and anonymous mappings are too
   small.
 - The build stops if the program needs a function that no console module

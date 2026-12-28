@@ -1,4 +1,4 @@
-"""SDL's PS5 drivers for the screen, sound and controllers (patches 0086, 0087).
+"""SDL's PS5 drivers for the screen, sound and controllers (patches 0089, 0090).
 
 No console, ROM or GPU needed, only the pinned SDL checkout that
 `scripts/build_android.py` fetches. The real SDL sources, in their PS5
