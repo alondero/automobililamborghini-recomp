@@ -108,6 +108,7 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000154, lambo_race_camera_view},
         {0x8f000158, lambo_race_camera_orbit},
         {0x8f00015c, lambo_get_sun_line},
+        {0x8f000160, lambo_scene_lamp_begin},
         {0, nullptr}};
     recomp::overlays::register_manual_patch_symbols(manual_calls);
 }

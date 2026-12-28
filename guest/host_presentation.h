@@ -20,6 +20,8 @@ HOST_EVENT(void lambo_scene_begin(void))
 HOST_EVENT(void lambo_scene_end(void))
 HOST_EVENT(void lambo_scene_object_begin(u32 object))
 HOST_EVENT(void lambo_scene_object_end(void))
+/* The brake lamp, inside its car's span. The object's end call closes it too. */
+HOST_EVENT(void lambo_scene_lamp_begin(u32 object))
 
 /* Rain on a road segment and behind a wheel. */
 HOST_EVENT(void lambo_scene_road(u32 segment))

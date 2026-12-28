@@ -1,9 +1,11 @@
 # Analog brake
 
 Status: implemented in the [compiled guest vehicle updater](vehicle-source.md).
-The former host bridge below is historical evidence retained for the independent
-parity oracle. Guest source now owns brake demand, latch and ramp history;
-the linked source note explains the deliberate snapshot-history change.
+The pedal uses the ROM's own press and release functions, so the brake lamp, the
+latch and the demand stay in step ([brakes](vehicle-source.md#brakes)). The sections
+on the hook and the host-side ramp describe the first version, which wrote the
+latch and the demand itself. Its lamp stayed on after the button and never lit
+for the pedal.
 
 A controller axis can be mapped to the brake pedal
 in the controls mapper's DRIVING column; the native bridge drives the ROM's own
@@ -32,7 +34,7 @@ Verified live with a gdb write-watchpoint on the guest demand word plus
 per-frame field traces: partial demand holds its value and produces partial
 deceleration; full demand pins the car exactly like held digital B.
 
-## Hook placement matters
+## Hook placement (first version)
 
 The throttle pair brackets the A/Z block (`before_vram 0x80019FBC` /
 `0x8001A120`). The brake block lives **later** in the same updater
@@ -50,7 +52,7 @@ text = "extern void lambo_analog_brake_apply(uint8_t*); lambo_analog_brake_apply
 Both the pressed and released paths pass through `0x8001A9A0`, which then flows
 into the physics pass — so the values we write are the values physics consumes.
 
-## Host-side ramp
+## Host-side ramp (first version)
 
 Because the ROM's handlers rewrite both fields every frame, the continuous
 pedal ramp cannot live in guest memory. `src/lambo_analog_brake.cpp` keeps one
@@ -74,6 +76,9 @@ B-cancel edges are unaffected.
 
 - `tests/test_analog_brake.cpp` — deterministic RDRAM-backed bridge tests
   (ramp shape, ceiling, channel→port mapping, latch lifecycle, fallback).
+- `lambo_brake_lamp` — the ROM's lamp code with the button, the pedal and both.
+- `python tools/run_game_scenario.py scenarios/pedal-brake.json` — a race with
+  analog pedals that brakes with the button, the pedal and one after the other.
 - `python tools/emu_instrumentation/probe_analog_brake.py` — warped-race probe:
   asserts demand ramps to the normalized target, late-phase speed orders as
   `0% > 50% > 100%`, full analog matches held digital B within tolerance, and

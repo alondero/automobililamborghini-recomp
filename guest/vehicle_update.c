@@ -5,7 +5,6 @@
  * accumulator and latch updates. Bit 30 requests a read-only diagnostic. */
 #define INPUT_ANALOG 0x80000000u
 #define INPUT_PROBE  0x40000000u
-#define brake_ramp ((f32*)0x80901440u)
 
 static s32 input_port(void) {
     return now_channel >= 1 && now_channel <= 4 && now_vehicle >= 0
@@ -39,31 +38,19 @@ static void apply_throttle(s16 previous, s32 captured) {
     if (sample & INPUT_PROBE) lambo_vehicle_observe(0, 0, sample);
 }
 
-static void apply_brake(void) {
-    s32 port = input_port();
-    if (port < 0) return;
-    u32 sample = lambo_vehicle_input(port, 1);
-    if ((sample & (INPUT_ANALOG | INPUT_PROBE)) == 0) return;
-    s32 pressed = selected_pad == &controller_pads[port] &&
-        (selected_pad->buttons & 0x4000) != 0;
-    if ((sample & INPUT_ANALOG) && !pressed) {
-        f32 target = ((f32)(sample & 0xffffu) / 65535.0f) * 16.0f;
-        f32 ramp = brake_ramp[port];
-        if (ramp < target) {
-            ramp += 1.0f;
-            if (ramp > target) ramp = target;
-        } else {
-            ramp = target;
-        }
-        brake_ramp[port] = ramp;
-        Vehicle* vehicle = &vehicles[now_vehicle];
-        vehicle->brake_demand = ramp;
-        u16 latch = (u16)vehicle->brake_latch;
-        vehicle->brake_latch = (s16)(ramp > 0.0f ? latch | 1u : latch & ~1u);
-    } else {
-        brake_ramp[port] = 0.0f;
+/* No brake button is down, so the pedal brakes, or nothing does. It asks for the
+ * brakes as the button does: the lamp, the latch and the force stay in step, and the
+ * force carries on from the button's. Pedal force rises by one unit an update. */
+static void brake_with_pedal(u32 sample) {
+    Vehicle* vehicle = &vehicles[now_vehicle];
+    f32 target = sample & INPUT_ANALOG ? ((f32)(sample & 0xffffu) / 65535.0f) * 16.0f : 0.0f;
+    if (!(target > 0.0f)) {
+        func_8002A070();
+        return;
     }
-    if (sample & INPUT_PROBE) lambo_vehicle_observe(1, 0, sample);
+    f32 demand = vehicle->brake_latch & 0x7fff ? vehicle->brake_demand + 1.0f : 1.0f;
+    func_80029DCC();
+    vehicle->brake_demand = demand < target ? demand : target;
 }
 
 static s32 player_one_steering(void) {
@@ -413,6 +400,7 @@ void func_80019D20(s16 first_vehicle) {
                     } else {
                         vehicles[now_vehicle].brake_latch &= 0x7FFF;
                     }
+                    u32 brake_sample = lambo_vehicle_input(now_channel - 1, 1);
                     if (control_scheme(now_channel - 1) == 2) {
                         if (selected_pad->stick_y < -7) {
                             func_80029DCC();
@@ -427,7 +415,7 @@ void func_80019D20(s16 first_vehicle) {
                             func_80029DCC();
                             vehicles[now_vehicle].brake_demand = 16.0f;
                         } else {
-                            func_8002A070();
+                            brake_with_pedal(brake_sample);
                         }
                     } else if ((selected_pad->buttons & 0x4000) || (racers[now_channel].status == 2)) {
                         if (!(vehicles[now_vehicle].brake_latch & 0x7FFF)) {
@@ -440,9 +428,9 @@ void func_80019D20(s16 first_vehicle) {
                             vehicles[now_vehicle].brake_demand = 16.0f;
                         }
                     } else {
-                        func_8002A070();
+                        brake_with_pedal(brake_sample);
                     }
-                    apply_brake();
+                    if (brake_sample & INPUT_PROBE) lambo_vehicle_observe(1, 0, brake_sample);
                     if (control_scheme(now_channel - 1) == 1) {
                         unsigned_value_2 = selected_pad->buttons;
                         if ((unsigned_value_2 & 0xA000) && (unsigned_value_2 & 0x4000)) {

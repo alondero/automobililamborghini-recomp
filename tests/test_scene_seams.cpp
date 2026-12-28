@@ -20,6 +20,7 @@ void lambo_rt_probe_emitter_begin(uint8_t* rdram, uint32_t emitter) { note(1, em
 void lambo_rt_probe_emitter_end(uint8_t* rdram, uint32_t emitter) { note(2, emitter, rdram == memory); }
 void lambo_interpolation_object_begin(uint8_t*, uint32_t object) { note(3, object); }
 void lambo_interpolation_object_end(uint8_t*) { note(4); }
+void lambo_interpolation_lamp_begin(uint8_t*, uint32_t object) { note(16, object); }
 int32_t lambo_no_lod_car_distance(int32_t distance) {
     note(5, static_cast<uint32_t>(distance));
     return static_cast<int32_t>(answer);
@@ -68,6 +69,7 @@ int main() {
         check(lambo_scene_end, {2, 0x80009ac0u, 1, 0}, false) &&
         check(lambo_scene_object_begin, {3, 0xffc0u, 0, 0}, false) &&
         check(lambo_scene_object_end, {4, 0, 0, 0}, false) &&
+        check(lambo_scene_lamp_begin, {16, 0xffc0u, 0, 0}, false) &&
         check(lambo_scene_object_distance, {5, a0, 0, 0}, true) &&
         check(lambo_scene_scenery, {7, a0, 0, 0}, true) &&
         check(lambo_scene_row_entry, {8, a0, a1, 0}, true) &&

@@ -16,9 +16,10 @@ void emit(uint8_t* rdram, const GfxCommand* commands, unsigned count) {
     MEM_W(0, cursor_address) = cursor;
 }
 
-}
+// Above the viewport and object numbers, so that RT shadows still read the car's number.
+constexpr uint32_t kLamp = 0x40000u;
 
-extern "C" void lambo_interpolation_object_begin(uint8_t* rdram, uint32_t object) {
+void begin_group(uint8_t* rdram, uint32_t object, uint32_t kind) {
     GfxCommand enable{};
     gEXEnable(&enable);
     emit(rdram, &enable, 1);
@@ -32,7 +33,7 @@ extern "C" void lambo_interpolation_object_begin(uint8_t* rdram, uint32_t object
     // 0x80005124). 0x80098732 is the race lap high-water mark: using it here
     // drops every car's interpolation history when a player crosses the line.
     const uint32_t viewport = MEM_HU(0, static_cast<gpr>(static_cast<int32_t>(0x800CE6A6u)));
-    const uint32_t id = 0x10000000u | ((viewport & 3u) << 16) | (object & 0xFFFFu);
+    const uint32_t id = 0x10000000u | kind | ((viewport & 3u) << 16) | (object & 0xFFFFu);
     GfxCommand group[2]{};
     gEXMatrixGroupDecomposed(group, id, G_EX_PUSH, 0,
         G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO,
@@ -40,6 +41,18 @@ extern "C" void lambo_interpolation_object_begin(uint8_t* rdram, uint32_t object
         G_EX_COMPONENT_AUTO, car ? G_EX_ORDER_LINEAR : G_EX_ORDER_AUTO, G_EX_EDIT_NONE,
         G_EX_COMPONENT_SKIP, G_EX_COMPONENT_AUTO);
     emit(rdram, group, 2);
+}
+
+}
+
+extern "C" void lambo_interpolation_object_begin(uint8_t* rdram, uint32_t object) {
+    begin_group(rdram, object, 0);
+}
+
+// The brake lamp exists only while the car brakes. RT64 drops the last frame of a group
+// that changes in size, so in the car's own group the lamp would make the whole car jump.
+extern "C" void lambo_interpolation_lamp_begin(uint8_t* rdram, uint32_t object) {
+    begin_group(rdram, object, kLamp);
 }
 
 extern "C" void lambo_interpolation_object_end(uint8_t* rdram) {

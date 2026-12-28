@@ -8,7 +8,7 @@
 #include "lambo_pedal_bridge.h"
 #include "lambo_vehicle.h"
 
-// The compiled guest updater owns brake demand, latch and ramp history.
+// The compiled guest updater owns brake demand and latch.
 // This adapter publishes input and reads guest state only for diagnostics.
 // See docs/vehicle-source.md for layout and game-thread timing.
 

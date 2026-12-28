@@ -8,6 +8,7 @@ extern "C" {
 void lambo_rt_probe_emitter_begin(uint8_t* rdram, uint32_t emitter);
 void lambo_rt_probe_emitter_end(uint8_t* rdram, uint32_t emitter);
 void lambo_interpolation_object_begin(uint8_t* rdram, uint32_t object);
+void lambo_interpolation_lamp_begin(uint8_t* rdram, uint32_t object);
 void lambo_interpolation_object_end(uint8_t* rdram);
 int32_t lambo_no_lod_car_distance(int32_t distance);
 unsigned long long lambo_camera_view_cone_cos_bits(uint8_t* rdram);
@@ -48,6 +49,10 @@ extern "C" void lambo_emitter_end(uint8_t* rdram, recomp_context* ctx) {
 
 extern "C" void lambo_scene_object_begin(uint8_t* rdram, recomp_context* ctx) {
     lambo_interpolation_object_begin(rdram, static_cast<uint16_t>(ctx->r4));
+}
+
+extern "C" void lambo_scene_lamp_begin(uint8_t* rdram, recomp_context* ctx) {
+    lambo_interpolation_lamp_begin(rdram, static_cast<uint16_t>(ctx->r4));
 }
 
 extern "C" void lambo_scene_object_end(uint8_t* rdram, recomp_context*) {

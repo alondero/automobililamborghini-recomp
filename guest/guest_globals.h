@@ -32,6 +32,7 @@ _Static_assert(VEHICLE_TABLE + VEHICLE_SLOTS * sizeof(Vehicle) <= PART_TABLE, "v
 _Static_assert(PART_TABLE + PART_SLOTS * sizeof(Part) <= MATRIX_BLOCK_TABLE, "parts end before the matrix blocks");
 _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks end inside the storage");
 #define vehicles ((Vehicle *)VEHICLE_TABLE)
+#define CAR_IN_RACE 0x08                /* in Vehicle.flags */
 #define racers ((Racer *)RACER_TABLE)
 #define parts ((Part *)PART_TABLE)
 #define vehicle_of_channel S16S(CHANNEL_VEHICLES)

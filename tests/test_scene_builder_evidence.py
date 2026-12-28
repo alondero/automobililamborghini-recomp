@@ -67,6 +67,7 @@ class ReplacementWiringTests(unittest.TestCase):
         addresses = {seam: FIRST_SEAM_ADDRESS + index * 4 for index, seam in enumerate(SEAMS)}
         addresses["lambo_scene_cone"] = 0x8F000130
         addresses["lambo_scene_radius"] = 0x8F00013C
+        addresses["lambo_scene_lamp_begin"] = 0x8F000160
         for seam, address in addresses.items():
             self.assertEqual(len(re.findall(rf"^{seam} = 0x{address:08X};$", symbols, re.M)), 1, seam)
             self.assertIn(f"void {seam}(uint8_t*, recomp_context*);", calls)

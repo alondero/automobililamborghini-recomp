@@ -12,7 +12,7 @@
  * helper gives its argument back unchanged, which keeps the original arithmetic.
  *
  * Fragile bridge: ten fixed words of port memory, 0x80901450..0x80901478, after
- * the brake history and before racer storage.
+ * the race metadata and before racer storage.
  * - Layout: four 32-bit signed integers, then six floats that one step leaves for the
  *   next, all in guest (big-endian) byte order. Only guest code uses them; the host
  *   answers lambo_physics_option() instead.

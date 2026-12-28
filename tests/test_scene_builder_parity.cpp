@@ -95,7 +95,15 @@ void seam_object_begin(uint8_t* rdram, uint32_t object) {
     append(rdram, 0xe4000002u, 0x10000000u | (static_cast<uint32_t>(read_half(rdram, 0x800ce6a6) & 3) << 16) | object);
     append(rdram, 0xe4000003u, read_half(rdram, kObjects + object * 0x10cu) & 8);
 }
+// The port's own span around a brake lamp. The original has none to compare with, so
+// it is only counted: once for each car that draws a fifth part.
+unsigned lamp_spans = 0;
+bool lamp_open = false;
 void seam_object_end(uint8_t* rdram) {
+    if (lamp_open) {
+        lamp_open = false;
+        return;
+    }
     note({23});
     if (seams.tags) append(rdram, 0xe4000004u, 0);
 }
@@ -205,6 +213,17 @@ static uint32_t arg(gpr value) { return static_cast<uint32_t>(value); }
 void lambo_scene_begin(uint8_t* rdram, recomp_context*) { seam_begin(rdram); }
 void lambo_scene_end(uint8_t* rdram, recomp_context*) { seam_end(rdram); }
 void lambo_scene_object_begin(uint8_t* rdram, recomp_context* ctx) { seam_object_begin(rdram, arg(ctx->r4)); }
+void lambo_scene_lamp_begin(uint8_t* rdram, recomp_context* ctx) {
+    const uint32_t car = kObjects + arg(ctx->r4) * 0x10cu;
+    int part = read_half(rdram, car + 2);
+    for (int wheel = 0; wheel < 4; ++wheel) part = read_half(rdram, kNodes + static_cast<uint32_t>(part) * 64 + 2);
+    if (lamp_open || !(read_half(rdram, car) & 8) || part < 0 || part != read_half(rdram, 0x800986a0u)) {
+        std::cerr << "a lamp span around something else\n";
+        std::exit(1);
+    }
+    lamp_open = true;
+    ++lamp_spans;
+}
 void lambo_scene_object_end(uint8_t* rdram, recomp_context*) { seam_object_end(rdram); }
 void lambo_scene_object_distance(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = result(static_cast<uint32_t>(seam_object_distance(rdram, static_cast<int32_t>(ctx->r4))));
@@ -496,7 +515,7 @@ int configure_case(std::vector<uint8_t>& memory, const Params& p) {
         word(rdram, kObjects + body * 0x10cu + 0x08, kModels + random.below(48) * 0x30);
         half(rdram, kObjects + body * 0x10cu + 0x0e, static_cast<int>(car + 1));
         half(rdram, 0x80901100u + (car + 1) * 2, static_cast<int>(body));
-        add_nodes(body, 4, true);
+        add_nodes(body, random.chance(30) ? 5 : 4, true);   // wheels, and a brake lamp
         order.push_back(static_cast<int>(body));
         if (car < 8 || random.chance(50)) {
             const unsigned child = new_object();
@@ -730,6 +749,10 @@ int main(int argc, char** argv) {
             std::cerr << "scene fixtures never reached call " << id << '\n';
             return 1;
         }
+    }
+    if (lamp_open || (lamp_spans == 0) != kVanilla) {
+        std::cerr << "scene fixtures drew " << lamp_spans << " brake lamps\n";
+        return 1;
     }
     std::cout << "Scene builder parity: " << totals.fixtures << " fixtures, " << totals.builds
               << " builds, " << totals.commands << " display-list commands, " << totals.drawn

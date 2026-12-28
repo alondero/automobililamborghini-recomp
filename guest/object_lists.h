@@ -71,7 +71,6 @@ s32 func_80012E7C(u32 mesh, s32 after, s32 object, s32 flags, s32 field_0e, s32 
 void func_800131A8(s32 after);  /* free the part linked after this one */
 
 /* Channels from 13 are scenery, except in the port's larger race fields. */
-#define CAR_IN_RACE 0x08
 #define CAR_CHANNELS 13
 static inline s32 is_car(s16 object) {
     const s16 channel = vehicles[object].channel;
