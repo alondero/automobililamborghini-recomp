@@ -2,6 +2,7 @@
 #include "lambo_http.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <type_traits>
 
 #if defined(_WIN32)
@@ -23,6 +24,14 @@ namespace {
 constexpr std::size_t max_body = 16 * 1024 * 1024;
 constexpr int connect_timeout_seconds = 10;
 constexpr int total_timeout_seconds = 30;
+
+bool accept(const Request& request, Response& response, const char* data, std::size_t size) {
+    if (request.stopped && request.stopped()) return false;
+    if (request.sink) return request.sink(data, size);
+    if (response.body.size() + size > max_body) return false;
+    response.body.append(data, size);
+    return true;
+}
 }
 
 #if defined(_WIN32)
@@ -93,8 +102,7 @@ Response perform(const Request& request) {
         DWORD count = 0;
         if (!WinHttpReadData(handle, buffer, sizeof(buffer), &count)) return failed("Reading the response");
         if (count == 0) break;
-        if (response.body.size() + count > max_body) return {0, {}, "The response was too large"};
-        response.body.append(buffer, count);
+        if (!accept(request, response, buffer, count)) return {0, {}, "The response was not accepted"};
     }
     response.status = int(status);
     return response;
@@ -108,6 +116,8 @@ enum Option : int {
     opt_writedata = 10001, opt_url = 10002, opt_postfields = 10015, opt_useragent = 10018,
     opt_httpheader = 10023, opt_writefunction = 20011, opt_followlocation = 52, opt_postfieldsize = 60,
     opt_timeout = 13, opt_connecttimeout = 78, opt_nosignal = 99, opt_protocols = 181, opt_redir_protocols = 182,
+    opt_low_speed_limit = 19, opt_low_speed_time = 20, opt_noprogress = 43, opt_xferinfodata = 10057,
+    opt_xferinfofunction = 20219,
 };
 constexpr long proto_http = 1, proto_https = 2;
 constexpr long global_default = 3;
@@ -148,12 +158,21 @@ const Curl& curl() {
     return *instance;
 }
 
-std::size_t append_body(char* data, std::size_t size, std::size_t count, void* target) {
-    auto& body = *static_cast<std::string*>(target);
+struct Transfer {
+    const Request& request;
+    Response& response;
+};
+
+std::size_t receive_body(char* data, std::size_t size, std::size_t count, void* target) {
+    const auto& transfer = *static_cast<Transfer*>(target);
     const std::size_t bytes = size * count;
-    if (body.size() + bytes > max_body) return 0;
-    body.append(data, bytes);
-    return bytes;
+    return accept(transfer.request, transfer.response, data, bytes) ? bytes : 0;
+}
+
+// curl_off_t is 64-bit in every libcurl.so.4. A nonzero result ends the request.
+int check_stop(void* target, std::int64_t, std::int64_t, std::int64_t, std::int64_t) {
+    const auto& stopped = static_cast<Transfer*>(target)->request.stopped;
+    return stopped && stopped() ? 1 : 0;
 }
 }
 
@@ -165,6 +184,7 @@ Response perform(const Request& request) {
     void* handle = api.easy_init();
     if (!handle) return {0, {}, "libcurl could not start"};
     Response response;
+    Transfer transfer{request, response};
     void* headers = nullptr;
     api.easy_setopt(handle, opt_url, request.url.c_str());
     api.easy_setopt(handle, opt_useragent, request.user_agent.c_str());
@@ -175,9 +195,17 @@ Response perform(const Request& request) {
     api.easy_setopt(handle, opt_followlocation, 1L);
     api.easy_setopt(handle, opt_nosignal, 1L);
     api.easy_setopt(handle, opt_connecttimeout, long(connect_timeout_seconds));
-    api.easy_setopt(handle, opt_timeout, long(total_timeout_seconds));
-    api.easy_setopt(handle, opt_writefunction, append_body);
-    api.easy_setopt(handle, opt_writedata, &response.body);
+    if (request.sink) {
+        api.easy_setopt(handle, opt_low_speed_limit, 1L);
+        api.easy_setopt(handle, opt_low_speed_time, long(total_timeout_seconds));
+    } else {
+        api.easy_setopt(handle, opt_timeout, long(total_timeout_seconds));
+    }
+    api.easy_setopt(handle, opt_noprogress, 0L);
+    api.easy_setopt(handle, opt_xferinfofunction, check_stop);
+    api.easy_setopt(handle, opt_xferinfodata, &transfer);
+    api.easy_setopt(handle, opt_writefunction, receive_body);
+    api.easy_setopt(handle, opt_writedata, &transfer);
     if (!request.post_data.empty()) {
         api.easy_setopt(handle, opt_postfields, request.post_data.c_str());
         api.easy_setopt(handle, opt_postfieldsize, long(request.post_data.size()));

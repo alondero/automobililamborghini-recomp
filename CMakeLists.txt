@@ -815,6 +815,15 @@ if(NOT ANDROID)
         target_link_libraries(lambo_achievements_tests PRIVATE rcheevos Threads::Threads)
         add_test(NAME lambo_achievements COMMAND lambo_achievements_tests
             "${CMAKE_CURRENT_BINARY_DIR}/achievements-test-profile")
+        add_executable(lambo_texture_pack_tests tests/test_texture_pack.cpp
+            src/lambo_texture_pack.cpp src/lambo_http.cpp src/lambo_file.cpp src/lambo_log.cpp)
+        target_include_directories(lambo_texture_pack_tests PRIVATE src ${N64MR}/thirdparty)
+        target_link_libraries(lambo_texture_pack_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+        if(WIN32)
+            target_link_libraries(lambo_texture_pack_tests PRIVATE winhttp)
+        endif()
+        add_test(NAME lambo_texture_pack COMMAND lambo_texture_pack_tests
+            "${CMAKE_CURRENT_BINARY_DIR}/texture-pack-test-profile")
     endif()
 endif()
 
@@ -1112,6 +1121,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_launcher_menu.cpp
         src/ui/lambo_wdc_setup.cpp
         src/ui/lambo_achievements_ui.cpp
+        src/ui/lambo_texture_pack_ui.cpp
         src/ui/lambo_frontend_settings.cpp
         src/ui/lambo_settings_prompts.cpp
         src/ui/lambo_frontend_input.cpp
@@ -1244,7 +1254,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     else()
         target_sources(lamborghini_modern PRIVATE
             src/lambo_achievements.cpp src/lambo_achievements_runtime.cpp
-            src/lambo_achievement_chime.cpp src/lambo_http.cpp)
+            src/lambo_achievement_chime.cpp src/lambo_http.cpp src/lambo_texture_pack.cpp)
         target_link_libraries(lamborghini_modern PRIVATE rcheevos ${CMAKE_DL_LIBS})
         if(WIN32)
             target_link_libraries(lamborghini_modern PRIVATE winhttp)

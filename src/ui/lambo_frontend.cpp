@@ -12,6 +12,7 @@
 #include "lambo_reset.h"
 #include "lambo_wdc_setup.h"
 #include "lambo_achievements_ui.h"
+#include "lambo_texture_pack_ui.h"
 #include "lambo_wdc_track.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "composites/ui_mod_menu.h"
@@ -73,7 +74,8 @@ void create_frontend_mods_tab() {
 #else
     recompui::config::create_tab(recompui::config::mods::tab_name, recompui::config::mods::id,
         [notice_provider](ContextId context, Element* parent) {
-            context.create_element<ModMenu>(parent, std::vector<BuiltinMod>{create_wdc_mod_entry()}, notice_provider);
+            context.create_element<ModMenu>(parent,
+                std::vector<BuiltinMod>{create_texture_pack_entry(), create_wdc_mod_entry()}, notice_provider);
         });
 #endif
 }
@@ -152,6 +154,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
 void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* framebuffer) {
     std::lock_guard lock(frontend_mutex());
     tick_wdc_setup();
+    tick_texture_pack();
     tick_achievements_ui();
     if (lambo::wdc::take_baseline_warning()) {
         recompui::open_notification("World Driver Championship track unavailable",
@@ -228,6 +231,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
 void deinitialize() {
     std::lock_guard lock(frontend_mutex());
     shutdown_wdc_setup();
+    shutdown_texture_pack();
     shutdown_achievements_ui();
     ready.store(false, std::memory_order_release);
     overlay.publish_context_capture(false);

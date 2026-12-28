@@ -60,6 +60,10 @@
 #include "lambo_config.h"
 #include "lambo_slip_rumble.h"
 #include "lambo_mods.h"
+#if !defined(__ANDROID__)
+#include "lambo_texture_pack.h"
+#include "librecomp/mods.hpp"
+#endif
 #include "lambo_mod_gameplay.h"
 #include "lambo_paths.h"
 #include "lambo_rom_path.h"
@@ -1230,6 +1234,9 @@ static int application_main(int argc, char** argv) {
     }
 
     lambo::mods::register_content();
+#if !defined(__ANDROID__)
+    lambo::texture_pack::apply_pending(recomp::mods::get_mods_directory());
+#endif
 
     if (!lambo::replay_runtime::initialize_from_environment()) {
         const std::string error = lambo::replay_runtime::last_error();

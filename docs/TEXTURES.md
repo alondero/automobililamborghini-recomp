@@ -41,6 +41,9 @@ entry uses the upper half of its old 64x32 allocation.
 
 ## Loading a pack
 
+To get the project's own HD pack, choose **HD texture pack** in
+**Settings > Mods** and press **Download** (Windows and Linux).
+
 Players install a pack as a mod. Copy the `.rtz` into the `mods/` directory, or
 use **Install Mods** in **Settings > Mods**, then enable it there. The Mods tab
 owns activation, deactivation, and priority, so it is the route to use.
