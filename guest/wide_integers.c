@@ -33,24 +33,24 @@ static Division divide(u64 number, u64 divisor) {
 static u64 distance(s64 number) { return number < 0 ? -(u64)number : (u64)number; }
 
 /* Only the low six bits of a shift count matter. */
-WIDE u64 func_8007DD80(u64 number, u64 count) { return number >> (count & 63); }
-WIDE u64 func_8007DE24(u64 number, u64 count) { return number << (count & 63); }
-WIDE s64 func_8007E014(s64 number, u64 count) { return number >> (count & 63); }
+WIDE u64 shift_right_logical_64(u64 number, u64 count) { return number >> (count & 63); }
+WIDE u64 shift_left_64(u64 number, u64 count) { return number << (count & 63); }
+WIDE s64 shift_right_arithmetic_64(s64 number, u64 count) { return number >> (count & 63); }
 
-WIDE u64 func_8007DEE8(u64 a, u64 b) { return a * b; }
+WIDE u64 product_64(u64 a, u64 b) { return a * b; }
 
-WIDE u64 func_8007DDAC(u64 number, u64 divisor) { return divide(number, divisor).remainder; }
-WIDE u64 func_8007DE50(u64 number, u64 divisor) { return divide(number, divisor).remainder; }
-WIDE u64 func_8007DDE8(u64 number, u64 divisor) { return divide(number, divisor).quotient; }
+WIDE u64 remainder_64(u64 number, u64 divisor) { return divide(number, divisor).remainder; }
+WIDE u64 remainder_64_copy(u64 number, u64 divisor) { return divide(number, divisor).remainder; }
+WIDE u64 quotient_64(u64 number, u64 divisor) { return divide(number, divisor).quotient; }
 
 /* Rounds toward zero. */
-WIDE s64 func_8007DE8C(s64 number, s64 divisor) {
+WIDE s64 signed_quotient_64(s64 number, s64 divisor) {
     const u64 quotient = divide(distance(number), distance(divisor)).quotient;
     return (s64)((number ^ divisor) < 0 ? -quotient : quotient);
 }
 
 /* The remainder takes the sign of the divisor. */
-WIDE s64 func_8007DF78(s64 number, s64 divisor) {
+WIDE s64 signed_modulo_64(s64 number, s64 divisor) {
     const u64 size = divide(distance(number), distance(divisor)).remainder;
     s64 remainder = (s64)(number < 0 ? -size : size);
     if ((remainder < 0 && divisor > 0) || (remainder > 0 && divisor < 0)) remainder += divisor;
@@ -58,7 +58,7 @@ WIDE s64 func_8007DF78(s64 number, s64 divisor) {
 }
 
 /* A negative divisor becomes a huge unsigned one. */
-WIDE void func_8007DF18(u64 *quotient, u64 *remainder, u64 number, s32 divisor) {
+WIDE void divide_64_by_short(u64 *quotient, u64 *remainder, u64 number, s32 divisor) {
     const Division result = divide(number, (u64)(s64)(s16)divisor);
     *quotient = result.quotient;
     *remainder = result.remainder;

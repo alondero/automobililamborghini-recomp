@@ -60,117 +60,117 @@ typedef struct {
     s32 output_rate, frame_retraces, command_limit;
 } AudioFrameSetup;
 
-void func_80066EB4(void);                       /* stops every sound effect */
-void func_80067630(void);
-void func_800676B4(void);
-void func_80067770(u32 scheduler, u32 task_queue, SynthesizerSetup *synthesizer, s32 priority,
+void shut_down_sounds(void);                       /* stops every sound effect */
+void unload_music(void);
+void stop_music(void);
+void start_audio_thread(u32 scheduler, u32 task_queue, SynthesizerSetup *synthesizer, s32 priority,
                    const AudioFrameSetup *frame);
-s32 func_80068390(u32 rom, u32 target, s32 limit);      /* unpacks; the unpacked size */
-void func_80076870(u32 heap, u32 memory, s32 size);
+s32 unpack_asset(u32 rom, u32 target, s32 limit);      /* unpacks; the unpacked size */
+void set_up_memory_pool(u32 heap, u32 memory, s32 size);
 u32 pool_allocate(u32 source_name, s32 source_line, u32 heap, s32 count, s32 size);
 /* Turns the offsets in a bank file into addresses. */
-void func_80077124(u32 bank_file, u32 samples_rom);
+void relocate_bank_file(u32 bank_file, u32 samples_rom);
 /* The sound player works on one selected sound at a time. */
-void func_80076EE4(u32 player, const SoundPlayerSetup *setup);
-s32 func_80077270(u32 player, u32 sound);       /* the new slot, or -1 when full */
-void func_80077390(u32 player, s32 slot);       /* select */
-s32 func_800773B0(u32 player);                  /* state, 0 when it is stopped */
-void func_80077430(u32 player, s32 echo);
+void set_up_effect_player(u32 player, const SoundPlayerSetup *setup);
+s32 prepare_sound(u32 player, u32 sound);       /* the new slot, or -1 when full */
+void select_player_sound(u32 player, s32 slot);       /* select */
+s32 selected_sound_state(u32 player);                  /* state, 0 when it is stopped */
+void set_selected_echo(u32 player, s32 echo);
 /* The song and its player. */
-void func_80078E14(u32 player, const MusicPlayerSetup *setup);
-void func_800794E8(u32 sequence, u32 data, s32 size);
-void func_800791B8(u32 sequence, u32 mark, s32 tick);
-void func_800795C0(u32 player, u32 start_mark, u32 end_mark, s32 times);
-void func_80079600(u32 player, u32 sequence);
-void func_80079640(u32 player, u32 bank);
-void func_80079680(u32 player, s32 volume);
-void func_800796C0(u32 player);                 /* play */
-void func_800796F0(u32 player);                 /* stop */
-s32 func_80079720(u32 player);                  /* state, 0 once it has stopped */
+void set_up_song_player(u32 player, const MusicPlayerSetup *setup);
+void open_midi_track(u32 sequence, u32 data, s32 size);
+void find_track_time(u32 sequence, u32 mark, s32 tick);
+void set_song_loop(u32 player, u32 start_mark, u32 end_mark, s32 times);
+void set_song_track(u32 player, u32 sequence);
+void set_song_bank(u32 player, u32 bank);
+void set_song_volume(u32 player, s32 volume);
+void play_song(u32 player);                 /* play */
+void stop_song(u32 player);                 /* stop */
+s32 song_state(u32 player);                  /* state, 0 once it has stopped */
 
 /* Boot: starts the audio thread and reserves the files' memory. */
-ENTRY void func_80066C10(u32 scheduler, u32 task_queue, s32 priority, s32 frame_retraces) {
-    func_80076870(HEAP, HEAP_MEMORY, HEAP_SIZE);
+ENTRY void start_audio(u32 scheduler, u32 task_queue, s32 priority, s32 frame_retraces) {
+    set_up_memory_pool(HEAP, HEAP_MEMORY, HEAP_SIZE);
     SynthesizerSetup synthesizer = {.virtual_voices = 32, .voices = 32, .updates = 50, .heap = HEAP, .effect = 2};
     const AudioFrameSetup frame = {22050, frame_retraces, 0x1000};
-    func_80067770(scheduler, task_queue, &synthesizer, priority, &frame);
+    start_audio_thread(scheduler, task_queue, &synthesizer, priority, &frame);
     effect_bank = pool_allocate(SOURCE_NAME(0), 68, HEAP, 1, EFFECT_BANK_SIZE);
     song_bank = pool_allocate(SOURCE_NAME(1), 70, HEAP, 1, SONG_SIZE);
     song_data = pool_allocate(SOURCE_NAME(2), 71, HEAP, 1, SONG_SIZE);
 }
 
 /* Boot: unpacks the bank of the sound effects and gives every sound a slot. */
-ENTRY void func_80066D48(u32 bank_rom, u32 samples_rom) {
-    if (sound_count != 0) func_80066EB4();
-    func_80068390(bank_rom, effect_bank, 0);
+ENTRY void load_effect_bank(u32 bank_rom, u32 samples_rom) {
+    if (sound_count != 0) shut_down_sounds();
+    unpack_asset(bank_rom, effect_bank, 0);
     sound_player_setup.sounds = 86;
     sound_player_setup.events = 50;
     sound_player_setup.heap = HEAP;
-    func_80076EE4(sound_player_address, &sound_player_setup);
-    func_80077124(effect_bank, samples_rom);
+    set_up_effect_player(sound_player_address, &sound_player_setup);
+    relocate_bank_file(effect_bank, samples_rom);
 
     const u32 bank = U32_AT(effect_bank + 4);
     const u32 instrument = U32_AT(bank + 12);
     const s32 sounds = S16_AT(instrument + 14);
     for (s32 sound = 0; (u32)sound < (u32)sounds; ++sound) {
-        sound_slot(sound) = (s16)func_80077270(sound_player_address, ((const u32 *)(instrument + 16))[sound]);
+        sound_slot(sound) = (s16)prepare_sound(sound_player_address, ((const u32 *)(instrument + 16))[sound]);
         if (sound_slot(sound) != NO_SLOT) ++sound_count;
     }
 }
 
 static s32 select_sound(s32 sound) {
     if (sound_slot(sound) == NO_SLOT) return 0;
-    func_80077390(sound_player_address, sound_slot(sound));
+    select_player_sound(sound_player_address, sound_slot(sound));
     return 1;
 }
 
-ENTRY void func_80067328(s32 sound, s32 echo) {
-    if (select_sound(sound)) func_80077430(sound_player_address, (u8)echo);
+ENTRY void set_sound_echo(s32 sound, s32 echo) {
+    if (select_sound(sound)) set_selected_echo(sound_player_address, (u8)echo);
 }
 
 /* Is the sound in use? */
-ENTRY s32 func_80067428(s32 sound) {
-    return select_sound(sound) && func_800773B0(sound_player_address) != 0;
+ENTRY s32 sound_in_use(s32 sound) {
+    return select_sound(sound) && selected_sound_state(sound_player_address) != 0;
 }
 
 /* Unpacks a song and prepares it to play over and over. The first one also
  * makes the player and loads the instruments, which every song shares. */
-ENTRY void func_800674C0(u32 song_rom, u32 bank_rom, u32 samples_rom) {
-    if (song_ready != 0) func_80067630();
+ENTRY void load_song(u32 song_rom, u32 bank_rom, u32 samples_rom) {
+    if (song_ready != 0) unload_music();
     if (song_ready == 0) {
         const MusicPlayerSetup setup = {.voices = 16, .events = 50, .channels = 16, .heap = HEAP};
-        func_80078E14(music_player, &setup);
-        func_80068390(bank_rom, song_bank, 0);
-        func_80077124(song_bank, samples_rom);
+        set_up_song_player(music_player, &setup);
+        unpack_asset(bank_rom, song_bank, 0);
+        relocate_bank_file(song_bank, samples_rom);
     }
-    const s32 size = func_80068390(song_rom, song_data, 0);
-    func_800794E8(song, song_data, size);
-    func_800791B8(song, SONG_START, 0);
-    func_800791B8(song, SONG_END, -1);
-    func_800795C0(music_player, SONG_START, SONG_END, FOR_EVER);
-    func_80079600(music_player, song);
-    func_80079640(music_player, U32_AT(song_bank + 4));
+    const s32 size = unpack_asset(song_rom, song_data, 0);
+    open_midi_track(song, song_data, size);
+    find_track_time(song, SONG_START, 0);
+    find_track_time(song, SONG_END, -1);
+    set_song_loop(music_player, SONG_START, SONG_END, FOR_EVER);
+    set_song_track(music_player, song);
+    set_song_bank(music_player, U32_AT(song_bank + 4));
     song_ready = 1;
 }
 
 /* Ends the song. The player and the instruments stay. */
-ENTRY void func_80067630(void) { func_800676B4(); }
+ENTRY void unload_music(void) { stop_music(); }
 
-ENTRY void func_80067658(s32 volume) {
+ENTRY void start_music(s32 volume) {
     if (music_playing != 0) return;
     music_playing = 1;
-    func_80079680(music_player, (s16)volume);
-    func_800796C0(music_player);
+    set_song_volume(music_player, (s16)volume);
+    play_song(music_player);
 }
 
 /* Returns when the music has stopped. The audio thread stops it. */
-ENTRY void func_800676B4(void) {
+ENTRY void stop_music(void) {
     if (music_playing == 0) return;
     music_playing = 0;
-    func_800796F0(music_player);
-    while (func_80079720(music_player) != 0) {}
+    stop_song(music_player);
+    while (song_state(music_player) != 0) {}
 }
 
-ENTRY void func_80067720(s32 volume) {
-    if (music_playing != 0) func_80079680(music_player, (s16)volume);
+ENTRY void set_music_volume(s32 volume) {
+    if (music_playing != 0) set_song_volume(music_player, (s16)volume);
 }

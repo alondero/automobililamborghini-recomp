@@ -49,13 +49,13 @@ _Static_assert(sizeof(Contact) == 0x1c, "Contact stride");
 #define contacts ((Contact *)0x800cf638u)
 #define contact_count S32_AT(0x800cf8d8u)
 
-/* Cars that touch each other; func_8005FABC fills it for one of them. */
+/* Cars that touch each other; list_group_cars fills it for one of them. */
 #define group ((s32 *)0x800cf8e0u)
 
-f32 func_80064FA8(f32 x, f32 z);            /* angle of a direction, radians */
-f32 func_80064F64(f32 value);               /* absolute value */
-Flat func_80063DF8(Flat from, Flat to);     /* to - from */
-f32 func_8006424C(Flat vector);             /* length */
-void func_8005FABC(s32 car, s32 count, s32 mode, s32 *result);
+f32 direction_angle(f32 x, f32 z);            /* angle of a direction, radians */
+f32 absolute_value(f32 value);               /* absolute value */
+Flat vector_difference(Flat from, Flat to);     /* to - from */
+f32 vector_length(Flat vector);             /* length */
+void list_group_cars(s32 car, s32 count, s32 mode, s32 *result);
 
 #endif

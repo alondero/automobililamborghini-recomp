@@ -108,10 +108,10 @@ _Static_assert(sizeof(Page) == 0x14, "Page stride");
 #define SYNTHESIZER 0x8010e580u
 #define THREAD 0x8010e360u
 #define THREAD_ID 3
-#define THREAD_ENTRY 0x80066f98u                /* func_80067B98 */
+#define THREAD_ENTRY 0x80066f98u                /* audio_thread */
 #define THREAD_STACK_TOP (0x8010e5d0u + 0x2000u)
-#define SAMPLE_CALLBACK 0x80067630u             /* func_80068230 */
-#define PAGE_CALLBACK 0x800673b4u               /* func_80067FB4 */
+#define SAMPLE_CALLBACK 0x80067630u             /* get_sample_reader */
+#define PAGE_CALLBACK 0x800673b4u               /* read_cached_samples */
 #define RETRACE_QUEUE 0x8010e510u
 #define RETRACE_MESSAGES 0x8010e528u
 #define DONE_QUEUE 0x8010e548u
@@ -132,13 +132,13 @@ _Static_assert(sizeof(Page) == 0x14, "Page stride");
 #define NAME_SAMPLES 0x8008e9a0u
 u32 pool_allocate(u32 source_name, s32 source_line, u32 heap, s32 count, s32 size);
 
-void func_80074B40(u32 scheduler_address, u32 *client, u32 queue);      /* asks for retrace messages */
-void func_80079890(Page *page);                 /* takes a page out of its list */
-void func_800798C0(Page *page, Page *after);    /* puts it behind another one */
-void func_800798E4(u32 synthesizer);            /* closes it */
-u32 func_80079950(u32 address);                 /* physical address */
-u32 func_80079BD8(u32 commands, s32 *count, u32 samples, s32 sample_count);     /* end of the list */
-void func_8007991C(u32 synthesizer, const SynthesizerSetup *setup);
+void add_scheduler_client(u32 scheduler_address, u32 *client, u32 queue);      /* asks for retrace messages */
+void unlink_list_item(Page *page);                 /* takes a page out of its list */
+void link_list_item_after(Page *page, Page *after);    /* puts it behind another one */
+void stop_audio_library(u32 synthesizer);            /* closes it */
+u32 physical_address_of(u32 address);                 /* physical address */
+u32 build_audio_commands(u32 commands, s32 *count, u32 samples, s32 sample_count);     /* end of the list */
+void start_audio_library(u32 synthesizer, const SynthesizerSetup *setup);
 s32 osAiGetLength_recomp(void);
 s32 osAiSetFrequency_recomp(s32 rate);
 s32 osAiSetNextBuffer_recomp(u32 samples, u32 bytes);
@@ -149,9 +149,9 @@ s32 osRecvMesg_recomp(u32 queue, void *message, s32 wait);
 s32 osSendMesg_recomp(u32 queue, u32 message, s32 wait);
 void osStartThread_recomp(u32 thread);
 
-s32 func_80067CF0(AudioTask *task, const AudioTask *last);
-void func_80067F5C(const AudioTask *task);
-void func_8006828C(void);
+s32 send_audio_frame(AudioTask *task, const AudioTask *last);
+void check_audio_underrun(const AudioTask *task);
+void free_unused_sample_pages(void);
 
 static f32 unsigned_to_float(s32 value) {
     f32 result = (f32)value;
@@ -175,13 +175,13 @@ static void make_pages(u32 heap) {
     pages[0].previous = 0;
     pages[0].next = 0;
     for (i = 0; i < PAGES - 1; ++i) {
-        func_800798C0(&pages[i + 1], &pages[i]);
+        link_list_item_after(&pages[i + 1], &pages[i]);
         pages[i].memory = pool_allocate(NAME_PAGE, 162, heap, 1, PAGE_SIZE);
     }
     pages[i].memory = pool_allocate(NAME_LAST_PAGE, 165, heap, 1, PAGE_SIZE);
 }
 
-ENTRY void func_80067770(u32 scheduler_address, u32 queue, SynthesizerSetup *synthesizer, s32 priority,
+ENTRY void start_audio_thread(u32 scheduler_address, u32 queue, SynthesizerSetup *synthesizer, s32 priority,
                          const AudioFrameSetup *frame) {
     pages_ready = 0;
     synthesizer->sample_callback = SAMPLE_CALLBACK;
@@ -189,7 +189,7 @@ ENTRY void func_80067770(u32 scheduler_address, u32 queue, SynthesizerSetup *syn
     scheduler = scheduler_address;
     task_queue = queue;
     set_frame_samples(synthesizer, frame);
-    func_8007991C(SYNTHESIZER, synthesizer);
+    start_audio_library(SYNTHESIZER, synthesizer);
     make_pages(synthesizer->heap);
 
     for (s32 i = 0; i < 2; ++i)
@@ -214,20 +214,20 @@ static __attribute__((noinline)) AudioTask *next_task(void) { return audio_tasks
 /* The thread. The scheduler never sends the message that ends it. A save state from
  * another build can replace this thread's stack during both waits. So the values
  * that live across a wait must fit in registers, and the helpers stay calls. */
-ENTRY void func_80067B98(u32 argument) {
+ENTRY void audio_thread(u32 argument) {
     u32 client[2];                  /* linked into the scheduler's list */
     const Message *message;
     const AudioTask *last = 0;
     s32 quit = 0;
     (void)argument;
-    func_80074B40(scheduler, client, RETRACE_QUEUE);
+    add_scheduler_client(scheduler, client, RETRACE_QUEUE);
     while (!quit) {
         osRecvMesg_recomp(RETRACE_QUEUE, &message, WAIT);
         switch (message->kind) {
         case MESSAGE_RETRACE:
-            if (func_80067CF0(next_task(), last)) {
+            if (send_audio_frame(next_task(), last)) {
                 osRecvMesg_recomp(DONE_QUEUE, &message, WAIT);
-                func_80067F5C(message->task);
+                check_audio_underrun(message->task);
                 last = message->task;
             }
             break;
@@ -237,21 +237,21 @@ ENTRY void func_80067B98(u32 argument) {
             quit = 1;
         }
     }
-    func_800798E4(SYNTHESIZER);
+    stop_audio_library(SYNTHESIZER);
 }
 
 /* Starts the buffer of the last task and sends the next task. Returns 0 when
  * the synthesizer had nothing to do, so no task was sent. */
-__attribute__((noinline)) ENTRY s32 func_80067CF0(AudioTask *task, const AudioTask *last) {
-    func_8006828C();
-    const u32 samples = func_80079950(task->samples);
+__attribute__((noinline)) ENTRY s32 send_audio_frame(AudioTask *task, const AudioTask *last) {
+    free_unused_sample_pages();
+    const u32 samples = physical_address_of(task->samples);
     if (last != 0) osAiSetNextBuffer_recomp(last->samples, (u32)(last->count << 2));
 
     const s32 left = (s32)((u32)osAiGetLength_recomp() >> 2);
     task->count = (s16)((frame_samples - left + SPARE_SAMPLES) & -SAMPLE_STEP);
     if ((u32)(s32)task->count < least_samples) task->count = (s16)least_samples;
     s32 commands;
-    const u32 end = func_80079BD8(command_list(current_list), &commands, samples, task->count);
+    const u32 end = build_audio_commands(command_list(current_list), &commands, samples, task->count);
     if (commands == 0) return 0;
 
     TaskMessage *const message = &task->message;
@@ -281,14 +281,14 @@ __attribute__((noinline)) ENTRY s32 func_80067CF0(AudioTask *task, const AudioTa
 
 /* Meant to notice that the audio ran dry. What is left of it changes nothing:
  * the flag is cleared only when it is clear already. */
-__attribute__((noinline)) ENTRY void func_80067F5C(const AudioTask *task) {
+__attribute__((noinline)) ENTRY void check_audio_underrun(const AudioTask *task) {
     (void)task;
     if ((u32)osAiGetLength_recomp() >> 2 == 0 && first_underrun == 0) first_underrun = 0;
 }
 
 /* Called by the synthesizer for `size` bytes of sound data at a ROM address.
  * Returns the physical address of the bytes, which may still be on their way. */
-ENTRY u32 func_80067FB4(u32 rom, s32 size, u32 state) {
+ENTRY u32 read_cached_samples(u32 rom, s32 size, u32 state) {
     (void)state;
     const s32 end = (s32)rom + size;
     Page *before = 0;
@@ -297,18 +297,18 @@ ENTRY u32 func_80067FB4(u32 rom, s32 size, u32 state) {
         if (rom < page->rom) break;
         if (page_end >= end) {
             page->last_frame = audio_frame;
-            return func_80079950(page->memory + rom - page->rom);
+            return physical_address_of(page->memory + rom - page->rom);
         }
         before = page;
     }
 
     Page *const page = free_pages;
     /* Out of pages: the original answers with a list record instead of sound data. */
-    if (page == 0) return func_80079950((u32)used_pages);
+    if (page == 0) return physical_address_of((u32)used_pages);
     free_pages = page->next;
-    func_80079890(page);
+    unlink_list_item(page);
     if (before != 0) {
-        func_800798C0(page, before);
+        link_list_item_after(page, before);
     } else if (used_pages != 0) {
         Page *const first = used_pages;
         used_pages = page;
@@ -327,11 +327,11 @@ ENTRY u32 func_80067FB4(u32 rom, s32 size, u32 state) {
     const u32 request = read_request(reads_this_frame);
     ++reads_this_frame;
     osPiStartDma_recomp(request, 0, 0, rom - odd, memory, PAGE_SIZE, READ_QUEUE);
-    return func_80079950(memory) + odd;
+    return physical_address_of(memory) + odd;
 }
 
 /* Tells the synthesizer which function reads the sound data. */
-ENTRY u32 func_80068230(u32 *state) {
+ENTRY u32 get_sample_reader(u32 *state) {
     if (pages_ready == 0) {
         used_pages = 0;
         free_pages = pages;
@@ -342,15 +342,15 @@ ENTRY u32 func_80068230(u32 *state) {
 }
 
 /* Starts an audio frame: frees the pages that the frame before did not use. */
-ENTRY void func_8006828C(void) {
+ENTRY void free_unused_sample_pages(void) {
     Page *next;
     for (Page *page = used_pages; page != 0; page = next) {
         next = page->next;
         if (page->last_frame + 1 >= audio_frame) continue;
         if (used_pages == page) used_pages = next;
-        func_80079890(page);
+        unlink_list_item(page);
         if (free_pages != 0) {
-            func_800798C0(page, free_pages);
+            link_list_item_after(page, free_pages);
         } else {
             free_pages = page;
             page->next = 0;

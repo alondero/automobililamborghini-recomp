@@ -22,13 +22,13 @@
 #define SLOWEST_Z F64_AT(0x8008e7c0u)       /* 0.01 */
 #define SLOWEST_X F64_AT(0x8008e7c8u)       /* 0.01 */
 
-void func_80064104(f32 z, f32 x, f32 y, Flat *result);
-void func_80064150(Flat from, Flat *to);
-void func_80064184(Flat *vector);           /* to length 1 */
-f32 func_8006406C(Flat a, Flat b);          /* dot product */
-Flat func_80063F3C(Flat a, Flat b);         /* cross product */
-Flat func_8005F12C(s32 second, s32 first, s32 striker, Flat apart);
-void func_8005F524(s32 car, Flat point, f32 z, f32 x, s32 *spin);
+void build_vector(f32 z, f32 x, f32 y, Flat *result);
+void store_vector(Flat from, Flat *to);
+void normalize_vector(Flat *vector);           /* to length 1 */
+f32 dot_product(Flat a, Flat b);          /* dot product */
+Flat cross_product(Flat a, Flat b);         /* cross product */
+Flat hit_side_direction(s32 second, s32 first, s32 striker, Flat apart);
+void find_hit_spin(s32 car, Flat point, f32 z, f32 x, s32 *spin);
 
 static f32 sqrt_inline(f32 value) {
     f32 root;
@@ -38,38 +38,38 @@ static f32 sqrt_inline(f32 value) {
 
 /* Finds which way a hit turns a car; the turn itself starts at 0. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8005EBF4(s32 car, s32 contact, s32 turn, f32 z, f32 x) {
+void start_hit_turn(s32 car, s32 contact, s32 turn, f32 z, f32 x) {
     if (SLOWEST_TURN < (f64)sqrt_inline(z * z + x * x) && turn != 0)
-        func_8005F524(car, contacts[contact].point, z, x, &body_spin(car));
+        find_hit_spin(car, contacts[contact].point, z, x, &body_spin(car));
     bodies[car].yaw = 0.0f;
 }
 
 /* Do two cars with this relative speed approach? The loose test is for a pair,
  * the strict one, which also counts a speed of 0, for a group. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_8005EEA0(s32 first, s32 second, s32 contact, f32 z, f32 x, s32 pair) {
-    const Flat apart = func_80063DF8(bodies[second].position, bodies[first].position);
+s32 cars_approach(s32 first, s32 second, s32 contact, f32 z, f32 x, s32 pair) {
+    const Flat apart = vector_difference(bodies[second].position, bodies[first].position);
     Flat speed;
-    func_80064104(z, x, 0.0f, &speed);
-    const Flat side = func_8005F12C(second, first, contacts[contact].striker, apart);
+    build_vector(z, x, 0.0f, &speed);
+    const Flat side = hit_side_direction(second, first, contacts[contact].striker, apart);
     if (pair != 0)
-        return (f64)func_8006406C(apart, speed) < 0.0 || (f64)func_8006406C(side, speed) < 0.0;
-    return (f64)func_8006406C(side, speed) <= 0.0;
+        return (f64)dot_product(apart, speed) < 0.0 || (f64)dot_product(side, speed) < 0.0;
+    return (f64)dot_product(side, speed) <= 0.0;
 }
 
 /* Outward direction of the hit side: of the car that was struck, the side that
  * points most along `apart`. */
 __attribute__((noinline, section(".recomp_patch")))
-Flat func_8005F12C(s32 second, s32 first, s32 striker, Flat apart) {
+Flat hit_side_direction(s32 second, s32 first, s32 striker, Flat apart) {
     const Flat *const corner = bodies[striker != second ? second : first].corner;
     Flat up, best = {0.0f, 0.0f, 0.0f};
     f32 most = NO_SIDE;
-    func_80064104(0.0f, 0.0f, 1.0f, &up);
+    build_vector(0.0f, 0.0f, 1.0f, &up);
     for (s32 i = 0; i < WHEELS; ++i) {
         const s32 next = i != WHEELS - 1 ? i + 1 : 0;
-        Flat side = func_80063F3C(func_80063DF8(corner[i], corner[next]), up);
-        func_80064184(&side);
-        const f32 along = func_8006406C(side, apart);
+        Flat side = cross_product(vector_difference(corner[i], corner[next]), up);
+        normalize_vector(&side);
+        const f32 along = dot_product(side, apart);
         if (most < along) {
             best = side;
             most = along;
@@ -81,18 +81,18 @@ Flat func_8005F12C(s32 second, s32 first, s32 striker, Flat apart) {
 /* The way a new velocity at the contact point turns the car. A hit from the
  * front or a short lever does not turn it. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8005F524(s32 car, Flat point, f32 z, f32 x, s32 *spin) {
+void find_hit_spin(s32 car, Flat point, f32 z, f32 x, s32 *spin) {
     if (body_mode(car) != 0) return;
-    Flat lever = func_80063DF8(bodies[car].position, point);
+    Flat lever = vector_difference(bodies[car].position, point);
     Flat direction;
-    func_80064150(bodies[car].velocity, &direction);
-    func_80064184(&direction);
-    const f32 along = func_8006406C(direction, lever);
-    const f32 frontal = along / func_8006424C(lever);
-    func_80064104(z, x, 0.0f, &direction);
-    lever = func_80063F3C(lever, direction);
-    if (SHORTEST_LEVER < (f64)func_8006424C(lever) && (f64)frontal < FRONTAL) {
-        func_80064184(&lever);
+    store_vector(bodies[car].velocity, &direction);
+    normalize_vector(&direction);
+    const f32 along = dot_product(direction, lever);
+    const f32 frontal = along / vector_length(lever);
+    build_vector(z, x, 0.0f, &direction);
+    lever = cross_product(lever, direction);
+    if (SHORTEST_LEVER < (f64)vector_length(lever) && (f64)frontal < FRONTAL) {
+        normalize_vector(&lever);
         *spin = UPWARDS < (f64)lever.y ? 1 : -1;
     } else {
         *spin = 0;
@@ -101,7 +101,7 @@ void func_8005F524(s32 car, Flat point, f32 z, f32 x, s32 *spin) {
 
 /* Velocities of two cars after a hit that gives back 0.3 of the speed. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80062854(s32 contact, f32 *first_z, f32 *first_x, f32 *second_z, f32 *second_x,
+void solve_pair_velocities(s32 contact, f32 *first_z, f32 *first_x, f32 *second_z, f32 *second_x,
                    Flat first, Flat second) {
     const f32 first_mass = bodies[contacts[contact].first].mass;
     const f32 second_mass = bodies[contacts[contact].second].mass;
@@ -118,10 +118,10 @@ void func_80062854(s32 contact, f32 *first_z, f32 *first_x, f32 *second_z, f32 *
 
 /* Velocity of a point on a car that turns about its middle. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80062B04(s32 car, Flat *velocity, f32 yaw, Flat point) {
-    Flat lever = func_80063DF8(bodies[car].position, point);
-    const f32 length = func_8006424C(lever);
-    func_80064184(&lever);
+void turning_point_velocity(s32 car, Flat *velocity, f32 yaw, Flat point) {
+    Flat lever = vector_difference(bodies[car].position, point);
+    const f32 length = vector_length(lever);
+    normalize_vector(&lever);
     const f32 speed = length * yaw;
     velocity->z = -speed * lever.x;
     velocity->x = speed * lever.z;
@@ -130,24 +130,24 @@ void func_80062B04(s32 car, Flat *velocity, f32 yaw, Flat point) {
 
 /* Splits a length along a heading; a very small part becomes 0. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80062C34(f32 heading, f32 length, f32 *z, f32 *x) {
+void split_along_heading(f32 heading, f32 length, f32 *z, f32 *x) {
     *z = cosine_of(heading) * length;
-    if ((f64)func_80064F64(*z) < SLOWEST_Z) *z = 0.0f;
+    if ((f64)absolute_value(*z) < SLOWEST_Z) *z = 0.0f;
     *x = sine_of(heading) * length;
-    if ((f64)func_80064F64(*x) < SLOWEST_X) *x = 0.0f;
+    if ((f64)absolute_value(*x) < SLOWEST_X) *x = 0.0f;
 }
 
 /* Sets the velocity a car leaves the contact step with. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80063A60(s32 car, f32 z, f32 x) {
+void set_car_exit_velocity(s32 car, f32 z, f32 x) {
     bodies[car].push.z = z - bodies[car].velocity.z;
     bodies[car].push.x = x - bodies[car].velocity.x;
 }
 
 /* Moves a car some distance in a direction. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80063D58(s32 car, Flat direction, f32 distance) {
-    func_80064184(&direction);
+void move_car_along(s32 car, Flat direction, f32 distance) {
+    normalize_vector(&direction);
     bodies[car].position.z += direction.z * distance;
     bodies[car].position.x += direction.x * distance;
 }

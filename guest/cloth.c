@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA waving cloth, func_80045BDC, runtime 0x80044FDC..0x80047AD8
+/* Recovered USA waving cloth, draw_waving_cloth, runtime 0x80044FDC..0x80047AD8
  * (ROM 0x45BDC..0x486D8): the flag behind the menus and the cloth objects of
  * the race scene. Two round waves and a flat one move a grid of knots, which
  * then get normals for the lighting. Game thread.
@@ -220,7 +220,7 @@ static void draw_piece(const Cloth *cloth, u32 texture, s32 width, s32 x, const 
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80045BDC(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s32 step_x, s32 step_y,
+void draw_waving_cloth(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s32 step_x, s32 step_y,
                    s32 width_argument, s32 height, s32 tile_width, s32 tile_height, s32 scenery) {
     const Cloth cloth = {knots_across + 1, knots_down + 1, step_x, step_y,
                          (s16)tile_width, (s16)tile_height, (s16)scenery};

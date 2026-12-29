@@ -96,26 +96,26 @@ typedef struct {
 #define LINK_GROUP(link) ((link).page / 4 + (link).bank % 8 * 32)
 #define BANK_BIT(bank) (1 << (bank) % 8)
 
-u32 func_80086520(void);                                                    /* processor clock */
-void func_8007F710(void);                                                   /* takes the serial lock */
-void func_8007F754(void);                                                   /* gives it back */
-s32 func_80083100(void *queue, s32 port);                                   /* accessory status */
-s32 func_80083EFC(Pak *pak);                                                /* switches pak->bank in */
-s32 func_80083F70(void *queue, s32 port, s32 block, void *data);            /* reads a block */
-s32 func_80084EE0(void *queue, s32 port, s32 block, const void *data, s32 force);   /* writes one */
+u32 read_cycle_counter(void);                                                    /* processor clock */
+void take_serial_lock(void);                                                   /* takes the serial lock */
+void release_serial_lock(void);                                                   /* gives it back */
+s32 port_accessory_status(void *queue, s32 port);                                   /* accessory status */
+s32 switch_pak_bank(Pak *pak);                                                /* switches pak->bank in */
+s32 read_pak_block(void *queue, s32 port, s32 block, void *data);            /* reads a block */
+s32 write_pak_block(void *queue, s32 port, s32 block, const void *data, s32 force);   /* writes one */
 
 /* Leaves the calling function with the result of a step that failed. */
 #define TRY(step) do { const s32 failed = (step); if (failed != PAK_OK) return failed; } while (0)
 
 static s32 read_block(const Pak *pak, s32 block, void *data) {
-    return func_80083F70(pak->queue, pak->port, block, data);
+    return read_pak_block(pak->queue, pak->port, block, data);
 }
 static s32 write_block(const Pak *pak, s32 block, const void *data, s32 force) {
-    return func_80084EE0(pak->queue, pak->port, block, data, force);
+    return write_pak_block(pak->queue, pak->port, block, data, force);
 }
 static s32 switch_bank(Pak *pak, s32 bank) {
     pak->bank = (u8)bank;
-    return func_80083EFC(pak);
+    return switch_pak_bank(pak);
 }
 /* Bank 0 holds everything but the pages of the other banks. */
 static s32 select_first_bank(Pak *pak) {
@@ -130,7 +130,7 @@ static s32 is_note_page(const Pak *pak, PageLink link) {
 }
 
 /* Sum of bytes. */
-PAK s32 func_80083210(const u8 *data, s32 size) {
+PAK s32 byte_sum(const u8 *data, s32 size) {
     u32 sum = 0;
     for (s32 i = 0; i < size; ++i) sum += data[i];
     return (u16)sum;
@@ -138,7 +138,7 @@ PAK s32 func_80083210(const u8 *data, s32 size) {
 
 /* The two checksums of an identity: the sum of its halfwords, and of their
  * inverses. */
-PAK s32 func_8008326C(const u16 *identity, u16 *checksum, u16 *inverted) {
+PAK s32 identity_checksums(const u16 *identity, u16 *checksum, u16 *inverted) {
     *inverted = 0;
     *checksum = 0;
     for (u32 i = 0; i < __builtin_offsetof(Identity, checksum) / 2; ++i) {
@@ -151,7 +151,7 @@ PAK s32 func_8008326C(const u16 *identity, u16 *checksum, u16 *inverted) {
 
 static s32 checksums_match(const Identity *identity) {
     u16 checksum, inverted;
-    func_8008326C((const u16 *)identity, &checksum, &inverted);
+    identity_checksums((const u16 *)identity, &checksum, &inverted);
     return identity->checksum == checksum && identity->inverted_checksum == inverted;
 }
 
@@ -164,13 +164,13 @@ static s32 same_block(const void *left, const void *right) {
 /* Makes a new identity from a damaged one and stores its four copies. The
  * banks are counted by marking the first block of each: a missing bank shows
  * the first one again, so its mark changes. The marks stay on the Pak. */
-PAK s32 func_800832D4(Pak *pak, const Identity *damaged, Identity *rebuilt) {
+PAK s32 rebuild_pak_identity(Pak *pak, const Identity *damaged, Identity *rebuilt) {
     u8 mark[BLOCK_SIZE], check[BLOCK_SIZE];
     s32 banks;
     TRY(select_first_bank(pak));
 
     rebuilt->rebuilt = -1;
-    rebuilt->random = func_80086520();
+    rebuilt->random = read_cycle_counter();
     for (s32 i = 0; i < 4; ++i) rebuilt->serial[i] = damaged->serial[i];
 
     for (banks = 0; banks < MOST_BANKS; ++banks) {
@@ -192,7 +192,7 @@ PAK s32 func_800832D4(Pak *pak, const Identity *damaged, Identity *rebuilt) {
     rebuilt->device = (u16)((damaged->device & ~HAS_MEMORY) | (banks > 0 ? HAS_MEMORY : 0));
     rebuilt->banks = (u8)banks;
     rebuilt->version = damaged->version;
-    func_8008326C((const u16 *)rebuilt, &rebuilt->checksum, &rebuilt->inverted_checksum);
+    identity_checksums((const u16 *)rebuilt, &rebuilt->checksum, &rebuilt->inverted_checksum);
     for (s32 i = 0; i < IDENTITY_COPIES; ++i) TRY(write_block(pak, identity_blocks[i], rebuilt, FORCED));
     TRY(read_block(pak, identity_blocks[0], mark));
     return same_block(rebuilt, mark) ? PAK_OK : PAK_BAD_IDENTITY;
@@ -200,7 +200,7 @@ PAK s32 func_800832D4(Pak *pak, const Identity *damaged, Identity *rebuilt) {
 
 /* Reads the first good copy of the identity after the main one, and stores it
  * over the others. */
-PAK s32 func_800836EC(Pak *pak, Identity *identity) {
+PAK s32 repair_identity_from_copy(Pak *pak, Identity *identity) {
     s32 good;
     TRY(select_first_bank(pak));
     for (good = 1; good < IDENTITY_COPIES; ++good) {
@@ -234,16 +234,16 @@ static s32 load_identity(Pak *pak) {
     TRY(select_first_bank(pak));
     TRY(read_block(pak, identity_blocks[0], &stored));
     if (!checksums_match(&stored)) {
-        const s32 result = func_800836EC(pak, &stored);
+        const s32 result = repair_identity_from_copy(pak, &stored);
         if (result == PAK_BAD_IDENTITY) {
-            TRY(func_800832D4(pak, &stored, &rebuilt));
+            TRY(rebuild_pak_identity(pak, &stored, &rebuilt));
             identity = &rebuilt;
         } else if (result != PAK_OK) {
             return result;
         }
     }
     if (!(identity->device & HAS_MEMORY)) {
-        TRY(func_800832D4(pak, identity, &rebuilt));
+        TRY(rebuild_pak_identity(pak, identity, &rebuilt));
         identity = &rebuilt;
         if (!(rebuilt.device & HAS_MEMORY)) return PAK_NO_MEMORY;
     }
@@ -251,15 +251,15 @@ static s32 load_identity(Pak *pak) {
 }
 /* The original has this function twice: for the driver, and for the game's
  * repair question. */
-PAK s32 func_80083884(Pak *pak) {
+PAK s32 load_pak_identity(Pak *pak) {
     return load_identity(pak);
 }
-PAK s32 func_8007B780(Pak *pak) {
+PAK s32 repair_controller_pak(Pak *pak) {
     return load_identity(pak);
 }
 
 /* PAK_CHANGED when another Pak than the opened one is there. */
-PAK s32 func_80083AE0(Pak *pak) {
+PAK s32 check_pak_changed(Pak *pak) {
     u8 identity[BLOCK_SIZE];
     TRY(select_first_bank(pak));
     const s32 result = read_block(pak, identity_blocks[0], identity);
@@ -269,7 +269,7 @@ PAK s32 func_80083AE0(Pak *pak) {
 }
 
 static u8 table_checksum(const PageTable *table, s32 first) {
-    return (u8)func_80083210((const u8 *)&table->next[first], (PAGES - first) * 2);
+    return (u8)byte_sum((const u8 *)&table->next[first], (PAGES - first) * 2);
 }
 
 /* Writes a bank's page table and its copy, or reads the table. A good table
@@ -277,7 +277,7 @@ static u8 table_checksum(const PageTable *table, s32 first) {
  * but only when its checksum fits the bad table: that helps when no more than
  * the checksum is damaged. Failed transfers count only in the first loop, and
  * there not for the main table of a write. */
-PAK s32 func_80083BDC(Pak *pak, PageTable *table, s32 write, s32 bank) {
+PAK s32 transfer_page_table(Pak *pak, PageTable *table, s32 write, s32 bank) {
     u8 *const blocks = (u8 *)table;
     u8 *const stored = &table->next[0].page;
     const s32 table_block = pak->table_block + (u8)bank * BLOCKS_PER_PAGE;
@@ -311,12 +311,12 @@ PAK s32 func_80083BDC(Pak *pak, PageTable *table, s32 write, s32 bank) {
 
 /* Reads a table for the file system check, which also looks at a bad one. */
 static s32 read_any_table(Pak *pak, PageTable *table, s32 bank) {
-    const s32 result = func_80083BDC(pak, table, 0, bank);
+    const s32 result = transfer_page_table(pak, table, 0, bank);
     return result == PAK_INCONSISTENT ? PAK_OK : result;
 }
 
 /* Notes every link from one bank into another. */
-PAK s32 func_800849C4(Pak *pak, BankLinks *links) {
+PAK s32 list_bank_links(Pak *pak, BankLinks *links) {
     PageTable table;
     for (s32 i = 0; i < LINK_GROUPS; ++i) links->linked_from[i] = 0;
     links->bank = NO_BANK;
@@ -334,7 +334,7 @@ PAK s32 func_800849C4(Pak *pak, BankLinks *links) {
 
 /* How many pages lead to this one: 0, 1, or 2 for more. A transfer that failed
  * gives its result instead, which the caller takes for a count. */
-PAK s32 func_80084B78(Pak *pak, PageLink wanted, BankLinks *links) {
+PAK s32 count_page_references(Pak *pak, PageLink wanted, BankLinks *links) {
     const u8 *const linked_from = &links->linked_from[LINK_GROUP(wanted)];
     s32 count = 0;
     for (u8 bank = 0; bank < pak->banks; ++bank) {
@@ -361,7 +361,7 @@ static s32 check_chain(Pak *pak, PageLink link, BankLinks *links, PageTable *tab
             bank = link.bank;
             TRY(read_any_table(pak, table, bank));
         }
-        excess = func_80084B78(pak, link, links) - expected;
+        excess = count_page_references(pak, link, links) - expected;
         if (excess != 0) break;
         expected = 1;                   /* the first page has no page before it */
         link = table->next[link.page];
@@ -383,17 +383,17 @@ static s32 erase_entry(Pak *pak, s32 index, NoteEntry *entry) {
 /* The check at every opening. Removes notes with half an owner or a broken
  * chain, then frees every page that no note uses. STATUS_REPAIRED tells
  * whether a note was removed. */
-PAK s32 func_80084300(Pak *pak) {
+PAK s32 check_pak_file_system(Pak *pak) {
     BankLinks links;
     PageTable table, checked;
     NoteEntry entry;
     PageLink at[NOTES];
     s32 removed = 0;
 
-    s32 result = func_80083AE0(pak);
-    if (result == PAK_CHANGED) result = func_80083884(pak);
+    s32 result = check_pak_changed(pak);
+    if (result == PAK_CHANGED) result = load_pak_identity(pak);
     if (result != PAK_OK) return result;
-    TRY(func_800849C4(pak, &links));
+    TRY(list_bank_links(pak, &links));
 
     for (s32 i = 0; i < pak->notes; ++i) {
         s32 broken;
@@ -429,7 +429,7 @@ PAK s32 func_80084300(Pak *pak) {
                 at[i] = table.next[page];
             }
         }
-        TRY(func_80083BDC(pak, &checked, 1, bank));
+        TRY(transfer_page_table(pak, &checked, 1, bank));
     }
 
     if (removed != 0) pak->status |= STATUS_REPAIRED;
@@ -440,61 +440,61 @@ PAK s32 func_80084300(Pak *pak) {
 /* Opens the Pak of a port. The original checks an identity here that it never
  * read. What the stack holds does not pass, so every opening restores the main
  * identity from its first copy. */
-PAK s32 func_8007A8A0(void *queue, Pak *pak, s32 port) {
+PAK s32 open_controller_pak(void *queue, Pak *pak, s32 port) {
     Identity unread, rebuilt;
     const Identity *identity = &unread;
     LEFT_UNSET(unread);
 
-    func_8007F710();
-    const s32 accessory = func_80083100(queue, port);
-    func_8007F754();
+    take_serial_lock();
+    const s32 accessory = port_accessory_status(queue, port);
+    release_serial_lock();
     if (accessory != PAK_OK) return accessory;
 
     pak->queue = queue;
     pak->port = port;
     pak->status = 0;
     TRY(switch_bank(pak, 0));
-    if (!checksums_match(&unread)) TRY(func_800836EC(pak, &unread));
+    if (!checksums_match(&unread)) TRY(repair_identity_from_copy(pak, &unread));
     if (!(identity->device & HAS_MEMORY)) {
-        TRY(func_800832D4(pak, identity, &rebuilt));
+        TRY(rebuild_pak_identity(pak, identity, &rebuilt));
         identity = &rebuilt;
         if (!(rebuilt.device & HAS_MEMORY)) return PAK_NO_MEMORY;
     }
     TRY(describe_pak(pak, identity));
-    const s32 result = func_80084300(pak);
+    const s32 result = check_pak_file_system(pak);
     pak->status |= STATUS_OPEN;
     return result;
 }
 
 /* Empties a Pak: no notes and all pages free. A port that cannot be used is
  * reported with the serial lock still taken. */
-PAK s32 func_8007B9E0(Pak *pak, void *queue, s32 port) {
+PAK s32 format_controller_pak(Pak *pak, void *queue, s32 port) {
     NoteEntry blank;
     PageTable table;
     const u8 *const blocks = (const u8 *)&table;
 
-    func_8007F710();
-    TRY(func_80083100(queue, port));
+    take_serial_lock();
+    TRY(port_accessory_status(queue, port));
     pak->status ^= STATUS_OPEN;
     pak->queue = queue;
     pak->port = port;
-    func_8007F754();
-    TRY(func_80083884(pak));
+    release_serial_lock();
+    TRY(load_pak_identity(pak));
     TRY(select_first_bank(pak));
 
     for (s32 i = 0; i < BLOCK_SIZE; ++i) ((u8 *)&blank)[i] = 0;
     for (s32 i = 0; i < pak->notes; ++i)
-        TRY(func_80084EE0(queue, port, pak->notes_block + i, &blank, 0));
+        TRY(write_pak_block(queue, port, pak->notes_block + i, &blank, 0));
 
     for (s32 bank = 0; bank == 0 || bank < pak->banks; ++bank) {
         const s32 first = first_note_page(pak, bank);
         for (s32 page = bank == 0 ? 0 : 1; page < PAGES; ++page)
             table.next[page].value = page < first ? 0 : FREE_PAGE;
-        table.next[0].value = (u16)func_80083210((const u8 *)&table.next[first], (PAGES - first) * 2);
+        table.next[0].value = (u16)byte_sum((const u8 *)&table.next[first], (PAGES - first) * 2);
         for (s32 i = 0; i < BLOCKS_PER_PAGE; ++i) {
             const s32 block = bank * BLOCKS_PER_PAGE + i;
-            TRY(func_80084EE0(queue, port, pak->table_block + block, blocks + i * BLOCK_SIZE, 0));
-            TRY(func_80084EE0(queue, port, pak->mirror_block + block, blocks + i * BLOCK_SIZE, 0));
+            TRY(write_pak_block(queue, port, pak->table_block + block, blocks + i * BLOCK_SIZE, 0));
+            TRY(write_pak_block(queue, port, pak->mirror_block + block, blocks + i * BLOCK_SIZE, 0));
         }
     }
     return PAK_OK;

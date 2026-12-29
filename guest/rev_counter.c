@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA rev counter, func_80056318, runtime 0x80055718..0x800577B8
+/* Recovered USA rev counter, draw_rev_counter, runtime 0x80055718..0x800577B8
  * (ROM 0x56318..0x583B8): the dial, its shift light and needle, and the speed
  * and gear inside it. The 2D dispatcher calls it on the game thread.
  * Evidence and contracts: docs/race-helpers-source.md. */
@@ -129,9 +129,9 @@ static void draw_needle(s32 x, s32 y, f32 revs) {
     load_palette(0, 0x80164e98u);
     load_picture(PALETTE, &needle);
     work = (f32)((f64)revs * DEGREES_PER_REV - NEEDLE_START);
-    func_80075278(matrix_at(matrix_index), (f32)(x * 10 - 1200), (f32)(-y * 10 + 830), 0.0f);
+    make_move_matrix(matrix_at(matrix_index), (f32)(x * 10 - 1200), (f32)(-y * 10 + 830), 0.0f);
     add_matrix(PUSH_LOAD_MATRIX);
-    func_80076024(matrix_at(matrix_index), work, 0.0f, 0.0f, -1.0f);
+    make_turn_matrix(matrix_at(matrix_index), work, 0.0f, 0.0f, -1.0f);
     add_matrix(MULTIPLY_MATRIX);
     draw_command(LOAD_FOUR_VERTICES, 0x80166f70u);
     draw_square();
@@ -144,7 +144,7 @@ static void add_character(s32 character) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80056318(s32 player_argument, s32 x_argument, s32 y_argument, f32 speed, f32 revs,
+void draw_rev_counter(s32 player_argument, s32 x_argument, s32 y_argument, f32 speed, f32 revs,
                    f32 shift_revs, s32 gear_argument) {
     const s32 player = (s16)player_argument, gear = (s16)gear_argument;
     s32 x = (s16)(x_argument * 4), y = (s16)(y_argument * 4);

@@ -1,9 +1,9 @@
 #include "car_bodies.h"
 #include "object_lists.h"
 
-/* Recovered USA car-to-car contact step, func_800657CC, runtime 0x80064BCC..
+/* Recovered USA car-to-car contact step, resolve_car_contacts, runtime 0x80064BCC..
  * 0x80066010 (ROM 0x657CC..0x66C10). The frame loop calls it once an update.
- * It copies every car into a body, lets func_8005E660 find and resolve the
+ * It copies every car into a body, lets solve_contacts find and resolve the
  * contacts, plays one crash sound and copies the results back.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
@@ -27,8 +27,8 @@
 #define YAW_CAPPED F32_AT(0x8008e900u)      /* 0.1308997 */
 #define YAW_SCALE F64_AT(0x8008e908u)       /* 0.33333333 */
 
-f32 func_80065678(f32 size, f32 sign);      /* copies a sign */
-void func_8005E660(void);                   /* find and resolve contacts */
+f32 copy_sign(f32 size, f32 sign);      /* copies a sign */
+void solve_contacts(void);                   /* find and resolve contacts */
 
 #define body (&bodies[counter])
 
@@ -46,10 +46,10 @@ static void enter_car(s32 object) {
     body->velocity.z = vehicle->velocity_z;
     body->velocity.x = vehicle->velocity_x;
     body->velocity.y = 0.0f;
-    body->heading = func_80064FA8(vehicle->facing_x, vehicle->facing_z);
+    body->heading = direction_angle(vehicle->facing_x, vehicle->facing_z);
     body->forwards = (f64)(vehicle->facing_x * body->velocity.x +
                            body->velocity.z * vehicle->facing_z) < 0.0 ? 0 : 1;
-    if (body->turned == 0) body->yaw = func_80064FA8(-vehicle->yaw_sin, vehicle->yaw_cos);
+    if (body->turned == 0) body->yaw = direction_angle(-vehicle->yaw_sin, vehicle->yaw_cos);
 
     hits = (s16)vehicle->category;
     block_index = 0;
@@ -57,7 +57,7 @@ static void enter_car(s32 object) {
         local_x = car_shapes[hits].contacts_x[block_index];
         local_y = 0.0f;
         local_z = car_shapes[hits].contacts_z[block_index];
-        func_80037780(object);
+        turn_point_with_car(object);
         body->corner[WHEELS - 1 - block_index].z = vehicle->position_z + local_z;
         body->corner[WHEELS - 1 - block_index].x = vehicle->position_x + local_x;
         body->corner[WHEELS - 1 - block_index].y = 0.0f;
@@ -73,7 +73,7 @@ static void enter_car(s32 object) {
 /* Louder near the last body entered, which is the first car spawned: player
  * 1's. The balance follows the first camera. */
 static void crash_sound(s32 index) {
-    f32 level = func_8006424C(func_80063DF8(bodies[index].position, bodies[field_size - 1].position));
+    f32 level = vector_length(vector_difference(bodies[index].position, bodies[field_size - 1].position));
     if (!((f64)level < HEARING) || crash_delay != 0) return;
     level = (f32)((HEARING_FULL - (f64)level) * LOUDNESS * LOUDNESS_SCALE);
     if (!((f64)level > QUIETEST)) return;
@@ -89,7 +89,7 @@ static void crash_sound(s32 index) {
 }
 
 static void rumble(void) {
-    work = (f32)((f64)func_8006424C(body->push) * RUMBLE_SCALE);
+    work = (f32)((f64)vector_length(body->push) * RUMBLE_SCALE);
     if (!((f64)work > RUMBLE_START)) return;
     if ((f64)work < 0.5) work = 0.5f;
     if ((f64)work > RUMBLE_LIMIT) work = RUMBLE_FULL;
@@ -111,9 +111,9 @@ static void leave_car(s32 object) {
     scratch = (s16)(vehicle->channel - 1);
     if (scratch < 4 && racers[scratch + 1].status != RACER_FINISHED) rumble();
 
-    if (body->turned == 0 || !((f64)func_80064F64(body->yaw) > YAW_START)) return;
-    if ((f64)func_80064F64(body->yaw) > YAW_LIMIT)
-        body->yaw = func_80065678(YAW_CAPPED, body->yaw);
+    if (body->turned == 0 || !((f64)absolute_value(body->yaw) > YAW_START)) return;
+    if ((f64)absolute_value(body->yaw) > YAW_LIMIT)
+        body->yaw = copy_sign(YAW_CAPPED, body->yaw);
     else
         body->yaw = (f32)((f64)body->yaw * YAW_SCALE);
     vehicle->yaw_sin = -sine_of(body->yaw);
@@ -123,14 +123,14 @@ static void leave_car(s32 object) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800657CC(void) {
+void resolve_car_contacts(void) {
     counter = 0;
     for (s16 object = static_tail; object != NONE; object = vehicles[object].previous_object) {
         if (!is_car(object)) continue;
         enter_car(object);
         ++counter;
     }
-    func_8005E660();
+    solve_contacts();
 
     s16 object = static_tail;
     counter = 0;
@@ -138,7 +138,7 @@ void func_800657CC(void) {
     for (s32 i = 0; i < contact_count; ++i) {
         if (contacts[i].kind >= 3) {
             s32 unused;
-            func_8005FABC(contacts[i].first, contact_count, 0, &unused);
+            list_group_cars(contacts[i].first, contact_count, 0, &unused);
             crash_sound(group[0]);
         } else if (contacts[i].kind != 0) {
             crash_sound(contacts[i].first);

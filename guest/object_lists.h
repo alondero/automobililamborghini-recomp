@@ -64,11 +64,11 @@ static inline void release_part(void) {
     ++free_parts;
 }
 
-void func_80011ADC(s32 index);  /* free an object and its parts */
-s32 func_80012E7C(u32 mesh, s32 after, s32 object, s32 flags, s32 field_0e, s32 field_10,
+void remove_object(s32 index);  /* free an object and its parts */
+s32 insert_part(u32 mesh, s32 after, s32 object, s32 flags, s32 field_0e, s32 field_10,
                   s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 offset_x,
                   s32 height, s32 offset_z, s32 red, s32 green, s32 blue, s32 opacity);
-void func_800131A8(s32 after);  /* free the part linked after this one */
+void remove_part(s32 after);  /* free the part linked after this one */
 
 /* Channels from 13 are scenery, except in the port's larger race fields. */
 #define CAR_CHANNELS 13

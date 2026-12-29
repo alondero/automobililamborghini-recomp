@@ -2,7 +2,7 @@
 
 /* Recovered USA contact search, runtime 0x8005DA60..0x8005DFF4,
  * 0x8005EC1C..0x8005F348, 0x8005F864..0x800601E4, 0x80063D80..0x800641E0 and
- * 0x80064B10..0x80064BCC. The car contact step calls func_8005E660 once an
+ * 0x80064B10..0x80064BCC. The car contact step calls solve_contacts once an
  * update: it finds the cars that overlap, sorts them into pairs and groups,
  * and turns a car that was hit towards its course.
  * Evidence: docs/contact-math-source.md. */
@@ -35,17 +35,17 @@
 #define REVERSE F32_AT(0x8008e750u)             /* half a turn */
 #define TOUCHING F64_AT(0x8008e758u)            /* 0.01 */
 
-void func_80064104(f32 z, f32 x, f32 y, Flat *result);
-f32 func_8006406C(Flat a, Flat b);          /* dot product */
-f32 func_80065678(f32 size, f32 sign);      /* copies a sign */
-void func_80060DE4(void);                   /* solves the contacts */
-void func_8005E86C(s32 car, f32 z, f32 x);
-void func_8005F81C(f32 *heading, s32 forwards);
-void func_8005F874(s32 car, s32 count, s32 kind);
-s32 func_8005F8D0(s32 car, s32 count, s32 kind);
-s32 func_8005FB34(s32 car, s32 count, s32 kind);
-void func_80060464(void);
-s32 func_80064980(const Flat *first_corner, const Flat *second_corner, Flat *point, s32 *second_strikes);
+void build_vector(f32 z, f32 x, f32 y, Flat *result);
+f32 dot_product(Flat a, Flat b);          /* dot product */
+f32 copy_sign(f32 size, f32 sign);      /* copies a sign */
+void solve_car_contacts(void);                   /* solves the contacts */
+void turn_car_to_course(s32 car, f32 z, f32 x);
+void leading_end_heading(f32 *heading, s32 forwards);
+void mark_group_contacts(s32 car, s32 count, s32 kind);
+s32 walk_linked_contacts(s32 car, s32 count, s32 kind);
+s32 walk_group_cars(s32 car, s32 count, s32 kind);
+void find_overlapping_cars(void);
+s32 cars_overlap(const Flat *first_corner, const Flat *second_corner, Flat *point, s32 *second_strikes);
 
 static f32 sqrt_inline(f32 value) {
     f32 root;
@@ -56,18 +56,18 @@ static f32 sqrt_inline(f32 value) {
 /* Finds and solves the contacts of this update. A car turns towards its course
  * three updates after its last contact. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8005E660(void) {
-    for (s32 i = 0; i < BODIES; ++i) func_80064104(0.0f, 0.0f, 0.0f, &bodies[i].push);
-    func_80060464();
+void solve_contacts(void) {
+    for (s32 i = 0; i < BODIES; ++i) build_vector(0.0f, 0.0f, 0.0f, &bodies[i].push);
+    find_overlapping_cars();
     for (s32 i = 0; i < field_size; ++i) {
         if (!(0.0 < (f64)contact_timer(i))) continue;
         contact_timer(i) = (f32)((f64)contact_timer(i) - 1.0);
         if (!((f64)contact_timer(i) <= 0.0) || bodies[i].turned == 0) continue;
-        func_8005E86C(i, bodies[i].velocity.z, bodies[i].velocity.x);
-        if ((f64)func_80064F64(bodies[i].yaw) < TURN_DONE) bodies[i].turned = 0;
+        turn_car_to_course(i, bodies[i].velocity.z, bodies[i].velocity.x);
+        if ((f64)absolute_value(bodies[i].yaw) < TURN_DONE) bodies[i].turned = 0;
         contact_timer(i) = 0.0f;
     }
-    func_80060DE4();
+    solve_car_contacts();
 }
 
 /* Turn that brings a car's heading in line with its course, forwards or
@@ -75,58 +75,58 @@ void func_8005E660(void) {
  * goes that way round and ends up facing the opposite direction. */
 static f32 turn_to_course(s32 car, f32 z, f32 x) {
     if (!(SLOWEST < (f64)sqrt_inline(z * z + x * x))) return 0.0f;
-    f32 course = func_80064FA8(x, z);
+    f32 course = direction_angle(x, z);
     f32 heading = bodies[car].heading;
-    func_8005F81C(&heading, bodies[car].forwards);
-    if (!(SMALLEST_TURN < (f64)func_80064F64(heading - course))) return 0.0f;
+    leading_end_heading(&heading, bodies[car].forwards);
+    if (!(SMALLEST_TURN < (f64)absolute_value(heading - course))) return 0.0f;
 
     const f32 left = (f32)((f64)heading - QUARTER_LEFT);
     const f32 right = (f32)((f64)heading + QUARTER_RIGHT);
-    if (HALF_TURN_EXACT < (f64)func_80064F64(heading - course))
-        course -= func_80065678(FULL_TURN, course);
+    if (HALF_TURN_EXACT < (f64)absolute_value(heading - course))
+        course -= copy_sign(FULL_TURN, course);
     /* The offset keeps both sides of the two comparisons positive. */
     const f32 offset = THREE_QUARTERS;
     const f32 from_left = left + offset, course_left = course + offset;
     const f32 from_right = offset - right, course_right = offset - course;
     if (!(from_left <= course_left && from_right <= course_right))
-        course -= func_80065678(BACKWARDS, course);
+        course -= copy_sign(BACKWARDS, course);
     const f32 turn = course - heading;
-    if (body_spin(car) != 0 && (s32)func_80065678(1.0f, turn) != body_spin(car))
-        return turn - func_80065678(OTHER_WAY, turn);
+    if (body_spin(car) != 0 && (s32)copy_sign(1.0f, turn) != body_spin(car))
+        return turn - copy_sign(OTHER_WAY, turn);
     return turn;
 }
 
 /* Sets the turn of a car after a contact. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8005E86C(s32 car, f32 z, f32 x) {
+void turn_car_to_course(s32 car, f32 z, f32 x) {
     bodies[car].yaw = turn_to_course(car, z, x);
     body_spin(car) = 0;
 }
 
 /* Heading of the end that leads: turned round for a car that rolls back. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8005F81C(f32 *heading, s32 forwards) {
-    if (forwards == 0) *heading -= func_80065678(REVERSE, *heading);
+void leading_end_heading(f32 *heading, s32 forwards) {
+    if (forwards == 0) *heading -= copy_sign(REVERSE, *heading);
 }
 
 /* The original repeats the walk while its result is not 0, but it always is. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8005F874(s32 car, s32 count, s32 kind) {
-    func_8005F8D0(car, count, kind);
+void mark_group_contacts(s32 car, s32 count, s32 kind) {
+    walk_linked_contacts(car, count, kind);
 }
 
 /* Raises the kind of every contact that links to a car. Returns 0. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_8005F8D0(s32 car, s32 count, s32 kind) {
+s32 walk_linked_contacts(s32 car, s32 count, s32 kind) {
     for (s32 i = 0; i < count; ++i) {
         Contact *const contact = &contacts[i];
         if (contact->first == car && contact->kind > 0 && contact->kind < kind) {
             contact->kind = kind;
-            func_8005F8D0(contact->second, count, kind);
+            walk_linked_contacts(contact->second, count, kind);
         }
         if (contact->second == car && contact->kind > 0 && contact->kind < kind) {
             contact->kind = kind;
-            func_8005F8D0(contact->first, count, kind);
+            walk_linked_contacts(contact->first, count, kind);
         }
     }
     return 0;
@@ -135,9 +135,9 @@ s32 func_8005F8D0(s32 car, s32 count, s32 kind) {
 /* Lists the cars that touch a car, directly or through others, and gives their
  * contacts a new kind. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8005FABC(s32 car, s32 count, s32 kind, s32 *result) {
+void list_group_cars(s32 car, s32 count, s32 kind, s32 *result) {
     group_size = 0;
-    func_8005FB34(car, count, kind);    /* repeated while not 0 in the original */
+    walk_group_cars(car, count, kind);    /* repeated while not 0 in the original */
     *result = group_size;
 }
 
@@ -149,12 +149,12 @@ static void gather(Contact *contact, s32 self, s32 other, s32 count, s32 kind) {
         ++group_size;
     }
     contact->kind = kind;
-    if (!bodies[other].visited) func_8005FB34(other, count, kind);
+    if (!bodies[other].visited) walk_group_cars(other, count, kind);
 }
 
 /* Adds a car and the ones it touches to the group. Returns 0. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_8005FB34(s32 car, s32 count, s32 kind) {
+s32 walk_group_cars(s32 car, s32 count, s32 kind) {
     for (s32 i = 0; i < count; ++i) {
         Contact *const contact = &contacts[i];
         if (contact->first == car && contact->kind != CONTACT_WALL)
@@ -166,10 +166,10 @@ s32 func_8005FB34(s32 car, s32 count, s32 kind) {
 }
 
 static s32 cars_near(s32 first, s32 second) {
-    const Flat apart = func_80063DF8(bodies[second].position, bodies[first].position);
-    const f32 gap = func_8006424C(apart) - (bodies[first].radius + bodies[second].radius);
+    const Flat apart = vector_difference(bodies[second].position, bodies[first].position);
+    const f32 gap = vector_length(apart) - (bodies[first].radius + bodies[second].radius);
     return (f64)gap < TOUCHING &&
-           func_80064F64(bodies[first].position.y - bodies[second].position.y) < HEIGHT_REACH;
+           absolute_value(bodies[first].position.y - bodies[second].position.y) < HEIGHT_REACH;
 }
 
 static void mark_hit(s32 car) {
@@ -181,7 +181,7 @@ static void mark_hit(s32 car) {
 /* Kind of a new contact by what else a car touches. */
 static void classify(s32 index, s32 car, s32 touches) {
     if (touches >= 2) {
-        func_8005F874(car, index + 1, CONTACT_GROUP);
+        mark_group_contacts(car, index + 1, CONTACT_GROUP);
         contacts[index].kind = CONTACT_GROUP;
     } else {
         contacts[index].kind = CONTACT_PAIR;
@@ -191,7 +191,7 @@ static void classify(s32 index, s32 car, s32 touches) {
 /* Finds the cars that overlap. The original has a second loop for cars at a
  * wall; its test was replaced by a constant 0, so it never adds a contact. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80060464(void) {
+void find_overlapping_cars(void) {
     s32 touches[BODIES];
     s32 found = 0;
     for (s32 i = 0; i < field_size; ++i) {
@@ -203,9 +203,9 @@ void func_80060464(void) {
             Contact *const contact = &contacts[found];
             s32 first_strikes;
             if (!cars_near(first, second) ||
-                !func_80064980(bodies[second].corner, bodies[first].corner, &contact->point, &first_strikes)) {
-                func_80064104(0.0f, 0.0f, 0.0f, &bodies[first].shift);
-                func_80064104(0.0f, 0.0f, 0.0f, &bodies[second].shift);
+                !cars_overlap(bodies[second].corner, bodies[first].corner, &contact->point, &first_strikes)) {
+                build_vector(0.0f, 0.0f, 0.0f, &bodies[first].shift);
+                build_vector(0.0f, 0.0f, 0.0f, &bodies[second].shift);
                 continue;
             }
             contact->first = first;
@@ -232,9 +232,9 @@ static s32 corner_inside(const Flat *corner, const Flat *shape) {
         s32 side = 0;
         for (; side < WHEELS; ++side) {
             const s32 next = side != WHEELS - 1 ? side + 1 : 0;
-            const Flat edge = func_80063DF8(shape[next], shape[side]);
-            const Flat inwards = func_80063DF8(corner[i], shape[side]);
-            if ((f64)func_8006406C(inwards, edge) <= 0.0) break;
+            const Flat edge = vector_difference(shape[next], shape[side]);
+            const Flat inwards = vector_difference(corner[i], shape[side]);
+            if ((f64)dot_product(inwards, edge) <= 0.0) break;
         }
         if (side == WHEELS) return i;
     }
@@ -244,7 +244,7 @@ static s32 corner_inside(const Flat *corner, const Flat *shape) {
 /* Do two cars overlap? Gives the corner that is inside the other car, and
  * whether it belongs to the second one. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_80064980(const Flat *first_corner, const Flat *second_corner, Flat *point, s32 *second_strikes) {
+s32 cars_overlap(const Flat *first_corner, const Flat *second_corner, Flat *point, s32 *second_strikes) {
     s32 inside = corner_inside(second_corner, first_corner);
     if (inside >= 0) {
         *point = second_corner[inside];
@@ -263,7 +263,7 @@ s32 func_80064980(const Flat *first_corner, const Flat *second_corner, Flat *poi
 
 /* Forgets every contact before a race. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80065710(void) {
+void clear_contacts(void) {
     for (s32 i = 0; i < BODIES; ++i) {
         contact_timer(i) = 0.0f;
         bodies[i].visited = 0;

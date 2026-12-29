@@ -70,14 +70,14 @@ enum {
 #define SET_OUTPUT_STAGE ((Set *)0x800822d0u)
 
 void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
-u32 func_80079950(void *address);                                                       /* physical address */
+u32 physical_address_of(void *address);                                                       /* physical address */
 
 /* Copies bytes. */
-SYNTH void func_80086990(const u8 *source, u8 *target, s32 size) {
+SYNTH void copy_bytes(const u8 *source, u8 *target, s32 size) {
     for (s32 i = 0; i < size; ++i) target[i] = source[i];
 }
 
-SYNTH void func_80086A10(Stage *stage, Run *run, Set *set, s32 kind) {
+SYNTH void set_up_stage(Stage *stage, Run *run, Set *set, s32 kind) {
     stage->source = 0;
     stage->run = run;
     stage->set = set;
@@ -132,8 +132,8 @@ typedef struct {
 _Static_assert(sizeof(Reader) == 0x48, "Reader size");
 #define USE_LOOP_STATE 2
 
-SYNTH void func_80080AF4(Reader *reader, NewFetch *new_fetch, void *pool) {
-    func_80086A10(&reader->stage, RUN_READER, SET_READER, KIND_READER);
+SYNTH void set_up_sample_reader(Reader *reader, NewFetch *new_fetch, void *pool) {
+    set_up_stage(&reader->stage, RUN_READER, SET_READER, KIND_READER);
     reader->state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
     reader->loop_state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
     reader->fetch = new_fetch(&reader->context);
@@ -149,7 +149,7 @@ static void take_loop(Reader *reader, const Loop *loop) {
 }
 
 /* The caller ignores the result, and the original leaves none. */
-SYNTH void func_80081310(Reader *reader, s32 parameter, Wave *wave) {
+SYNTH void change_sample_reader_setting(Reader *reader, s32 parameter, Wave *wave) {
     if (parameter == SET_WAVE) {
         reader->wave = wave;
         reader->position = 0;
@@ -159,7 +159,7 @@ SYNTH void func_80081310(Reader *reader, s32 parameter, Wave *wave) {
             wave->size = wave->size / FRAME_BYTES * FRAME_BYTES;
             reader->book_size = (u32)(wave->book->order * 16 * wave->book->predictors);
             take_loop(reader, wave->loop);
-            if (wave->loop) func_80086990(wave->loop->state, reader->loop_state, STATE_BYTES);
+            if (wave->loop) copy_bytes(wave->loop->state, reader->loop_state, STATE_BYTES);
         } else if (wave->kind == WAVE_PLAIN) {
             reader->stage.run = RUN_PLAIN_READER;
             take_loop(reader, wave->loop);
@@ -197,7 +197,7 @@ static s32 reaches_loop_end(const Reader *reader, s32 samples) {
 }
 
 /* Unpacked 16-bit sounds. */
-SYNTH Command *func_800814E4(Reader *reader, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_plain_sample_reader(Reader *reader, s16 *buffer, s32 samples, s32 time, Command *commands) {
     s32 skew = 0;
     (void)time;
     if (samples == 0) return commands;
@@ -254,7 +254,7 @@ static __attribute__((noinline)) Command *decode_frames(Reader *reader, Command 
 /* The original gives this function its arguments in the saved registers s0 to
  * s6, which C cannot say. This entry moves them to where the function above
  * takes them. Only the packed reader below calls it, and that calls it directly. */
-SYNTH __attribute__((naked)) void func_80081890(void) {
+SYNTH __attribute__((naked)) void decode_sample_frames_entry(void) {
     __asm__(".set noreorder\n"
             "addiu $sp, $sp, -40\n"
             "sw $ra, 36($sp)\n"
@@ -289,7 +289,7 @@ static void advance(Reader *reader, s32 samples, s32 size) {
 }
 
 /* Packed sounds. */
-SYNTH Command *func_800819BC(Reader *reader, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_packed_sample_reader(Reader *reader, s16 *buffer, s32 samples, s32 time, Command *commands) {
     (void)time;
     if (samples == 0) return commands;
     commands = put(commands, OPERATION(LOAD_BOOK) | LOW_24(reader->book_size),
@@ -365,8 +365,8 @@ _Static_assert(sizeof(Resampler) == 0x34, "Resampler size");
 #define PITCH_MAX F32_AT(0x8008f170u)       /* 1.99996 */
 #define PITCH_ONE 32768.0f
 
-SYNTH void func_80080A6C(Resampler *resampler, void *pool) {
-    func_80086A10(&resampler->stage, RUN_RESAMPLER, SET_RESAMPLER, KIND_RESAMPLER);
+SYNTH void set_up_resampler(Resampler *resampler, void *pool) {
+    set_up_stage(&resampler->stage, RUN_RESAMPLER, SET_RESAMPLER, KIND_RESAMPLER);
     resampler->state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
     resampler->fresh = 1;
     resampler->started = 0;
@@ -381,7 +381,7 @@ static void pass_on(const Stage *stage, s32 parameter, u32 value) {
     if (stage->source) stage->source->set(stage->source, parameter, value);
 }
 
-SYNTH s32 func_80081E60(Resampler *resampler, s32 parameter, u32 value) {
+SYNTH s32 change_resampler_setting(Resampler *resampler, s32 parameter, u32 value) {
     const union { u32 bits; f32 pitch; } setting = { value };
     switch (parameter) {
     case SET_SOURCE:
@@ -411,7 +411,7 @@ SYNTH s32 func_80081E60(Resampler *resampler, s32 parameter, u32 value) {
     return 0;
 }
 
-SYNTH Command *func_80081F4C(Resampler *resampler, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_resampler(Resampler *resampler, s16 *buffer, s32 samples, s32 time, Command *commands) {
     Stage *source = resampler->stage.source;
     s16 input = RESAMPLER_INPUT;
     if (samples == 0) return commands;
@@ -429,7 +429,7 @@ SYNTH Command *func_80081F4C(Resampler *resampler, s16 *buffer, s32 samples, s32
     commands = put(commands, OPERATION(SET_BUFFERS) | LOW_16(input), PAIR(*buffer, samples * 2));
     const u32 step = LOW_16((s32)(resampler->pitch * PITCH_ONE));
     commands = put(commands, OPERATION(RESAMPLE) | (resampler->fresh & 0xff) << 16 | step,
-                   func_80079950(resampler->state));
+                   physical_address_of(resampler->state));
     resampler->fresh = 0;
     return commands;
 }
@@ -445,15 +445,15 @@ typedef struct {
 _Static_assert(sizeof(Mixer) == 0x20, "Mixer size");
 
 static void new_mixer(Mixer *mixer, Run *run, Set *set, s32 kind, Stage **sources, s32 limit) {
-    func_80086A10(&mixer->stage, run, set, kind);
+    set_up_stage(&mixer->stage, run, set, kind);
     mixer->count = 0;
     mixer->limit = limit;
     mixer->sources = sources;
 }
-SYNTH void func_800809C4(Mixer *mixer, Stage **sources, s32 limit) {
+SYNTH void set_up_echo_mixer(Mixer *mixer, Stage **sources, s32 limit) {
     new_mixer(mixer, RUN_ECHO_MIXER, SET_ECHO_MIXER, KIND_ECHO_MIXER, sources, limit);
 }
-SYNTH void func_80080A18(Mixer *mixer, Stage **sources, s32 limit) {
+SYNTH void set_up_voice_mixer(Mixer *mixer, Stage **sources, s32 limit) {
     new_mixer(mixer, RUN_VOICE_MIXER, SET_VOICE_MIXER, KIND_VOICE_MIXER, sources, limit);
 }
 
@@ -461,12 +461,12 @@ static s32 set_mixer(Mixer *mixer, s32 parameter, Stage *source) {
     if (parameter == ADD_SOURCE) mixer->sources[mixer->count++] = source;
     return 0;
 }
-SYNTH s32 func_800811C0(Mixer *mixer, s32 parameter, Stage *source) { return set_mixer(mixer, parameter, source); }
-SYNTH s32 func_80082DC0(Mixer *mixer, s32 parameter, Stage *source) { return set_mixer(mixer, parameter, source); }
+SYNTH s32 change_echo_mixer_setting(Mixer *mixer, s32 parameter, Stage *source) { return set_mixer(mixer, parameter, source); }
+SYNTH s32 change_voice_mixer_setting(Mixer *mixer, s32 parameter, Stage *source) { return set_mixer(mixer, parameter, source); }
 
 /* The sources of this mixer are effects. Each returns its result in the echo
  * buffers, and that is added to the main ones. */
-SYNTH Command *func_800811F0(Mixer *mixer, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_echo_mixer(Mixer *mixer, s16 *buffer, s32 samples, s32 time, Command *commands) {
     Stage **sources = mixer->sources;
     commands = put(commands, OPERATION(CLEAR) | MAIN_LEFT, (u32)samples * 2);
     commands = put(commands, OPERATION(CLEAR) | MAIN_RIGHT, (u32)samples * 2);
@@ -479,7 +479,7 @@ SYNTH Command *func_800811F0(Mixer *mixer, s16 *buffer, s32 samples, s32 time, C
     return commands;
 }
 
-SYNTH Command *func_80082DF0(Mixer *mixer, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_voice_mixer(Mixer *mixer, s16 *buffer, s32 samples, s32 time, Command *commands) {
     Stage **sources = mixer->sources;
     commands = put(commands, OPERATION(CLEAR) | ECHO_LEFT, (u32)samples * 2);
     commands = put(commands, OPERATION(CLEAR) | ECHO_RIGHT, (u32)samples * 2);
@@ -497,19 +497,19 @@ typedef struct {
 } Output;
 _Static_assert(sizeof(Output) == 0x1c, "Output size");
 
-SYNTH void func_80080980(Output *output) {
-    func_80086A10(&output->stage, RUN_OUTPUT, SET_OUTPUT_STAGE, KIND_OUTPUT);
+SYNTH void set_up_output(Output *output) {
+    set_up_stage(&output->stage, RUN_OUTPUT, SET_OUTPUT_STAGE, KIND_OUTPUT);
     output->target = 0;
     output->unknown_18 = 1;
 }
 
-SYNTH s32 func_80082ED0(Output *output, s32 parameter, u32 value) {
+SYNTH s32 change_output_setting(Output *output, s32 parameter, u32 value) {
     if (parameter == SET_SOURCE) output->stage.source = (Stage *)value;
     else if (parameter == SET_OUTPUT) output->target = value;
     return 0;
 }
 
-SYNTH Command *func_80082F04(Output *output, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_output(Output *output, s16 *buffer, s32 samples, s32 time, Command *commands) {
     Stage *source = output->stage.source;
     commands = source->run(source, buffer, samples, time, commands);
     commands = put(commands, OPERATION(SET_BUFFERS), LOW_16(samples * 2));

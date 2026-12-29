@@ -217,7 +217,7 @@ ALWAYS_INLINE void load_lights(const SceneLights *source) {
     } while (0)
 
 ALWAYS_INLINE void draw_segment(TrackSegment *segment) {
-    func_80075278(scene_matrix(matrix_index), (f32)segment->origin_x, 0.0f, (f32)segment->origin_z);
+    make_move_matrix(scene_matrix(matrix_index), (f32)segment->origin_x, 0.0f, (f32)segment->origin_z);
 }
 
 ALWAYS_INLINE f32 visible_radius(void) {
@@ -225,7 +225,7 @@ ALWAYS_INLINE f32 visible_radius(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8000A6C0(s16 object) {
+void draw_scene(s16 object) {
     f32 view_x;
     f32 view_z;
     s16 hidden;
@@ -318,13 +318,13 @@ void func_8000A6C0(s16 object) {
                     row = vehicles[object].parent_object;
                     if (row != -1) {
                         Vehicle *parent = &vehicles[row];
-                        func_80075278(scene_matrix(matrix_index),
+                        make_move_matrix(scene_matrix(matrix_index),
                             (f32)((f64)parent->position_x * parent_scale[0]),
                             (f32)((f64)parent->position_y * parent_scale[1]),
                             (f32)((f64)parent->position_z * parent_scale[2]));
                     } else {
                         Vehicle *self = &vehicles[object];
-                        func_80075278(scene_matrix(matrix_index),
+                        make_move_matrix(scene_matrix(matrix_index),
                             (f32)((f64)self->position_x * object_scale[0]),
                             (f32)((f64)self->position_y * object_scale[1]),
                             (f32)((f64)self->position_z * object_scale[2]));
@@ -335,21 +335,21 @@ void func_8000A6C0(s16 object) {
                         split_rotation(vehicles[object].roll_sin, vehicles[object].roll_cos);
                         rotation_about_z(scene_matrix(matrix_index));
                     } else {
-                        func_80076024(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_z >> 6), 0.0f, 0.0f, 1.0f);
+                        make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_z >> 6), 0.0f, 0.0f, 1.0f);
                     }
                     use_next_matrix(G_MTX_MULTIPLY);
                     if (vehicles[object].turns & 8) {
                         split_rotation(vehicles[object].pitch_sin, vehicles[object].pitch_cos);
                         rotation_about_x(scene_matrix(matrix_index));
                     } else {
-                        func_80076024(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_x >> 6), 1.0f, 0.0f, 0.0f);
+                        make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_x >> 6), 1.0f, 0.0f, 0.0f);
                     }
                     use_next_matrix(G_MTX_MULTIPLY);
                     if (vehicles[object].turns & 0x10) {
                         split_rotation(vehicles[object].facing_x, vehicles[object].facing_z);
                         rotation_about_y(scene_matrix(matrix_index));
                     } else {
-                        func_80076024(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_y >> 6), 0.0f, 1.0f, 0.0f);
+                        make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_y >> 6), 0.0f, 1.0f, 0.0f);
                     }
                     use_next_matrix(G_MTX_MULTIPLY);
                 }
@@ -423,11 +423,11 @@ void func_8000A6C0(s16 object) {
                                 second_index = 1;
                             }
                             if (second_index == 0) {
-                                func_80045BDC(D_8015DC28, D_8015E830, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
+                                draw_waving_cloth(D_8015DC28, D_8015E830, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
                             } else if (second_index == 1) {
-                                func_80045BDC(D_8015E858, D_8015F460, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
+                                draw_waving_cloth(D_8015E858, D_8015F460, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
                             } else if (second_index == 2) {
-                                func_80045BDC(D_8015F488, D_80160090, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
+                                draw_waving_cloth(D_8015F488, D_80160090, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
                             }
                         }
                     } else {
@@ -575,7 +575,7 @@ void func_8000A6C0(s16 object) {
                         fourth_index = (s16)parts[node_index].flags;
                         if (fourth_index & 8) {
                             node = &parts[node_index];
-                            func_80075278(scene_matrix(matrix_index), (f32)node->offset_x, (f32)node->height, (f32)node->offset_z);
+                            make_move_matrix(scene_matrix(matrix_index), (f32)node->offset_x, (f32)node->height, (f32)node->offset_z);
                             if (fourth_index & 1) {
                                 use_next_matrix(G_MTX_PUSH);
                             } else {
@@ -583,7 +583,7 @@ void func_8000A6C0(s16 object) {
                             }
                         }
                         if (fourth_index & 8) {
-                            func_80076024(scene_matrix(matrix_index), (f32)parts[node_index].field_14, 1.0f, 0.0f, 0.0f);
+                            make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].field_14, 1.0f, 0.0f, 0.0f);
                             if (fourth_index & 8) {
                                 use_next_matrix(G_MTX_MULTIPLY);
                             } else if (fourth_index & 1) {
@@ -593,7 +593,7 @@ void func_8000A6C0(s16 object) {
                             }
                         }
                         if (fourth_index & 0x10) {
-                            func_80076024(scene_matrix(matrix_index), (f32)parts[node_index].steer_angle, 0.0f, 1.0f, 0.0f);
+                            make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].steer_angle, 0.0f, 1.0f, 0.0f);
                             if (fourth_index & 8) {
                                 use_next_matrix(G_MTX_MULTIPLY);
                             } else if (fourth_index & 1) {
@@ -603,7 +603,7 @@ void func_8000A6C0(s16 object) {
                             }
                         }
                         if (fourth_index & 0x20) {
-                            func_80076024(scene_matrix(matrix_index), (f32)parts[node_index].roll_angle, 0.0f, 0.0f, 1.0f);
+                            make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].roll_angle, 0.0f, 0.0f, 1.0f);
                             if (fourth_index & 0x18) {
                                 use_next_matrix(G_MTX_MULTIPLY);
                             } else if (fourth_index & 1) {

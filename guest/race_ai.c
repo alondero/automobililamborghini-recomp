@@ -73,7 +73,7 @@ static inline void look_ahead(void) {
         if (counter != 0) {
             cosine = (delta_x * wall_x) + (delta_z * wall_z);
             sine = (delta_x * wall_z) - (delta_z * wall_x);
-            angle = func_80037F5C(cosine, sine);
+            angle = direction_degrees(cosine, sine);
             if (HALF_TURN_DEGREES < (f64)angle) angle = (f32)((f64)angle - FULL_TURN_DEGREES);
             path[counter].turn = angle;
             angle = angle / (f32)(1 << (counter - 1));
@@ -403,10 +403,10 @@ static inline void press_race_throttle(void) {
 static inline void turn_around(void) {
     if (CAR->speed >= 81) {
         ease_throttle();
-        func_80029DCC();
+        show_pressed_brake_part();
         CAR->brake_demand = 8.0f;
     } else {
-        func_8002A070();
+        show_released_brake_part();
         if (CAR->speed < 60) {
             CAR->throttle_demand += 10;
             {
@@ -433,11 +433,11 @@ static inline void steer(void) {
 
 static inline void drive_into_pit(void) {
     if (CAR->speed >= 201) {
-        func_80029DCC();
+        show_pressed_brake_part();
         CAR->brake_demand = 12.0f;
         return;
     }
-    func_8002A070();
+    show_released_brake_part();
     if (CAR->speed >= 101) ease_throttle();
     else press_throttle();
 }
@@ -454,7 +454,7 @@ static inline void drive_route(void) {
     }
     angle = angle - 65.0f;
     if (!((f64)angle > 0.0)) {
-        func_8002A070();
+        show_released_brake_part();
         press_race_throttle();
         return;
     }
@@ -463,20 +463,20 @@ static inline void drive_route(void) {
     if (BRAKE_ABOVE < (f64)work) {
         if (SELF->field_2e < 0 || SELF->field_30 != 0) {
             begin_mistake();
-            func_8002A070();
+            show_released_brake_part();
         } else {
             CAR->brake_demand = (f32)(((f64)work - 30.0) * BRAKE_SCALE);
-            func_80029DCC();
+            show_pressed_brake_part();
         }
         return;
     }
-    func_8002A070();
+    show_released_brake_part();
     if (EASE_ABOVE < (f64)work) ease_throttle();
     else press_race_throttle();
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002D37C(void) {
+void drive_computer_car(void) {
     f32 lane, left, right;
     s16 ahead;          /* waypoints between the car and its aim point */
     s16 rejoined;

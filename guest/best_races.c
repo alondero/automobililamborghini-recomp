@@ -1,8 +1,8 @@
 #include "records.h"
 
-/* Recovered USA name entry and best-race records: func_800400EC, runtime
- * 0x8003F4EC..0x8003F5F0 (ROM 0x400EC..0x401F0), func_800401F0,
- * 0x8003F5F0..0x8003FC58 (ROM 0x401F0..0x40858), and func_80041538,
+/* Recovered USA name entry and best-race records: finish_name_entry_button, runtime
+ * 0x8003F4EC..0x8003F5F0 (ROM 0x400EC..0x401F0), enter_best_championship_time,
+ * 0x8003F5F0..0x8003FC58 (ROM 0x401F0..0x40858), and finish_standings_button,
  * 0x80040938..0x80040B7C (ROM 0x41538..0x4177C). The menu calls the first and
  * last through its item table. Evidence: docs/race-helpers-source.md. */
 
@@ -18,12 +18,12 @@
 #define first_place corner_a
 #define second_place corner_b
 
-void func_80050274(void);                   /* leave the results */
+void save_records_and_leave(void);                   /* leave the results */
 
 /* The Done button of name entry: the next player's name, then a warning when a
  * connected controller has no accessory, then back. */
 __attribute__((section(".recomp_patch")))
-void func_800400EC(void) {
+void finish_name_entry_button(void) {
     lambo_name_save();
     if (viewport < player_count) {
         ++viewport;
@@ -46,7 +46,7 @@ void func_800400EC(void) {
 /* Enters one player's championship time in the best five. Returns the place
  * from 0, or -1 when the time is not good enough or the player did not finish. */
 __attribute__((section(".recomp_patch")))
-s32 func_800401F0(s32 player_argument) {
+s32 enter_best_championship_time(s32 player_argument) {
     const s32 player = (s16)player_argument;
     lambo_name_restore(player);
     const RaceTime *const total = &total_times[player];
@@ -91,7 +91,7 @@ static void show_records(void) {
 /* The Done button of the championship standings: the next round, or after the
  * last one the victory screen or the new records. */
 __attribute__((section(".recomp_patch")))
-void func_80041538(void) {
+void finish_standings_button(void) {
     shared_pads = 0;
     if (race_round < championship_rounds) {
         change_screen(SCREEN_BACK);
@@ -105,9 +105,9 @@ void func_80041538(void) {
         }
     }
     if (player_count < 2) {
-        scratch = (s16)func_800401F0(0);
+        scratch = (s16)enter_best_championship_time(0);
         if (scratch < 0 || saved_result != 0) {
-            func_80050274();
+            save_records_and_leave();
             return;
         }
         show_records();
@@ -116,10 +116,10 @@ void func_80041538(void) {
     }
     /* A record by the first player skips the second player's time, and leaves
      * an old value in second_place for the test below. */
-    first_place = (s16)func_800401F0(0);
-    if (first_place < 0) second_place = (s16)func_800401F0(1);
+    first_place = (s16)enter_best_championship_time(0);
+    if (first_place < 0) second_place = (s16)enter_best_championship_time(1);
     if ((first_place < 0 && second_place < 0) || saved_result != 0) {
-        func_80050274();
+        save_records_and_leave();
         return;
     }
     show_records();

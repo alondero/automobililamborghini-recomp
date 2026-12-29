@@ -1,7 +1,7 @@
 #include "display_list.h"
 #include "extended_gbi.h"
 
-/* Recovered USA lens flare, func_80036854, runtime 0x80035C54..0x80036B80
+/* Recovered USA lens flare, draw_lens_flare, runtime 0x80035C54..0x80036B80
  * (ROM 0x36854..0x37780). Drawn after the world in a one-player race: a row of
  * ten ghosts on the line from the sun through the middle of the view. It reads
  * the finished picture around the sun, and draws nothing if anything covers it.
@@ -107,7 +107,7 @@ static void draw_ghost(f32 pitch) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80036854(void) {
+void draw_lens_flare(void) {
     lambo_race_seam(RACE_SEAM_CAMERA_DONE);
     if (lambo_is_sun_hidden()) return;
     sun_x = lambo_get_sun_line(SUN_LINE_ACROSS,

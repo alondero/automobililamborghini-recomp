@@ -272,7 +272,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define delta_x F32_AT(0x800a2bb0u)
 #define delta_y F32_AT(0x800a2bb4u)
 #define delta_z F32_AT(0x800a2bb8u)
-#define wall_x F32_AT(0x800988e4u)              /* a point on the wall, set by func_8005A7B0 */
+#define wall_x F32_AT(0x800988e4u)              /* a point on the wall, set by find_wall */
 #define wall_z F32_AT(0x80098cd0u)
 #define along_x F32_AT(0x800a2bbcu)             /* unit direction of the wall */
 #define along_z F32_AT(0x800a2bc4u)
@@ -348,16 +348,6 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
  *
  * The original bodies read only the low halfword of an s16 argument, and ROM
  * callers need not extend it. Replaced entries therefore take s32 and narrow. */
-#define square_root func_80075720       /* guest/float_math.c */
-#define sine_of func_80075730           /* angle in radians */
-#define cosine_of func_800758F0         /* angle in radians */
-#define play_sound func_80066F84        /* guest/sound_effects.c */
-#define change_screen func_800383A8     /* guest/title_screens.c */
-#define draw_large_text func_8004C070   /* guest/large_font.c; centred */
-#define draw_chrome_text func_8004CCB4  /* guest/menu_fonts.c */
-#define draw_small_text func_8004D468   /* guest/menu_fonts.c */
-#define write_number func_8004DB08      /* guest/menu_fonts.c; into text_buffer */
-#define pool_allocate func_800768B0     /* guest/audio_base.c; callers declare it */
 f32 square_root(f32 square);
 f32 sine_of(f32 radians);
 f32 cosine_of(f32 radians);

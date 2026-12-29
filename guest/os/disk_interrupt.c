@@ -1,9 +1,9 @@
 #include "thread.h"
 
 /* Interrupts of the disk drive add-on during a transfer.
- *   func_80085290  runtime 0x80084690  handles one interrupt
- *   func_80085934  runtime 0x80084D34  stops the transfer
- *   func_80085A1C  runtime 0x80084E1C  tells the waiting thread
+ *   handle_disk_interrupt  runtime 0x80084690  handles one interrupt
+ *   stop_disk_transfer  runtime 0x80084D34  stops the transfer
+ *   post_disk_transfer_end  runtime 0x80084E1C  tells the waiting thread
  * The drive's buffer holds one sector, so a block moves in 85 steps: the drive
  * interrupts, one sector is copied, and the drive goes on. When reading, the
  * drive's four error-correction sectors follow. No code that was found installs
@@ -72,9 +72,9 @@ enum { TO_RAM = 0, TO_DISK = 1 };
 #define TRANSFER_INTERRUPTS 0x00100401u         /* parallel interface, RCP line, enable */
 enum { EVENT_TRANSFER = 8 };
 
-void func_8007E650(DiskDrive *drive, s32 direction, u32 device, u32 ram, u32 size); /* starts a copy */
-void func_80085934(void);
-void func_80085A1C(void);
+void start_device_transfer(DiskDrive *drive, s32 direction, u32 device, u32 ram, u32 size); /* starts a copy */
+void stop_disk_transfer(void);
+void post_disk_transfer_end(void);
 
 static inline void wait_for_bus(void) {
     while (PI_STATUS & PI_BUSY) {}
@@ -88,7 +88,7 @@ static inline void release_bus(void) {
 
 static s32 fail(DiskBlock *block, s32 result) {
     block->result = result;
-    func_80085934();
+    stop_disk_transfer();
     return HANDLED;
 }
 
@@ -97,12 +97,12 @@ static s32 write_next_sector(DiskTransfer *transfer, DiskBlock *block, u32 statu
         if (transfer->sector + 1 != transfer->mode * SECTORS) return fail(block, RESULT_WRONG_SECTOR);
         release_bus();
         block->result = RESULT_DONE;
-        func_80085A1C();
+        post_disk_transfer_end();
         return HANDLED;
     }
     block->ram += block->sector_size;
     ++transfer->sector;
-    func_8007E650(disk_drive, TO_DISK, SECTOR_BUFFER, block->ram, block->sector_size);
+    start_device_transfer(disk_drive, TO_DISK, SECTOR_BUFFER, block->ram, block->sector_size);
     return HANDLED;
 }
 
@@ -138,7 +138,7 @@ static s32 read_next_sector(DiskTransfer *transfer, DiskBlock *block, u32 status
             transfer->command = COMMAND_FINISHED;
             block->result = RESULT_DONE;
         }
-        func_8007E650(disk_drive, TO_RAM, CORRECTION_BUFFER, (u32)block->correction,
+        start_device_transfer(disk_drive, TO_RAM, CORRECTION_BUFFER, (u32)block->correction,
                       block->sector_size * CORRECTION_SECTORS);
         return HANDLED;
     }
@@ -152,7 +152,7 @@ static s32 read_next_sector(DiskTransfer *transfer, DiskBlock *block, u32 status
             if ((check[0] | check[1] | check[2] | check[3]) != 0) return fail(first, RESULT_WRONG_SECTOR);
         }
         first->result = RESULT_DONE;
-        func_80085A1C();
+        post_disk_transfer_end();
     }
 
     ++transfer->sector;
@@ -161,19 +161,19 @@ static s32 read_next_sector(DiskTransfer *transfer, DiskBlock *block, u32 status
         return HANDLED;
     }
     if (transfer->sector >= SECTORS) return fail(block, RESULT_WRONG_SECTOR);
-    func_8007E650(disk_drive, TO_RAM, SECTOR_BUFFER, block->ram, block->sector_size);
+    start_device_transfer(disk_drive, TO_RAM, SECTOR_BUFFER, block->ram, block->sector_size);
     block->result = RESULT_DONE;
     return HANDLED;
 }
 
-s32 func_80085290(void) {
+s32 handle_disk_interrupt(void) {
     DiskTransfer *transfer = &disk_drive->transfer;
     DiskBlock *block = &transfer->blocks[transfer->block];
 
     if (PI_STATUS & PI_TRANSFER_BUSY) {
         allowed_interrupts &= ~LINE_CARTRIDGE;
         block->result = RESULT_BUS_BUSY;
-        func_80085A1C();
+        post_disk_transfer_end();
         return HANDLED;
     }
     wait_for_bus();
@@ -189,7 +189,7 @@ s32 func_80085290(void) {
         wait_for_bus();
         (void)DISK_STATUS;                      /* the value is not used */
         block->result = RESULT_NOT_FINISHED;
-        func_80085A1C();
+        post_disk_transfer_end();
         release_bus();
         return HANDLED;
     }
@@ -200,22 +200,22 @@ s32 func_80085290(void) {
     }
 }
 
-void func_80085934(void) {
+void stop_disk_transfer(void) {
     DiskTransfer *transfer = &disk_drive->transfer;
     wait_for_bus();
     DISK_CONTROL = transfer->control | CONTROL_RESET;
     wait_for_bus();
     DISK_CONTROL = transfer->control;
-    func_80085A1C();
+    post_disk_transfer_end();
     release_bus();
 }
 
 /* Posts the event that ends a normal ROM transfer. A full queue loses it. */
-void func_80085A1C(void) {
+void post_disk_transfer_end(void) {
     Event *event = &events[EVENT_TRANSFER];
     MessageQueue *queue = event->queue;
     if (queue == 0 || queue->count >= queue->capacity) return;
     queue->messages[(queue->first + queue->count) % queue->capacity] = event->message;
     ++queue->count;
-    if (queue->receivers->next != 0) func_8007DA5C(&ready_threads, func_8007DAA4(&queue->receivers));
+    if (queue->receivers->next != 0) add_thread_to_list(&ready_threads, take_first_thread(&queue->receivers));
 }

@@ -23,17 +23,17 @@
 /* Ordered game services called by the recovered body. Parameter names are
  * limited to what the call sites show. Floats that follow an integer first
  * argument travel as raw words under the o32 convention. */
-void func_8005464C(s32 a, s32 b, s32 c);
-void func_80054FFC(f32 x, f32 y, f32 turn_sine, f32 turn_cosine, f32 zoom, s32 shadow);
-void func_80056318(s32 player, s32 x, s32 y, f32 speed, f32 revs, f32 shift_revs, s32 gear);
-void func_800583B8(s32 rank, s32 x, s32 y);
-void func_80058464(s32 lap, s32 x, s32 y);
-void func_80058530(s32 lap, s32 x, s32 y);
-void func_80058614(s32 player, s32 x, s32 y);
-void func_80058770(s32 player, s32 x, s32 y);
-void func_80058C48(s32 a, s32 x, s32 y, f32 scale);
-void func_80059564(s32 a, s32 x, s32 y, s32 d, f32 e);
-void func_80059C2C(s32 player, s32 b, f32 scale, s32 x, s32 y);
-void func_800717E0(s32 player);
+void write_time_text(s32 a, s32 b, s32 c);
+void draw_minimap(f32 x, f32 y, f32 turn_sine, f32 turn_cosine, f32 zoom, s32 shadow);
+void draw_rev_counter(s32 player, s32 x, s32 y, f32 speed, f32 revs, f32 shift_revs, s32 gear);
+void draw_place_readout(s32 rank, s32 x, s32 y);
+void draw_chrome_lap_counter(s32 lap, s32 x, s32 y);
+void draw_small_lap_counter(s32 lap, s32 x, s32 y);
+void draw_speed_readout(s32 player, s32 x, s32 y);
+void draw_gear_readout(s32 player, s32 x, s32 y);
+void draw_curve_arrow(s32 a, s32 x, s32 y, f32 scale);
+void draw_pit_lane_sign(s32 a, s32 x, s32 y, s32 d, f32 e);
+void draw_finish_banner(s32 player, s32 b, f32 scale, s32 x, s32 y);
+void draw_pit_gauges(s32 player);
 
 #endif

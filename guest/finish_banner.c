@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA finish banner, func_80059C2C, runtime 0x8005902C..0x80059BAC
+/* Recovered USA finish banner, draw_finish_banner, runtime 0x8005902C..0x80059BAC
  * (ROM 0x59C2C..0x5A7AC). The 2D dispatcher calls it each frame for a player of
  * a two-player race who has finished. WINNER or FINISH grows, the place shrinks
  * into view, then the place stays with the total time and the best lap.
@@ -29,7 +29,7 @@ enum { BANNER_TITLE, BANNER_PLACE, BANNER_TIMES };
 #define suffix scratch
 #define suffix_x second_index
 
-void func_8005464C(s32 minutes, s32 seconds, s32 ticks);                /* a time into text_buffer_signed */
+void write_time_text(s32 minutes, s32 seconds, s32 ticks);                /* a time into text_buffer_signed */
 
 typedef struct {
     s16 player, side_by_side, x, y;
@@ -97,7 +97,7 @@ static void place(const Banner *banner) {
 }
 
 static void write_time(const RaceTime *time) {
-    func_8005464C(time->field[1], time->field[2], time->field[3]);
+    write_time_text(time->field[1], time->field[2], time->field[3]);
 }
 
 static void times(const Banner *banner) {
@@ -128,7 +128,7 @@ static void times(const Banner *banner) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80059C2C(s32 player, s32 side_by_side, f32 scale, s32 x, s32 y) {
+void draw_finish_banner(s32 player, s32 side_by_side, f32 scale, s32 x, s32 y) {
     const Banner banner = {(s16)player, (s16)side_by_side, (s16)x, (s16)y, scale};
     switch (banner_phase[banner.player]) {
     case BANNER_TITLE: title(&banner); break;

@@ -24,7 +24,7 @@ _Static_assert(__builtin_offsetof(WheelPoint, ground) == 0x18, "ground");
 #define BODY_POINT 5
 #define GROUND_REACH 8.0f   /* a wheel this far above the road still touches it */
 
-/* Set by the ground query func_80014390: the triangle and its edge. */
+/* Set by the ground query find_ground_height: the triangle and its edge. */
 #define ground_triangle ((const Sector *)triangle_address)
 #define ground_surface index_a
 
@@ -171,7 +171,7 @@ static void place_wheel(s16 index) {
     local_x = car_shapes[hits].wheels_x[wheel];
     local_y = 0.0f;
     local_z = car_shapes[hits].wheels_z[wheel];
-    func_80037780(index);
+    turn_point_with_car(index);
     local_x = local_x + frame_up_x;
     point->x = local_x;
     local_y = local_y + frame_up_y;
@@ -184,12 +184,12 @@ static void place_wheel(s16 index) {
 static void find_ground(const Vehicle *vehicle) {
     second_index = (s16)((now_channel - 1) * 4 + wheel);
     if (!(vehicle->channel < FIRST_COMPUTER_CHANNEL)) {
-        func_80014390();
+        find_ground_height();
         return;
     }
     tire_points[second_index].x = local_x;
     tire_points[second_index].z = local_z;
-    func_80014390();
+    find_ground_height();
     tire_points[second_index].y = local_y;
     wheel_triangle[second_index] = ground_surface;
 }
@@ -384,17 +384,17 @@ static void set_tilt(Vehicle *vehicle) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800170C4(s32 index_argument) {
+void move_vehicle(s32 index_argument) {
     const s16 index = (s16)index_argument;
     Vehicle *vehicle = &vehicles[index];
     move_along(vehicle);
     if (!is_last_step()) {
-        func_8005AC84(index);
+        collide_with_walls(index);
         return;
     }
     fall(vehicle);
     turn_body(vehicle);
-    func_8005AC84(index);
+    collide_with_walls(index);
 
     vehicle->contact &= 0xf0;
     frame_up_x = wheels[BODY_POINT].x = vehicle->position_x;

@@ -58,7 +58,7 @@ _Static_assert(__builtin_offsetof(PathPoint, direction_x) == 0x14, "direction");
 #define EASE_ABOVE F64_AT(0x8008ddf8u)
 
 /* Ordered game services. */
-void func_80029DCC(void);
-void func_8002A070(void);
+void show_pressed_brake_part(void);
+void show_released_brake_part(void);
 
 #endif

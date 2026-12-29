@@ -4,9 +4,9 @@
  *   osCreateThread  runtime 0x80073240  prepares a stopped thread
  *   osStartThread   runtime 0x80073390  makes a thread ready to run
  *   osSetThreadPri  runtime 0x80073670  changes a priority
- *   func_8007E260   runtime 0x8007D660  removes a thread from a list
+ *   remove_thread_from_list   runtime 0x8007D660  removes a thread from a list
  *   osGetThreadPri  runtime 0x8007D950  reads a priority
- *   func_80085B10   runtime 0x80084F10  destroys a thread
+ *   destroy_thread   runtime 0x80084F10  destroys a thread
  * The switch itself is guest/os/exceptions.s.
  * Evidence: docs/system-library-source.md. The host runs its own threads, so the
  * game does not use this copy. */
@@ -22,7 +22,7 @@
 static inline void give_way(void) {
     if (running_thread->priority < ready_threads->priority) {
         running_thread->state = THREAD_READY;
-        func_8007D95C(&ready_threads);
+        give_up_processor(&ready_threads);
     }
 }
 
@@ -42,51 +42,51 @@ void osCreateThread(Thread *thread, s32 id, u32 entry, s32 argument, s32 stack_e
     thread->state = THREAD_STOPPED;
     thread->faults = 0;
 
-    u32 enable = func_8007E0E0();
+    u32 enable = disable_interrupts();
     thread->next_thread = all_threads;
     all_threads = thread;
-    func_8007E100(enable);
+    restore_interrupts(enable);
 }
 
 void osStartThread(Thread *thread) {
-    u32 enable = func_8007E0E0();
+    u32 enable = disable_interrupts();
     switch (thread->state) {
     case THREAD_WAITING:
         thread->state = THREAD_READY;
-        func_8007DA5C(&ready_threads, thread);
+        add_thread_to_list(&ready_threads, thread);
         break;
     case THREAD_STOPPED:
         if (thread->list == 0 || thread->list == &ready_threads) {
             thread->state = THREAD_READY;
-            func_8007DA5C(&ready_threads, thread);
+            add_thread_to_list(&ready_threads, thread);
         } else {
             /* It was stopped while it waited. It waits again, and the first
              * thread of that list goes on instead. */
             thread->state = THREAD_WAITING;
-            func_8007DA5C(thread->list, thread);
-            func_8007DA5C(&ready_threads, func_8007DAA4(thread->list));
+            add_thread_to_list(thread->list, thread);
+            add_thread_to_list(&ready_threads, take_first_thread(thread->list));
         }
         break;
     }
     /* Start-up has no running thread to save. */
-    if (running_thread == 0) func_8007DAB4();
+    if (running_thread == 0) run_first_ready_thread();
     else give_way();
-    func_8007E100(enable);
+    restore_interrupts(enable);
 }
 
 /* No thread means the running one. */
 void osSetThreadPri(Thread *thread, s32 priority) {
-    u32 enable = func_8007E0E0();
+    u32 enable = disable_interrupts();
     if (thread == 0) thread = running_thread;
     if (thread->priority != priority) {
         thread->priority = priority;
         if (thread != running_thread && thread->state != THREAD_STOPPED) {
-            func_8007E260(thread->list, thread);
-            func_8007DA5C(thread->list, thread);
+            remove_thread_from_list(thread->list, thread);
+            add_thread_to_list(thread->list, thread);
         }
         give_way();
     }
-    func_8007E100(enable);
+    restore_interrupts(enable);
 }
 
 s32 osGetThreadPri(Thread *thread) {
@@ -96,7 +96,7 @@ s32 osGetThreadPri(Thread *thread) {
 
 /* A list and a thread both start with the pointer to the next thread, so the
  * link to change can be in either. */
-void func_8007E260(ThreadList *list, Thread *thread) {
+void remove_thread_from_list(ThreadList *list, Thread *thread) {
     ThreadList *link = list;
     for (Thread *next = *link; next != 0; link = &next->next, next = *link) {
         if (next == thread) {
@@ -107,10 +107,10 @@ void func_8007E260(ThreadList *list, Thread *thread) {
 }
 
 /* No thread means the running one, and then the call does not return. */
-void func_80085B10(Thread *thread) {
-    u32 enable = func_8007E0E0();
+void destroy_thread(Thread *thread) {
+    u32 enable = disable_interrupts();
     if (thread == 0) thread = running_thread;
-    else if (thread->state != THREAD_STOPPED) func_8007E260(thread->list, thread);
+    else if (thread->state != THREAD_STOPPED) remove_thread_from_list(thread->list, thread);
 
     if (all_threads == thread) {
         all_threads = all_threads->next_thread;
@@ -123,6 +123,6 @@ void func_80085B10(Thread *thread) {
             }
         }
     }
-    if (thread == running_thread) func_8007DAB4();
-    func_8007E100(enable);
+    if (thread == running_thread) run_first_ready_thread();
+    restore_interrupts(enable);
 }

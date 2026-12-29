@@ -15,26 +15,26 @@ static MenuItem *current(void) { return &menu_state.items[menu_state.item]; }
 /* The selected item handles input. Every available item records its index,
  * which the plate artwork compares with the selection. */
 static void update_selectable(void) {
-    if (menu_state.next_item == menu_state.item) func_800427D4();
+    if (menu_state.next_item == menu_state.item) handle_menu_input();
     if (current()->availability >= 0) current()->availability = menu_state.item;
 }
 
 static void draw_button(s32 width) {
     update_selectable();
-    func_8004A25C(native_options_word(current()->label), width, current()->x + panel_center(),
+    draw_menu_button(native_options_word(current()->label), width, current()->x + panel_center(),
                   current()->y + menu_state.top, current()->availability);
 }
 
 static void draw_arrow(void) {
     update_selectable();
-    func_8004AFD8(current()->kind - MENU_ITEM_UP, current()->x + panel_center(),
+    draw_menu_arrow(current()->kind - MENU_ITEM_UP, current()->x + panel_center(),
                   current()->y + menu_state.top, current()->availability);
 }
 
 static void draw_text(void) {
     if (current()->label == 0) {
         s16 value = current()->value ? *current()->value : 0;
-        func_8004AC90(native_options_word(current()->choice[0]), current()->choice[1],
+        draw_menu_value(native_options_word(current()->choice[0]), current()->choice[1],
                       current()->choice[2], current()->x + panel_center(),
                       current()->y + menu_state.top, value);
         return;
@@ -42,7 +42,7 @@ static void draw_text(void) {
     /* The ROM passes the number through the shared menu scratch halfword. */
     scratch = *current()->value;
     write_number(scratch, 4, 1);
-    func_8004AC90(0, 0, 0, current()->x + panel_center(),
+    draw_menu_value(0, 0, 0, current()->x + panel_center(),
                   current()->y + menu_state.top, -1);
 }
 
@@ -54,7 +54,7 @@ static void emit(u32 w0, u32 w1) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80042270(void) {
+void draw_menu_items(void) {
     menu_state.item = 0;
     MenuItem *items = native_options_items(menu_state.screen);
     menu_state.items = items ? items : menu_screen_items[menu_state.screen];
@@ -75,7 +75,7 @@ void func_80042270(void) {
     native_options_release_words();
 
     if (menu_state.next_item == 100) { /* name entry owns the cursor */
-        func_800427D4();
-        func_8004A9B8();
+        handle_menu_input();
+        draw_name_cursor();
     }
 }

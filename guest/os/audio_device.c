@@ -4,7 +4,7 @@
  *   osAiSetFrequency   runtime 0x80078B30  sets the sample rate
  *   osAiSetNextBuffer  runtime 0x80078DD0  queues one buffer
  *   osAiGetLength      runtime 0x80078E80  bytes still to play
- *   func_80080950      runtime 0x8007FD50  tells whether two buffers are queued
+ *   audio_queue_full      runtime 0x8007FD50  tells whether two buffers are queued
  * Evidence: docs/system-library-source.md. The host plays the samples itself, so
  * the game does not use this copy. */
 
@@ -22,7 +22,7 @@ enum { AI_ENABLE = 1 };
 
 enum { BITS_PER_SAMPLE = 66, SHORTEST_PERIOD = 2 * BITS_PER_SAMPLE, LONGEST_BIT_PERIOD = 16 };
 
-s32 func_80080950(void);
+s32 audio_queue_full(void);
 
 /* Returns the rate the hardware can make, or -1 if `rate` is too high. */
 s32 osAiSetFrequency(u32 rate) {
@@ -48,8 +48,8 @@ s32 osAiSetFrequency(u32 rate) {
 s32 osAiSetNextBuffer(u32 buffer, u32 size) {
     const u32 start = ended_on_8k ? buffer - 0x2000 : buffer;
     ended_on_8k = ((buffer + size) & 0x3fff) == 0x2000;
-    if (func_80080950()) return BUSY;
-    AI_RAM_ADDRESS = func_80079950(start);
+    if (audio_queue_full()) return BUSY;
+    AI_RAM_ADDRESS = physical_address_of(start);
     AI_LENGTH = size;
     return DONE;
 }
@@ -58,6 +58,6 @@ u32 osAiGetLength(void) {
     return AI_LENGTH;
 }
 
-s32 func_80080950(void) {
+s32 audio_queue_full(void) {
     return (AI_STATUS & AI_FULL) != 0;
 }

@@ -202,23 +202,23 @@ static inline s32 to_unsigned(f32 value) {
 }
 
 /* Ordered game services, named by the current recomp's symbol table. */
-f32 func_80010ED4(s32 channel);
-s32 func_80014100(s32 vehicle, s32 sector, f32 x, f32 z);
-s32 func_80014AC0(s32 a, s32 b, s32 c);  /* local_x, local_z is outside edge a-b */
-void func_80014390(void);   /* ground height under local_x, local_z into local_y */
+f32 ground_brightness(s32 channel);
+s32 track_sector(s32 vehicle, s32 sector, f32 x, f32 z);
+s32 inside_triangle_edge(s32 a, s32 b, s32 c);  /* local_x, local_z is outside edge a-b */
+void find_ground_height(void);   /* ground height under local_x, local_z into local_y */
 /* Allocates a scene object and its parts; the new index, or -1 when full. */
-s32 func_80011F70(u32 model, s32 flags, s32 channel, s32 category, u32 texture, s32 parent,
+s32 spawn_object(u32 model, s32 flags, s32 channel, s32 category, u32 texture, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z);
-void func_80014D50(s32 vehicle, s32 block);
-void func_800170C4(s32 vehicle);
-void func_8001EC1C(s16 vehicle);
-void func_8002AE94(s32 event, s32 crossed);
-void func_80037780(s32 vehicle);
-void func_80037BC0(s32 vehicle);
-f32 func_80037F5C(f32 along, f32 across); /* angle in degrees, 0..360 */
-s32 func_8005A7B0(s32 sector);
-void func_8005AC84(s32 vehicle);
-void func_800671F8(s32 voice, s32 bank, f32 pitch, s32 volume, s32 priority);
-void func_80067328(s32 voice, s32 echo);
+void fit_shadow_to_ground(s32 vehicle, s32 block);
+void move_vehicle(s32 vehicle);
+void update_vehicle_physics(s16 vehicle);
+void handle_track_trigger(s32 event, s32 crossed);
+void turn_point_with_car(s32 vehicle);
+void pose_car_on_ground(s32 vehicle);
+f32 direction_degrees(f32 along, f32 across); /* angle in degrees, 0..360 */
+s32 find_wall(s32 sector);
+void collide_with_walls(s32 vehicle);
+void change_sound(s32 voice, s32 bank, f32 pitch, s32 volume, s32 priority);
+void set_sound_echo(s32 voice, s32 echo);
 
 #endif

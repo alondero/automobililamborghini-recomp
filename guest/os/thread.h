@@ -59,12 +59,12 @@ typedef struct {
 #define events ((Event *)0x8011c5b0u)
 #define allowed_interrupts (*(u32 *)0x8008d090u)        /* CPU lines and, from bit 16, RCP sources */
 
-u32 func_8007E0E0(void);                                /* interrupts off; returns the old enable bit */
-void func_8007E100(u32 enable);                         /* puts that bit back */
-void func_8007DA5C(ThreadList *list, Thread *thread);   /* adds a thread by priority */
-Thread *func_8007DAA4(ThreadList *list);                /* takes the first thread */
-void func_8007D95C(ThreadList *list);                   /* waits in the list; returns when run again */
-void func_8007DAB4(void);                               /* runs the first ready thread; does not return */
-void func_8007E260(ThreadList *list, Thread *thread);   /* removes a thread */
+u32 disable_interrupts(void);                                /* interrupts off; returns the old enable bit */
+void restore_interrupts(u32 enable);                         /* puts that bit back */
+void add_thread_to_list(ThreadList *list, Thread *thread);   /* adds a thread by priority */
+Thread *take_first_thread(ThreadList *list);                /* takes the first thread */
+void give_up_processor(ThreadList *list);                   /* waits in the list; returns when run again */
+void run_first_ready_thread(void);                               /* runs the first ready thread; does not return */
+void remove_thread_from_list(ThreadList *list, Thread *thread);   /* removes a thread */
 void osStartThread(Thread *thread);
 s32 osSendMesg(MessageQueue *queue, u32 message, s32 wait);

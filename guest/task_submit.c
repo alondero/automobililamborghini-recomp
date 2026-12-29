@@ -1,6 +1,6 @@
 #include "game_flow.h"
 
-/* Recovered USA graphics task submit, func_80006018, runtime 0x80005418..
+/* Recovered USA graphics task submit, submit_graphics_task, runtime 0x80005418..
  * 0x8000577C (ROM 0x6018..0x637C). The frame loop calls it on the game thread
  * once the frame's display list is complete. It fills in the scheduler message
  * at the head of the current task slot, sends it and changes slots.
@@ -42,19 +42,19 @@ _Static_assert(__builtin_offsetof(TaskMessage, reply) == 0x54, "reply");
 #define REPLY_QUEUE 0x80098788u
 #define WAIT 1
 
-void func_80075A60(u32 address, s32 size);      /* write back the data cache */
+void write_back_data_cache(u32 address, s32 size);      /* write back the data cache */
 s32 osSendMesg_recomp(u32 queue, u32 message, s32 wait);
 
 #define slot (TASK_SLOTS + (u32)((s32)task_index * TASK_STRIDE))
 
 __attribute__((section(".recomp_patch")))
-void func_80006018(void) {
-    func_80075A60(slot + TASK_MATRICES, (s32)(display_list_cursor - slot - TASK_MATRICES));
+void submit_graphics_task(void) {
+    write_back_data_cache(slot + TASK_MATRICES, (s32)(display_list_cursor - slot - TASK_MATRICES));
     /* For the second slot the original writes back addresses outside these two
      * buffers, and the last size is negative, which does nothing. */
-    func_80075A60(0x800a6738u + ((u32)(s32)task_index << 25), 0x8000);
-    func_80075A60(0x800a2fc0u + (u32)((s32)task_index * 0x14000), 0x500);
-    func_80075A60(0x80229cb8u, -0x80);
+    write_back_data_cache(0x800a6738u + ((u32)(s32)task_index << 25), 0x8000);
+    write_back_data_cache(0x800a2fc0u + (u32)((s32)task_index * 0x14000), 0x500);
+    write_back_data_cache(0x80229cb8u, -0x80);
 
     TaskMessage *const message = (TaskMessage *)slot;
     message->list = slot + TASK_LIST;

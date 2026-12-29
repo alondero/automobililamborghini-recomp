@@ -2,10 +2,10 @@
 
 /* Recovered USA lap counters and road signs, runtime 0x80057864..0x80057A14
  * and 0x80058048..0x8005902C. The 2D dispatcher calls them on the game thread:
- *   func_80058464  lap and lap count, large, in the chrome font
- *   func_80058530  the same on one line, in the small font
- *   func_80058C48  arrow that warns of a curve
- *   func_80059564  sign that points to the pit lane
+ *   draw_chrome_lap_counter  lap and lap count, large, in the chrome font
+ *   draw_small_lap_counter  the same on one line, in the small font
+ *   draw_curve_arrow  arrow that warns of a curve
+ *   draw_pit_lane_sign  sign that points to the pit lane
  * Evidence: docs/track-geometry-source.md. */
 
 #define hud_text 0x801797e0u
@@ -15,7 +15,7 @@
 
 /* Only the small one stops at the last lap. After it, this one counts on. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80058464(s32 lap, s32 x_argument, s32 y_argument) {
+void draw_chrome_lap_counter(s32 lap, s32 x_argument, s32 y_argument) {
     const s16 x = (s16)x_argument, y = (s16)y_argument, below = (s16)(y + 15);
     draw_chrome_text(word_lap, x + 2, y, 1);
     write_number((s16)lap, 2, 1);
@@ -26,7 +26,7 @@ void func_80058464(s32 lap, s32 x_argument, s32 y_argument) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80058530(s32 lap_argument, s32 x_argument, s32 y_argument) {
+void draw_small_lap_counter(s32 lap_argument, s32 x_argument, s32 y_argument) {
     const s16 x = (s16)x_argument, y = (s16)y_argument;
     s16 lap = (s16)lap_argument;
     if (lap > lap_count) lap = lap_count;
@@ -74,7 +74,7 @@ static void draw_scaled(u32 left, u32 top, u32 right, u32 bottom, u32 texture_st
 
 /* The arrow stands above y and leans a tenth of its size away from the curve. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80058C48(s32 kind_argument, s32 x_argument, s32 y_argument, f32 scale) {
+void draw_curve_arrow(s32 kind_argument, s32 x_argument, s32 y_argument, f32 scale) {
     const s16 kind = (s16)kind_argument;
     const f32 size = (f32)((f64)scale * (ARROW_PIXELS * 4.0));      /* quarter pixels */
     const f32 lean = (f32)((f64)scale * 16.0);
@@ -111,7 +111,7 @@ void func_80058C48(s32 kind_argument, s32 x_argument, s32 y_argument, f32 scale)
 
 /* `spread` is the distance of the sign from x, to the left for side 0. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80059564(s32 side_argument, s32 x_argument, s32 spread_argument, s32 y_argument, f32 scale) {
+void draw_pit_lane_sign(s32 side_argument, s32 x_argument, s32 spread_argument, s32 y_argument, f32 scale) {
     const s16 side = (s16)side_argument, spread = (s16)spread_argument;
     const f32 size = (f32)((f64)scale * (SIGN_PIXELS * 4.0));
     const s32 middle = (s16)x_argument + (side == 0 ? -spread : spread);

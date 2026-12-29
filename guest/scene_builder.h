@@ -93,8 +93,8 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define D_80160090 0x80160090u
 
 /* Existing guest services. */
-void func_80045BDC(u32, u32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
-void func_80075278(SceneMatrix *out, f32 x, f32 y, f32 z);
-void func_80076024(SceneMatrix *out, f32 degrees, f32 x, f32 y, f32 z);
+void draw_waving_cloth(u32, u32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
+void make_move_matrix(SceneMatrix *out, f32 x, f32 y, f32 z);
+void make_turn_matrix(SceneMatrix *out, f32 degrees, f32 x, f32 y, f32 z);
 
 #endif

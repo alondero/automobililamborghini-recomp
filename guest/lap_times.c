@@ -1,7 +1,7 @@
 #include "records.h"
 
-/* Recovered USA lap completion, func_8002A228, runtime 0x80029628..0x8002A294
- * (ROM 0x2A228..0x2AE94). func_8002AE94 (guest/track_triggers.c) calls it when
+/* Recovered USA lap completion, complete_lap, runtime 0x80029628..0x8002A294
+ * (ROM 0x2A228..0x2AE94). handle_track_trigger (guest/track_triggers.c) calls it when
  * a car crosses the start line forwards. It counts the lap, then times it and
  * saves a lap record. Evidence: docs/race-helpers-source.md. */
 
@@ -80,7 +80,7 @@ static void time_lap(s32 player) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002A228(s32 vehicle_argument) {
+void complete_lap(s32 vehicle_argument) {
     const s32 vehicle = (s16)vehicle_argument;
     ++racer->checkpoint_lap;
     if (racer->lap >= racer->checkpoint_lap) {

@@ -42,7 +42,7 @@ static void update_tyre_input(u8 slot, s8 x, s8 y, s32 automatic) {
         case TURN_UP:    wrong = x >= 41; correct = y >= 41; pan = 0x50; break;
     }
     if (wrong && pit_turns[slot] != 0) {
-        func_8006B320(slot);
+        play_pit_mistake_sound(slot);
         pit_sound = slot ? 0x50 : 0x19;
         play_sound(pit_sound, 0.5f, 0x2710, pan, 0);
         pit_turns[slot] = 0;
@@ -81,7 +81,7 @@ static void update_fitted_tyre(u8 slot) {
  * button-mask arguments are unused: this routine consumes the
  * game's per-slot pressed-button arrays. Called on the game thread only. */
 __attribute__((section(".recomp_patch")))
-void func_8006B470(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8 slot) {
+void handle_pit_stop(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8 slot) {
     (void)buttons;
     (void)previous_buttons;
     if (slot >= 2) return;
@@ -110,7 +110,7 @@ void func_8006B470(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8
             pit_model_b[slot][0x1b9] = 0;
             pit_pressure_limit[slot] = 44 - (pit_fuel[slot] >> 7);
             if (pit_spill_ticks[slot] != 0) {
-                func_800673A0(fuel_sound);
+                stop_sound(fuel_sound);
                 if (--pit_spill_ticks[slot] == 0) pit_pressure[slot] = 0;
             } else {
                 if (automatic) stick_y = automatic_fuel_input(pit_pressure_limit[slot], stick_y);
@@ -120,7 +120,7 @@ void func_8006B470(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8
                 if (stick_y >= 64) stick_y = 63;
                 if (pit_pressure[slot] >= pit_pressure_limit[slot] && pit_animation_a[slot].frame >= 13) {
                     advance_nozzles(slot);
-                    func_8006B320(slot);
+                    play_pit_mistake_sound(slot);
                     pit_spill_ticks[slot] = 10;
                     pit_pressure[slot] = pit_pressure_limit[slot] + 1;
                 } else {
@@ -139,7 +139,7 @@ void func_8006B470(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8
                             delivery_fraction = (float)(((double)delivery_fraction - 0.8) * 3.0 + 0.4);
                         pit_fuel[slot] += (s32)(sine_of((float)((double)delivery_fraction * 1.57079628)) * 64.0f);
                     }
-                    if (func_80067428(fuel_sound) == 0)
+                    if (sound_in_use(fuel_sound) == 0)
                         play_sound(fuel_sound, 0.5f, 0x4268, 0x40, 0);
                 }
             }
@@ -152,7 +152,7 @@ void func_8006B470(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8
                 pit_model_a[slot][0x189] = 200;
                 ++pit_stage_index[slot];
                 play_sound(nozzle_sound, 0.5f, 0x2710, 0x40, 0);
-                func_800673A0(fuel_sound);
+                stop_sound(fuel_sound);
                 pit_turns[slot] = pit_pressure[slot] = pit_pressure_limit[slot] = 0;
             }
             break;
@@ -167,7 +167,7 @@ void func_8006B470(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8
                     else {
                         ++pit_stage_index[slot];
                         pit_sound = slot ? 0x29 : 0x2a;
-                        func_800670BC(pit_sound, 0.5f, 0x7fff, 0x40, 0, 0xc3500);
+                        play_sound_later(pit_sound, 0.5f, 0x7fff, 0x40, 0, 0xc3500);
                     }
                 }
             } else {
@@ -179,7 +179,7 @@ void func_8006B470(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, u8
             update_fitted_tyre(slot);
             break;
         case PIT_EXIT:
-            if (func_80067428(fuel_sound) != 0) func_800673A0(fuel_sound);
+            if (sound_in_use(fuel_sound) != 0) stop_sound(fuel_sound);
             if (pit_exit_animation[slot].frame >= 28) ++pit_stage_index[slot];
             break;
     }

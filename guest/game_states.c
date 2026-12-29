@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA game state machine, func_800028D0, runtime 0x80001CD0..
+/* Recovered USA game state machine, run_game_state, runtime 0x80001CD0..
  * 0x800024F8 (ROM 0x28D0..0x30F8). The main loop calls it once per game update
  * on the game thread. Odd states open a screen and run its first update; even
  * states run the next ones. Each update then steps the screen fade, ends the
@@ -26,102 +26,102 @@ enum {
     RUNNING = 1
 };
 
-void func_80008ECC(void);                                   /* stops the sound effects */
-void func_80009008(void);
-void func_80038520(void);
-void func_80038598(void);
-void func_80038794(void);
-void func_80038818(void);
-void func_80038BD8(void);
-void func_80038C88(void);
-void func_80038CD4(void);
-void func_80038D20(void);
-void func_80038D6C(void);
-void func_8004DCC0(void);
-void boot_pad_apply_calibration(void);
-void func_800030F8(void);
-void func_800674C0(u32 source, u32 bank, u32 bank_end);     /* loads a song */
-s32 func_80067658(s32 volume);                              /* starts it */
-void func_800676B4(void);                                   /* stops it */
-void func_80067720(s32 volume);
-void func_80006018(void);
+void stop_race_effects(void);                                   /* stops the sound effects */
+void stop_used_race_sounds(void);
+void set_up_logo_screen(void);
+void draw_logo_screen(void);
+void set_up_license_screen(void);
+void draw_license_screen(void);
+void set_up_main_menu(void);
+void set_up_race_results(void);
+void set_up_championship_statistics(void);
+void set_up_split_results(void);
+void draw_menu_screens(void);
+void set_up_pak_screens(void);
+void set_up_race(void);
+void run_race_frame(void);
+void load_song(u32 source, u32 bank, u32 bank_end);     /* loads a song */
+s32 start_music(s32 volume);                              /* starts it */
+void stop_music(void);                                   /* stops it */
+void set_music_volume(s32 volume);
+void submit_graphics_task(void);
 
-static void play_song(f64 scale) {
-    func_800674C0(music_rom(song), SONG_BANK, SONG_BANK_END);
+static void play_song_at_volume(f64 scale) {
+    load_song(music_rom(song), SONG_BANK, SONG_BANK_END);
     scratch = (s16)(s32)((f64)(f32)track_volume[song] * ((f64)(f32)music_volume * scale));
-    func_80067658(scratch);
-    if (scratch == 0) func_800676B4();
+    start_music(scratch);
+    if (scratch == 0) stop_music();
 }
 
 static __attribute__((noinline)) void step_state(void) {
-    if (game_state != RACE + RUNNING) func_80009008();
+    if (game_state != RACE + RUNNING) stop_used_race_sounds();
     switch (game_state) {
     case LOGO:
-        func_800676B4();
-        func_80038520();
+        stop_music();
+        set_up_logo_screen();
         game_state = LOGO + RUNNING;
         /* fallthrough */
     case LOGO + RUNNING:
-        func_80038598();
+        draw_logo_screen();
         break;
     case TITLE:
-        func_800676B4();
-        func_80038794();
+        stop_music();
+        set_up_license_screen();
         race_circuit = 0;
         game_state = TITLE + RUNNING;
         /* fallthrough */
     case TITLE + RUNNING:
-        func_80038818();
+        draw_license_screen();
         break;
     case MENU:
-        func_80038BD8();
+        set_up_main_menu();
         game_state = MENU + RUNNING;
         if (song != 0) {
             song = 0;
-            play_song(VOLUME_SCALE_5);
+            play_song_at_volume(VOLUME_SCALE_5);
         }
-        func_80038D6C();
+        draw_menu_screens();
         break;
     case RACE:
-        boot_pad_apply_calibration();
+        set_up_race();
         game_state = RACE + RUNNING;
         /* fallthrough */
     case RACE + RUNNING:
-        func_800030F8();
+        run_race_frame();
         break;
     case RACE_RESULT:
-        func_80038C88();
+        set_up_race_results();
         game_state = RACE_RESULT + RUNNING;
         song = 1;
-        play_song(VOLUME_SCALE_9);
-        func_80038D6C();
+        play_song_at_volume(VOLUME_SCALE_9);
+        draw_menu_screens();
         break;
     case SEASON_RESULT:
-        func_80038CD4();
+        set_up_championship_statistics();
         game_state = SEASON_RESULT + RUNNING;
         song = 1;
-        play_song(VOLUME_SCALE_11);
-        func_80038D6C();
+        play_song_at_volume(VOLUME_SCALE_11);
+        draw_menu_screens();
         break;
     case RACE_MENU:
-        func_800676B4();
-        func_8004DCC0();
+        stop_music();
+        set_up_pak_screens();
         game_state = RACE_MENU + RUNNING;
-        func_80038D6C();
+        draw_menu_screens();
         break;
     case ENDING:
-        func_80038D20();
+        set_up_split_results();
         game_state = ENDING + RUNNING;
         song = 1;
-        play_song(VOLUME_SCALE_15);
-        func_80038D6C();
+        play_song_at_volume(VOLUME_SCALE_15);
+        draw_menu_screens();
         break;
     case MENU + RUNNING:
     case RACE_RESULT + RUNNING:
     case SEASON_RESULT + RUNNING:
     case RACE_MENU + RUNNING:
     case ENDING + RUNNING:
-        func_80038D6C();
+        draw_menu_screens();
         break;
     }
 }
@@ -134,7 +134,7 @@ static void fade_music(void) {
     else
         work = (f32)((f64)(f32)track_volume[song] * ((f64)fade_level * FADE_SCALE) *
                      ((f64)(f32)music_volume * VOLUME_SCALE));
-    func_80067720((s32)work);
+    set_music_volume((s32)work);
 }
 
 static __attribute__((noinline)) void step_fade(void) {
@@ -159,7 +159,7 @@ static __attribute__((noinline)) void step_fade(void) {
         fade_level = (s16)(fade_level + fade_step);
         if (fade_level < 0) {
             fade_level = 0;
-            func_800676B4();
+            stop_music();
         } else {
             fade_music();
         }
@@ -183,8 +183,8 @@ static __attribute__((noinline)) void launch_race(void) {
     race_round = 0;
     chosen_circuit[0] = (s16)lambo_launch_option(LAUNCH_CIRCUIT);
     chosen_laps[0] = (s16)lambo_launch_option(LAUNCH_LAPS);
-    func_800676B4();
-    func_80008ECC();
+    stop_music();
+    stop_race_effects();
     const s32 model = lambo_launch_option(LAUNCH_MODEL);
     for (s32 player = 0; player < player_count; ++player) chosen_models[player] = (s16)model;
     game_state = RACE;
@@ -208,7 +208,7 @@ static s32 must_wait_for_menu_frames(void) {
  * not use. The steps stay out of line, and scripts/build_guest_patches.py turns the
  * frame pointer off, for that reason. */
 __attribute__((section(".recomp_patch")))
-void func_800028D0(void) {
+void run_game_state(void) {
     const s32 order = lambo_frame_begin();
     if (order == FRAME_SKIP) return;
     if (order == FRAME_LAUNCH) launch_race();
@@ -219,6 +219,6 @@ void func_800028D0(void) {
     lambo_car_card();
     draw_command(0xe9000000u, 0);
     draw_command(0xb8000000u, 0);
-    func_80006018();
+    submit_graphics_task();
     lambo_frame_end();
 }

@@ -2,9 +2,9 @@
 
 /* Recovered USA storage of the skid marks. guest/skid_marks.c grows and draws
  * them.
- *   func_80015044  runtime 0x80014444  empties every trail
- *   func_80015E90  runtime 0x80015290  takes a piece for the current trail
- *   func_800161AC  runtime 0x800155AC  starts that piece at the wheel
+ *   empty_skid_trails  runtime 0x80014444  empties every trail
+ *   take_skid_piece  runtime 0x80015290  takes a piece for the current trail
+ *   start_skid_piece  runtime 0x800155AC  starts that piece at the wheel
  * Evidence and contracts: docs/track-geometry-source.md. */
 
 #define NONE (-1)
@@ -27,7 +27,7 @@ static void make_black(SkidVertex *vertex) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80015044(void) {
+void empty_skid_trails(void) {
     for (counter = 0; counter < TRAILS; ++counter) {
         for (mark_index = 0; mark_index < MARKS; ++mark_index) {
             marks(counter)[mark_index].newer = (s16)(mark_index - 1);
@@ -45,7 +45,7 @@ void func_80015044(void) {
 
 /* Takes a free piece, or the oldest one, and makes it the newest. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80015E90(void) {
+void take_skid_piece(void) {
     Mark *const ring = marks(trail);
     mark = free_mark[trail];
     if (mark >= 0) {
@@ -70,7 +70,7 @@ void func_80015E90(void) {
 
 /* The start is 32 units wide; the end begins one unit further on. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_800161AC(void) {
+void start_skid_piece(void) {
     Mark *const piece = &marks(trail)[mark];
     piece->ground = wheel_triangle[trail];
     piece->toward_x = direction_x;

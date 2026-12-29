@@ -8,10 +8,10 @@
  *
  * Guest patch data is not in a save state. Nothing here may hold state: every
  * record below is rebuilt from the host and menu_state before each use. */
-extern void func_800454DC(const void *image, s32 x, s32 y, s32 unknown_3,
+extern void draw_picture_in_pieces(const void *image, s32 x, s32 y, s32 unknown_3,
                           s32 unknown_4, s32 width, s32 height, s32 unknown_7);
-extern void func_800486D8(void); /* panel frame and title */
-extern void func_80049024(s32 left, s32 top, s32 right, s32 bottom);
+extern void draw_menu_panel(void); /* panel frame and title */
+extern void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom);
 extern const u8 menu_options_logo[];
 
 /* ROM words this menu reuses. */
@@ -291,13 +291,13 @@ s32 native_options_frame(void) {
     /* A full page reaches the logo, so leave it out as the ROM's CAR and
      * CHAMPIONSHIP screens do for their tall panels. */
     if (count_rows(page) < PAGE_ROWS)
-        func_800454DC(menu_options_logo, 36, 20, 64, 16, 256, 48, 256);
+        draw_picture_in_pieces(menu_options_logo, 36, 20, 64, 16, 256, 48, 256);
     const char *title = menu_words[WORD_TITLES + screen];
     menu_words[WORD_TITLES + screen] = page->title;
-    func_800486D8();
+    draw_menu_panel();
     menu_words[WORD_TITLES + screen] = title;
-    func_80049024(6, 30, -6, -6);
-    func_80042270();
+    draw_plain_area(6, 30, -6, -6);
+    draw_menu_items();
     return 1;
 }
 #endif

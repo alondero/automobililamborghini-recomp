@@ -108,7 +108,7 @@ static void update_typing(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800427D4(void) {
+void handle_menu_input(void) {
     if ((menu_state.screen >= 13 && menu_state.screen < 18) ||
         (menu_state.screen >= 21 && menu_state.screen < 25))
         menu_state.port = selecting_player - 1;
@@ -155,7 +155,7 @@ void func_800427D4(void) {
     } else if (menu_state.screen != menu_state.next_screen && menu_state.transition == 0) {
         if (menu_state.next_screen >= 0) {
             sound(0x30, 0.5f, 0x4e20);
-            func_8003CD84();
+            set_up_menu_screen();
         } else if (fade_level == 0) game_state = -menu_state.next_screen;
     }
 }

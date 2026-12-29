@@ -1,7 +1,7 @@
 #include "display_list.h"
 
-/* Recovered USA menu background, func_8004384C, runtime 0x80042C4C..0x8004422C
- * (ROM 0x4384C..0x44E2C). The menu screen body func_80038D6C calls it first on
+/* Recovered USA menu background, draw_menu_background, runtime 0x80042C4C..0x8004422C
+ * (ROM 0x4384C..0x44E2C). The menu screen body draw_menu_screens calls it first on
  * most screens. It starts the frame's display list, fills the screen with a
  * drifting pattern, and draws a flag that waves on its pole.
  * Evidence and contracts: docs/race-helpers-source.md. */
@@ -19,14 +19,14 @@
 
 #define pattern_offset sky_heading              /* texels, 0 to 256 */
 
-void func_80075500(u32 matrix, u32 perspective, f32 fov, f32 aspect, f32 near, f32 far, f32 scale);
-void func_80076338(u32 matrix, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
+void make_perspective_matrix(u32 matrix, u32 perspective, f32 fov, f32 aspect, f32 near, f32 far, f32 scale);
+void make_view_matrix(u32 matrix, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
                    f32 up_x, f32 up_y, f32 up_z);
 /* The view matrix, and the light directions for a reflection. */
-void func_800767F0(u32 matrix, u32 directions, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y,
+void make_lit_view_matrix(u32 matrix, u32 directions, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y,
                    f32 at_z, f32 up_x, f32 up_y, f32 up_z);
 /* A flag of `columns` by `rows` pieces. */
-void func_80045BDC(u32 texture, u32 palette, s32 columns, s32 rows, s32 piece_width, s32 piece_height,
+void draw_waving_cloth(u32 texture, u32 palette, s32 columns, s32 rows, s32 piece_width, s32 piece_height,
                    s32 width, s32 height, s32 step_x, s32 step_y, s32 kind);
 
 static void set_segment(u32 segment, u32 address) {
@@ -37,8 +37,8 @@ static void begin_frame(void) {
     task_matrices = task_slot + 104;
     display_list_cursor = task_matrices + 448;
     matrix_index = (s16)(task_index << 9);
-    func_80075500(task_matrices, (u32)&perspective_scale, 40.0f, 1.33333337f, 1.0f, 1000.0f, 20.0f);
-    func_80076338(view_matrix, camera_x[1], camera_y[1], camera_z[1], 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+    make_perspective_matrix(task_matrices, (u32)&perspective_scale, 40.0f, 1.33333337f, 1.0f, 1000.0f, 20.0f);
+    make_view_matrix(view_matrix, camera_x[1], camera_y[1], camera_z[1], 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     set_segment(0, 0);
     set_segment(1, rsp_address(asset_segment));
     set_segment(2, rsp_address(task_picture));
@@ -96,7 +96,7 @@ static void draw_pattern(void) {
 }
 
 static void set_shine(void) {
-    func_800767F0(matrix_at(matrix_index), shine_directions, camera_x[1], camera_y[1], camera_z[1],
+    make_lit_view_matrix(matrix_at(matrix_index), shine_directions, camera_x[1], camera_y[1], camera_z[1],
                   SHINE_X, SHINE_Y, 0.0f, 0.0f, 1.0f, 0.0f);
     draw_command(0x03840010u, shine_directions);
     draw_command(0x03820010u, shine_directions + 16);
@@ -114,19 +114,19 @@ static void set_shine(void) {
 }
 
 static void place(f32 x, f32 y) {
-    func_80075278(matrix_at(matrix_index), x, y, 0.0f);
+    make_move_matrix(matrix_at(matrix_index), x, y, 0.0f);
     add_matrix(PUSH_LOAD_MATRIX);
     draw_command(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
-    func_80076024(matrix_at(matrix_index), 15.0f, 0.0f, 1.0f, 0.0f);
+    make_turn_matrix(matrix_at(matrix_index), 15.0f, 0.0f, 1.0f, 0.0f);
     add_matrix(MULTIPLY_MATRIX);
-    func_80076024(matrix_at(matrix_index), -3.0f, 0.0f, 0.0f, 1.0f);
+    make_turn_matrix(matrix_at(matrix_index), -3.0f, 0.0f, 0.0f, 1.0f);
     add_matrix(MULTIPLY_MATRIX);
-    func_80076024(matrix_at(matrix_index), -10.0f, 1.0f, 0.0f, 0.0f);
+    make_turn_matrix(matrix_at(matrix_index), -10.0f, 1.0f, 0.0f, 0.0f);
     add_matrix(MULTIPLY_MATRIX);
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8004384C(void) {
+void draw_menu_background(void) {
     begin_frame();
     set_fog_and_lights();
     draw_pattern();
@@ -135,5 +135,5 @@ void func_8004384C(void) {
     draw_command(0x06000000u, 0x801f5540u);
     place(0.0f, 0.04f);
     cloth_waves = 1;
-    func_80045BDC(0x801f1bc8u, 0x801f4c30u, 13, 9, 32, 32, 192, 129, 16, 16, 0);
+    draw_waving_cloth(0x801f1bc8u, 0x801f4c30u, 13, 9, 32, 32, 192, 129, 16, 16, 0);
 }

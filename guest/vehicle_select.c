@@ -22,7 +22,7 @@ static int selectable(s16 model) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8003F40C(void) {
+void previous_car_button(void) {
     s16* cursor = &chosen_models[viewport - 1];
     do {
         *cursor = (s16)(*cursor - 1);
@@ -31,7 +31,7 @@ void func_8003F40C(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8003F56C(void) {
+void next_car_button(void) {
     s16* cursor = &chosen_models[viewport - 1];
     do {
         *cursor = (s16)(*cursor + 1);

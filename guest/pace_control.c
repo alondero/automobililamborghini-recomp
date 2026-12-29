@@ -157,7 +157,7 @@ static void apply_pace(Racer *racer) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80009158(void) {
+void update_pace_control(void) {
     if (race_phase != PHASE_RACING || pause_menu != 0) return;
     for (counter = 1; counter <= field_size; ++counter)
         racers[counter].progress = racers[counter].lap_percent + (f32)(racers[counter].checkpoint_lap * 100);

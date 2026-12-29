@@ -45,11 +45,11 @@ static void brake_with_pedal(u32 sample) {
     Vehicle* vehicle = &vehicles[now_vehicle];
     f32 target = sample & INPUT_ANALOG ? ((f32)(sample & 0xffffu) / 65535.0f) * 16.0f : 0.0f;
     if (!(target > 0.0f)) {
-        func_8002A070();
+        show_released_brake_part();
         return;
     }
     f32 demand = vehicle->brake_latch & 0x7fff ? vehicle->brake_demand + 1.0f : 1.0f;
-    func_80029DCC();
+    show_pressed_brake_part();
     vehicle->brake_demand = demand < target ? demand : target;
 }
 
@@ -101,7 +101,7 @@ static void steering_direct(void) {
 /* Recovered USA linked-object update. Calls retain their original ordering.
  * Arithmetic casts preserve the original halfword stores and float rounding. */
 __attribute__((section(".recomp_patch")))
-void func_80019D20(s16 first_vehicle) {
+void update_vehicles(s16 first_vehicle) {
     /* Original stack+0x3e sentinel: initialized to -1, never assigned again
      * and never exposed to a callee. Retained with the authored loop branch. */
     s16 next_vehicle_override;
@@ -198,11 +198,11 @@ void func_80019D20(s16 first_vehicle) {
                 update_scratch_index = now_channel - 1;
                 selected_pad = &controller_pads[update_scratch_index];
                 if (race_mode == 4) {
-                    func_80028250();
+                    update_waypoint_progress();
                     if (race_phase >= 3) {
-                        func_8002D37C();
+                        drive_computer_car();
                     }
-                    func_8002622C();
+                    update_engine();
                 } else if (racers[now_channel].status == 1) {
                     if (camera_heading[now_channel] != 0xB4) {
                         camera_heading[now_channel] += 4;
@@ -225,9 +225,9 @@ void func_80019D20(s16 first_vehicle) {
                         notice[now_channel] = 6;
                     }
                     notice_ticks[now_channel] = 0x258;
-                    func_8002D37C();
-                    func_80028250();
-                    func_8002622C();
+                    drive_computer_car();
+                    update_waypoint_progress();
+                    update_engine();
                 } else if (racers[now_channel].pit_view == 0) {
                     if (control_scheme(now_channel - 1) == 2) {
                         if ((pressed_buttons(update_scratch_index) & 4) && (camera_view[now_channel] < 3)) {
@@ -403,7 +403,7 @@ void func_80019D20(s16 first_vehicle) {
                     u32 brake_sample = lambo_vehicle_input(now_channel - 1, 1);
                     if (control_scheme(now_channel - 1) == 2) {
                         if (selected_pad->stick_y < -7) {
-                            func_80029DCC();
+                            show_pressed_brake_part();
                             signed_value_27 = -7 - selected_pad->stick_y;
                             scratch = signed_value_27;
                             if (signed_value_27 >= 0x41) {
@@ -412,7 +412,7 @@ void func_80019D20(s16 first_vehicle) {
                             work = (f32) ((f64) (f32) scratch * 0.015625);
                             vehicles[now_vehicle].brake_demand = (f32) (s16) (s32) ((f64) work * 16.0);
                         } else if (racers[now_channel].status == 2) {
-                            func_80029DCC();
+                            show_pressed_brake_part();
                             vehicles[now_vehicle].brake_demand = 16.0f;
                         } else {
                             brake_with_pedal(brake_sample);
@@ -421,7 +421,7 @@ void func_80019D20(s16 first_vehicle) {
                         if (!(vehicles[now_vehicle].brake_latch & 0x7FFF)) {
                             vehicles[now_vehicle].brake_demand = 1.0f;
                         }
-                        func_80029DCC();
+                        show_pressed_brake_part();
                         vehicle_record_12 = &vehicles[now_vehicle];
                         vehicle_record_12->brake_demand = (f32) ((f64) vehicle_record_12->brake_demand + 1.0);
                         if ((f64) vehicles[now_vehicle].brake_demand > 16.0) {
@@ -604,12 +604,12 @@ void func_80019D20(s16 first_vehicle) {
                     }
                     steering_direct();
                     vehicles[now_vehicle].steering_demand = steering_work;
-                    func_80028250();
-                    func_8002622C();
+                    update_waypoint_progress();
+                    update_engine();
                     /* Read-only feedback after the human physics update. */
                     lambo_vehicle_observe(3, 0, 0);
                 } else {
-                    func_80028250();
+                    update_waypoint_progress();
                     if (pause_menu == 0) {
                         if (race_reversed == 0) {
                             camera_heading[now_channel] = 0x3C;
@@ -654,7 +654,7 @@ void func_80019D20(s16 first_vehicle) {
                             }
                         } else if (reach < 1000.0f) {
                             if (vehicles[now_vehicle].speed >= 0xB) {
-                                func_80029DCC();
+                                show_pressed_brake_part();
                                 vehicles[now_vehicle].brake_demand = 15.0f;
                             } else {
                                 vehicles[now_vehicle].throttle_demand += 0xA;
@@ -663,15 +663,15 @@ void func_80019D20(s16 first_vehicle) {
                                 }
                             }
                         }
-                        func_8002622C();
+                        update_engine();
                         break;
                     case 2:
-                        func_8002A070();
+                        show_released_brake_part();
                         vehicles[now_vehicle].field_24 = 1.0f;
                         vehicle_record_20 = &vehicles[now_vehicle];
                         vehicles[now_vehicle].field_28 = 0.0f;
                         vehicle_record_20->field_20 = vehicle_record_20->field_28;
-                        func_80037BC0(now_vehicle);
+                        pose_car_on_ground(now_vehicle);
                         if (race_reversed == 0) {
                             third_index = now_channel;
                         } else {
@@ -715,7 +715,7 @@ void func_80019D20(s16 first_vehicle) {
                         }
                         update_scratch_index = vehicles[vehicles[now_vehicle].linked_object].linked_object;
                         block_index = vehicles[update_scratch_index].field_0c;
-                        func_80014D50(now_vehicle, block_index);
+                        fit_shadow_to_ground(now_vehicle, block_index);
                         if (D_8020FBDB[now_channel] != 0) {
                             racers[now_channel].pit_view += 1;
                         }
@@ -728,7 +728,7 @@ void func_80019D20(s16 first_vehicle) {
                         racer_record_10->slide_surface[2] = signed_value_8;
                         racers[now_channel].slide_surface[1] = signed_value_8;
                         racers[now_channel].slide_surface[0] = signed_value_8;
-                        func_80025834(now_vehicle);
+                        update_player_tire_sounds(now_vehicle);
                         break;
                     case 3:
                         if (race_reversed == 0) {
@@ -761,8 +761,8 @@ void func_80019D20(s16 first_vehicle) {
                         }
                         vehicles[now_vehicle].gear = 1;
                         vehicles[now_vehicle].throttle_demand = 0x64;
-                        func_8002D37C();
-                        func_8002622C();
+                        drive_computer_car();
+                        update_engine();
                         break;
                     }
                 }
@@ -796,14 +796,14 @@ find_ai_visible_segment:
                         }
                     }
                 }
-                func_80028250();
+                update_waypoint_progress();
                 if (racers[now_channel].pit_view == 0) {
                     if (race_phase >= 3) {
-                        func_8002D37C();
+                        drive_computer_car();
                     }
-                    func_8002622C();
+                    update_engine();
                 } else {
-                    func_80028250();
+                    update_waypoint_progress();
                     third_index = 0;
 find_service_slot:
                     if (pit_box_channel[third_index] != now_channel) {
@@ -850,31 +850,31 @@ find_service_slot:
                             racers[now_channel].pit_view += 1;
                         } else if (reach < 1000.0f) {
                             if (vehicles[now_vehicle].speed >= 0xB) {
-                                func_80029DCC();
+                                show_pressed_brake_part();
                                 vehicles[now_vehicle].brake_demand = 15.0f;
                             } else {
-                                func_8002A070();
+                                show_released_brake_part();
                                 vehicles[now_vehicle].throttle_demand += 0xA;
                                 if (vehicles[now_vehicle].throttle_demand >= 0x65) {
                                     vehicles[now_vehicle].throttle_demand = 0x64;
                                 }
                             }
                         } else {
-                            func_8002A070();
+                            show_released_brake_part();
                             vehicles[now_vehicle].throttle_demand += 0xA;
                             if (vehicles[now_vehicle].throttle_demand >= 0x65) {
                                 vehicles[now_vehicle].throttle_demand = 0x64;
                             }
                         }
-                        func_8002622C();
+                        update_engine();
                         break;
                     case 2:
-                        func_8002A070();
+                        show_released_brake_part();
                         vehicles[now_vehicle].field_24 = 1.0f;
                         vehicle_record_2 = &vehicles[now_vehicle];
                         vehicles[now_vehicle].field_28 = 0.0f;
                         vehicle_record_2->field_20 = vehicle_record_2->field_28;
-                        func_80037BC0(now_vehicle);
+                        pose_car_on_ground(now_vehicle);
                         vehicles[now_vehicle].position_x = pit_place(race_circuit, third_index)->x;
                         vehicles[now_vehicle].position_z = pit_place(race_circuit, third_index)->z;
                         vehicle_record_3 = &vehicles[now_vehicle];
@@ -924,8 +924,8 @@ find_service_slot:
                         }
                         vehicles[now_vehicle].gear = 1;
                         vehicles[now_vehicle].throttle_demand = 0x64;
-                        func_8002D37C();
-                        func_8002622C();
+                        drive_computer_car();
+                        update_engine();
                         break;
                     }
                 }

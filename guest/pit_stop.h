@@ -37,9 +37,9 @@ extern u8 pit_model_a[2][0x3a8], pit_model_b[2][0x348];
 extern float pit_front_tyre_values[][2], pit_rear_tyre_values[][2];
 
 /* Existing game functions, named by the current recomp's symbol table. */
-void func_800670BC(s32 sound, float volume, s32 pitch, s32 pan, s32 unused, s32 duration);
-void func_800673A0(s32 sound);
-s32 func_80067428(s32 sound);
-void func_8006B320(u8 slot);
+void play_sound_later(s32 sound, float volume, s32 pitch, s32 pan, s32 unused, s32 duration);
+void stop_sound(s32 sound);
+s32 sound_in_use(s32 sound);
+void play_pit_mistake_sound(u8 slot);
 
 #endif

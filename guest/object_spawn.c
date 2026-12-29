@@ -75,7 +75,7 @@ static s32 add_parts(const ModelPart *model) {
         if (free_parts == 0) {
             if (entry == 0) vehicles[spawned].first_part = 0xffff;
             else parts[last_part].next_part = NONE;
-            func_80011ADC(spawned);
+            remove_object(spawned);
             return NONE;
         }
         link_part(spawned);
@@ -91,7 +91,7 @@ static s32 add_parts(const ModelPart *model) {
 }
 
 __attribute__((section(".recomp_patch")))
-s32 func_80011F70(u32 model, s32 flags_argument, s32 channel, s32 category, u32 texture, s32 parent,
+s32 spawn_object(u32 model, s32 flags_argument, s32 channel, s32 category, u32 texture, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z) {
     const s16 flags = (s16)flags_argument;
     if (free_objects == 0) return NONE;

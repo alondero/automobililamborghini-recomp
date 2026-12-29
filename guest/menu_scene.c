@@ -12,23 +12,23 @@ typedef struct {
 static const MenuData menu_strings = {0x000d8fc0u, 0x00149610u, 0x80179860u};
 static const MenuData menu_models = {0x00149610u, 0x00159180u, 0x801e9eb0u};
 
-void func_80038498(void);
-void func_80008E08(u32 rom, u32 target, u32 size);
-void func_80011710(void);
+void set_menu_picture_format(void);
+void load_from_rom(u32 rom, u32 target, u32 size);
+void reset_scene_pools(void);
 
 static void load(const MenuData *data) {
-    func_80008E08(data->rom_start, data->target, data->rom_end - data->rom_start);
+    load_from_rom(data->rom_start, data->target, data->rom_end - data->rom_start);
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800389A4(void) {
-    func_80038498();
+void set_up_menu_scene(void) {
+    set_menu_picture_format();
     load(&menu_strings);
     load(&menu_models);
     menu_port = -1;
     race_phase = -1;
     task_view = 0;
-    func_80011710();
+    reset_scene_pools();
     fade_level = 0;
     fade_step = 16;
     fade_delay = 15;

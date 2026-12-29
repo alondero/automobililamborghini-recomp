@@ -61,16 +61,16 @@ extern volatile s16 menu_back_enabled[];
 #define selecting_player viewport      /* 1 to 4 */
 extern volatile s16 menu_velocity_x, menu_velocity_y;
 extern volatile u8 menu_names[];
-extern void func_8003CD84(void);
-void func_800427D4(void);
+extern void set_up_menu_screen(void);
+void handle_menu_input(void);
 
 /* Item renderer, guest/menu_items.c. */
 typedef struct { u32 w0, w1; } MenuGfx;
 extern MenuItem *volatile menu_screen_items[];
 extern const char *volatile menu_words[];
-extern void func_8004A25C(s32 label, s32 width, s32 x, s32 y, s32 availability);
-extern void func_8004AC90(s32 choice0, s32 choice1, s32 choice2, s32 x, s32 y, s32 value);
-extern void func_8004AFD8(s32 direction, s32 x, s32 y, s32 availability);
-extern void func_8004A9B8(void);
-void func_80042270(void);
+extern void draw_menu_button(s32 label, s32 width, s32 x, s32 y, s32 availability);
+extern void draw_menu_value(s32 choice0, s32 choice1, s32 choice2, s32 x, s32 y, s32 value);
+extern void draw_menu_arrow(s32 direction, s32 x, s32 y, s32 availability);
+extern void draw_name_cursor(void);
+void draw_menu_items(void);
 #endif

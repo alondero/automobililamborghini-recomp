@@ -102,7 +102,7 @@ static void draw_set(const Line *line, s32 first, s32 last, s32 first_picture) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8004C070(u32 string, s32 x, s32 y, f32 scale, s32 opacity) {
+void draw_large_text(u32 string, s32 x, s32 y, f32 scale, s32 opacity) {
     Line line = {.text = (const u8 *)string, .opacity = (s16)opacity};
     if (line.text[0] == 0) return;
     pipe_sync();

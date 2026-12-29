@@ -54,29 +54,29 @@
 #define D_80344800 0x80344800u
 
 /* Ordered game services called by the recovered body. */
-void func_80008E90(void);
-void func_80008ECC(void);
-void func_80009158(void);
-void func_8000A6C0(s32 root);
-void func_8000F068(s32 view);
-void func_800102D8(void);
-void func_800152BC(void);
-void func_800165FC(void);
-void func_80019D20(s32 first_vehicle);
-void func_800256C0(void);
-void func_8002807C(void);
-void func_80031960(void);
-void func_80032450(void);
-void func_80036854(void);
-void func_80050860(void);
-void func_800657CC(void);
-void func_800671F8(s32 sound, s32 fields, f32 volume, s32 pitch, s32 pan);
-void func_80067328(s32 sound, s32 value);
-void func_800673A0(s32 sound);
-s32 func_80067428(s32 sound);
-void func_800676B4(void);
-void func_8006A8B4(s32 port, s32 intensity);
-void func_80071148(f32 x, f32 y, f32 z, f32 turn_sine, f32 turn_cosine, s32 view);
-void func_80075500(u32 matrix, u32 perspective, f32 fov, f32 aspect, f32 near, f32 far, f32 scale);
+void stop_effects_and_leave_race(void);
+void stop_race_effects(void);
+void update_pace_control(void);
+void draw_scene(s32 root);
+void draw_smoke(s32 view);
+void draw_sky(void);
+void update_skid_marks(void);
+void draw_skid_marks(void);
+void update_vehicles(s32 first_vehicle);
+void reset_player_tire_sounds(void);
+void update_car_shadows(void);
+void update_puff_lists(void);
+void update_race_camera(void);
+void draw_lens_flare(void);
+void draw_race_hud(void);
+void resolve_car_contacts(void);
+void change_sound(s32 sound, s32 fields, f32 volume, s32 pitch, s32 pan);
+void set_sound_echo(s32 sound, s32 value);
+void stop_sound(s32 sound);
+s32 sound_in_use(s32 sound);
+void stop_music(void);
+void request_rumble(s32 port, s32 intensity);
+void place_pit_scene(f32 x, f32 y, f32 z, f32 turn_sine, f32 turn_cosine, s32 view);
+void make_perspective_matrix(u32 matrix, u32 perspective, f32 fov, f32 aspect, f32 near, f32 far, f32 scale);
 
 #endif

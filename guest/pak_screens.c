@@ -3,7 +3,7 @@
 
 /* Recovered USA Controller Pak screens, runtime 0x8004D0C0..0x8004D1E8 and
  * 0x8004D1E8..0x8004E098 (ROM 0x4DCC0..0x4EC98). They list the notes of a
- * pak and show its questions and errors; func_80042270 draws the buttons.
+ * pak and show its questions and errors; draw_menu_items draws the buttons.
  * Evidence and contracts: docs/menu-code-source.md. */
 
 /* The messages of this menu, in the order of their table. */
@@ -46,17 +46,17 @@ _Static_assert(sizeof(PakNote) == 0x38, "PakNote stride");
 #define SCREEN_PAK_MESSAGE 31
 #define MIDDLE 160
 
-s32 func_800486D8(void);                                        /* panel frame and title */
-void func_80049024(s32 left, s32 top, s32 right, s32 bottom);   /* plain area */
-void func_80049894(s32 left, s32 top, s32 right, s32 bottom);   /* sunken area */
-void func_80038498(void);
-void func_80008E08(u32 rom, u32 target, u32 size);
+s32 draw_menu_panel(void);                                        /* panel frame and title */
+void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom);   /* plain area */
+void draw_sunken_area(s32 left, s32 top, s32 right, s32 bottom);   /* sunken area */
+void set_menu_picture_format(void);
+void load_from_rom(u32 rom, u32 target, u32 size);
 
 /* Loads the menu data without the scene and opens the first pak screen. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004DCC0(void) {
-    func_80038498();
-    func_80008E08(0x00149610u, 0x801e9eb0u, 0xfb70u);
+void set_up_pak_screens(void) {
+    set_menu_picture_format();
+    load_from_rom(0x00149610u, 0x801e9eb0u, 0xfb70u);
     fade_level = 0;
     fade_step = 16;
     fade_delay = 15;
@@ -70,7 +70,7 @@ void func_8004DCC0(void) {
     menu_state.history_depth = 0;
     menu_state.screen = 0;
     menu_state.next_screen = pak_message == 0 ? SCREEN_PAK_NOTES : SCREEN_PAK_START;
-    func_8003CD84();
+    set_up_menu_screen();
 }
 
 static void write_centered(s32 text, s32 y) { draw_small_text(text, MIDDLE, y, 1); }
@@ -214,17 +214,17 @@ static void draw_question(void) {
 
 /* One frame of the pak screens. The text waits until the panel is in place. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004DDE8(void) {
-    func_800486D8();
+void draw_pak_screens(void) {
+    draw_menu_panel();
     const s32 screen = menu_state.screen;
     if (screen == SCREEN_PAK_QUESTION || screen == SCREEN_PAK_MESSAGE) {
-        func_80049894(8, 30, -8, -40);
-        func_80049024(8, 106, -8, -5);
+        draw_sunken_area(8, 30, -8, -40);
+        draw_plain_area(8, 106, -8, -5);
     } else {
-        func_80049894(8, 30, -8, -48);
-        func_80049024(8, 164, -8, -6);
+        draw_sunken_area(8, 30, -8, -48);
+        draw_plain_area(8, 164, -8, -6);
     }
-    func_80042270();
+    draw_menu_items();
     if (menu_state.transition < 201 || menu_state.screen != menu_state.next_screen) return;
     if (save_prompt != 0 || pak_message != 0) draw_question();
     else if (pak_port < 0 || pak_state != 0) draw_no_pak();

@@ -1,6 +1,6 @@
 #include "race_world.h"
 
-/* Recovered USA asset unpacker, func_80068390, runtime 0x80067790..0x80068B10
+/* Recovered USA asset unpacker, unpack_asset, runtime 0x80067790..0x80068B10
  * (ROM 0x68390..0x69710). It unpacks a track or its pictures from ROM to RAM.
  * The format is the one of the DOS packer DIET: a 17-byte header, then flag
  * bits in little-endian halfwords between the literal and offset bytes.
@@ -11,7 +11,7 @@
 #define HEADER_BYTES 17
 #define LAST_BIT 0x80000000u                /* marks the end of the 16 flag bits */
 
-void func_80008E08(u32 rom, u32 target, u32 size);
+void load_from_rom(u32 rom, u32 target, u32 size);
 
 typedef struct {
     u32 rom;                /* of the next page */
@@ -22,7 +22,7 @@ typedef struct {
 } Stream;
 
 static void load_page(Stream *stream) {
-    func_80008E08(stream->rom, (u32)page, PAGE_BYTES);
+    load_from_rom(stream->rom, (u32)page, PAGE_BYTES);
     stream->rom += PAGE_BYTES;
     stream->at = 0;
 }
@@ -99,7 +99,7 @@ static s32 copy_match(Stream *stream) {
 
 /* Returns the number of bytes written. */
 __attribute__((section(".recomp_patch")))
-s32 func_80068390(u32 rom, u32 target, s32 limit) {
+s32 unpack_asset(u32 rom, u32 target, s32 limit) {
     Stream stream = {.rom = rom, .target = (u8 *)target, .limit = limit};
     load_page(&stream);
     if (page[4] == 0x9d && page[5] == 0x89 && page[6] == 'd' && page[7] == 'l') stream.at = HEADER_BYTES;

@@ -2,8 +2,8 @@
 #include "track_effects.h"
 
 /* Recovered USA skid marks. Game thread.
- *   func_800152BC  runtime 0x800146BC  grows the marks, once an update
- *   func_800165FC  runtime 0x800159FC  draws them, once a view
+ *   update_skid_marks  runtime 0x800146BC  grows the marks, once an update
+ *   draw_skid_marks  runtime 0x800159FC  draws them, once a view
  * Every wheel of the four players has a ring of flat pieces on the ground. The
  * vehicle step asks for a mark; the first pass stretches the newest piece to the
  * wheel and starts another where the mark becomes long or bends.
@@ -33,8 +33,8 @@ enum { TRAIL_IDLE, TRAIL_START, TRAIL_DRAW, TRAIL_FINISH, TRAIL_STATE_MASK = 3 }
 #define SHORTEST 75.0f                          /* a shorter piece may bend */
 #define BEND F64_AT(0x8008d928u)                /* 0.866, the cosine of 30 degrees */
 
-void func_80015E90(void);                       /* takes the next piece of the ring */
-void func_800161AC(void);                       /* starts it at the wheel */
+void take_skid_piece(void);                       /* takes the next piece of the ring */
+void start_skid_piece(void);                       /* starts it at the wheel */
 
 /* Halfway between where the car moves and where it faces, or where it faces
  * backwards; the facing alone at a crawl. */
@@ -78,8 +78,8 @@ static void stretch_mark(void) {
 }
 
 static void next_mark(void) {
-    func_80015E90();
-    func_800161AC();
+    take_skid_piece();
+    start_skid_piece();
 }
 
 static void draw_trail(void) {
@@ -108,7 +108,7 @@ static void draw_trail(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800152BC(void) {
+void update_skid_marks(void) {
     for (trail = 0; trail < TRAILS; ++trail) {
         car = vehicle_of_channel[(trail >> 2) + 1];
         find_direction();
@@ -138,7 +138,7 @@ static void add_vertex(f32 x, f32 y, f32 z) {
 
 /* The vertices are relative to the piece's first corner. */
 static void draw_piece(const Mark *piece, u8 opacity) {
-    func_80075278(matrix_at(matrix_index), (f32)((f64)near_x * SCALE_X), 0.0f, (f32)((f64)near_z * SCALE_Z));
+    make_move_matrix(matrix_at(matrix_index), (f32)((f64)near_x * SCALE_X), 0.0f, (f32)((f64)near_z * SCALE_Z));
     draw_command(PUSH_LOAD_MATRIX, matrix_physical(matrix_index));
     ++matrix_index;
     draw_command(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
@@ -174,7 +174,7 @@ static s32 draw_marks(f32 eye_x, f32 eye_z) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800165FC(void) {
+void draw_skid_marks(void) {
     lambo_emitter_begin(EMITTER);
     /* The cone of view starts behind the camera's subject. */
     const f32 back = (f32)(camera_distance[viewport] + 1000);

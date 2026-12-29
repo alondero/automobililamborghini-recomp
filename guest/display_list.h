@@ -48,7 +48,7 @@ static inline void load_palette(u32 palette, u32 address) {
     pipe_sync();
 }
 
-void func_80075278(u32 matrix, f32 x, f32 y, f32 z);                    /* translation */
-void func_80076024(u32 matrix, f32 degrees, f32 x, f32 y, f32 z);       /* rotation */
+void make_move_matrix(u32 matrix, f32 x, f32 y, f32 z);                    /* translation */
+void make_turn_matrix(u32 matrix, f32 degrees, f32 x, f32 y, f32 z);       /* rotation */
 
 #endif

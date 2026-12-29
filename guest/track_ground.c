@@ -2,10 +2,10 @@
 
 /* Recovered USA queries of the collision surface. Game thread. A position is
  * followed from triangle to triangle across the edge it lies outside.
- *   func_80010ED4  runtime 0x800102D4  brightness of the ground under a car
- *   func_80014100  runtime 0x80013500  triangle under a point
- *   func_80014390  runtime 0x80013790  ground height under local_x, local_z
- *   func_8005A7B0  runtime 0x80059BB0  first wall towards local_x, local_z
+ *   ground_brightness  runtime 0x800102D4  brightness of the ground under a car
+ *   track_sector  runtime 0x80013500  triangle under a point
+ *   find_ground_height  runtime 0x80013790  ground height under local_x, local_z
+ *   find_wall  runtime 0x80059BB0  first wall towards local_x, local_z
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 #define triangle ((const Sector *)triangle_address)
@@ -51,22 +51,22 @@ static void enter_triangle(f32 x, f32 z) {
 
 /* The original passes the second edge's vertices in reverse. */
 static s32 crossed_edge(void) {
-    if (func_80014AC0(triangle->vertex[0], triangle->vertex[1], triangle->vertex[2])) return 0;
-    if (func_80014AC0(triangle->vertex[2], triangle->vertex[1], triangle->vertex[0])) return 1;
-    if (func_80014AC0(triangle->vertex[2], triangle->vertex[0], triangle->vertex[1])) return 2;
+    if (inside_triangle_edge(triangle->vertex[0], triangle->vertex[1], triangle->vertex[2])) return 0;
+    if (inside_triangle_edge(triangle->vertex[2], triangle->vertex[1], triangle->vertex[0])) return 1;
+    if (inside_triangle_edge(triangle->vertex[2], triangle->vertex[0], triangle->vertex[1])) return 2;
     return INSIDE;
 }
 
 /* This copy passes them in order. */
 static s32 crossed_wall_edge(void) {
-    if (func_80014AC0(triangle->vertex[0], triangle->vertex[1], triangle->vertex[2])) return 0;
-    if (func_80014AC0(triangle->vertex[1], triangle->vertex[2], triangle->vertex[0])) return 1;
-    if (func_80014AC0(triangle->vertex[2], triangle->vertex[0], triangle->vertex[1])) return 2;
+    if (inside_triangle_edge(triangle->vertex[0], triangle->vertex[1], triangle->vertex[2])) return 0;
+    if (inside_triangle_edge(triangle->vertex[1], triangle->vertex[2], triangle->vertex[0])) return 1;
+    if (inside_triangle_edge(triangle->vertex[2], triangle->vertex[0], triangle->vertex[1])) return 2;
     return INSIDE;
 }
 
 __attribute__((section(".recomp_patch")))
-s32 func_80014100(s32 vehicle, s32 sector, f32 x, f32 z) {
+s32 track_sector(s32 vehicle, s32 sector, f32 x, f32 z) {
     (void)vehicle;
     now_sector = (s16)sector;
     s16 previous = (s16)sector;
@@ -90,7 +90,7 @@ static f32 vertex_shade(s16 index) {
 /* Blends the vertex brightness along the line from the first vertex through
  * the car to the opposite edge. */
 __attribute__((section(".recomp_patch")))
-f32 func_80010ED4(s32 channel_argument) {
+f32 ground_brightness(s32 channel_argument) {
     const s16 channel = (s16)channel_argument;
     use_track_segments();
     now_sector = racers[channel].sector;
@@ -137,7 +137,7 @@ f32 func_80010ED4(s32 channel_argument) {
 /* Leaves the triangle in 0x800CE684 and its number in 0x800986A4; the callers
  * read the surface from them. */
 __attribute__((section(".recomp_patch")))
-void func_80014390(void) {
+void find_ground_height(void) {
     query_x = local_x;
     query_z = local_z;
     s16 previous = racers[now_channel].sector;
@@ -185,7 +185,7 @@ void func_80014390(void) {
 /* Returns 1 with a point on the wall in wall_x, wall_z and the wall's unit
  * direction in along_x, along_z, or 0 when the walk ends on the track. */
 __attribute__((section(".recomp_patch")))
-s32 func_8005A7B0(s32 sector) {
+s32 find_wall(s32 sector) {
     use_track_segments();
     now_sector = (s16)sector;
     s16 previous = (s16)sector;

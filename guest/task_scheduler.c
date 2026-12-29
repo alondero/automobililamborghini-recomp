@@ -72,7 +72,7 @@ enum { NO_WAIT = 0, WAIT = 1 };
 #define INTERRUPTS_OFF 1
 #define VIDEO_THREAD_PRIORITY 254
 #define SCHEDULER_THREAD_ID 4
-#define SCHEDULER_ENTRY 0x80073c84u             /* func_80074884 in the ROM */
+#define SCHEDULER_ENTRY 0x80073c84u             /* scheduler_thread in the ROM */
 #define VIDEO_MODE(mode) (0x8008c360u + (u32)(mode) * 0x50u)
 
 /* Set when the scheduler hands a list to the RDP. No reader was found. */
@@ -93,14 +93,14 @@ void osSpTaskLoad_recomp(u32 *rsp_header);
 void osSpTaskStartGo_recomp(u32 *rsp_header);
 void osSpTaskYield_recomp(void);
 u32 osSpTaskYielded_recomp(u32 *rsp_header);
-void func_80073DD0(s32 black);
-void func_80075C60(u32 video_mode);
-void func_8007ED10(s32 priority);               /* starts the video thread */
-u32 func_8007F200(void);                        /* the frame on the screen */
-u32 func_8007F240(void);                        /* the frame for the next retrace */
-void func_8007F280(u32 framebuffer);
-void func_8007F2D0(void);                       /* writes back the whole data cache */
-s32 func_8007F5F0(u32 list, u64 size);          /* starts the RDP */
+void blank_picture(s32 black);
+void set_video_mode(u32 video_mode);
+void start_video_thread(s32 priority);               /* starts the video thread */
+u32 shown_frame_buffer(void);                        /* the frame on the screen */
+u32 next_frame_buffer(void);                        /* the frame for the next retrace */
+void set_next_frame_buffer(u32 framebuffer);
+void empty_data_cache(void);                       /* writes back the whole data cache */
+s32 start_rdp_list(u32 list, u64 size);          /* starts the RDP */
 
 #define SCHEDULER __attribute__((noinline, section(".recomp_patch")))
 
@@ -110,15 +110,15 @@ s32 func_8007F5F0(u32 list, u64 size);          /* starts the RDP */
 
 /* A graphics task may start only when no finished frame waits for its retrace,
  * because the task may draw into the buffer that is still on the screen. */
-SCHEDULER Task *func_80074380(Task *task) {
+SCHEDULER Task *graphics_task_may_start(Task *task) {
     if (!task) return 0;
-    const u32 shown = func_8007F200();
-    return shown == func_8007F240() ? task : 0;
+    const u32 shown = shown_frame_buffer();
+    return shown == next_frame_buffer() ? task : 0;
 }
 
 static void start_tasks(Scheduler *scheduler, Task *rsp, Task *rdp) {
     if (rsp) {
-        if (rsp->type == TYPE_AUDIO) func_8007F2D0();
+        if (rsp->type == TYPE_AUDIO) empty_data_cache();
         rsp->state &= ~(u32)(STATE_YIELD_ASKED | STATE_YIELDED);
         osSpTaskLoad_recomp(&rsp->type);
         osSpTaskStartGo_recomp(&rsp->type);
@@ -127,14 +127,14 @@ static void start_tasks(Scheduler *scheduler, Task *rsp, Task *rdp) {
     }
     /* The RSP feeds the RDP itself when one task has both. */
     if (rdp && rdp != rsp) {
-        func_8007F5F0(rdp->output, *rdp->output_size);
+        start_rdp_list(rdp->output, *rdp->output_size);
         rdp_started = 1;
         D_8008D0D4 = 0;
         scheduler->rdp_task = rdp;
     }
 }
 
-SCHEDULER void func_800743D0(void) {
+SCHEDULER void start_picked_tasks_entry(void) {
     TAKE_REGISTER(Task *rsp, "s0");
     TAKE_REGISTER(Task *rdp, "s1");
     TAKE_REGISTER(Scheduler *scheduler, "s3");
@@ -148,7 +148,7 @@ static void drop_first_graphics(Scheduler *scheduler) {
 }
 
 /* Picks tasks for the free processors and returns the processors left over. */
-SCHEDULER u32 func_80074470(Scheduler *scheduler, Task **rsp, Task **rdp, u32 free) {
+SCHEDULER u32 pick_next_tasks(Scheduler *scheduler, Task **rsp, Task **rdp, u32 free) {
     for (;;) {
         Task *const graphics = scheduler->graphics_first;
         Task *const audio = scheduler->audio_first;
@@ -163,7 +163,7 @@ SCHEDULER u32 func_80074470(Scheduler *scheduler, Task **rsp, Task **rdp, u32 fr
                 scheduler->audio_first = scheduler->audio_first->next;
                 if (!scheduler->audio_first) scheduler->audio_last = 0;
             }
-        } else if (func_80074380(graphics)) {
+        } else if (graphics_task_may_start(graphics)) {
             switch (graphics->flags & TASK_PROCESSORS) {
             case RSP | RDP:
                 if (graphics->state & STATE_YIELDED) {
@@ -211,15 +211,15 @@ static s32 finish_task(Task *task) {
     osSendMesg_recomp(task->reply_queue, task->reply, WAIT);
     if (task->type == TYPE_GRAPHICS && (task->flags & TASK_SHOWS_FRAME) && (task->flags & TASK_LAST_OF_FRAME)) {
         if (screen_held_black) {
-            func_80073DD0(0);
+            blank_picture(0);
             screen_held_black = 0;
         }
-        func_8007F280(task->framebuffer);
+        set_next_frame_buffer(task->framebuffer);
     }
     return 1;
 }
 
-SCHEDULER s32 func_80074654(void) {
+SCHEDULER s32 finish_task_entry(void) {
     TAKE_REGISTER(Task *task, "s0");
     __asm__ volatile("" : "=r"(task));
     return finish_task(task);
@@ -228,7 +228,7 @@ SCHEDULER s32 func_80074654(void) {
 static void start_next_tasks(Scheduler *scheduler) {
     Task *rsp = 0, *rdp = 0;
     const u32 free = (scheduler->rsp_task ? 0u : RSP) | (scheduler->rdp_task ? 0u : RDP);
-    if (func_80074470(scheduler, &rsp, &rdp, free) != free) start_tasks(scheduler, rsp, rdp);
+    if (pick_next_tasks(scheduler, &rsp, &rdp, free) != free) start_tasks(scheduler, rsp, rdp);
 }
 
 static void tell_clients(const Scheduler *scheduler, const s16 *message) {
@@ -267,7 +267,7 @@ static void on_retrace(Scheduler *scheduler) {
     tell_clients(scheduler, &scheduler->retrace_message);
 }
 
-SCHEDULER void func_80074704(void) {
+SCHEDULER void scheduler_retrace_entry(void) {
     TAKE_REGISTER(Scheduler *scheduler, "s4");
     __asm__ volatile("" : "=r"(scheduler));
     on_retrace(scheduler);
@@ -316,7 +316,7 @@ static __attribute__((noinline)) void handle_event(Scheduler *scheduler, s32 eve
  * replace this thread's stack during the wait. So this function keeps nothing
  * there but the event, which the wait writes, and the work is in a function of
  * its own. */
-SCHEDULER void func_80074884(Scheduler *scheduler) {
+SCHEDULER void scheduler_thread(Scheduler *scheduler) {
     for (;;) {
         s32 event;
         osRecvMesg_recomp(scheduler->events, &event, WAIT);
@@ -325,13 +325,13 @@ SCHEDULER void func_80074884(Scheduler *scheduler) {
 }
 
 /* The queue that clients send their tasks to. */
-SCHEDULER u32 func_80074AB0(Scheduler *scheduler) {
+SCHEDULER u32 scheduler_task_queue(Scheduler *scheduler) {
     return (u32)scheduler->tasks;
 }
 
 /* Removes a client. The original reads the head of the list before it turns
  * interrupts off. */
-SCHEDULER void func_80074AB8(Scheduler *scheduler, Client *client) {
+SCHEDULER void remove_scheduler_client(Scheduler *scheduler, Client *client) {
     Client *at = scheduler->clients, *previous = 0;
     const u32 mask = osSetIntMask_recomp(INTERRUPTS_OFF);
     for (; at; previous = at, at = at->next) {
@@ -343,7 +343,7 @@ SCHEDULER void func_80074AB8(Scheduler *scheduler, Client *client) {
     osSetIntMask_recomp(mask);
 }
 
-SCHEDULER void func_80074B40(Scheduler *scheduler, Client *client, u32 queue) {
+SCHEDULER void add_scheduler_client(Scheduler *scheduler, Client *client, u32 queue) {
     const u32 mask = osSetIntMask_recomp(INTERRUPTS_OFF);
     client->queue = queue;
     client->next = scheduler->clients;
@@ -351,7 +351,7 @@ SCHEDULER void func_80074B40(Scheduler *scheduler, Client *client, u32 queue) {
     osSetIntMask_recomp(mask);
 }
 
-SCHEDULER void func_80074B90(Scheduler *scheduler, u32 stack, s32 priority, s32 video_mode, s32 retraces) {
+SCHEDULER void start_scheduler(Scheduler *scheduler, u32 stack, s32 priority, s32 video_mode, s32 retraces) {
     scheduler->rsp_task = 0;
     scheduler->rdp_task = 0;
     scheduler->clients = 0;
@@ -364,9 +364,9 @@ SCHEDULER void func_80074B90(Scheduler *scheduler, u32 stack, s32 priority, s32 
     scheduler->reset_message = MESSAGE_RESET;
     osCreateMesgQueue_recomp(scheduler->events, scheduler->event_messages, 8);
     osCreateMesgQueue_recomp(scheduler->tasks, scheduler->task_messages, 8);
-    func_8007ED10(VIDEO_THREAD_PRIORITY);
-    func_80075C60(VIDEO_MODE((u8)video_mode));
-    func_80073DD0(1);
+    start_video_thread(VIDEO_THREAD_PRIORITY);
+    set_video_mode(VIDEO_MODE((u8)video_mode));
+    blank_picture(1);
     osSetEventMesg_recomp(EVENT_RSP, scheduler->events, ON_RSP_DONE);
     osSetEventMesg_recomp(EVENT_RDP, scheduler->events, ON_RDP_DONE);
     osSetEventMesg_recomp(EVENT_RESET, scheduler->events, ON_RESET);

@@ -2,15 +2,15 @@
 
 /* Recovered USA pit scene: places the scene, reads the pads and draws every
  * animated figure of the pit crew. Game thread.
- *   func_80071148  runtime 0x80070548  place the scene and draw it
- *   func_800716B8  runtime 0x80070AB8  one player's pit stop, one frame
- *   func_80070FF8  runtime 0x800703F8  the figure that lifts the car
- *   func_8006CA74  runtime 0x8006BE74  refuelling
- *   func_8006CEC8  runtime 0x8006C2C8  crew of a wheel, stations 1 and 2
- *   func_8006DA84  runtime 0x8006CE84  crew of a wheel, stations 3 and 4
- *   func_8006E630, func_8006E968  runtime 0x8006DA30, 0x8006DD68
+ *   place_pit_scene  runtime 0x80070548  place the scene and draw it
+ *   draw_pit_stop_frame  runtime 0x80070AB8  one player's pit stop, one frame
+ *   draw_pit_car_lift  runtime 0x800703F8  the figure that lifts the car
+ *   draw_pit_refuelling  runtime 0x8006BE74  refuelling
+ *   draw_pit_front_crew  runtime 0x8006C2C8  crew of a wheel, stations 1 and 2
+ *   draw_pit_rear_crew  runtime 0x8006CE84  crew of a wheel, stations 3 and 4
+ *   draw_pit_third_man, draw_pit_fourth_man  runtime 0x8006DA30, 0x8006DD68
  *     two more crew members, only with one player
- *   func_80072EF8  runtime 0x800722F8  product of two fixed-point matrices
+ *   multiply_fixed_matrices  runtime 0x800722F8  product of two fixed-point matrices
  * Evidence and contracts: docs/pit-scene-source.md. */
 
 #define IDENTITY_MATRIX 0x800a2c00u
@@ -33,13 +33,13 @@ typedef struct {
 } Figure;
 
 /* Moves a figure to its next frame and draws it; see pit_crew.c. */
-void func_80071A10(u32 matrices, u32 pose, u32 saved, u32 joints, u32 keys, u32 meshes, u32 turns,
+void draw_pit_figure(u32 matrices, u32 pose, u32 saved, u32 joints, u32 keys, u32 meshes, u32 turns,
                    u32 actor, s32 player);
 
 static void draw_figure(const Figure *figure, s32 frame, u32 player) {
     const u32 pose_size = figure->joint_count * MATRIX_SIZE;
     const u32 frame_size = pose_size * MATRICES_PER_JOINT;
-    func_80071A10(figure->matrices + player * FRAME_BUFFERS * frame_size + (u32)frame * frame_size,
+    draw_pit_figure(figure->matrices + player * FRAME_BUFFERS * frame_size + (u32)frame * frame_size,
                   figure->pose + player * pose_size,
                   figure->saved + player * figure->saved_poses * pose_size,
                   figure->joints, figure->keys + player * figure->key_count * KEY_SIZE,
@@ -103,7 +103,7 @@ typedef struct {
 #define third_man_place place_at(0x8020fc10u)
 
 static void push_translation(f32 x, f32 y, f32 z) {
-    func_80075278(matrix_at(matrix_index), x, y, z);
+    make_move_matrix(matrix_at(matrix_index), x, y, z);
     add_matrix(PUSH_MATRIX);
 }
 
@@ -114,7 +114,7 @@ static void draw_figure_at(const Place *place, const Figure *figure, s32 frame, 
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006CA74(s32 frame, s32 player) {
+void draw_pit_refuelling(s32 frame, s32 player) {
     draw_figure_at(fuel_hose_place, &fuel_hose, frame, (u8)player);
     draw_figure_at(fuel_man_place, &fuel_man, frame, (u8)player);
     push_translation(-318.0f, 41.0f, 8.0f);
@@ -133,25 +133,25 @@ static void draw_crew(const Figure *crew, s32 frame, u32 player) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006CEC8(s32 frame, s32 far_side, s32 player) {
+void draw_pit_front_crew(s32 frame, s32 far_side, s32 player) {
     draw_crew(front_crew[far_side != 0], frame, (u8)player);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006DA84(s32 frame, s32 far_side, s32 player) {
+void draw_pit_rear_crew(s32 frame, s32 far_side, s32 player) {
     draw_crew(rear_crew[far_side != 0], frame, (u8)player);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006E630(s32 frame, s32 player) {
+void draw_pit_third_man(s32 frame, s32 player) {
     draw_figure_at(third_man_place, &third_man, frame, (u8)player);
     draw_figure_at(third_object_place, &third_object, frame, (u8)player);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006E968(s32 frame, s32 player) {
+void draw_pit_fourth_man(s32 frame, s32 player) {
     /* Both stand at the origin and share its matrix. */
-    func_80075278(matrix_at(matrix_index), 0.0f, 0.0f, 0.0f);
+    make_move_matrix(matrix_at(matrix_index), 0.0f, 0.0f, 0.0f);
     draw_command(PUSH_MATRIX, matrix_physical(matrix_index));
     draw_figure(&fourth_man, frame, (u8)player);
     pop_matrix();
@@ -161,7 +161,7 @@ void func_8006E968(s32 frame, s32 player) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80070FF8(s32 frame, s32 player) {
+void draw_pit_car_lift(s32 frame, s32 player) {
     draw_command(PUSH_MATRIX, rsp_address(IDENTITY_MATRIX));
     draw_figure(&lift, frame, (u8)player);
     pop_matrix();
@@ -170,30 +170,30 @@ void func_80070FF8(s32 frame, s32 player) {
 #define previous_buttons(player) U16_AT(0x80229c9cu + (player) * 2)
 #define pit_restart(player) U8_AT(0x8020fbccu + (player))   /* pit_crew.c starts all scripts over */
 
-void func_8006B470(s32 stick_x, s32 stick_y, s32 buttons, s32 last_buttons, s32 player);
-void func_8006D6C0(s32 frame, s32 player);      /* wheel stations; see pit_wheels.c */
-void func_8006D8A4(s32 frame, s32 player);
-void func_8006E26C(s32 frame, s32 player);
-void func_8006E450(s32 frame, s32 player);
+void handle_pit_stop(s32 stick_x, s32 stick_y, s32 buttons, s32 last_buttons, s32 player);
+void draw_pit_station_2(s32 frame, s32 player);      /* wheel stations; see pit_wheels.c */
+void draw_pit_station_1(s32 frame, s32 player);
+void draw_pit_station_3(s32 frame, s32 player);
+void draw_pit_station_4(s32 frame, s32 player);
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_800716B8(s32 frame, s32 player_argument) {
+void draw_pit_stop_frame(s32 frame, s32 player_argument) {
     const u32 player = (u8)player_argument;
     if (pause_menu == 0) {
         const Pad *const pad = &controller_pads[player];
-        func_8006B470(pad->stick_x, pad->stick_y, pad->buttons, previous_buttons(player), (s32)player);
+        handle_pit_stop(pad->stick_x, pad->stick_y, pad->buttons, previous_buttons(player), (s32)player);
         previous_buttons(player) = pad->buttons;
     }
-    func_80070FF8(frame, (s32)player);
-    func_8006CA74(frame, (s32)player);
+    draw_pit_car_lift(frame, (s32)player);
+    draw_pit_refuelling(frame, (s32)player);
     if (player_count == 1) {
-        func_8006E630(frame, (s32)player);
-        func_8006E968(frame, (s32)player);
+        draw_pit_third_man(frame, (s32)player);
+        draw_pit_fourth_man(frame, (s32)player);
     }
-    func_8006E26C(frame, (s32)player);
-    func_8006E450(frame, (s32)player);
-    func_8006D6C0(frame, (s32)player);
-    func_8006D8A4(frame, (s32)player);
+    draw_pit_station_3(frame, (s32)player);
+    draw_pit_station_4(frame, (s32)player);
+    draw_pit_station_2(frame, (s32)player);
+    draw_pit_station_1(frame, (s32)player);
     pit_restart(player) = 0;
 }
 
@@ -237,13 +237,13 @@ static void set_heading_matrix(FixedMatrix *matrix, f32 sine_value, f32 cosine_v
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80071148(f32 x, f32 y, f32 z, f32 sine_value, f32 cosine_value, s32 player) {
-    func_80075278(matrix_at(matrix_index), hundredth(x), hundredth(y), hundredth(z));
+void place_pit_scene(f32 x, f32 y, f32 z, f32 sine_value, f32 cosine_value, s32 player) {
+    make_move_matrix(matrix_at(matrix_index), hundredth(x), hundredth(y), hundredth(z));
     add_matrix(PUSH_LOAD_MATRIX);
     draw_command(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
     set_heading_matrix((FixedMatrix *)matrix_at(matrix_index), sine_value, cosine_value);
     add_matrix(MULTIPLY_MATRIX);
-    func_800716B8(task_index, (u8)player);
+    draw_pit_stop_frame(task_index, (u8)player);
 }
 
 /* The game's constant for 1/65536 is slightly large. */
@@ -258,7 +258,7 @@ static void to_floats(f32 *values, const FixedMatrix *matrix) {
 
 /* target = pose * turn. The target may be either of them. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80072EF8(const FixedMatrix *turn, const FixedMatrix *pose, FixedMatrix *target) {
+void multiply_fixed_matrices(const FixedMatrix *turn, const FixedMatrix *pose, FixedMatrix *target) {
     f32 a[16], b[16], product[16];
     to_floats(b, turn);
     to_floats(a, pose);

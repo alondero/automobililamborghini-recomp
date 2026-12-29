@@ -78,25 +78,25 @@ typedef struct {
 #define FADE_SAMPLES 512        /* a taken voice first fades out */
 #define FADE_MARGIN 64
 
-void func_80079890(Link *item);                         /* takes it out of its list */
-void func_800798C0(Link *item, Link *after);
-Update *func_80079BA0(void);                            /* a free record, or 0 */
-s32 func_80079A98(const Mixer *mixer, s32 microseconds);    /* in samples */
-void func_80079AF0(Mixer *mixer, Channel *channel);     /* ends its use */
+void unlink_list_item(Link *item);                         /* takes it out of its list */
+void link_list_item_after(Link *item, Link *after);
+Update *take_update_record(void);                            /* a free record, or 0 */
+s32 microseconds_to_samples(const Mixer *mixer, s32 microseconds);    /* in samples */
+void retire_voice(Mixer *mixer, Channel *channel);     /* ends its use */
 
 /* Finds a voice of the microcode: one that has just ended, a free one, or the
  * least important one in use if it matters no more than the new sound. Returns
  * 1 when the voice was in use. Among equals the last of the list is taken. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_80080040(Mixer *mixer, Channel **found, s32 new_priority) {
+s32 find_microcode_voice(Mixer *mixer, Channel **found, s32 new_priority) {
     s16 priority = (s16)new_priority;
     s32 taken = 0;
     Link *item = mixer->ended_voices.next;
     if (item == 0) item = mixer->free_voices.next;
     if (item != 0) {
         *found = (Channel *)item;
-        func_80079890(item);
-        func_800798C0(item, &mixer->used_voices);
+        unlink_list_item(item);
+        link_list_item_after(item, &mixer->used_voices);
         return 0;
     }
     for (item = mixer->used_voices.next; item != 0; item = item->next) {
@@ -117,7 +117,7 @@ static void send(Channel *channel, Update *update) {
  * voice taken from another sound fades out first. The original does not check
  * for a record here, and would write to address 0 if all were in use. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_80080128(Mixer *mixer, Voice *voice, const VoiceSetup *setup) {
+s32 borrow_microcode_voice(Mixer *mixer, Voice *voice, const VoiceSetup *setup) {
     Channel *channel = 0;
     Update *update;
     s32 taken;
@@ -127,18 +127,18 @@ s32 func_80080128(Mixer *mixer, Voice *voice, const VoiceSetup *setup) {
     voice->unknown_18 = setup->unknown_02;
     voice->unknown_14 = 0;
     voice->channel = 0;
-    taken = func_80080040(mixer, &channel, setup->priority);
+    taken = find_microcode_voice(mixer, &channel, setup->priority);
     if (channel == 0) return 0;
     if (taken) {
         channel->delay = FADE_SAMPLES;
         channel->user->channel = 0;
-        update = func_80079BA0();
+        update = take_update_record();
         update->type = UPDATE_VOLUME;
         update->time = mixer->update_time;
         update->value.number = 0;
         update->more.samples = channel->delay - FADE_MARGIN;
         send(channel, update);
-        update = func_80079BA0();
+        update = take_update_record();
         if (update != 0) {
             update->type = UPDATE_STOP;
             update->next = 0;
@@ -158,7 +158,7 @@ s32 func_80080128(Mixer *mixer, Voice *voice, const VoiceSetup *setup) {
 static Update *new_update(const Mixer *mixer, const Voice *voice, s32 type) {
     Update *update;
     if (voice->channel == 0) return 0;
-    update = func_80079BA0();
+    update = take_update_record();
     if (update == 0) return 0;
     update->next = 0;
     update->time = mixer->update_time + voice->channel->delay;
@@ -167,7 +167,7 @@ static Update *new_update(const Mixer *mixer, const Voice *voice, s32 type) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080270(Mixer *mixer, Voice *voice, u32 wave) {
+void set_voice_wave(Mixer *mixer, Voice *voice, u32 wave) {
     Update *const update = new_update(mixer, voice, UPDATE_WAVE);
     if (update == 0) return;
     update->value.address = wave;
@@ -176,7 +176,7 @@ void func_80080270(Mixer *mixer, Voice *voice, u32 wave) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080300(Mixer *mixer, Voice *voice, s32 pan) {
+void set_voice_pan(Mixer *mixer, Voice *voice, s32 pan) {
     Update *const update = new_update(mixer, voice, UPDATE_PAN);
     if (update == 0) return;
     update->value.number = (u8)pan;
@@ -185,16 +185,16 @@ void func_80080300(Mixer *mixer, Voice *voice, s32 pan) {
 
 /* Moves the volume to a new value within the given time. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080390(Mixer *mixer, Voice *voice, s32 volume, s32 microseconds) {
+void fade_voice_volume(Mixer *mixer, Voice *voice, s32 volume, s32 microseconds) {
     Update *const update = new_update(mixer, voice, UPDATE_VOLUME);
     if (update == 0) return;
     update->value.number = (s16)volume;
-    update->more.samples = func_80079A98(mixer, microseconds);
+    update->more.samples = microseconds_to_samples(mixer, microseconds);
     send(voice->channel, update);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080430(Mixer *mixer, Voice *voice, f32 ratio) {
+void set_voice_pitch(Mixer *mixer, Voice *voice, f32 ratio) {
     Update *const update = new_update(mixer, voice, UPDATE_PITCH);
     if (update == 0) return;
     update->value.ratio = ratio;
@@ -202,7 +202,7 @@ void func_80080430(Mixer *mixer, Voice *voice, f32 ratio) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_800804C0(Mixer *mixer, Voice *voice, s32 echo) {
+void set_voice_echo(Mixer *mixer, Voice *voice, s32 echo) {
     Update *const update = new_update(mixer, voice, UPDATE_ECHO);
     if (update == 0) return;
     update->value.number = (u8)echo;
@@ -210,7 +210,7 @@ void func_800804C0(Mixer *mixer, Voice *voice, s32 echo) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080560(Mixer *mixer, Voice *voice) {
+void stop_voice(Mixer *mixer, Voice *voice) {
     Update *const update = new_update(mixer, voice, UPDATE_STOP);
     if (update == 0) return;
     send(voice->channel, update);
@@ -219,7 +219,7 @@ void func_80080560(Mixer *mixer, Voice *voice) {
 /* Gives the microcode voice back. A voice that still waits for its start is
  * given back by an update; without a free record it stays with the player. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_800805E0(Mixer *mixer, Voice *voice) {
+void return_microcode_voice(Mixer *mixer, Voice *voice) {
     if (voice->channel == 0) return;
     if (voice->channel->delay != 0) {
         Update *const update = new_update(mixer, voice, UPDATE_RELEASE);
@@ -227,14 +227,14 @@ void func_800805E0(Mixer *mixer, Voice *voice) {
         update->value.address = (u32)voice->channel;
         send(voice->channel, update);
     } else {
-        func_80079AF0(mixer, voice->channel);
+        retire_voice(mixer, voice->channel);
     }
     voice->channel = 0;
 }
 
 /* Hundredths of a semitone to a pitch ratio, by repeated squaring. */
 __attribute__((noinline, section(".recomp_patch")))
-f32 func_80080730(s32 cents) {
+f32 cents_to_pitch_ratio(s32 cents) {
     f32 ratio = 1.0f, power = F32_AT(0x8008f110u);      /* 2^(1/1200) */
     if (cents < 0) {
         cents = -cents;
@@ -249,7 +249,7 @@ f32 func_80080730(s32 cents) {
 
 /* Starts a voice with all its values in one update. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080780(Mixer *mixer, Voice *voice, u32 wave, f32 ratio, s32 volume, s32 pan, s32 echo,
+void start_voice(Mixer *mixer, Voice *voice, u32 wave, f32 ratio, s32 volume, s32 pan, s32 echo,
                    s32 microseconds) {
     Update *const update = new_update(mixer, voice, UPDATE_START);
     if (update == 0) return;
@@ -258,13 +258,13 @@ void func_80080780(Mixer *mixer, Voice *voice, u32 wave, f32 ratio, s32 volume, 
     update->more.start.echo = (u8)echo;
     update->more.start.volume = (s16)volume;
     update->value.ratio = ratio;
-    update->start_samples = func_80079A98(mixer, microseconds);
+    update->start_samples = microseconds_to_samples(mixer, microseconds);
     update->wave = wave;
     send(voice->channel, update);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080870(Mixer *mixer, Voice *voice, s32 priority) {
+void set_voice_priority(Mixer *mixer, Voice *voice, s32 priority) {
     (void)mixer;
     voice->priority = (s16)priority;
 }

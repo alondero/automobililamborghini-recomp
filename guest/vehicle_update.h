@@ -37,10 +37,10 @@
 #define D_FLT_8008926C ((f32*)0x8008926cu)
 #define D_FLT_80089344 ((f32*)0x80089344u)
 #define D_FLT_80229C9C ((f32*)0x80229c9cu)
-void func_80025834(s16);
-void func_8002622C(void);
-void func_80028250(void);
-void func_80029DCC(void);
-void func_8002A070(void);
-void func_8002D37C(void);
+void update_player_tire_sounds(s16);
+void update_engine(void);
+void update_waypoint_progress(void);
+void show_pressed_brake_part(void);
+void show_released_brake_part(void);
+void drive_computer_car(void);
 #endif

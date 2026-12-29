@@ -3,7 +3,7 @@
 /* Video output.
  *   __osViInit      runtime 0x8007D520  black screen in the console's own mode
  *   osViSetEvent    runtime 0x8007E470  names the queue that hears of retraces
- *   func_80085C10   runtime 0x80085010  at each retrace: shows the next frame
+ *   show_next_frame   runtime 0x80085010  at each retrace: shows the next frame
  * Evidence: docs/system-library-source.md. The host shows the frames itself, so
  * the game does not use this copy. guest/device_managers.c has the video thread
  * and the functions that only read or set these records. */
@@ -71,10 +71,10 @@ enum { TELEVISION_PAL = 0, TELEVISION_NTSC = 1, TELEVISION_MPAL = 2 };
 #define MODE_NTSC ((const VideoMode *)0x8008d580u)
 #define RAM_START 0x80000000u
 
-void func_80085C10(void);
+void show_next_frame(void);
 
 void __osViInit(void) {
-    func_8007E040(states, 2 * sizeof(VideoState));
+    clear_memory(states, 2 * sizeof(VideoState));
     shown = &states[0];
     next = &states[1];
     next->retraces = 1;
@@ -88,23 +88,23 @@ void __osViInit(void) {
     next->control = next->mode->control;
     while (VI_LINE > BLANKING_LINES) {}
     VI_CONTROL = 0;
-    func_80085C10();
+    show_next_frame();
 }
 
 void osViSetEvent(MessageQueue *queue, u32 message, u32 retraces) {
-    const u32 enable = func_8007E0E0();
+    const u32 enable = disable_interrupts();
     next->queue = queue;
     next->message = message;
     next->retraces = (u16)retraces;
-    func_8007E100(enable);
+    restore_interrupts(enable);
 }
 
-void func_80085C10(void) {
+void show_next_frame(void) {
     VideoState *const state = next;
     const u32 field = VI_LINE & 1;
     const VideoMode *const mode = state->mode;
     const VideoField *const lines = &mode->fields[field];
-    u32 origin = func_80079950(state->framebuffer) + lines->origin;
+    u32 origin = physical_address_of(state->framebuffer) + lines->origin;
 
     if (state->changes & OWN_X_SCALE) state->x_scale |= mode->x_scale & ~SCALE_BITS;
     else state->x_scale = mode->x_scale;
@@ -122,11 +122,11 @@ void func_80085C10(void) {
     const u32 columns = state->changes & BLACK ? 0 : mode->columns;
     if (state->changes & REPEAT_ROW) {
         state->y_scale = 0;
-        origin = func_80079950(state->framebuffer);
+        origin = physical_address_of(state->framebuffer);
     }
     if (state->changes & SINGLE_ROW) {
         state->y_scale = ((u32)state->row << 16) & 0x03ff0000u;
-        origin = func_80079950(state->framebuffer);
+        origin = physical_address_of(state->framebuffer);
     }
 
     VI_ORIGIN = origin;

@@ -41,20 +41,20 @@ enum { SCREEN_RACE_RESULTS = 25, SCREEN_STATISTICS = 27, SCREEN_SPLIT_RESULTS = 
 #define LOGO_PICTURE 0x801ebbc0u
 #define OPAQUE 256
 
-void func_80008E08(u32 rom, u32 target, u32 size);
-void func_800389A4(void);                       /* loads the menu's data and scene */
-void func_8003CD84(void);                       /* prepares the next menu screen */
-void func_80050274(void);                       /* leaves the results or saves */
-void func_80073DD0(s32 black);
-void func_80075C60(u32 video_mode);
-void func_800454DC(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height, s32 width,
+void load_from_rom(u32 rom, u32 target, u32 size);
+void set_up_menu_scene(void);                       /* loads the menu's data and scene */
+void set_up_menu_screen(void);                       /* prepares the next menu screen */
+void save_records_and_leave(void);                       /* leaves the results or saves */
+void blank_picture(s32 black);
+void set_video_mode(u32 video_mode);
+void draw_picture_in_pieces(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height, s32 width,
                    s32 height, s32 alpha);
 
 static void draw_list(u32 list) { draw_command(0x06000000u, list); }
 
 /* Starts the display list of a flat screen: segments, clearing, and the modes
  * of the 2D drawing. */
-ENTRY void func_80038110(void) {
+ENTRY void begin_flat_screen(void) {
     task_matrices = task_slot + 0x68;
     display_list_cursor = task_matrices + 0x1c0;
     matrix_index = (s16)(task_index << 9);
@@ -71,7 +71,7 @@ ENTRY void func_80038110(void) {
 
 /* Opens a menu screen. A negative number leaves the menus: the screen fades
  * out instead, and no screen is remembered. */
-ENTRY void func_800383A8(s32 screen_argument) {
+ENTRY void change_screen(s32 screen_argument) {
     const s16 screen = (s16)screen_argument;
     if (menu_screen == screen) return;
     if (screen >= 0) {
@@ -91,26 +91,26 @@ ENTRY void func_800383A8(s32 screen_argument) {
 }
 
 /* Sets the picture format of the menus. */
-ENTRY void func_80038498(void) {
+ENTRY void set_menu_picture_format(void) {
     switch (television_type) {
     case NTSC:
-        func_80075C60(VIDEO_MODE_NTSC);
+        set_video_mode(VIDEO_MODE_NTSC);
         break;
     case MPAL:
-        func_80075C60(VIDEO_MODE_MPAL);
+        set_video_mode(VIDEO_MODE_MPAL);
         break;
     default:
-        func_80073DD0(0);
+        blank_picture(0);
     }
 }
 
 static void load_menu_data(void) {
-    func_80038498();
-    func_80008E08(MENU_DATA_ROM, MENU_DATA, MENU_DATA_SIZE);
+    set_menu_picture_format();
+    load_from_rom(MENU_DATA_ROM, MENU_DATA, MENU_DATA_SIZE);
 }
 
 static void draw_logo(void) {
-    func_800454DC(LOGO_PICTURE, 36, 28, 64, 16, 256, 48, OPAQUE);
+    draw_picture_in_pieces(LOGO_PICTURE, 36, 28, 64, 16, 256, 48, OPAQUE);
     draw_list(LIST_SMALL_FONT);
 }
 
@@ -126,7 +126,7 @@ static void count_down(s16 fade_out_step, s16 next_state) {
 }
 
 /* First screen: the logo and up to four Controller Pak notices. */
-ENTRY void func_80038520(void) {
+ENTRY void set_up_logo_screen(void) {
     load_menu_data();
     fade_level = 0;
     fade_step = 32;
@@ -134,8 +134,8 @@ ENTRY void func_80038520(void) {
     screen_updates = 180;
 }
 
-ENTRY void func_80038598(void) {
-    func_80038110();
+ENTRY void draw_logo_screen(void) {
+    begin_flat_screen();
     draw_logo();
     for (s32 i = 0; i < PAK_NOTICES; ++i)
         if (pak_notice[i] >= 0) draw_small_text(menu_text[pak_notice[i]], 160, 110 + 12 * i, 1);
@@ -143,7 +143,7 @@ ENTRY void func_80038598(void) {
 }
 
 /* Second screen: the logo and the license. */
-ENTRY void func_80038794(void) {
+ENTRY void set_up_license_screen(void) {
     load_menu_data();
     race_phase = -1;
     fade_level = 0;
@@ -152,8 +152,8 @@ ENTRY void func_80038794(void) {
     screen_updates = 200;
 }
 
-ENTRY void func_80038818(void) {
-    func_80038110();
+ENTRY void draw_license_screen(void) {
+    begin_flat_screen();
     draw_logo();
     draw_small_text(0x8008dff0u, 160, 100, 1);    /* THE TRADEMARKS */
     draw_small_text(0x8008e000u, 160, 111, 1);    /* AUTOMOBILI LAMBORGHINI */
@@ -165,13 +165,13 @@ ENTRY void func_80038818(void) {
 }
 
 /* The main menu. With new records it asks to save them first. */
-ENTRY void func_80038BD8(void) {
-    func_800389A4();
+ENTRY void set_up_main_menu(void) {
+    set_up_menu_scene();
     if (save_needed == 0) return;
     menu_port = 0;
-    func_80050274();
+    save_records_and_leave();
     if (menu_next >= 0) {
-        func_8003CD84();
+        set_up_menu_screen();
         menu_screen_step = 32;
     } else if (game_state == STATE_MENU) {
         game_state = STATE_MENU_RUNNING;
@@ -182,16 +182,16 @@ ENTRY void func_80038BD8(void) {
 }
 
 static void open_results(s16 screen) {
-    func_800389A4();
+    set_up_menu_scene();
     menu_next = screen;
-    func_8003CD84();
+    set_up_menu_screen();
     D_800985AE = 0;
     menu_port = 0;
 }
 
-ENTRY void func_80038C88(void) { open_results(SCREEN_RACE_RESULTS); }
-ENTRY void func_80038CD4(void) { open_results(SCREEN_STATISTICS); }
-ENTRY void func_80038D20(void) { open_results(SCREEN_SPLIT_RESULTS); }
+ENTRY void set_up_race_results(void) { open_results(SCREEN_RACE_RESULTS); }
+ENTRY void set_up_championship_statistics(void) { open_results(SCREEN_STATISTICS); }
+ENTRY void set_up_split_results(void) { open_results(SCREEN_SPLIT_RESULTS); }
 
 /* Twelve-bit fields hold a position in quarter pixels. */
 #define QUARTERS(pixels) ((u32)((pixels) << 2) & 0xfffu)
@@ -215,7 +215,7 @@ static void draw_piece(u32 picture, s32 picture_width, s32 left, s32 width, s32 
 
 /* Draws a picture of 16-bit pixels in pieces that fit the texture memory.
  * Below 256, alpha blends it over the screen. */
-ENTRY void func_800454DC(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height_argument,
+ENTRY void draw_picture_in_pieces(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height_argument,
                          s32 width_argument, s32 height_argument, s32 alpha) {
     const s16 width = (s16)width_argument, height = (s16)height_argument;
     s16 piece_height = (s16)piece_height_argument;

@@ -6,9 +6,9 @@
 
 #define PADS __attribute__((noinline, section(".recomp_patch")))
 
-void func_8007F710(void);                       /* take the controller hardware */
-void func_8007F754(void);                       /* give it back */
-s32 func_8007F780(s32 to_hardware, void *block);    /* start a 64-byte transfer */
+void take_serial_lock(void);                       /* take the controller hardware */
+void release_serial_lock(void);                       /* give it back */
+s32 start_serial_transfer(s32 to_hardware, void *block);    /* start a 64-byte transfer */
 s32 osRecvMesg_recomp(void *queue, void **message, s32 wait);
 
 /* One controller's part of the block. The hardware replaces the reply. */
@@ -30,7 +30,7 @@ _Static_assert(sizeof(PadRecord) == 8, "PadRecord stride");
 #define pad_records ((PadRecord *)0x8011c640u)
 
 /* Writes one request per port. */
-PADS void func_80074E9C(void) {
+PADS void pack_controller_requests(void) {
     static const PadRecord request = { 0xff, 1, 4, READ_PAD, 0xffff, -1, -1 };
     for (s32 i = 0; i < BLOCK_WORDS; ++i) pad_block[i] = 0;
     pad_block[BLOCK_WORDS - 1] = 1;
@@ -41,22 +41,22 @@ PADS void func_80074E9C(void) {
 
 /* Sends the request unless it was the last one sent, then starts the reply.
  * The caller waits for the reply on the same queue. */
-PADS s32 func_80074D30(void *queue) {
-    func_8007F710();
+PADS s32 start_reading_controllers(void *queue) {
+    take_serial_lock();
     if (last_request != READ_PAD) {
-        func_80074E9C();
-        func_8007F780(1, pad_block);
+        pack_controller_requests();
+        start_serial_transfer(1, pad_block);
         osRecvMesg_recomp(queue, 0, 1);
     }
     for (s32 i = 0; i < BLOCK_WORDS; ++i) pad_block[i] = 0xff;
     pad_block[BLOCK_WORDS - 1] = 0;
-    const s32 result = func_8007F780(0, pad_block);
+    const s32 result = start_serial_transfer(0, pad_block);
     last_request = READ_PAD;
-    func_8007F754();
+    release_serial_lock();
     return result;
 }
 
-PADS void func_80074DF4(Pad *pads) {
+PADS void unpack_controller_replies(Pad *pads) {
     for (s32 port = 0; port < pad_port_count; ++port) {
         const PadRecord reply = pad_records[port];
         pads[port].error = (reply.bytes_wanted & FAILED) >> 4;

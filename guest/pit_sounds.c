@@ -1,9 +1,9 @@
 #include "race_world.h"
 
 /* Recovered USA pit-stop sounds and an unused camera path.
- *   func_8006ABD8  runtime 0x80069FD8  steps the camera path; not called
- *   func_8006AE7C  runtime 0x8006A27C  pitch of a car that pulls away; not called
- *   func_8006B320  runtime 0x8006A720  sound of a mistake in the pits
+ *   step_unused_pit_camera  runtime 0x80069FD8  steps the camera path; not called
+ *   unused_pull_away_pitch  runtime 0x8006A27C  pitch of a car that pulls away; not called
+ *   play_pit_mistake_sound  runtime 0x8006A720  sound of a mistake in the pits
  * Evidence and contracts: docs/track-geometry-source.md. */
 
 #define pit_byte(address, player) U8_AT((address) + (u32)(player))
@@ -67,7 +67,7 @@ static f32 unsigned_to_float(u32 value) {
 /* Steps to the next key when its time is over. The original then works out
  * the camera's up direction from the roll, but keeps nothing of it. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006ABD8(s32 player) {
+void step_unused_pit_camera(s32 player) {
     const Key *key = &keys[key_index(player)];
     s32 duration = key[1].time - key[0].time;
     ++key_ticks(player);
@@ -113,7 +113,7 @@ static void drive(void) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006AE7C(s32 player_argument) {
+void unused_pull_away_pitch(s32 player_argument) {
     const u32 player = (u8)player_argument;
     const u32 phase = game_tick & 0x1ff;
     if (pit_steps(player) >= LAST_STEP && engine_ticks < TICKS_LIMIT) ++engine_ticks;
@@ -145,12 +145,12 @@ void func_8006AE7C(s32 player_argument) {
     }
     if (pitch_sent == engine_pitch) return;
     pitch_sent = engine_pitch;
-    func_800671F8(engine_sound, SOUND_PITCH, engine_pitch, 0, 0);
+    change_sound(engine_sound, SOUND_PITCH, engine_pitch, 0, 0);
 }
 
 /* Every second mistake has a sound, from a round of three. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006B320(s32 player_argument) {
+void play_pit_mistake_sound(s32 player_argument) {
     const u32 player = (u8)player_argument;
     ++mistakes(player);
     if (mistakes(player) >= 7) mistakes(player) = 1;

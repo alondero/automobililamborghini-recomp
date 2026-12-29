@@ -16,7 +16,7 @@
  * - Layout: four 32-bit signed integers, then six floats that one step leaves for the
  *   next, all in guest (big-endian) byte order. Only guest code uses them; the host
  *   answers lambo_physics_option() instead.
- * - Owner: the game thread. func_8002622C sets the integers before the steps of one car
+ * - Owner: the game thread. update_engine sets the integers before the steps of one car
  *   and clears them after, in the race update. The first of several steps writes the
  *   floats; the original's one step does not. Nothing else writes them.
  * - Timing: valid only inside that call. They are in the race snapshot region, and a

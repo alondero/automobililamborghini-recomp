@@ -3,9 +3,9 @@
 
 /* Recovered USA race readouts, drawn on the game thread by the 2D dispatcher
  * at a pixel position.
- *   func_800583B8  runtime 0x800577B8  place and field size
- *   func_80058614  runtime 0x80057A14  speed and its unit
- *   func_80058770  runtime 0x80057B70  gear, and the shift gate
+ *   draw_place_readout  runtime 0x800577B8  place and field size
+ *   draw_speed_readout  runtime 0x80057A14  speed and its unit
+ *   draw_gear_readout  runtime 0x80057B70  gear, and the shift gate
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 #define position_label U32_AT(0x8013e720u)
@@ -14,7 +14,7 @@
 #define MPH_PER_KMH F64_AT(0x8008e5e8u)     /* 0.621 */
 
 __attribute__((section(".recomp_patch")))
-void func_800583B8(s32 place, s32 x, s32 y) {
+void draw_place_readout(s32 place, s32 x, s32 y) {
     draw_chrome_text(position_label, (s16)x, (s16)y, 1);
     s8 *end = hud_decimal(text_buffer_signed, (s16)place);
     *end = '/';
@@ -23,7 +23,7 @@ void func_800583B8(s32 place, s32 x, s32 y) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80058614(s32 channel, s32 x, s32 y) {
+void draw_speed_readout(s32 channel, s32 x, s32 y) {
     const s32 speed = vehicles[vehicle_of_channel[(s16)channel]].speed;
     if (show_mph) {
         write_number((s32)((f64)(f32)speed * MPH_PER_KMH), 3, 0);
@@ -40,7 +40,7 @@ void func_80058614(s32 channel, s32 x, s32 y) {
 #define CORNER(x, y) (((u32)((x) * 4) & 0xfffu) << 12 | ((u32)((y) * 4) & 0xfffu))
 
 __attribute__((section(".recomp_patch")))
-void func_80058770(s32 channel_argument, s32 x_argument, s32 y_argument) {
+void draw_gear_readout(s32 channel_argument, s32 x_argument, s32 y_argument) {
     const s16 channel = (s16)channel_argument, x = (s16)x_argument, y = (s16)y_argument;
     scratch = vehicles[vehicle_of_channel[channel]].gear;
     if (scratch != 0) {

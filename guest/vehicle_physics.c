@@ -1,7 +1,7 @@
 #include "vehicle_physics.h"
 
 /* Recovered USA vehicle physics body, runtime 0x8001E01C..0x80024AC0 (ROM
- * 0x1EC1C..0x256C0). func_8002622C calls it on the game thread with one
+ * 0x1EC1C..0x256C0). update_engine calls it on the game thread with one
  * vehicle index. One call distributes load, moves the suspension, resolves
  * the two steered and the two driven wheels, applies tire wear, tire sounds,
  * smoke and rumble, and integrates yaw and velocity.
@@ -148,7 +148,7 @@ static void face_forward(s16 car) {
     local_x = 0.0f;
     local_y = 0.0f;
     local_z = 1.0f;
-    func_80037780(car);
+    turn_point_with_car(car);
 }
 
 /* Place the current wheel around the car and derive its yaw velocity:
@@ -160,7 +160,7 @@ static void place_wheel(s16 car, Vehicle *vehicle, s32 grounded) {
     local_y = 0.0f;
     local_z = wheel_offset_z[wheel];
     work_b = square_root(local_x * local_x + local_z * local_z);
-    func_80037780(car);
+    turn_point_with_car(car);
     if (grounded) {
         wheels[wheel].offset_x = local_x;
         wheels[wheel].offset_y = local_y;
@@ -243,7 +243,7 @@ static void end_slide(const Vehicle *vehicle, f64 quiet) {
 }
 
 static void emit_smoke(const Vehicle *vehicle) {
-    slot = func_800139DC(now_channel, 0, 0, 1, 0,
+    slot = start_puff(now_channel, 0, 0, 1, 0,
                          (s32)(wheels[wheel].offset_x + vehicle->position_x),
                          (s32)(wheels[wheel].offset_y + vehicle->position_y - 5.0f),
                          (s32)(wheels[wheel].offset_z + vehicle->position_z),
@@ -836,7 +836,7 @@ static void integrate_velocity(Vehicle *vehicle) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8001EC1C(s16 car) {
+void update_vehicle_physics(s16 car) {
     Vehicle *vehicle = &vehicles[car];
     if (is_first_step()) {
         distribute_load(vehicle);
@@ -851,5 +851,5 @@ void func_8001EC1C(s16 car) {
     update_rear_wheels(car, vehicle);
     integrate_yaw(vehicle);
     integrate_velocity(vehicle);
-    if (is_player(vehicle) && is_last_step()) func_80025834(car);
+    if (is_player(vehicle) && is_last_step()) update_player_tire_sounds(car);
 }

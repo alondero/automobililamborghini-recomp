@@ -71,26 +71,26 @@ void osCreateThread_recomp(u32 thread, s32 id, u32 entry, u32 argument, u32 stac
 void osStartThread_recomp(u32 thread);
 void osSetEventMesg_recomp(s32 event, u32 queue, s32 message);
 s32 osRecvMesg_recomp(u32 queue, s16 **message, s32 block);
-void func_80074B90(u32 scheduler, u32 stack, s32 priority, s32 mode, s32 fields);
-u32 func_80074AB0(u32 scheduler);
-void func_80074B40(u32 scheduler, u32 client, u32 queue);
-void func_80066C10(u32 scheduler, u32 queue, s32 priority, s32 unknown);
-s32 func_80069710(s32 port);
-void func_80074D30(u32 queue);                                  /* starts a controller read */
-void func_80074DF4(u32 pads);                                   /* takes its result */
-void func_80074F90(s32 index, u32 mask, u32 address, u32 even, s32 odd, s32 space);
-void func_80008E08(u32 source, u32 target, u32 size);
-void func_80066D48(u32 bank, u32 samples);
-void func_8003F304(void);
-void func_8000A520(void);
-s32 func_8006A0D4(u32 name, u32 extension, s32 company, u32 game, s32 plain_text);
-void func_800751E4(u32 matrix, f32 x, f32 y, f32 z);
-void func_80075278(u32 matrix, f32 x, f32 y, f32 z);
-void func_800756B4(u32 matrix, f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far, f32 scale);
-void func_80006018(void);
-void func_8006A910(void);
-void func_80073DD0(s32 black);
-void func_800028D0(void);
+void start_scheduler(u32 scheduler, u32 stack, s32 priority, s32 mode, s32 fields);
+u32 scheduler_task_queue(u32 scheduler);
+void add_scheduler_client(u32 scheduler, u32 client, u32 queue);
+void start_audio(u32 scheduler, u32 queue, s32 priority, s32 unknown);
+s32 scan_paks(s32 port);
+void start_reading_controllers(u32 queue);                                  /* starts a controller read */
+void unpack_controller_replies(u32 pads);                                   /* takes its result */
+void write_translation_entry(s32 index, u32 mask, u32 address, u32 even, s32 odd, s32 space);
+void load_from_rom(u32 source, u32 target, u32 size);
+void load_effect_bank(u32 bank, u32 samples);
+void set_default_championship(void);
+void empty_scheduler_messages(void);
+s32 find_pak_note(u32 name, u32 extension, s32 company, u32 game, s32 plain_text);
+void make_scale_matrix(u32 matrix, f32 x, f32 y, f32 z);
+void make_move_matrix(u32 matrix, f32 x, f32 y, f32 z);
+void make_parallel_view_matrix(u32 matrix, f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far, f32 scale);
+void submit_graphics_task(void);
+void pulse_rumble_motors(void);
+void blank_picture(s32 black);
+void run_game_state(void);
 
 static void draw_command(u32 first, u32 second) {
     u32 *const command = (u32 *)display_list_cursor;
@@ -102,20 +102,20 @@ static void draw_command(u32 first, u32 second) {
 static void start_system(void) {
     osCreateMesgQueue_recomp(MESSAGES, 0x800988b8u, 8);
     if (television_type == NTSC)
-        func_80074B90(SCHEDULER, SCHEDULER_STACK + THREAD_STACK_SIZE, 127, 4, 1);
+        start_scheduler(SCHEDULER, SCHEDULER_STACK + THREAD_STACK_SIZE, 127, 4, 1);
     else if (television_type == MPAL)
-        func_80074B90(SCHEDULER, SCHEDULER_STACK + THREAD_STACK_SIZE, 127, 32, 1);
-    scheduler_queue = func_80074AB0(SCHEDULER);
-    func_80074B40(SCHEDULER, SCHEDULER_CLIENT, MESSAGES);
-    func_80066C10(SCHEDULER, scheduler_queue, 117, 1);
+        start_scheduler(SCHEDULER, SCHEDULER_STACK + THREAD_STACK_SIZE, 127, 32, 1);
+    scheduler_queue = scheduler_task_queue(SCHEDULER);
+    add_scheduler_client(SCHEDULER, SCHEDULER_CLIENT, MESSAGES);
+    start_audio(SCHEDULER, scheduler_queue, 117, 1);
     osCreateMesgQueue_recomp(PAD_MESSAGES, 0x80098258u, 1);
     osCreateThread_recomp(PAD_THREAD, 6, PAD_THREAD_ENTRY, 0, PAD_THREAD_STACK + THREAD_STACK_SIZE, 126);
     osStartThread_recomp(PAD_THREAD);
     osCreateMesgQueue_recomp(0x800987c8u, 0x800988e0u, 1);
-    pak_state = func_80069710(0);
+    pak_state = scan_paks(0);
     save_port = (s16)pak_flags;
     osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, 4321);
-    func_80074D30(PAD_MESSAGES);
+    start_reading_controllers(PAD_MESSAGES);
 
     port_index = 0;
     port_bit = 1;
@@ -125,9 +125,9 @@ static void start_system(void) {
         port_bit = (s16)(port_bit << 1);
     } while (port_index < 4);
 
-    func_80074F90(0, 0x7fe000u, 0x01000000u, 0x80100000u, -1, -1);
-    func_80008E08(0x908d0u, 0x8011eee0u, 0xd8fc0u - 0x908d0u);
-    func_80066D48(0x2fa130u, 0x2fca70u);
+    write_translation_entry(0, 0x7fe000u, 0x01000000u, 0x80100000u, -1, -1);
+    load_from_rom(0x908d0u, 0x8011eee0u, 0xd8fc0u - 0x908d0u);
+    load_effect_bank(0x2fa130u, 0x2fca70u);
 }
 
 static void set_defaults(void) {
@@ -148,7 +148,7 @@ static void set_defaults(void) {
     chosen_models[1] = 1;
     chosen_models[2] = 3;
     chosen_models[3] = 4;
-    func_8003F304();
+    set_default_championship();
     race_difficulty = 0;
     chosen_circuit[0] = 0;
     chosen_pit_stops[0] = 1;
@@ -171,7 +171,7 @@ static void show_pak_screen(s32 screen) {
 static void check_pak(void) {
     osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, S32_AT(0x80112670u));
     pak_flags = (u32)(s32)save_port;
-    pak_result = func_8006A0D4(U32_AT(0x80088db0u), U32_AT(0x80088db4u), COMPANY_CODE, GAME_CODE, 1);
+    pak_result = find_pak_note(U32_AT(0x80088db0u), U32_AT(0x80088db4u), COMPANY_CODE, GAME_CODE, 1);
     switch (pak_result) {
     case 1:                                         /* the save file exists */
         ++save_possible;
@@ -195,7 +195,7 @@ static void check_pak(void) {
         pak_search = 1;
         break;
     }
-    func_8000A520();
+    empty_scheduler_messages();
 }
 
 static void choose_first_state(void) {
@@ -244,8 +244,8 @@ static void choose_first_state(void) {
 
 static void choose_first_screen(void) {
     osRecvMesg_recomp(PAD_MESSAGES, 0, 1);
-    func_80074DF4((u32)controller_pads);
-    func_8000A520();
+    unpack_controller_replies((u32)controller_pads);
+    empty_scheduler_messages();
     menu_port = -1;
     port_index = 0;
     do {
@@ -266,10 +266,10 @@ static void choose_first_screen(void) {
 
 /* Sets up the shared matrices and submits a frame that clears both buffers. */
 static void submit_first_frame(void) {
-    func_800751E4(MATRIX_SCALE, 0.01f, 0.01f, 0.01f);
-    func_80075278(MATRIX_IDENTITY, 0.0f, 0.0f, 0.0f);
-    func_80075500(MATRIX_PERSPECTIVE, PERSPECTIVE_SCALE, 43.0f, 4.0f / 3.0f, 1.0f, FAR_PLANE, 20.0f);
-    func_800756B4(MATRIX_SCREEN, -1600.0f, 1600.0f, -1200.0f, 1200.0f, 10.0f, 1000.0f, 100.0f);
+    make_scale_matrix(MATRIX_SCALE, 0.01f, 0.01f, 0.01f);
+    make_move_matrix(MATRIX_IDENTITY, 0.0f, 0.0f, 0.0f);
+    make_perspective_matrix(MATRIX_PERSPECTIVE, PERSPECTIVE_SCALE, 43.0f, 4.0f / 3.0f, 1.0f, FAR_PLANE, 20.0f);
+    make_parallel_view_matrix(MATRIX_SCREEN, -1600.0f, 1600.0f, -1200.0f, 1200.0f, 10.0f, 1000.0f, 100.0f);
     task_matrices = TASK_SLOTS + (u32)(task_index * TASK_STRIDE) + 0x68;
     display_list_cursor = task_matrices + 0x1c0;
     lambo_flow_seam(FLOW_SEAM_TASK_BEGIN);
@@ -286,7 +286,7 @@ static void submit_first_frame(void) {
     draw_command(0x06000000u, 0x8011f100u);
     draw_command(0xe9000000u, 0);
     draw_command(0xb8000000u, 0);
-    func_80006018();
+    submit_graphics_task();
     menu_port = 0;
 }
 
@@ -297,9 +297,9 @@ static s32 on_retrace(void) {
     ++game_tick;
     ++frame_retraces(0);
     ++frame_retraces(1);
-    if (pad_requests == 0) func_8006A910();
+    if (pad_requests == 0) pulse_rumble_motors();
     if (connected_ports != 0 && pad_requests == 0) {
-        func_80074D30(PAD_MESSAGES);
+        start_reading_controllers(PAD_MESSAGES);
         ++pad_requests;
     }
     if (tasks_in_flight >= (last_frame_retraces >= 2 ? 2 : 1)) return 0;
@@ -350,12 +350,12 @@ static void on_reset(void) {
     tasks_in_flight += 2;
     port_index = 0;
     do {
-        func_8006A8B4(port_index, 5);
+        request_rumble(port_index, 5);
         ++port_index;
     } while (port_index < 4);
-    func_8006A910();
-    func_80073DD0(1);
-    func_8006A910();
+    pulse_rumble_motors();
+    blank_picture(1);
+    pulse_rumble_motors();
 }
 
 static u32 buttons_of(u32 port, s32 use_stick) {
@@ -402,7 +402,7 @@ static __attribute__((noinline)) s32 receive_message(void) {
 
 static __attribute__((noinline)) void receive_pads(void) {
     if (osRecvMesg_recomp(PAD_MESSAGES, 0, 0) == NO_MESSAGE) return;
-    func_80074DF4((u32)controller_pads);
+    unpack_controller_replies((u32)controller_pads);
     lambo_pads_read();
     update_buttons();
     pad_requests = 0;
@@ -415,7 +415,7 @@ static __attribute__((noinline)) void boot(void) {
     submit_first_frame();
 }
 
-/* func_800028D0() can load a save state, which overwrites this thread's stack.
+/* run_game_state() can load a save state, which overwrites this thread's stack.
  * The state may come from another build of the port, with other stack frames.
  * So the update is called from here and not from a handler: this function has no
  * values of its own, and every other function has returned. */
@@ -424,7 +424,7 @@ void BootLoadInitialAssets(void) {
     lambo_mod_boot();
     boot();
     for (;;) {
-        if (receive_message()) func_800028D0();
+        if (receive_message()) run_game_state();
         receive_pads();
         lambo_main_loop_wait();
     }

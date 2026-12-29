@@ -2,18 +2,18 @@
 #include "track_effects.h"
 
 /* Recovered USA object pool handling. Each function is complete:
- *   func_80011710  runtime 0x80010B10  empty every pool
- *   func_80011ADC  runtime 0x80010EDC  free an object and its parts
- *   func_80012E7C  runtime 0x8001227C  add one part to an object
- *   func_800131A8  runtime 0x800125A8  free one part of an object
- *   func_80013328  runtime 0x80012728  spawn a car, its reflection and shadow
+ *   reset_scene_pools  runtime 0x80010B10  empty every pool
+ *   remove_object  runtime 0x80010EDC  free an object and its parts
+ *   insert_part  runtime 0x8001227C  add one part to an object
+ *   remove_part  runtime 0x800125A8  free one part of an object
+ *   spawn_car  runtime 0x80012728  spawn a car, its reflection and shadow
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 #define REFLECTION_TEXTURE 0x8011f398u
 #define SHADOW_TEXTURE 0x8013d3c8u
 
 __attribute__((section(".recomp_patch")))
-void func_80011710(void) {
+void reset_scene_pools(void) {
     lambo_race_seam(RACE_SEAM_SCENE_RESET);
     moving_tail = NONE;
     static_tail = NONE;
@@ -58,7 +58,7 @@ void func_80011710(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80011ADC(s32 index_argument) {
+void remove_object(s32 index_argument) {
     const s16 index = (s16)index_argument;
     Vehicle *object = &vehicles[index];
     second_index = object->previous_object;
@@ -90,7 +90,7 @@ void func_80011ADC(s32 index_argument) {
 
 /* Returns 0, or -1 when no part is free. */
 __attribute__((section(".recomp_patch")))
-s32 func_80012E7C(u32 mesh, s32 after_argument, s32 object, s32 flags, s32 field_0e, s32 field_10,
+s32 insert_part(u32 mesh, s32 after_argument, s32 object, s32 flags, s32 field_0e, s32 field_10,
                   s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 offset_x,
                   s32 height, s32 offset_z, s32 red, s32 green, s32 blue, s32 opacity) {
     const s16 after = (s16)after_argument;
@@ -119,7 +119,7 @@ s32 func_80012E7C(u32 mesh, s32 after_argument, s32 object, s32 flags, s32 field
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800131A8(s32 after_argument) {
+void remove_part(s32 after_argument) {
     const s16 after = (s16)after_argument;
     part_index = parts[after].next_part;
     if (part_index < 0) return;
@@ -129,13 +129,13 @@ void func_800131A8(s32 after_argument) {
 
 /* Returns the car's object number. */
 __attribute__((section(".recomp_patch")))
-s32 func_80013328(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
+s32 spawn_car(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading) {
-    last_object = (s16)func_80011F70(model, (s16)flags, 0, (s16)category, texture, (s16)parent,
+    last_object = (s16)spawn_object(model, (s16)flags, 0, (s16)category, texture, (s16)parent,
                                   x, y, z, rotation_x, rotation_y, rotation_z);
-    func_80011F70(reflection_model, 0x26, 0, (s16)category, REFLECTION_TEXTURE, last_object,
+    spawn_object(reflection_model, 0x26, 0, (s16)category, REFLECTION_TEXTURE, last_object,
                   x, y, z, rotation_x, rotation_y, rotation_z);
-    func_80011F70(0, OBJECT_MATRICES | OBJECT_MOVING, 0, (s16)category, SHADOW_TEXTURE, last_object,
+    spawn_object(0, OBJECT_MATRICES | OBJECT_MOVING, 0, (s16)category, SHADOW_TEXTURE, last_object,
                   0.0f, 0.0f, 0.0f, rotation_x, rotation_y, rotation_z);
     vehicles[last_object].yaw_sin = 0.0f;
     vehicles[last_object].yaw_cos = 1.0f;

@@ -1,10 +1,10 @@
 #include "object_lists.h"
 
 /* Recovered USA car effects, all on the game thread:
- *   func_80029DCC  runtime 0x800291CC  brake: add or brighten the brake part
- *   func_8002A070  runtime 0x80029470  brake released: fade and free it
- *   func_8002807C  runtime 0x8002747C  update every car's shadow
- *   func_80014D50  runtime 0x80014150  fit one shadow to the ground
+ *   show_pressed_brake_part  runtime 0x800291CC  brake: add or brighten the brake part
+ *   show_released_brake_part  runtime 0x80029470  brake released: fade and free it
+ *   update_car_shadows  runtime 0x8002747C  update every car's shadow
+ *   fit_shadow_to_ground  runtime 0x80014150  fit one shadow to the ground
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 #define LATCH_COUNT 0x7fff
@@ -23,7 +23,7 @@ static void next_part_of(s32 steps) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80029DCC(void) {
+void show_pressed_brake_part(void) {
     if (vehicles[now_vehicle].brake_latch & LATCH_COUNT) {
         next_part_of(WHEELS);
         if (parts[part_index].color[3] < 255) parts[part_index].color[3] += BRAKE_STEP;
@@ -31,26 +31,26 @@ void func_80029DCC(void) {
     }
     next_part_of(0);
     while (parts[part_index].next_part != NONE) part_index = parts[part_index].next_part;
-    func_80012E7C(brake_mesh(vehicles[now_vehicle].category), part_index, now_vehicle, 11,
+    insert_part(brake_mesh(vehicles[now_vehicle].category), part_index, now_vehicle, 11,
                   0, 0, 0, 0, 0, 0, 0, 0, NONE, 0, 0, 0, BRAKE_STEP - 1);
     ++vehicles[now_vehicle].brake_latch;
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002A070(void) {
+void show_released_brake_part(void) {
     if (!(vehicles[now_vehicle].brake_latch & LATCH_COUNT)) return;
     next_part_of(WHEELS - 1);
     hits = parts[part_index].next_part;
     parts[hits].color[3] -= BRAKE_STEP;
     if (parts[hits].color[3] < BRAKE_STEP) {
-        func_800131A8(part_index);
+        remove_part(part_index);
         vehicles[now_vehicle].brake_latch &= (s16)LATCH_KEEP;
     }
     vehicles[now_vehicle].brake_demand = 0.0f;
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002807C(void) {
+void update_car_shadows(void) {
     default_rows = shadow_shape;
     for (now_vehicle = static_tail; now_vehicle != NONE;
          now_vehicle = vehicles[now_vehicle].previous_object) {
@@ -59,14 +59,14 @@ void func_8002807C(void) {
         now_channel = scratch < FIRST_COMPUTER_CHANNEL ? scratch : (s16)(scratch - 4);
         row = vehicles[vehicles[now_vehicle].linked_object].linked_object;
         block_index = vehicles[row].field_0c;
-        func_80014D50(now_vehicle, block_index);
+        fit_shadow_to_ground(now_vehicle, block_index);
     }
 }
 
 /* Turns each corner of the flat shape with the car, stretches it away from the
  * light, and sets its height from the ground. */
 __attribute__((section(".recomp_patch")))
-void func_80014D50(s32 vehicle_argument, s32 block_argument) {
+void fit_shadow_to_ground(s32 vehicle_argument, s32 block_argument) {
     const s16 vehicle = (s16)vehicle_argument, block = (s16)block_argument;
     row = (s16)(task_index * MATRIX_ROWS);
     counter = 0;
@@ -74,7 +74,7 @@ void func_80014D50(s32 vehicle_argument, s32 block_argument) {
         local_x = (f32)half_of(&default_rows[counter])[0];
         local_y = 0.0f;
         local_z = (f32)half_of(&default_rows[counter])[2];
-        func_80037780(vehicle);
+        turn_point_with_car(vehicle);
         work = (local_x - light_x) * light_along_x + (local_z - light_z) * light_along_z;
         work = (f32)((f64)work * SHADOW_STRETCH);
         local_x += light_along_x * work;
@@ -83,7 +83,7 @@ void func_80014D50(s32 vehicle_argument, s32 block_argument) {
         half_of(matrix_row(block, counter + row))[2] = (s16)(s32)local_z;
         local_x += vehicles[vehicle].position_x;
         local_z += vehicles[vehicle].position_z;
-        func_80014390();
+        find_ground_height();
         half_of(matrix_row(block, counter + row))[1] =
             (s16)(s32)(local_y - vehicles[vehicle].position_y + SHADOW_LIFT);
         ++counter;

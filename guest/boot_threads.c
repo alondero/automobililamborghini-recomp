@@ -3,9 +3,9 @@
 /* Recovered USA start-up threads and ROM reads.
  *   BootMain        runtime 0x80000450  creates the idle thread
  *   BootIdleThread  runtime 0x800004C0  creates the main thread, then idles
- *   func_80008E08   runtime 0x80008208  copies data from the ROM and waits
- *   func_8000A520   runtime 0x80009920  empties the scheduler's messages
- *   func_8000A5FC   runtime 0x800099FC  controller thread
+ *   load_from_rom   runtime 0x80008208  copies data from the ROM and waits
+ *   empty_scheduler_messages   runtime 0x80009920  empties the scheduler's messages
+ *   controller_thread   runtime 0x800099FC  controller thread
  * The main thread itself is guest/boot_loader.c.
  * Evidence and contracts: docs/track-geometry-source.md. */
 
@@ -45,40 +45,40 @@ void osSetEventMesg_recomp(s32 event, u32 queue, s32 message);
 s32 osSendMesg_recomp(u32 queue, void *message, s32 wait);
 s32 osRecvMesg_recomp(u32 queue, void *message, s32 wait);
 s32 osPiStartDma_recomp(u32 request, s32 priority, s32 to_rom, u32 rom, u32 target, u32 size, u32 done);
-void func_800740E0(s32 priority, u32 queue, u32 messages, s32 count);   /* starts the ROM reader */
-void func_80073DD0(s32 black);
-void func_80075CD0(u32 target, u32 size);       /* drops the range from the data cache */
-void func_80074DF4(u32 records);                /* takes a controller read */
-void func_8000A520(void);
+void start_cartridge_thread(s32 priority, u32 queue, u32 messages, s32 count);   /* starts the ROM reader */
+void blank_picture(s32 black);
+void drop_data_cache(u32 target, u32 size);       /* drops the range from the data cache */
+void unpack_controller_replies(u32 records);                /* takes a controller read */
+void empty_scheduler_messages(void);
 
 #define BOOT __attribute__((noinline, section(".recomp_patch")))
 
 BOOT void BootMain(void) {
     __osInitialize_common_recomp();
-    func_80073DD0(1);
+    blank_picture(1);
     osCreateThread_recomp(IDLE_THREAD, 1, IDLE_ENTRY, 0, IDLE_STACK + STACK_SIZE, 10);
     osStartThread_recomp(IDLE_THREAD);
 }
 
 BOOT void BootIdleThread(s32 argument) {
     (void)argument;
-    func_800740E0(150, ROM_QUEUE, ROM_MESSAGES, 8);
+    start_cartridge_thread(150, ROM_QUEUE, ROM_MESSAGES, 8);
     osCreateThread_recomp(MAIN_THREAD, 3, MAIN_ENTRY, 0, MAIN_STACK + STACK_SIZE, 107);
     if (main_thread_held == 0) osStartThread_recomp(MAIN_THREAD);
     osSetThreadPri_recomp(0, 0);
     for (;;) {}
 }
 
-BOOT void func_80008E08(u32 rom, u32 target, u32 size) {
-    func_80075CD0(target, size);
+BOOT void load_from_rom(u32 rom, u32 target, u32 size) {
+    drop_data_cache(target, size);
     osPiStartDma_recomp(ROM_REQUEST, 0, 0, rom, target, size, ROM_DONE);
     osRecvMesg_recomp(ROM_DONE, 0, WAIT);
-    func_8000A520();
+    empty_scheduler_messages();
 }
 
 /* A long ROM read leaves messages behind. Finished tasks are still counted, but
  * the missed retraces are dropped. */
-BOOT void func_8000A520(void) {
+BOOT void empty_scheduler_messages(void) {
     s16 *message = 0;
     osSetEventMesg_recomp(EVENT_SERIAL, SERIAL_MESSAGES, PAD_READ_DONE);
     while (scheduler_messages_waiting != 0) {
@@ -88,7 +88,7 @@ BOOT void func_8000A520(void) {
             --tasks_in_flight;
             break;
         case MESSAGE_PADS:
-            func_80074DF4((u32)controller_pads);
+            unpack_controller_replies((u32)controller_pads);
             pad_requests = 0;
             break;
         }
@@ -97,7 +97,7 @@ BOOT void func_8000A520(void) {
 
 /* Passes each finished serial transfer to the queue of its owner. The original
  * sends the address of its own copy of the message instead of the message. */
-BOOT void func_8000A5FC(s32 argument) {
+BOOT void controller_thread(s32 argument) {
     s32 message;
     (void)argument;
     osCreateMesgQueue_recomp(SERIAL_MESSAGES, SERIAL_BUFFER, 10);

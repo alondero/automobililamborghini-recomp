@@ -23,7 +23,7 @@ static void hud_gfx(u32 w0, u32 w1) {
 }
 
 static void hud_time(const RaceTime *time) {
-    func_8005464C(time->field[1], time->field[2], time->field[3]);
+    write_time_text(time->field[1], time->field[2], time->field[3]);
 }
 
 /* The decorative strip keeps its command slot so neighbouring commands do
@@ -63,7 +63,7 @@ static void hud_speedometer(s32 player, s32 x, s32 y, s32 body_slot) {
     scratch_vehicle = vehicle_of_channel[body_slot];
     row = (s16)vehicles[scratch_vehicle].category;
     vehicle = &vehicles[scratch_vehicle];
-    func_80056318(player, x, y, (f32)vehicle->speed, (f32)vehicle->engine_speed,
+    draw_rev_counter(player, x, y, (f32)vehicle->speed, (f32)vehicle->engine_speed,
         (f32)engines[row].shift_speed, vehicle->gear);
 }
 
@@ -167,7 +167,7 @@ static void hud_time_trial_row(void) {
         hud_text(2) = 0x3a;
         hud_text(3) = 0;
         draw_small_text(HUD_TEXT, 0x1a, 0x1f, 1);
-        func_8005464C(0x3c, 0, 0);
+        write_time_text(0x3c, 0, 0);
         draw_small_text(HUD_TEXT, 0x46, 0x1f, 1);
     }
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
@@ -193,10 +193,10 @@ static void hud_one_player(void) {
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
     if (race_mode != 0) {
         lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
-        func_800583B8(racers[1].rank, 0x118, 0x13);
+        draw_place_readout(racers[1].rank, 0x118, 0x13);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
         lambo_hud_anchor(HUD_ANCHOR_PIN_LEFT);
-        func_80058464(racers[1].lap, 0x28, 0x13);
+        draw_chrome_lap_counter(racers[1].lap, 0x28, 0x13);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
     } else {
         hud_time_trial_row();
@@ -224,20 +224,20 @@ static void hud_one_player(void) {
     if (racers[1].status != 1) {
         if (turn_sign_ticks[1] != 0) {
             turn_sign_ticks[1] -= 1;
-            func_80058C48(turn_sign[1], 0xa0, 0x70, 1.0f);
+            draw_curve_arrow(turn_sign[1], 0xa0, 0x70, 1.0f);
         }
         if (pit_sign_ticks[1] != 0 && pit_stops_enabled != 0) {
             pit_sign_ticks[1] -= 1;
-            func_80059564(pit_sign[1], 0xa0, 0x70, 0x70, F32_AT(0x8008e558u));
+            draw_pit_lane_sign(pit_sign[1], 0xa0, 0x70, 0x70, F32_AT(0x8008e558u));
         }
     }
     if (racers[1].pit_view == 0) {
         const Vehicle *const vehicle = &vehicles[vehicle_of_channel[1]];
         lambo_hud_anchor(HUD_ANCHOR_MINIMAP_PIN);
-        func_80054FFC(56.0f, 188.0f, vehicle->facing_x, vehicle->facing_z, 1.0f, 1);
+        draw_minimap(56.0f, 188.0f, vehicle->facing_x, vehicle->facing_z, 1.0f, 1);
         lambo_hud_anchor(HUD_ANCHOR_MINIMAP_RESET);
     } else {
-        func_800717E0(0);
+        draw_pit_gauges(0);
         hud_time(&pit_clocks[0]);
         draw_chrome_text(HUD_TEXT, 0x71, 0x30, 0);
     }
@@ -247,34 +247,34 @@ static void hud_one_player(void) {
 static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 notice_y, f32 map_y) {
     s32 racer = player + 1;
     if (racers[racer].status == 1) {
-        func_80059C2C(player, 0, 0.75f, 0xa0, top + 4);
+        draw_finish_banner(player, 0, 0.75f, 0xa0, top + 4);
         return;
     }
     if (racers[racer].pit_view == 0) {
         const Vehicle *vehicle;
         hud_gfx(G_DL, LIST_SMALL_FONT);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
-        func_80058614(racer, 0xeb, speed_y);
-        func_80058770(racer, 0x118, place_y);
+        draw_speed_readout(racer, 0xeb, speed_y);
+        draw_gear_readout(racer, 0x118, place_y);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
-        func_800583B8(racers[racer].rank, 0x10e, top);
+        draw_place_readout(racers[racer].rank, 0x10e, top);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
         lambo_hud_anchor(HUD_ANCHOR_PIN_LEFT);
-        func_80058464(racers[racer].lap, 0x28, top);
+        draw_chrome_lap_counter(racers[racer].lap, 0x28, top);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
         if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != 1) {
             turn_sign_ticks[player + 1] -= 1;
-            func_80058C48(turn_sign[player + 1], 0xa0, notice_y, 0.75f);
+            draw_curve_arrow(turn_sign[player + 1], 0xa0, notice_y, 0.75f);
         }
         vehicle = &vehicles[vehicle_of_channel[racer]];
         lambo_hud_anchor(HUD_ANCHOR_MINIMAP_PIN_2P);
-        func_80054FFC(48.0f, map_y, vehicle->facing_x, vehicle->facing_z, 0.75f, 0);
+        draw_minimap(48.0f, map_y, vehicle->facing_x, vehicle->facing_z, 0.75f, 0);
         lambo_hud_anchor(HUD_ANCHOR_MINIMAP_RESET);
         hud_message(player, 0xa0, top, 0.75f);
     } else {
         lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
-        func_800717E0(player);
+        draw_pit_gauges(player);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
         hud_time(&pit_clocks[player]);
         hud_gfx(G_DL, LIST_SMALL_FONT);
@@ -287,25 +287,25 @@ static void hud_side_half(s32 player) {
     s32 racer = player + 1;
     s32 centre = player ? 0xf0 : 0x50;
     if (racers[racer].status == 1) {
-        func_80059C2C(player, 1, 0.7f, centre, 0x3c);
+        draw_finish_banner(player, 1, 0.7f, centre, 0x3c);
         return;
     }
     if (racers[racer].pit_view == 0) {
         hud_speedometer(player, player ? 0xe0 : 0x10, 0xa0, racer);
-        func_800583B8(racers[racer].rank, player ? 0x118 : 0x28, 0x13);
+        draw_place_readout(racers[racer].rank, player ? 0x118 : 0x28, 0x13);
         if (race_mode != 1) {
-            func_80058464(racers[racer].lap, player ? 0xc7 : 0x78, 0x13);
+            draw_chrome_lap_counter(racers[racer].lap, player ? 0xc7 : 0x78, 0x13);
         } else {
             hud_gfx(G_DL, LIST_SMALL_FONT);
-            func_80058530(racers[racer].lap, player ? 0xb0 : 0x60, 0xdc);
+            draw_small_lap_counter(racers[racer].lap, player ? 0xb0 : 0x60, 0xdc);
         }
         if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != 1) {
             turn_sign_ticks[player + 1] -= 1;
-            func_80058C48(turn_sign[player + 1], centre, 0x70, 0.8f);
+            draw_curve_arrow(turn_sign[player + 1], centre, 0x70, 0.8f);
         }
         hud_message(player, centre, 0x34, 0.8f);
     } else {
-        func_800717E0(player);
+        draw_pit_gauges(player);
         hud_time(&pit_clocks[player]);
         hud_gfx(G_DL, LIST_SMALL_FONT);
         draw_small_text(HUD_TEXT, player ? 0xd1 : 0x31, 0x3c, 0);
@@ -330,7 +330,7 @@ static void hud_two_player(void) {
             write_number(arcade_time, 3, 1);
             draw_chrome_text(HUD_TEXT, 0xa0, 0x22, 1);
         }
-        func_80054FFC(160.0f, 190.0f, 0.0f, -1.0f, 1.0f, 1);
+        draw_minimap(160.0f, 190.0f, 0.0f, -1.0f, 1.0f, 1);
     }
     hud_side_half(0);
     hud_side_half(1);
@@ -426,9 +426,9 @@ static void hud_quad(void) {
         }
     }
     lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
-    func_80058530(racers[1].lap, 0x60, 0x13);
-    func_80058530(racers[2].lap, 0xb4, 0x13);
-    func_80058530(racers[3].lap, 0x60, 0xd8);
+    draw_small_lap_counter(racers[1].lap, 0x60, 0x13);
+    draw_small_lap_counter(racers[2].lap, 0xb4, 0x13);
+    draw_small_lap_counter(racers[3].lap, 0x60, 0xd8);
     hud_quad_a8_text(1);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_LEFT);
     draw_small_text(HUD_TEXT, 0x19, 0x5e, 1);
@@ -443,7 +443,7 @@ static void hud_quad(void) {
         lambo_hud_anchor(HUD_ANCHOR_QUAD_RIGHT);
         draw_small_text(HUD_TEXT, 0x118, 0xd2, 1);
         lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
-        func_80058530(racers[4].lap, 0xb4, 0xd8);
+        draw_small_lap_counter(racers[4].lap, 0xb4, 0xd8);
     }
     lambo_hud_anchor(HUD_ANCHOR_QUAD_LEFT);
     hud_gfx(0xe7000000u, 0);
@@ -484,10 +484,10 @@ static void hud_quad(void) {
     lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
     if (player_count == 3) {
         lambo_hud_anchor(HUD_ANCHOR_QUAD_PANEL_PIN);
-        func_80054FFC(240.0f, 180.0f, 0.0f, -1.0f, 1.0f, 0);
+        draw_minimap(240.0f, 180.0f, 0.0f, -1.0f, 1.0f, 0);
         lambo_hud_anchor(HUD_ANCHOR_QUAD_PANEL_RESET);
     } else {
-        func_80054FFC(160.0f, 120.0f, 0.0f, -1.0f, 1.0f, 0);
+        draw_minimap(160.0f, 120.0f, 0.0f, -1.0f, 1.0f, 0);
     }
 }
 
@@ -679,7 +679,7 @@ static void hud_counter_sequence(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80050860(void) {
+void draw_race_hud(void) {
     lambo_hud_anchor(HUD_ANCHOR_SPLIT_WIDE_END);
     hud_gfx(G_DL, 0x8011efd8u);
     hud_gfx(0x01030040u, 0x000a2c40u);

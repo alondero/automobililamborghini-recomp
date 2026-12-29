@@ -26,43 +26,43 @@ enum { ROM_CLOCK_RATE = 4 };                    /* offset in the ROM header */
 #define EXCEPTION_ENTRY 0x80000000u
 enum { ENTRIES = 4, ENTRY_STRIDE = 0x80, ENTRIES_SIZE = 0x190 };
 typedef struct { u32 code[4]; } ExceptionEntry;
-extern const ExceptionEntry func_8007D330;      /* guest/os/exceptions.s */
+extern const ExceptionEntry handle_exception;      /* guest/os/exceptions.s */
 
 void __osSetSR(u32 status);
-u32 func_8007D270(void);                        /* reads that register */
-u32 func_8007D280(u32 control);                 /* sets the floating-point control register */
-s32 func_8007D290(u32 address, u32 *value);     /* reads the serial chip; nonzero while it is busy */
-s32 func_8007D2E0(u32 address, u32 value);      /* writes it, the same way */
-void func_80075A60(u32 start, s32 size);        /* data cache to RAM */
-void func_8007DC40(u32 start, s32 size);        /* drops the code cache */
-void func_8007DCC0(void);                       /* writes translation entry 31 */
-s32 func_8007DD20(u32 offset, u32 *value);      /* reads a ROM word */
-void func_8007E040(u32 start, s32 size);        /* clears memory */
+u32 read_status_register(void);                        /* reads that register */
+u32 swap_float_control(u32 control);                 /* sets the floating-point control register */
+s32 read_serial_word(u32 address, u32 *value);     /* reads the serial chip; nonzero while it is busy */
+s32 write_serial_word(u32 address, u32 value);      /* writes it, the same way */
+void write_back_data_cache(u32 start, s32 size);        /* data cache to RAM */
+void drop_code_cache(u32 start, s32 size);        /* drops the code cache */
+void write_translation_entry_31(void);                       /* writes translation entry 31 */
+s32 read_rom_word(u32 offset, u32 *value);      /* reads a ROM word */
+void clear_memory(u32 start, s32 size);        /* clears memory */
 
 void __osInitialize_common(void) {
     u32 command;
     u32 rom_clock_rate = 0;
 
     system_started = 1;
-    __osSetSR(func_8007D270() | STATUS_FPU);
-    func_8007D280(FPU_FLUSH_AND_INVALID);
-    while (func_8007D290(PIF_COMMAND, &command) != 0) {}
-    while (func_8007D2E0(PIF_COMMAND, command | PIF_BOOT_DONE) != 0) {}
+    __osSetSR(read_status_register() | STATUS_FPU);
+    swap_float_control(FPU_FLUSH_AND_INVALID);
+    while (read_serial_word(PIF_COMMAND, &command) != 0) {}
+    while (write_serial_word(PIF_COMMAND, command | PIF_BOOT_DONE) != 0) {}
 
     for (u32 i = 0; i < ENTRIES; ++i)
-        *(ExceptionEntry *)(EXCEPTION_ENTRY + i * ENTRY_STRIDE) = func_8007D330;
-    func_80075A60(EXCEPTION_ENTRY, ENTRIES_SIZE);
-    func_8007DC40(EXCEPTION_ENTRY, ENTRIES_SIZE);
-    func_8007DCC0();
+        *(ExceptionEntry *)(EXCEPTION_ENTRY + i * ENTRY_STRIDE) = handle_exception;
+    write_back_data_cache(EXCEPTION_ENTRY, ENTRIES_SIZE);
+    drop_code_cache(EXCEPTION_ENTRY, ENTRIES_SIZE);
+    write_translation_entry_31();
 
     /* The low four bits of the header word are not part of the rate. A ROM
      * without a rate keeps the default. The processor's counter runs at 3/4 of it. */
-    func_8007DD20(ROM_CLOCK_RATE, &rom_clock_rate);
+    read_rom_word(ROM_CLOCK_RATE, &rom_clock_rate);
     rom_clock_rate &= ~0xfu;
     if (rom_clock_rate != 0) clock_rate = rom_clock_rate;
     clock_rate = clock_rate * 3 / 4;
 
-    if (warm_start == 0) func_8007E040(RESET_NOTES, RESET_NOTES_SIZE);
+    if (warm_start == 0) clear_memory(RESET_NOTES, RESET_NOTES_SIZE);
 
     if (television_type == TELEVISION_PAL) video_clock_rate = VIDEO_CLOCK_PAL;
     else if (television_type == TELEVISION_MPAL) video_clock_rate = VIDEO_CLOCK_MPAL;

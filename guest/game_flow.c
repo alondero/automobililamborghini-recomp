@@ -43,8 +43,8 @@ static void begin_transition(void) {
 }
 
 static void load_race(s32 state) {
-    func_800676B4();
-    func_80008ECC();
+    stop_music();
+    stop_race_effects();
     game_state = (s16)state;
 }
 
@@ -68,11 +68,11 @@ static void update_rumble(void) {
     for (counter = 0; counter < 4; ++counter) {
         if (rumble_ticks(counter) > 0 && rumble_intensity(counter) != 0 && race_mode != 4) {
             rumble_ticks(counter) -= 1;
-            func_8006A8B4(counter, rumble_intensity(counter));
+            request_rumble(counter, rumble_intensity(counter));
         } else {
             rumble_intensity(counter) = 0;
             rumble_ticks(counter) = rumble_intensity(counter);
-            func_8006A8B4(counter, 5);
+            request_rumble(counter, 5);
         }
     }
 }
@@ -101,15 +101,15 @@ static void update_nearest_engine(void) {
             play_sound(0x3f, racers[nearest_racer].engine_pitch, (s32)reach,
                           (s32)unsigned_word(64.0f * sine + 64.0f), scratch);
         } else {
-            func_800671F8(0x3f, 7, racers[nearest_racer].engine_pitch, (s32)reach,
+            change_sound(0x3f, 7, racers[nearest_racer].engine_pitch, (s32)reach,
                           (s32)unsigned_word(64.0f * sine + 64.0f));
-            func_80067328(0x3f, scratch);
+            set_sound_echo(0x3f, scratch);
         }
         nearest_sound = 8;
     } else if (nearest_sound > 0) {
         nearest_sound -= 1;
         if (nearest_sound == 0) {
-            func_800673A0(0x3f);
+            stop_sound(0x3f);
             nearest_sound = -8;
         }
     }
@@ -117,18 +117,18 @@ static void update_nearest_engine(void) {
 
 static void update_race(void) {
     if (pause_menu != 0 || race_phase == 1) {
-        func_8002807C();
+        update_car_shadows();
         return;
     }
     nearest_distance = NEAREST_RESET;
     nearest_racer = -1;
-    func_80019D20(static_tail);
-    func_80019D20(moving_tail);
+    update_vehicles(static_tail);
+    update_vehicles(moving_tail);
     update_rumble();
     update_nearest_engine();
-    func_800657CC();
-    func_80031960();
-    func_80009158();
+    resolve_car_contacts();
+    update_puff_lists();
+    update_pace_control();
 }
 
 /* Rank the field by repeated selection: +0x0A counts laps, worth 100 each,
@@ -168,12 +168,12 @@ static void open_pause_menu(void) {
     for (counter = 0; counter < 4; ++counter) {
         rumble_intensity(counter) = 0;
         rumble_ticks(counter) = rumble_intensity(counter);
-        func_8006A8B4(counter, 5);
+        request_rumble(counter, 5);
     }
     for (counter = 0; counter < 4; ++counter) {
         scratch = (s16)(counter + 0x3e);
-        if (func_80067428(scratch) != 0) {
-            func_800671F8(scratch, 2, -1.0f, 0x1388, 0xff);
+        if (sound_in_use(scratch) != 0) {
+            change_sound(scratch, 2, -1.0f, 0x1388, 0xff);
         }
     }
 }
@@ -185,7 +185,7 @@ static void run_unpaused(void) {
     }
     if (!(scratch & BUTTON_START)) return;
     if (race_mode == 4 || race_phase == 1) {
-        if (fade_level == 0xff) func_80008E90();
+        if (fade_level == 0xff) stop_effects_and_leave_race();
     } else if (race_phase == 4 || race_phase == 5) {
         if (fade_step == 0) begin_transition();
     } else {
@@ -237,7 +237,7 @@ static void retire_players(void) {
 }
 
 static void run_pause_menu(void) {
-    func_800256C0();
+    reset_player_tire_sounds();
     scratch = (s16)(pressed_buttons(menu_port) & BUTTONS_CONFIRM);
     if (scratch == 0) return;
     consume_buttons();
@@ -249,8 +249,8 @@ static void run_pause_menu(void) {
         break;
     case 1: /* restart */
         race_round -= 1;
-        func_800676B4();
-        func_80008ECC();
+        stop_music();
+        stop_race_effects();
         lambo_flow_seam(FLOW_SEAM_RACE_RESTART);
         game_state = 7;
         break;
@@ -365,15 +365,15 @@ static void advance_round(void) {
         }
         break;
     case 2:
-        func_80008ECC();
+        stop_race_effects();
         game_state = 9;
         break;
     case 3:
         if (championship_rounds >= race_round) {
-            func_80008ECC();
+            stop_race_effects();
             game_state = 9;
         } else {
-            func_80008E90();
+            stop_effects_and_leave_race();
         }
         break;
     default:
@@ -384,7 +384,7 @@ static void advance_round(void) {
 static void run_race_phase(void) {
     switch (race_phase) {
     case 1:
-        if (fade_level == 0) func_80008E90();
+        if (fade_level == 0) stop_effects_and_leave_race();
         break;
     case 3:
         if (race_mode != 4) break;
@@ -392,11 +392,11 @@ static void run_race_phase(void) {
             demo_timer -= 1;
             if (demo_timer < 0) begin_transition();
         }
-        if (fade_level == 0) func_80008E90();
+        if (fade_level == 0) stop_effects_and_leave_race();
         break;
     case 4:
         if (phase_timer == 0 || fade_level == 0) {
-            func_80008E90();
+            stop_effects_and_leave_race();
         } else {
             phase_timer -= 1;
             if (phase_timer == 0x21) begin_transition();
@@ -413,7 +413,7 @@ static void run_race_phase(void) {
 }
 
 static void projection(u32 matrix, f32 fov, f32 aspect, f32 far, f32 scale) {
-    func_80075500(matrix, (u32)&perspective_scale, lambo_flow_fov(fov), aspect, 1.0f, far, scale);
+    make_perspective_matrix(matrix, (u32)&perspective_scale, lambo_flow_fov(fov), aspect, 1.0f, far, scale);
 }
 
 static void build_projections(void) {
@@ -537,13 +537,13 @@ static void draw_pit_view(void) {
     sine = sine_of(scratch_angle);
     cosine = cosine_of(scratch_angle);
     place = pit_place(race_circuit, scratch_vehicle);
-    func_80071148(place->x, place->y, place->z, sine, cosine, viewport - 1);
+    place_pit_scene(place->x, place->y, place->z, sine, cosine, viewport - 1);
 }
 
 static void draw_player_view(void) {
     viewport_vehicle = vehicle_of_channel[viewport];
     now_channel = viewport;
-    func_80032450();
+    update_race_camera();
     emit_viewport();
     GFX(G_DL, DL_8011EF98);
     lambo_flow_seam(FLOW_SEAM_SKY_BEGIN);
@@ -552,19 +552,19 @@ static void draw_player_view(void) {
     } else {
         GFX(G_MTX_PROJECTION_LOAD, PHYSICAL(task_matrices + (u32)(viewport << 6) - 0x40));
     }
-    if (lambo_flow_sky_visible(player_count < 3)) func_800102D8();
+    if (lambo_flow_sky_visible(player_count < 3)) draw_sky();
     lambo_flow_seam(FLOW_SEAM_SKY_END);
     emit_view_matrix();
-    func_8000A6C0(static_tail);
+    draw_scene(static_tail);
     if (racers[viewport].pit_view != 0) {
         draw_pit_view();
     } else if (player_count < 3) {
-        func_800165FC();
+        draw_skid_marks();
     }
-    func_8000A6C0(moving_tail);
+    draw_scene(moving_tail);
     if (player_count < 3) {
-        func_8000F068(0);
-        func_8000F068(viewport);
+        draw_smoke(0);
+        draw_smoke(viewport);
     }
     lambo_flow_seam(FLOW_SEAM_CAMERA_OVERLAY);
 }
@@ -590,26 +590,26 @@ static void draw_spectator_view(void) {
     now_channel = 1;
     viewport = 1;
     viewport_vehicle = vehicle_of_channel[viewport];
-    func_80032450();
+    update_race_camera();
     GFX(G_DL, DL_VIEW_FULL);
     GFX(G_DL, DL_8011EF98);
     lambo_flow_seam(FLOW_SEAM_SKY_BEGIN);
     GFX(G_MTX_PROJECTION_LOAD, PHYSICAL(task_matrices));
-    func_800102D8();
+    draw_sky();
     lambo_flow_seam(FLOW_SEAM_SKY_END);
     emit_view_matrix();
-    func_8000A6C0(static_tail);
-    func_800165FC();
-    func_8000A6C0(moving_tail);
-    func_8000F068(0);
-    func_8000F068(viewport);
+    draw_scene(static_tail);
+    draw_skid_marks();
+    draw_scene(moving_tail);
+    draw_smoke(0);
+    draw_smoke(viewport);
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800030F8(void) {
+void run_race_frame(void) {
     begin_task();
     update_race();
-    func_800152BC();
+    update_skid_marks();
     if (race_phase == 3 && pause_menu == 0) rank_racers();
     run_pause_state();
     run_race_phase();
@@ -618,7 +618,7 @@ void func_800030F8(void) {
     drawn_count = 0;
     if (player_count != 0) draw_views();
     else draw_spectator_view();
-    if (player_count < 2 && race_circuit != 4) func_80036854();
+    if (player_count < 2 && race_circuit != 4) draw_lens_flare();
     lambo_flow_seam(FLOW_SEAM_CAMERA_OVERLAY);
-    func_80050860();
+    draw_race_hud();
 }

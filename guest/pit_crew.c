@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA pit crew animation, func_80071A10, runtime 0x80070E10..
+/* Recovered USA pit crew animation, draw_pit_figure, runtime 0x80070E10..
  * 0x800722F8 (ROM 0x71A10..0x72EF8). It moves one jointed figure or tool to its
  * next frame, plays the sounds of its key frames and draws it. Game thread.
  * Evidence and contracts: docs/race-helpers-source.md. */
@@ -79,10 +79,10 @@ _Static_assert(sizeof(Matrix) == 0x40, "Matrix stride");
 #define pair_shown(pair, player) U8_AT(0x801126a0u + (pair) * 2 + (player))
 #define PAIRS 4
 
-void func_800673A0(s32 id);
+void stop_sound(s32 id);
 /* Turns a pose matrix by the finished key frame. */
-void func_80072EF8(u32 turn, u32 pose, u32 target);
-void func_80073A34(Matrix *pose, const Turn *turns, s32 joints);    /* back to the first pose */
+void multiply_fixed_matrices(u32 turn, u32 pose, u32 target);
+void make_turn_matrices(Matrix *pose, const Turn *turns, s32 joints);    /* back to the first pose */
 
 static void copy_pose(Matrix *to, const Matrix *from, const Actor *actor) {
     for (s32 i = 0; i < actor->joints; ++i) to[i] = from[i];
@@ -109,7 +109,7 @@ static void play_key_sounds(s32 flags, u32 player) {
     if (flags & KEY_SOUND_4) play(player == 0 ? 45 : 83);
     if (flags & KEY_SOUND_5) {
         play(player == 0 ? 45 : 83);
-        func_800673A0(player == 0 ? 46 : 84);
+        stop_sound(player == 0 ? 46 : 84);
     }
 }
 
@@ -140,7 +140,7 @@ static s32 next_key(Matrix *pose, Matrix *saved, Key *keys, const Turn *turns, A
     if (keys[actor->frame].flags & KEY_STEP_DONE) ++pit_steps(player);
     if (keys[actor->frame].flags & KEY_SIGNAL) ++pit_signals(player);
     if (actor->frame >= actor->last) {
-        func_80073A34(pose, turns, actor->joints);
+        make_turn_matrices(pose, turns, actor->joints);
         actor->frame = 1;
     } else {
         if (keys[actor->frame].flags & KEY_FINISHED) pit_finished(player) = 1;
@@ -171,7 +171,7 @@ static s32 joint_hidden(const Key *keys, const Actor *actor, s32 joint) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80071A10(Matrix *matrices, Matrix *pose, Matrix *saved, const Joint *joints, Key *keys,
+void draw_pit_figure(Matrix *matrices, Matrix *pose, Matrix *saved, const Joint *joints, Key *keys,
                    const u32 *meshes, const Turn *turns, Actor *actor, s32 player_argument) {
     const u32 player = (u8)player_argument;
     s32 length = keys[actor->frame + 1].time - keys[actor->frame].time;
@@ -207,14 +207,14 @@ void func_80071A10(Matrix *matrices, Matrix *pose, Matrix *saved, const Joint *j
         if (joint->flags & JOINT_POP) draw_command(0xbd000000u, 0);
         matrices[2] = pose[i];
         const f32 degrees = turn->degrees * progress;
-        if (i == 0) func_80075278((u32)&matrices[0], joint->x + x, joint->y + y, joint->z + z);
-        else func_80075278((u32)&matrices[0], joint->x, joint->y, joint->z);
-        func_80076024((u32)&matrices[1], degrees, turn->x, turn->y, turn->z);
+        if (i == 0) make_move_matrix((u32)&matrices[0], joint->x + x, joint->y + y, joint->z + z);
+        else make_move_matrix((u32)&matrices[0], joint->x, joint->y, joint->z);
+        make_turn_matrix((u32)&matrices[1], degrees, turn->x, turn->y, turn->z);
         draw_command(joint->flags & JOINT_PUSH ? PUSH_MATRIX : MULTIPLY_MATRIX, rsp_address(&matrices[0]));
         draw_command(MULTIPLY_MATRIX, rsp_address(&matrices[1]));
         draw_command(MULTIPLY_MATRIX, rsp_address(&matrices[2]));
         if (actor->tick == length && pit_held(player) == 0)
-            func_80072EF8((u32)&matrices[1], (u32)&pose[i], (u32)&pose[i]);
+            multiply_fixed_matrices((u32)&matrices[1], (u32)&pose[i], (u32)&pose[i]);
         if (!joint_hidden(keys, actor, i)) draw_command(0x06000000u, meshes[i]);
     }
 }

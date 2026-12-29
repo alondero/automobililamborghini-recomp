@@ -1,9 +1,9 @@
 #include "display_list.h"
 
 /* Recovered USA pit stop gauges, drawn over the pit scene. Game thread.
- *   func_800717E0  runtime 0x80070BE0  the gauge of the current stage
- *   func_8006FC68  runtime 0x8006F068  fuel gauge
- *   func_8006EC64  runtime 0x8006E064  tire gauge, one bar for each tire
+ *   draw_pit_gauges  runtime 0x80070BE0  the gauge of the current stage
+ *   draw_pit_fuel_gauge  runtime 0x8006F068  fuel gauge
+ *   draw_pit_tire_gauge  runtime 0x8006E064  tire gauge, one bar for each tire
  * Evidence and contracts: docs/pit-scene-source.md. */
 
 /* State of the pit stop, owned by pit_stop.c. One entry for each player. */
@@ -119,7 +119,7 @@ static void move_tire_bar(s8 *bar, s32 fitted, s32 target) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006EC64(s32 player_argument, s32 x_argument, s32 y_argument) {
+void draw_pit_tire_gauge(s32 player_argument, s32 x_argument, s32 y_argument) {
     const u32 player = (u8)player_argument;
     const s32 x = (s16)x_argument, y = (s16)y_argument;
     draw_panel(x, y, 0xebf29532u);
@@ -142,7 +142,7 @@ void func_8006EC64(s32 player_argument, s32 x_argument, s32 y_argument) {
 #define FUEL_PER_PIXEL_BITS 6
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006FC68(s32 player_argument, s32 x_argument, s32 y_argument) {
+void draw_pit_fuel_gauge(s32 player_argument, s32 x_argument, s32 y_argument) {
     const u32 player = (u8)player_argument;
     const s32 x = (s16)x_argument, y = (s16)y_argument;
     draw_panel(x, y, 0xbbc07632u);
@@ -170,19 +170,19 @@ static s32 pit_stage(u32 player) {
 /* One player has both gauges at the bottom. With two, the player's side of the
  * screen sets one coordinate. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_800717E0(s32 player_argument) {
+void draw_pit_gauges(s32 player_argument) {
     const u32 player = (u8)player_argument;
     draw_command(0x06000000u, 0x8020fb48u);
     scratch = (s16)pit_stage(player);
     if (scratch == STAGE_WAIT_FOR_FUEL || scratch == STAGE_FUEL) {
-        if (player_count == 1) func_8006FC68((s32)player, 32, 150);
-        else if (split_layout == 0) func_8006FC68((s32)player, 220, fuel_gauge_y(player));
-        else func_8006FC68((s32)player, fuel_gauge_x(player), 160);
+        if (player_count == 1) draw_pit_fuel_gauge((s32)player, 32, 150);
+        else if (split_layout == 0) draw_pit_fuel_gauge((s32)player, 220, fuel_gauge_y(player));
+        else draw_pit_fuel_gauge((s32)player, fuel_gauge_x(player), 160);
     }
     if (pit_stage(player) == STAGE_TIRES) {
-        if (player_count == 1) func_8006EC64((s32)player, 220, 150);
-        else if (split_layout == 0) func_8006EC64((s32)player, 220, tire_gauge_y(player));
-        else func_8006EC64((s32)player, tire_gauge_x(player), 160);
+        if (player_count == 1) draw_pit_tire_gauge((s32)player, 220, 150);
+        else if (split_layout == 0) draw_pit_tire_gauge((s32)player, 220, tire_gauge_y(player));
+        else draw_pit_tire_gauge((s32)player, tire_gauge_x(player), 160);
     }
     pipe_sync();
     set_two_cycles();

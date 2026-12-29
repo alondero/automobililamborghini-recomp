@@ -148,8 +148,8 @@ static void sound_engine(const Vehicle *vehicle, Racer *racer) {
         scratch += ENGINE_SOUND_BASE;
         pitch = (f32)(1.5 / (f64)(8000 - engines[vehicle->category].idle_speed));
         pitch = (f32)((f64)((f32)gear_speed * pitch) + PLAYER_PITCH_BASE);
-        func_800671F8(scratch, 3, pitch, 0x4650, 255);
-        func_80067328(scratch, racer->in_tunnel != 0 ? 80 : 0);
+        change_sound(scratch, 3, pitch, 0x4650, 255);
+        set_sound_echo(scratch, racer->in_tunnel != 0 ? 80 : 0);
     } else {
         pitch = (f32)(1.5 / (f64)(8000 - engines[vehicle->category].idle_speed));
         racer->engine_pitch = (f32)((f64)((f32)gear_speed * pitch) + COMPUTER_PITCH_BASE);
@@ -230,9 +230,9 @@ static void move_car(const Vehicle *vehicle, Racer *racer) {
     physics_steps_left = 1 << shift;
     for (;;) {
         physics_steps_left -= 1;
-        racer->sector = (s16)func_80014100(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
-        func_8001EC1C(now_vehicle);
-        func_800170C4(now_vehicle);
+        racer->sector = (s16)track_sector(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
+        update_vehicle_physics(now_vehicle);
+        move_vehicle(now_vehicle);
         if (physics_steps_left == 0) break;
     }
     physics_step_shift = 0;
@@ -241,7 +241,7 @@ static void move_car(const Vehicle *vehicle, Racer *racer) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002622C(void) {
+void update_engine(void) {
     Vehicle *vehicle = &vehicles[now_vehicle];
     Racer *racer = &racers[now_channel];
 
@@ -256,12 +256,12 @@ void func_8002622C(void) {
     sound_engine(vehicle, racer);
 
     move_car(vehicle, racer);
-    vehicle->light_scale = func_80010ED4(now_channel);
+    vehicle->light_scale = ground_brightness(now_channel);
     set_wheel_heights(vehicle);
-    func_80037BC0(now_vehicle);
+    pose_car_on_ground(now_vehicle);
     row = vehicles[vehicle->linked_object].linked_object;
     block_index = vehicles[row].field_0c;
-    func_80014D50(now_vehicle, block_index);
+    fit_shadow_to_ground(now_vehicle, block_index);
     turn_wheels(vehicle);
     scroll_reflection(vehicle);
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL) lambo_physics_publish(now_vehicle);

@@ -56,14 +56,14 @@ static f32 no_angle(f32 radians, const SineTable *table) {
     return is_nan ? NOT_A_NUMBER : table->too_large;
 }
 
-MATH f32 func_80075720(f32 square) {
+MATH f32 square_root(f32 square) {
     f32 root;
     __asm__("sqrt.s %0, %1" : "=f"(root) : "f"(square));
     return root;
 }
 
 /* Sine of an angle in radians. */
-MATH f32 func_80075730(f32 radians) {
+MATH f32 sine_of(f32 radians) {
     const s32 size = magnitude(radians);
     if (size < BELOW_1_5) {
         if (size < BELOW_2_POW_MINUS_12) return radians;
@@ -77,7 +77,7 @@ MATH f32 func_80075730(f32 radians) {
 }
 
 /* Cosine of an angle in radians: the sine a quarter turn further on. */
-MATH f32 func_800758F0(f32 radians) {
+MATH f32 cosine_of(f32 radians) {
     if (magnitude(radians) >= BELOW_2_POW_28) return no_angle(radians, &cosine_table);
     const f64 wide = 0.0f < radians ? radians : -radians;
     const f64 half_turns = wide * cosine_table.turns_per_radian + 0.5;
@@ -87,13 +87,13 @@ MATH f32 func_800758F0(f32 radians) {
 
 /* The next random number. The low 30 bits of a product are kept. */
 #define random_seed U32_AT(0x8008d0e0u)
-MATH u32 func_80075C30(void) {
+MATH u32 random_number(void) {
     const u32 quadruple = random_seed * 4;
     return random_seed = (quadruple + 2) * (quadruple + 3) >> 2;
 }
 
 /* Scales a vector to length 1. A zero vector gives NaN. */
-MATH void func_8007FC20(f32 *x, f32 *y, f32 *z) {
+MATH void make_unit_vector(f32 *x, f32 *y, f32 *z) {
     const f32 inverse = 1.0f / square_root(*z * *z + (*x * *x + *y * *y));
     *x *= inverse;
     *y *= inverse;

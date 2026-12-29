@@ -35,9 +35,9 @@ enum {
 #define REVERSE_X_SCALE F64_AT(0x8008dd68u) /* 0.01 */
 #define REVERSE_Z_SCALE F64_AT(0x8008dd70u) /* 0.01 */
 
-void func_8002A228(s16 vehicle);
-void func_8005482C(s32 racer_index);
-void func_8006AB20(s32 racer_index);
+void complete_lap(s16 vehicle);
+void total_race_time(s32 racer_index);
+void start_pit_stop(s32 racer_index);
 
 static s32 is_player(void) {
     return vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL;
@@ -50,7 +50,7 @@ static void end_race(s16 updates) {
 
 /* Stop the clock for the current channel and file its time. */
 static void file_time(s32 round) {
-    func_8005482C(now_channel - 1);
+    total_race_time(now_channel - 1);
     *round_time(now_channel - 1, round) = race_times[now_channel - 1];
 }
 
@@ -141,7 +141,7 @@ static void cross_lap_line(void) {
 }
 
 static void cross_finish_line(void) {
-    func_8002A228(now_vehicle);
+    complete_lap(now_vehicle);
     if (is_player()) {
         if (race_mode == MODE_ARCADE) cross_arcade_line();
         else if (race_mode == MODE_SINGLE_RACE || race_mode == MODE_CHAMPIONSHIP) cross_lap_line();
@@ -215,7 +215,7 @@ static void stop_in_pit(s32 reversed) {
     work = square_root(delta_x * delta_x + delta_z * delta_z);
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL) {
         if ((f64)waypoints[from_waypoint].width * 0.5 < (f64)work) return;
-        func_8006AB20(now_channel - 1);
+        start_pit_stop(now_channel - 1);
         racer->field_2e = 20;
         counter = reversed ? (s16)(2 - now_channel) : now_channel;
     } else {
@@ -286,7 +286,7 @@ static void consider_pit_entry(s32 reversed) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002AE94(s32 event_argument, s32 crossed_argument) {
+void handle_track_trigger(s32 event_argument, s32 crossed_argument) {
     const s16 event = (s16)event_argument;
     const s16 crossed = (s16)crossed_argument;
 

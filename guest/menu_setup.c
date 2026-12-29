@@ -4,7 +4,7 @@
 #undef target_x
 #undef target_y
 
-/* Recovered USA menu screen setup, func_8003CD84, runtime
+/* Recovered USA menu screen setup, set_up_menu_screen, runtime
  * 0x8003C184..0x8003DA80 (ROM 0x3CD84..0x3E680). The menu input handler and
  * the results screens call it once when a screen opens. It empties the object
  * pools, places the panel and prepares the screen's items, its car model, or
@@ -40,10 +40,10 @@
 #define NO_FINISH 60                            /* minutes of a car without a time */
 enum { MINUTES = 1, SECONDS, TICKS };
 
-void func_80011710(void);                       /* empty every object pool */
-s32 func_80013328(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
+void reset_scene_pools(void);                       /* empty every object pool */
+s32 spawn_car(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading);
-void func_80054BCC(s32 player);                 /* a player's championship time */
+void total_championship_time(s32 player);                 /* a player's championship time */
 
 static void panel(s16 left, s16 top, s16 right, s16 bottom) {
     menu_state.left = left;
@@ -119,7 +119,7 @@ static void show_car(f32 x, f32 y, f32 z, s32 rotation_y) {
     const s16 players = player_count;
     player_count = 1;
     const CarModel *const model = &car_models[scratch_vehicle];
-    func_80013328((u32)model->body, 1, model->category, model->texture, (u32)model->reflection, NONE,
+    spawn_car((u32)model->body, 1, model->category, model->texture, (u32)model->reflection, NONE,
                   x, y, z, 15, rotation_y, 0, 0.0f);
     vehicles[last_object].turns = 0;
     player_count = players;
@@ -253,19 +253,19 @@ static void championship_times(void) {
     if (player_count >= 3) {
         gaps_screen();
     } else {
-        for (counter = 0; counter < player_count; ++counter) func_80054BCC(counter);
+        for (counter = 0; counter < player_count; ++counter) total_championship_time(counter);
     }
     results_panel();
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8003CD84(void) {
+void set_up_menu_screen(void) {
     menu_state.screen = menu_state.next_screen;
     menu_state.highlight_delta = 0;
     menu_state.highlight = 0;
     menu_state.next_item = 0;
     menu_state.screen_delta = 32;
-    func_80011710();
+    reset_scene_pools();
     switch (menu_state.screen) {
     case 1: player_screen(); break;
     case 2: mode_screen(); break;

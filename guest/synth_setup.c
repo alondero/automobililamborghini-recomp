@@ -81,49 +81,49 @@ _Static_assert(sizeof(Synthesizer) == 0x4c, "Synthesizer size");
 enum { SET_SOURCE = 1, ADD_SOURCE = 2 };
 
 void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
-void func_800798C0(Link *item, Link *after);        /* puts it into a list */
-void func_80080980(Output *output);                 /* new stages */
-void func_800809C4(Mixer *echo_mixer, void **sources, s32 limit);
-void func_80080A18(Mixer *voice_mixer, void **sources, s32 limit);
-void func_80080A6C(Resampler *resampler, void *pool);
-void func_80080AF4(Reader *reader, void *new_fetch, void *pool);
-void func_80080B9C(Envelope *envelope, void *pool);
-void func_80080CE0(Effect *effect, const Settings *settings, void *pool);
-s32 func_800811C0(Mixer *echo_mixer, s32 parameter, void *value);   /* their settings */
-void func_80081310(Reader *reader, s32 parameter, void *value);
-s32 func_80081E60(Resampler *resampler, s32 parameter, void *value);
-s32 func_80082274(Envelope *envelope, s32 parameter, void *value);
-s32 func_80082DC0(Mixer *voice_mixer, s32 parameter, void *value);
-s32 func_80082ED0(Output *output, s32 parameter, void *value);
-s32 func_80087324(Effect *effect, s32 parameter, void *value);
+void link_list_item_after(Link *item, Link *after);        /* puts it into a list */
+void set_up_output(Output *output);                 /* new stages */
+void set_up_echo_mixer(Mixer *echo_mixer, void **sources, s32 limit);
+void set_up_voice_mixer(Mixer *voice_mixer, void **sources, s32 limit);
+void set_up_resampler(Resampler *resampler, void *pool);
+void set_up_sample_reader(Reader *reader, void *new_fetch, void *pool);
+void set_up_envelope(Envelope *envelope, void *pool);
+void set_up_effect(Effect *effect, const Settings *settings, void *pool);
+s32 change_echo_mixer_setting(Mixer *echo_mixer, s32 parameter, void *value);   /* their settings */
+void change_sample_reader_setting(Reader *reader, s32 parameter, void *value);
+s32 change_resampler_setting(Resampler *resampler, s32 parameter, void *value);
+s32 change_envelope_setting(Envelope *envelope, s32 parameter, void *value);
+s32 change_voice_mixer_setting(Mixer *voice_mixer, s32 parameter, void *value);
+s32 change_output_setting(Output *output, s32 parameter, void *value);
+s32 set_effect_source(Effect *effect, s32 parameter, void *value);
 
 static void *allocate(void *pool, s32 count, s32 item_size) {
     return pool_allocate(0, 0, pool, count, item_size);
 }
 
 /* Puts an effect after the voices of a bus and sends its result on. */
-SYNTH Effect *func_80081120(Synthesizer *synthesizer, s32 bus, const Settings *settings, void *pool) {
+SYNTH Effect *add_effect(Synthesizer *synthesizer, s32 bus, const Settings *settings, void *pool) {
     bus = (s16)bus;
-    func_80080CE0(&synthesizer->buses[bus].effect, settings, pool);
-    func_80087324(&synthesizer->buses[bus].effect, SET_SOURCE, &synthesizer->buses[bus].mixer);
-    func_800811C0(synthesizer->echo_mixer, ADD_SOURCE, &synthesizer->buses[bus].effect);
+    set_up_effect(&synthesizer->buses[bus].effect, settings, pool);
+    set_effect_source(&synthesizer->buses[bus].effect, SET_SOURCE, &synthesizer->buses[bus].mixer);
+    change_echo_mixer_setting(synthesizer->echo_mixer, ADD_SOURCE, &synthesizer->buses[bus].effect);
     return &synthesizer->buses[bus].effect;
 }
 
 static void new_channel(Synthesizer *synthesizer, Channel *channel, void *pool) {
-    func_800798C0(&channel->link, &synthesizer->free_channels);
+    link_list_item_after(&channel->link, &synthesizer->free_channels);
     channel->user = 0;
-    func_80080AF4(&channel->reader, synthesizer->new_fetch, pool);
-    func_80081310(&channel->reader, SET_SOURCE, 0);
-    func_80080A6C(&channel->resampler, pool);
-    func_80081E60(&channel->resampler, SET_SOURCE, &channel->reader);
-    func_80080B9C(&channel->envelope, pool);
-    func_80082274(&channel->envelope, SET_SOURCE, &channel->resampler);
-    func_80082DC0(&synthesizer->buses[0].mixer, ADD_SOURCE, &channel->envelope);
+    set_up_sample_reader(&channel->reader, synthesizer->new_fetch, pool);
+    change_sample_reader_setting(&channel->reader, SET_SOURCE, 0);
+    set_up_resampler(&channel->resampler, pool);
+    change_resampler_setting(&channel->resampler, SET_SOURCE, &channel->reader);
+    set_up_envelope(&channel->envelope, pool);
+    change_envelope_setting(&channel->envelope, SET_SOURCE, &channel->resampler);
+    change_voice_mixer_setting(&synthesizer->buses[0].mixer, ADD_SOURCE, &channel->envelope);
     channel->stage = &channel->envelope;
 }
 
-SYNTH void func_80079E70(Synthesizer *synthesizer, const Settings *settings) {
+SYNTH void set_up_synthesizer(Synthesizer *synthesizer, const Settings *settings) {
     void *pool = settings->pool;
     synthesizer->players = 0;
     synthesizer->channel_count = settings->channels;
@@ -134,23 +134,23 @@ SYNTH void func_80079E70(Synthesizer *synthesizer, const Settings *settings) {
     synthesizer->new_fetch = settings->new_fetch;
 
     Output *output = allocate(pool, 1, sizeof(Output));
-    func_80080980(output);
+    set_up_output(output);
     synthesizer->output = output;
 
     synthesizer->buses = allocate(pool, 1, sizeof(Bus));
     synthesizer->bus_count = 1;
-    func_80080A18(&synthesizer->buses[0].mixer, allocate(pool, settings->channels, sizeof(void *)), settings->channels);
+    set_up_voice_mixer(&synthesizer->buses[0].mixer, allocate(pool, settings->channels, sizeof(void *)), settings->channels);
     synthesizer->echo_mixer = allocate(pool, 1, sizeof(Mixer));
-    func_800809C4(synthesizer->echo_mixer, allocate(pool, settings->channels, sizeof(void *)), settings->channels);
-    if (settings->effect) func_80081120(synthesizer, 0, settings, pool);
-    else func_800811C0(synthesizer->echo_mixer, ADD_SOURCE, &synthesizer->buses[0].mixer);
+    set_up_echo_mixer(synthesizer->echo_mixer, allocate(pool, settings->channels, sizeof(void *)), settings->channels);
+    if (settings->effect) add_effect(synthesizer, 0, settings, pool);
+    else change_echo_mixer_setting(synthesizer->echo_mixer, ADD_SOURCE, &synthesizer->buses[0].mixer);
 
     synthesizer->free_channels = (Link){ 0, 0 };
     synthesizer->ended_channels = (Link){ 0, 0 };
     synthesizer->used_channels = (Link){ 0, 0 };
     Channel *channels = allocate(pool, settings->channels, sizeof(Channel));
     for (s32 i = 0; i < settings->channels; ++i) new_channel(synthesizer, &channels[i], pool);
-    func_80082ED0(output, SET_SOURCE, synthesizer->echo_mixer);
+    change_output_setting(output, SET_SOURCE, synthesizer->echo_mixer);
 
     FreeUpdate *updates = allocate(pool, settings->updates, sizeof(FreeUpdate));
     synthesizer->free_updates = 0;

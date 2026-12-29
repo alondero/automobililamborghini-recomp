@@ -60,27 +60,27 @@ _Static_assert(__builtin_offsetof(Mixer, block_limit) == 0x48, "Mixer block limi
 #define SEGMENT_COMMAND 0x07000000u     /* segment 0 starts at address 0 */
 
 u32 osSetIntMask_recomp(u32 mask);
-void func_80079890(Link *item);                     /* takes it out of its list */
-void func_800798C0(Link *item, Link *after);
-void func_80079E70(Mixer *memory, u32 settings);    /* builds the mixer */
+void unlink_list_item(Link *item);                     /* takes it out of its list */
+void link_list_item_after(Link *item, Link *after);
+void set_up_synthesizer(Mixer *memory, u32 settings);    /* builds the mixer */
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080880(Mixer *stopped) {
+void clear_mixer_players(Mixer *stopped) {
     stopped->players = 0;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_800798E4(void) {
+void stop_audio_library(void) {
     if (mixer == 0) return;
-    func_80080880(mixer);
+    clear_mixer_players(mixer);
     mixer = 0;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8007991C(Mixer *memory, u32 settings) {
+void start_audio_library(Mixer *memory, u32 settings) {
     if (mixer != 0) return;
     mixer = memory;
-    func_80079E70(memory, settings);
+    set_up_synthesizer(memory, settings);
 }
 
 static s32 samples_in(const Mixer *from, s32 microseconds) {
@@ -90,34 +90,34 @@ static s32 samples_in(const Mixer *from, s32 microseconds) {
 
 /* Samples in a time, down to a whole block. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_80079A98(const Mixer *from, s32 microseconds) {
+s32 microseconds_to_samples(const Mixer *from, s32 microseconds) {
     return samples_in(from, microseconds) & -BLOCK;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80079AF0(Mixer *from, Link *voice) {
-    func_80079890(voice);
-    func_800798C0(voice, &from->ended_voices);
+void retire_voice(Mixer *from, Link *voice) {
+    unlink_list_item(voice);
+    link_list_item_after(voice, &from->ended_voices);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80079B28(Mixer *from) {
+void free_retired_voices(Mixer *from) {
     Link *voice;
     while ((voice = from->ended_voices.next) != 0) {
-        func_80079890(voice);
-        func_800798C0(voice, &from->free_voices);
+        unlink_list_item(voice);
+        link_list_item_after(voice, &from->free_voices);
     }
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80079B88(Update *update) {
+void return_update_record(Update *update) {
     update->next = mixer->free_updates;
     mixer->free_updates = update;
 }
 
 /* A free update record, or 0. */
 __attribute__((noinline, section(".recomp_patch")))
-Update *func_80079BA0(void) {
+Update *take_update_record(void) {
     Update *const update = mixer->free_updates;
     if (update == 0) return 0;
     mixer->free_updates = update->next;
@@ -141,7 +141,7 @@ static Player *first_due(const Mixer *from) {
  * All players that are due in that time run first, so their voice changes are
  * known before the first block is made. */
 __attribute__((noinline, section(".recomp_patch")))
-u32 func_80079BD8(u32 commands, s32 *command_count, u32 output, s32 samples) {
+u32 build_audio_commands(u32 commands, s32 *command_count, u32 output, s32 samples) {
     Mixer *const from = mixer;
     s16 unused_output = 0;
     u32 end = commands;
@@ -173,13 +173,13 @@ u32 func_80079BD8(u32 commands, s32 *command_count, u32 output, s32 samples) {
         output += (u32)block << 2;      /* two channels of 16 bits */
     }
     *command_count = (s32)(end - commands) >> 3;
-    func_80079B28(from);
+    free_retired_voices(from);
     return end;
 }
 
 /* Takes a player off the mixer. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80080690(Mixer *from, Player *player) {
+void remove_player_from_mixer(Mixer *from, Player *player) {
     Player *at, *before = 0;
     u32 mask;
     if (from->players == 0) return;

@@ -1,7 +1,7 @@
 #include "display_list.h"
 #include "track_effects.h"
 
-/* Recovered USA smoke drawing, func_8000F068, runtime 0x8000E468..0x8000F6D8
+/* Recovered USA smoke drawing, draw_smoke, runtime 0x8000E468..0x8000F6D8
  * (ROM 0xF068..0x102D8). The view loop calls it for two of the linked lists of
  * puffs. Each puff in view is one textured square, turned to the camera,
  * scaled and moved to its place.
@@ -84,7 +84,7 @@ static void scale_column(Matrix *matrix, const Puff *puff, s32 axis) {
 
 static void draw_puff(const Puff *puff, s16 *loaded) {
     const u32 matrix = matrix_at(matrix_index);
-    func_80075278(matrix, (f32)((f64)puff->x * SCALE_X), (f32)((f64)puff->y * SCALE_Y),
+    make_move_matrix(matrix, (f32)((f64)puff->x * SCALE_X), (f32)((f64)puff->y * SCALE_Y),
                   (f32)((f64)puff->z * SCALE_Z));
     draw_command(PUSH_LOAD_MATRIX, rsp_address(matrix));
     for (s32 axis = 0; axis < 3; ++axis) scale_column((Matrix *)matrix, puff, axis);
@@ -105,7 +105,7 @@ static void draw_list(s32 list) {
     if (puff_index == NONE) return;
     const f32 eye_x = camera_x[viewport] - camera_forward_x[viewport] * BEHIND;
     const f32 eye_z = camera_z[viewport] - camera_forward_z[viewport] * BEHIND;
-    func_80076024(matrix_at(matrix_index), (f32)camera_bearing[viewport], 0.0f, 1.0f, 0.0f);
+    make_turn_matrix(matrix_at(matrix_index), (f32)camera_bearing[viewport], 0.0f, 1.0f, 0.0f);
     view_matrix = matrix_index;
     ++matrix_index;
     pipe_sync();
@@ -127,7 +127,7 @@ static void draw_list(s32 list) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8000F068(s32 list) {
+void draw_smoke(s32 list) {
     lambo_emitter_begin(EMITTER);
     draw_list((s16)list);
     lambo_emitter_end(EMITTER);

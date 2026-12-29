@@ -1,25 +1,25 @@
 #include "display_list.h"
 
 /* Recovered USA pit scene helpers. Game thread.
- *   func_8006D6C0, func_8006D8A4  runtime 0x8006CAC0, 0x8006CCA4
- *   func_8006E26C, func_8006E450  runtime 0x8006D66C, 0x8006D850
+ *   draw_pit_station_2, draw_pit_station_1  runtime 0x8006CAC0, 0x8006CCA4
+ *   draw_pit_station_3, draw_pit_station_4  runtime 0x8006D66C, 0x8006D850
  *     draw one wheel station of the car in the pits
- *   func_80070E48  runtime 0x80070248  start a channel's pit display
+ *   start_pit_display  runtime 0x80070248  start a channel's pit display
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 #define NEAR_SIDE 0.01f     /* degrees */
 #define FAR_SIDE 180.0f
 
-void func_8006CEC8(s32 value, s32 far_side, s32 port);
-void func_8006DA84(s32 value, s32 far_side, s32 port);
+void draw_pit_front_crew(s32 value, s32 far_side, s32 port);
+void draw_pit_rear_crew(s32 value, s32 far_side, s32 port);
 
 static void push_station(s32 port, s32 wheel, f32 degrees) {
     scratch_vehicle = (s16)vehicles[vehicle_of_channel[(u8)port + 1]].category;
     const CarShape *const shape = &car_shapes[scratch_vehicle];
-    func_80075278(matrix_at(matrix_index), shape->wheels_x[wheel], 0.0f, shape->wheels_z[wheel]);
+    make_move_matrix(matrix_at(matrix_index), shape->wheels_x[wheel], 0.0f, shape->wheels_z[wheel]);
     draw_command(PUSH_MATRIX, matrix_physical(matrix_index));
     matrix_index += 1;
-    func_80076024(matrix_at(matrix_index), degrees, 0.0f, 1.0f, 0.0f);
+    make_turn_matrix(matrix_at(matrix_index), degrees, 0.0f, 1.0f, 0.0f);
     draw_command(MULTIPLY_MATRIX, matrix_physical(matrix_index));
     matrix_index += 1;
 }
@@ -29,30 +29,30 @@ static void pop_station(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8006D6C0(s32 value, s32 port) {
+void draw_pit_station_2(s32 value, s32 port) {
     push_station(port, 1, NEAR_SIDE);
-    func_8006CEC8(value, 0, (u8)port);
+    draw_pit_front_crew(value, 0, (u8)port);
     pop_station();
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8006D8A4(s32 value, s32 port) {
+void draw_pit_station_1(s32 value, s32 port) {
     push_station(port, 0, FAR_SIDE);
-    func_8006CEC8(value, 1, (u8)port);
+    draw_pit_front_crew(value, 1, (u8)port);
     pop_station();
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8006E26C(s32 value, s32 port) {
+void draw_pit_station_3(s32 value, s32 port) {
     push_station(port, 2, NEAR_SIDE);
-    func_8006DA84(value, 0, (u8)port);
+    draw_pit_rear_crew(value, 0, (u8)port);
     pop_station();
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8006E450(s32 value, s32 port) {
+void draw_pit_station_4(s32 value, s32 port) {
     push_station(port, 3, FAR_SIDE);
-    func_8006DA84(value, 1, (u8)port);
+    draw_pit_rear_crew(value, 1, (u8)port);
     pop_station();
 }
 
@@ -68,7 +68,7 @@ static f32 unsigned_to_float(u32 value) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80070E48(s32 channel_argument) {
+void start_pit_display(s32 channel_argument) {
     const u32 channel = (u8)channel_argument;
     S32_AT(0x80229c84u) = 0;
     F32_AT(0x80229c8cu) = 0.5f;

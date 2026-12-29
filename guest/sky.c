@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA sky, func_800102D8, runtime 0x8000F6D8..0x800102D4
+/* Recovered USA sky, draw_sky, runtime 0x8000F6D8..0x800102D4
  * (ROM 0x102D8..0x10ED4). Drawn before the world, once a view: three tiles wide
  * and two high, out of the eight around the horizon that the camera faces.
  * Evidence and contracts: docs/race-helpers-source.md. */
@@ -23,16 +23,16 @@
 #define MIRRORED_VERTICES 0x8011f5d0u
 
 static void place_sky(void) {
-    sky_heading = 360.0f - func_80037F5C(camera_forward_z[viewport], camera_forward_x[viewport]);
+    sky_heading = 360.0f - direction_degrees(camera_forward_z[viewport], camera_forward_x[viewport]);
     if (sky_heading == 360.0f) sky_heading = 0.0f;
     sky_heading = (f32)((f64)sky_heading * UNITS_PER_DEGREE);
     tile_offset = sky_heading;
     while (TILE_UNITS <= tile_offset) tile_offset = tile_offset - TILE_UNITS;
     while (tile_offset < 0.0f) tile_offset = tile_offset + TILE_UNITS;
-    func_80076024(matrix_at(matrix_index), sky_roll, 0.0f, 0.0f, 1.0f);
+    make_turn_matrix(matrix_at(matrix_index), sky_roll, 0.0f, 0.0f, 1.0f);
     draw_command(PUSH_LOAD_MATRIX, matrix_physical(matrix_index));
     ++matrix_index;
-    func_80075278(matrix_at(matrix_index), -tile_offset, sky_pitch, 0.0f);
+    make_move_matrix(matrix_at(matrix_index), -tile_offset, sky_pitch, 0.0f);
     draw_command(MULTIPLY_MATRIX, matrix_physical(matrix_index));
     ++matrix_index;
 }
@@ -52,7 +52,7 @@ static void draw_tile(s32 tile, s32 column) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800102D8(void) {
+void draw_sky(void) {
     lambo_emitter_begin(EMITTER);
     place_sky();
     draw_command(0x06000000u, SKY_STATE_LIST);

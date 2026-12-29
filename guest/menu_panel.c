@@ -15,7 +15,7 @@
 #define SETTLED_OPACITY 200                 /* of 255; buttons react from here */
 #define PAD_PRESS 0x9000                    /* A or START */
 
-void func_8004D734(s32 text, s32 x, s32 y, s32 centered);               /* plate font */
+void draw_plate_text(s32 text, s32 x, s32 y, s32 centered);               /* plate font */
 
 /* Display lists of the ROM. Each sets a render mode and loads its picture, or
  * the four palettes of the sunken area. */
@@ -92,7 +92,7 @@ static void slide_panel(void) {
 
 /* The panel frame and title. Returns 1 when the panel stands still. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_800486D8(void) {
+s32 draw_menu_panel(void) {
     slide_panel();
     const s32 left = menu_state.shown_left, top = menu_state.shown_top;
     const s32 right = menu_state.shown_right, bottom = menu_state.shown_bottom;
@@ -133,7 +133,7 @@ static s32 has_room(const Area *area) {
 
 /* A filled area with an 8-pixel border. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80049024(s32 left, s32 top, s32 right, s32 bottom) {
+void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom) {
     const Area area = panel_area(left, top, right, bottom);
     if (!has_room(&area)) return;
     draw_list(LIST_AREA_PLAIN);
@@ -154,7 +154,7 @@ void func_80049024(s32 left, s32 top, s32 right, s32 bottom) {
     load_picture(0x801f7740u + (side) * 0x70u, side, layout, 0x0701f800u, 0x0003c01cu)
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80049894(s32 left, s32 top, s32 right, s32 bottom) {
+void draw_sunken_area(s32 left, s32 top, s32 right, s32 bottom) {
     const Area area = panel_area(left, top, right, bottom);
     if (!has_room(&area)) return;
     const u32 steps = STEPS(FORWARD, FORWARD);
@@ -216,7 +216,7 @@ static void draw_button_ring(s32 x, s32 y, s32 to_left, s32 to_right) {
 
 /* A button with its word. Pressing moves the word one pixel down and right. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004A25C(s32 label, s32 width, s32 x, s32 y, s32 availability) {
+void draw_menu_button(s32 label, s32 width, s32 x, s32 y, s32 availability) {
     const s32 center = (s16)x, middle = (s16)y, index = (s16)availability;
     const s32 half = (s16)width >> 1;
     const s32 pressed = is_pressed(index);
@@ -224,20 +224,20 @@ void func_8004A25C(s32 label, s32 width, s32 x, s32 y, s32 availability) {
     if (index < 0) begin_dimmed();
     draw_plate(center, middle, half, half, 10, 11, 64);
     draw_list(LIST_PLATE_FONT);
-    func_8004D734((s32)menu_words[(s16)label], center + pressed, middle - 4 + pressed, 1);
+    draw_plate_text((s32)menu_words[(s16)label], center + pressed, middle - 4 + pressed, 1);
     if (index == menu_state.next_item) draw_button_ring(center, middle, half, (s16)(half - 1));
     else if (index < 0) end_dimmed();
 }
 
 /* The cursor of the name entry screen. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004A9B8(void) {
+void draw_name_cursor(void) {
     draw_button_ring(menu_state.cursor_x, menu_state.cursor_y, 13, 12);
 }
 
 /* A plate that shows one of three words, or the text buffer for value -1. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004AC90(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 value) {
+void draw_menu_value(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 value) {
     const s32 center = (s16)x, middle = (s16)y;
     s32 text;
     draw_list(LIST_VALUE_PLATE);
@@ -250,7 +250,7 @@ void func_8004AC90(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 v
     case 2: text = (s32)menu_words[(s16)choice_2]; break;
     default: return;
     }
-    func_8004D734(text, center, middle - 4, 1);
+    draw_plate_text(text, center, middle - 4, 1);
 }
 
 /* An arrow button. Directions are up, down, left and right. */
@@ -259,7 +259,7 @@ void func_8004AC90(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 v
 #define ARROW_PALETTE 0x40u
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004AFD8(s32 direction, s32 x, s32 y, s32 availability) {
+void draw_menu_arrow(s32 direction, s32 x, s32 y, s32 availability) {
     const s32 arrow = (s16)direction, center = (s16)x, middle = (s16)y, index = (s16)availability;
     const s32 pressed = is_pressed(index);
     draw_list(pressed ? LIST_ARROW_PLATE_PRESSED : LIST_ARROW_PLATE);

@@ -60,7 +60,7 @@ static s32 measure_chrome(const u8 *text) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004CCB4(s32 string, s32 x, s32 y, s32 centered) {
+void draw_chrome_text(s32 string, s32 x, s32 y, s32 centered) {
     const u8 *const text = (const u8 *)string;
     const s32 top = (s16)y;
     pipe_sync();
@@ -108,7 +108,7 @@ void func_8004CCB4(s32 string, s32 x, s32 y, s32 centered) {
 #define SMALL_SPACE_WIDTH 7
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004D468(s32 string, s32 x, s32 y, s32 centered) {
+void draw_small_text(s32 string, s32 x, s32 y, s32 centered) {
     const u8 *const text = (const u8 *)string;
     const s32 top = (s16)y;
     s32 left = (s16)x, width = 0, length = 0;
@@ -145,7 +145,7 @@ void func_8004D468(s32 string, s32 x, s32 y, s32 centered) {
 #define PLATE_BRIGHTER 0x600000         /* added over the whole line */
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004D734(s32 string, s32 x, s32 y, s32 centered) {
+void draw_plate_text(s32 string, s32 x, s32 y, s32 centered) {
     const u8 *const text = (const u8 *)string;
     const s32 top = (s16)y;
     s32 left = (s16)x;
@@ -185,7 +185,7 @@ void func_8004D734(s32 string, s32 x, s32 y, s32 centered) {
  * text, and with eight a number that is not negative never ends. No caller asks
  * for more than five. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004DB08(s32 value, s32 digits, s32 trim) {
+void write_number(s32 value, s32 digits, s32 trim) {
     s32 rest = (s16)value, place = (s16)((s16)digits - 1), length = 0;
     s32 trimming = (s8)trim;
     if (place < 0) {

@@ -1,6 +1,8 @@
 #ifndef LAMBO_GUEST_TYPES_H
 #define LAMBO_GUEST_TYPES_H
 
+#include "function_names.h"
+
 /* Base types and address accessors for every guest source. All of guest/
  * compiles for the big-endian MIPS guest, so an accessor is a plain load or
  * store of guest memory. None of it is ever cast over host RDRAM. */

@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA minimap, func_80054FFC, runtime 0x800543FC..0x80055718
+/* Recovered USA minimap, draw_minimap, runtime 0x800543FC..0x80055718
  * (ROM 0x54FFC..0x56318). The 2D dispatcher calls it for each map on screen:
  * the outline of the circuit, turned with the view, then a square for every
  * racer and a number over each human player.
@@ -30,7 +30,7 @@
 #define MAP_SCALE_X F64_AT(0x8008e5c0u)         /* 0.061 pixels to a world unit */
 #define MAP_SCALE_Z F64_AT(0x8008e5c8u)         /* 0.061 */
 
-void func_800751E4(u32 matrix, f32 x, f32 y, f32 z);    /* scale */
+void make_scale_matrix(u32 matrix, f32 x, f32 y, f32 z);    /* scale */
 
 /* The outline scale of an imported course, 100 for the game's own. */
 
@@ -51,11 +51,11 @@ static void select_outline(void) {
 
 /* Ten matrix units make a pixel, from the middle of the screen. */
 static void draw_outline(const Map *map, f32 left, f32 top, u32 color) {
-    func_80075278(matrix_at(matrix_index), (left + map->x) * 10.0f, (top - map->y) * 10.0f, 0.0f);
+    make_move_matrix(matrix_at(matrix_index), (left + map->x) * 10.0f, (top - map->y) * 10.0f, 0.0f);
     add_matrix(PUSH_LOAD_MATRIX);
-    func_80076024(matrix_at(matrix_index), angle, 0.0f, 0.0f, 1.0f);
+    make_turn_matrix(matrix_at(matrix_index), angle, 0.0f, 0.0f, 1.0f);
     add_matrix(MULTIPLY_MATRIX);
-    func_800751E4(matrix_at(matrix_index), map->zoom, map->zoom, 1.0f);
+    make_scale_matrix(matrix_at(matrix_index), map->zoom, map->zoom, 1.0f);
     add_matrix(MULTIPLY_MATRIX);
     pipe_sync();
     draw_command(0xfa000000u, color);
@@ -126,9 +126,9 @@ static void draw_racer(const Map *map, f64 course_scale) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80054FFC(f32 x, f32 y, f32 turn_sine, f32 turn_cosine, f32 zoom, s32 shadow) {
+void draw_minimap(f32 x, f32 y, f32 turn_sine, f32 turn_cosine, f32 zoom, s32 shadow) {
     const Map map = {x, y, turn_sine, turn_cosine, zoom};
-    angle = func_80037F5C(-turn_cosine, turn_sine);
+    angle = direction_degrees(-turn_cosine, turn_sine);
     select_outline();
     if ((s16)shadow != 0) draw_outline(&map, -158.0f, 119.0f, SHADOW_COLOR);
     draw_outline(&map, -160.0f, 120.0f, OUTLINE_COLOR);
