@@ -7,8 +7,6 @@
  *   fit_shadow_to_ground  runtime 0x80014150  fit one shadow to the ground
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define LATCH_COUNT 0x7fff
-#define LATCH_KEEP 0x8000
 #define BRAKE_STEP 64
 #define brake_mesh(category) U32_AT(0x8013d6d0u + (u32)(category) * 4)
 
@@ -24,27 +22,27 @@ static void next_part_of(s32 steps) {
 
 __attribute__((section(".recomp_patch")))
 void show_pressed_brake_part(void) {
-    if (vehicles[now_vehicle].brake_latch & LATCH_COUNT) {
+    if (vehicles[now_vehicle].brake_latch & BRAKE_LATCH_COUNT) {
         next_part_of(WHEELS);
         if (parts[part_index].color[3] < 255) parts[part_index].color[3] += BRAKE_STEP;
         return;
     }
     next_part_of(0);
     while (parts[part_index].next_part != NONE) part_index = parts[part_index].next_part;
-    insert_part(brake_mesh(vehicles[now_vehicle].category), part_index, now_vehicle, 11,
+    insert_part(brake_mesh(vehicles[now_vehicle].category), part_index, now_vehicle, PART_PUSH | PART_POP | PART_MOVE,
                   0, 0, 0, 0, 0, 0, 0, 0, NONE, 0, 0, 0, BRAKE_STEP - 1);
     ++vehicles[now_vehicle].brake_latch;
 }
 
 __attribute__((section(".recomp_patch")))
 void show_released_brake_part(void) {
-    if (!(vehicles[now_vehicle].brake_latch & LATCH_COUNT)) return;
+    if (!(vehicles[now_vehicle].brake_latch & BRAKE_LATCH_COUNT)) return;
     next_part_of(WHEELS - 1);
     hits = parts[part_index].next_part;
     parts[hits].color[3] -= BRAKE_STEP;
     if (parts[hits].color[3] < BRAKE_STEP) {
         remove_part(part_index);
-        vehicles[now_vehicle].brake_latch &= (s16)LATCH_KEEP;
+        vehicles[now_vehicle].brake_latch &= (s16)HAND_BRAKE;
     }
     vehicles[now_vehicle].brake_demand = 0.0f;
 }

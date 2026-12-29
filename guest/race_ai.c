@@ -507,7 +507,7 @@ void drive_computer_car(void) {
         else if (steering_work < -35) steering_work = -35;
     }
     steer();
-    CAR->brake_latch &= 0x7fff;
+    CAR->brake_latch &= BRAKE_LATCH_COUNT;
     CAR->clutch = 0;
     if (SELF->status == RACER_ENTERING_PIT) drive_into_pit();
     else drive_route();

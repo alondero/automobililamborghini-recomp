@@ -71,11 +71,13 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define catch_up_setting S16_AT(0x800ce7b4u)
 #define computer_pace S16_AT(0x8009873au)       /* base pace of the computer cars */
 #define pit_box_channel S16S(0x80098efcu)       /* the computer car in pit box 0 or 2; 0 is free */
-#define D_80099194 S16_AT(0x80099194u)
+#define pit_stop_turn S16_AT(0x80099194u)       /* the last pit stop length a computer car took, 0 to 9 */
 #define D_8009B19C S16_AT(0x8009b19cu)
 #define D_8009B1AC S16_AT(0x8009b1acu)
 #define D_800CE7B8 S16_AT(0x800ce7b8u)
 #define D_800CE7C4 S16_AT(0x800ce7c4u)
+/* The controller page of the options: 1 is semi-analog steering. */
+#define semi_analog(port) UHALF(0x800a3a18u, port)
 #define banner_phase S16S(0x80098718u)          /* by player; the banners of guest/finish_banner.c */
 #define banner_clock S16S(0x80098728u)
 #define nearest_racer S16_AT(0x800a2becu)       /* nearest other car, set by the vehicle update */

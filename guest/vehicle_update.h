@@ -1,42 +1,48 @@
 #ifndef LAMBO_GUEST_VEHICLE_UPDATE_H
 #define LAMBO_GUEST_VEHICLE_UPDATE_H
+#include "pit_state.h"
+#include "race_text.h"
 #include "race_world.h"
 
 /* USA guest bindings for the vehicle update body at 0x80019120. What other
  * sources use too is in guest_globals.h, and the vehicle and racer records in
  * race_records.h. Layouts and evidence: docs/vehicle-source.md. */
 
-#define expert_steering_curve ((s16*)0x80089174u)
-#define novice_steering_curve ((s16*)0x800891f0u)
-#define D_80089338 ((s16*)0x80089338u)
-#define D_8008933C ((s16*)0x8008933cu)
-#define D_80089340 ((s16*)0x80089340u)
-#define D_8008934C ((s16*)0x8008934cu)
-#define update_scratch_index row
-#define D_800A3A16 ((u16*)0x800a3a16u)
-/* Steering a held stick asks for, by channel from 1; follows the stick slowly. */
-#define steering_hold S16S(0x800a3a1eu)
-#define D_8011269F ((u8*)0x8011269fu)
-#define D_801126A1 ((u8*)0x801126a1u)
-#define D_801126A3 ((u8*)0x801126a3u)
-#define D_801126A5 ((u8*)0x801126a5u)
-#define D_801E9EB8 ((s16*)0x801e9eb8u)
-#define D_8020FBCB ((u8*)0x8020fbcbu)
-#define D_8020FBDB ((u8*)0x8020fbdbu)
-#define D_DBL_8008D9D0 (*(f64*)0x8008d9d0u)
-#define D_DBL_8008D9D8 (*(f64*)0x8008d9d8u)
-#define D_DBL_8008D9E0 (*(f64*)0x8008d9e0u)
-#define D_DBL_8008D9E8 (*(f64*)0x8008d9e8u)
-#define D_DBL_8008D9F0 (*(f64*)0x8008d9f0u)
-#define D_DBL_8008D9F8 (*(f64*)0x8008d9f8u)
-#define D_DBL_8008DA00 (*(f64*)0x8008da00u)
-#define D_DBL_8008DA08 (*(f64*)0x8008da08u)
-#define D_DBL_8008DA10 (*(f64*)0x8008da10u)
-#define D_DBL_8008DA18 (*(f64*)0x8008da18u)
-#define D_DBL_8008DA20 (*(f64*)0x8008da20u)
-#define D_FLT_8008926C ((f32*)0x8008926cu)
-#define D_FLT_80089344 ((f32*)0x80089344u)
-#define D_FLT_80229C9C ((f32*)0x80229c9cu)
+/* Steering that a stick position asks for, in degrees. */
+#define expert_steering_curve S16S(0x80089174u)
+#define novice_steering_curve S16S(0x800891f0u)
+#define STEERING_CURVE_LAST 61
+/* The share of it that is left while the car moves, by a tenth of the speed. */
+#define steering_share_by_speed F32S(0x8008926cu)
+#define SPEED_STEP F64_AT(0x8008d9e0u)                  /* 0.1 */
+
+/* Semi-analog steering, by difficulty: a stick held to the side steers further
+ * and further, from the start to the most. */
+#define semi_most S16S(0x80089338u)                     /* 28, 35 degrees */
+#define semi_start S16S(0x8008933cu)                    /* 10, 15 */
+#define semi_step S16S(0x80089340u)                     /* 1, 3 */
+#define semi_share F32S(0x80089344u)                    /* 0.1667, 0.25: degrees by stick unit before that */
+#define semi_steering S16S(0x800a3a20u)                 /* the steering so far, by port */
+#define FULL_PART_OF_WEAR F64_AT(0x8008d9d0u)           /* 0.4: worn front tires steer less */
+
+#define finish_camera_distance S16S(0x8008934cu)        /* by player count */
+
+#define DEGREES_TO_RADIANS F64_AT(0x8008d9d8u)
+#define LEVEL_GROUND F64_AT(0x8008d9f0u)                /* 0.9998 */
+/* The original has the half turn once for each place that uses it. */
+#define HALF_TURN_PLAYER_IN F64_AT(0x8008d9e8u)
+#define HALF_TURN_PLAYER_OUT F64_AT(0x8008d9f8u)
+#define HALF_TURN_COMPUTER_IN F64_AT(0x8008da00u)
+#define HALF_TURN_COMPUTER_OUT F64_AT(0x8008da20u)
+
+/* Pit stops of computer cars: ten lengths in turn, more for the missing fuel,
+ * and tires that are a little worse than new for novices. */
+#define pit_stop_ticks S16S(0x801e9eb8u)
+#define PIT_STOP_LENGTHS 10
+#define TICKS_PER_FUEL_PERCENT F64_AT(0x8008da08u)      /* 1.35 */
+#define NOVICE_FRONT_GRIP F64_AT(0x8008da10u)           /* 0.91 */
+#define NOVICE_REAR_GRIP F64_AT(0x8008da18u)            /* 0.91 */
+
 void update_player_tire_sounds(s16);
 void update_engine(void);
 void update_waypoint_progress(void);

@@ -135,7 +135,7 @@ static void set_defaults(void) {
     chosen_pit_stops[0] = 1;
     chosen_laps[0] = 6;
     chosen_reversed[0] = 0;
-    D_80099194 = 0;
+    pit_stop_turn = 0;
     D_800CE7B8 = 0;
     catch_up_setting = 0;
     show_mph = 1;

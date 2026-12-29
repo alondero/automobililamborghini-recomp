@@ -9,7 +9,7 @@
 
 /* Stages, and what the player does in them. guest/pit_stop.c steps them. */
 enum PitStage { PIT_ENTER, PIT_WAIT_FOR_FUEL, PIT_FUEL, PIT_TIRES, PIT_EXIT };
-#define pit_stage_order ((const u8 *)0x8020fbc0u)       /* stage by step */
+#define pit_stage_order ((const s8 *)0x8020fbc0u)       /* stage by step */
 #define pit_stage_index S8S(0x8020fbc8u)                /* the step a player is at */
 #define pit_restart S8S(0x8020fbccu)                    /* starts all figures over */
 #define pit_held U8S(0x8020fbd0u)                       /* the figures stand still */
@@ -32,6 +32,7 @@ enum PitStage { PIT_ENTER, PIT_WAIT_FOR_FUEL, PIT_FUEL, PIT_TIRES, PIT_EXIT };
 #define pit_tires_fitted ((u8 (*)[4])0x8020fb38u)
 #define pit_tire_bars ((s8 (*)[4])0x8020fb40u)          /* empty pixels above each bar */
 /* Set while both loose wheels of the crew are drawn: the car's own is hidden. */
+enum { PIT_WHEEL_FRONT_FAR, PIT_WHEEL_FRONT_NEAR, PIT_WHEEL_REAR_FAR, PIT_WHEEL_REAR_NEAR };
 #define pit_wheel_off(wheel, player) U8_AT(0x801126a0u + (u32)(wheel) * 2 + (u32)(player))
 #define pit_lift_height F32S(0x80229ca0u)
 

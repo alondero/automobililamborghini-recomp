@@ -15,6 +15,8 @@ enum {
 /* race_mode */
 enum { MODE_TIME_TRIAL = 0, MODE_ARCADE = 1, MODE_SINGLE_RACE = 2, MODE_CHAMPIONSHIP = 3, MODE_DEMO = 4 };
 
+#define NO_OBJECT (-1)                          /* ends an object or part list */
+
 /* race_phase */
 enum {
     PHASE_MENUS = -1,
@@ -31,6 +33,19 @@ enum { PAUSE_OFF = 0, PAUSE_MENU = 1, PAUSE_VIEW = 2 };
 
 /* Racer.status */
 enum { RACER_RUNNING = 0, RACER_FINISHED = 1, RACER_TIMED_OUT = 2, RACER_ENTERING_PIT = 3 };
+
+/* Racer.pit_view: a pit stop, from the lane to the road. Also moves the camera. */
+enum { PIT_VIEW_OFF = 0, PIT_VIEW_IN = 1, PIT_VIEW_BOX = 2, PIT_VIEW_OUT = 3 };
+#define PIT_CAMERA_HEADING 60
+#define PIT_CAMERA_HEADING_REVERSED 120
+#define PIT_CAMERA_DISTANCE 900
+#define PIT_CAMERA_DISTANCE_SPLIT 1200          /* two players */
+#define PIT_BOXES 3                             /* box 1 is the player's when one plays */
+
+/* Vehicle.channel. Players have 1 to 4 and computer cars the ones after. */
+#define PLAYERS_MOST 4
+#define CHANNEL_BANNER 13
+#define CHANNEL_SCENERY 14
 
 /* control_scheme */
 enum { SCHEME_EMPTY = 0, SCHEME_CONTROLLER = 1, SCHEME_WHEEL = 2 };
@@ -74,6 +89,10 @@ enum { SCHEME_EMPTY = 0, SCHEME_CONTROLLER = 1, SCHEME_WHEEL = 2 };
 #define PART_STEER 0x10                 /* steer_angle applies */
 #define PART_ROLL 0x20                  /* roll_angle applies */
 #define PART_HIDDEN 0x40
+
+/* Vehicle.brake_latch: updates the brakes are on, and the hand brake. */
+#define BRAKE_LATCH_COUNT 0x7fff
+#define HAND_BRAKE 0x8000
 
 /* Vehicle.turns: axes that take the stored sine and cosine, not the angle. */
 #define PAIR_PITCH 0x08
