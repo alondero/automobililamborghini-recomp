@@ -48,12 +48,12 @@ _Static_assert(sizeof(TriggerRecord) == 0x14, "TriggerRecord stride");
 #define MENU_TARGET_Z F32_AT(0x8008d748u)       /* 1500 */
 #define START_RADIANS F64_AT(0x8008d750u)       /* pi / 180 */
 #define REVERSE_RADIANS F64_AT(0x8008d758u)     /* pi / 180 */
-#define DEMO_TIRES 0x8008d760u                  /* 0.94, front then rear */
-#define COMPUTER_TIRES 0x8008d770u              /* 0.94, front then rear */
+#define DEMO_TIRES ((const f64 *)0x8008d760u)                  /* 0.94, front then rear */
+#define COMPUTER_TIRES ((const f64 *)0x8008d770u)              /* 0.94, front then rear */
 #define SCENERY_PLACE(object, axis) F32_AT(0x8008d780u + (u32)(object) * 12u + (u32)(axis) * 4u)
 
 /* Object spawner: returns the new object's index. */
-s32 spawn_car(s32 model, s32 flags, s32 category, s32 variant, s32 texture, s32 parent,
+s32 spawn_car(s32 model, s32 flags, s32 category, s32 segment, s32 texture, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading);
 
 void choose_computer_cars(void);           /* choose the computer cars' models */
@@ -140,7 +140,7 @@ static void find_time_to_beat(void) {
     const LapRecords *const records =
         &(race_mode != MODE_TIME_TRIAL ? race_laps : trial_laps)[race_difficulty != 0];
     best_lap = records->time[race_reversed][race_circuit];
-    best_lap_ticks = best_lap.field[1] * 3600 + best_lap.field[2] * 60 + best_lap.field[3];
+    best_lap_ticks = best_lap.part[MINUTES] * 3600 + best_lap.part[SECONDS] * 60 + best_lap.part[TICKS];
 }
 
 static void load_circuit(void) {
@@ -184,9 +184,9 @@ static void start_phase(void) {
     race_phase = PHASE_COUNTDOWN;
     if (race_mode != MODE_DEMO) {
         phase_timer = 0;
-        D_800CE7C4 = 0;
+        start_ticks = 0;
     } else {
-        D_800CE7C4 = 130;
+        start_ticks = 130;
     }
 }
 
@@ -202,12 +202,12 @@ static void reset_displays(void) {
         turn_sign_ticks[counter + 1] = 0;
         pit_sign_ticks[counter + 1] = 0;
         notice_blocked[counter] = 0;
-        lap_clock[counter].field[3] = 0;
-        lap_clock[counter].field[2] = 0;
-        lap_clock[counter].field[1] = 0;
-        own_best[counter].field[1] = 60;
-        own_best[counter].field[3] = 0;
-        own_best[counter].field[2] = 0;
+        lap_clock[counter].part[TICKS] = 0;
+        lap_clock[counter].part[SECONDS] = 0;
+        lap_clock[counter].part[MINUTES] = 0;
+        own_best[counter].part[MINUTES] = 60;
+        own_best[counter].part[TICKS] = 0;
+        own_best[counter].part[SECONDS] = 0;
         own_best_ticks[counter] = scratch_word;
         counter += 1;
     } while (counter < 4);
@@ -236,8 +236,8 @@ static void reset_cameras(void) {
         camera_course_z[counter] = 0.0f;
         counter += 1;
     } while (counter < CHANNEL_ENTRIES);
-    D_8009B1AC = 0;
-    D_8009B19C = 0;
+    unused_8009b1ac = 0;
+    unused_8009b19c = 0;
     default_rows = shadow_shape;
 }
 
@@ -274,7 +274,7 @@ static void add_track(void) {
 }
 
 static void reset_racers(void) {
-    S16_AT(0x80098ef4u) = 0;
+    unused_80098ef4 = 0;
     index_b = 0;
     pit_box_channel[2] = 0;
     pit_box_channel[1] = 0;
@@ -330,11 +330,11 @@ static void fit_tires(Vehicle *vehicle) {
     vehicle->tire_grip[2] = vehicle->tire_grip[3] = rear_tire_new(row, race_difficulty);
 }
 
-static void fit_worn_tires(Vehicle *vehicle, u32 wear) {
+static void fit_worn_tires(Vehicle *vehicle, const f64 *wear) {
     vehicle->tire_grip[0] = vehicle->tire_grip[1] =
-        (f32)((f64)front_tire_new(row, race_difficulty) * F64_AT(wear));
+        (f32)((f64)front_tire_new(row, race_difficulty) * wear[0]);
     vehicle->tire_grip[2] = vehicle->tire_grip[3] =
-        (f32)((f64)rear_tire_new(row, race_difficulty) * F64_AT(wear + 8));
+        (f32)((f64)rear_tire_new(row, race_difficulty) * wear[1]);
 }
 
 static void add_player(s16 entrant) {
@@ -442,18 +442,25 @@ static void add_triggers(void) {
     }
 }
 
-static void add_scenery_object(u32 model, s32 variant, u32 texture, u32 place) {
-    spawn_object(model, OBJECT_MOVING | OBJECT_TEXTURE_WINDOW | OBJECT_ALWAYS_DRAWN, 14, variant, texture, -1, SCENERY_PLACE(place, 0), SCENERY_PLACE(place, 1),
+/* The moving scenery of circuit 3: a model, the track segment it stands on and
+ * its picture. What the five show has not been checked. */
+#define SCENERY_A 0x8008acc0u
+#define SCENERY_B(number) (0x8008c0a8u + (number) * 0x20u)     /* four of one kind */
+#define SCENERY_A_PICTURE 0x8011f3c8u
+#define SCENERY_B_PICTURE 0x8008c128u
+
+static void add_scenery_object(u32 model, s32 segment, u32 texture, u32 place) {
+    spawn_object(model, OBJECT_MOVING | OBJECT_TEXTURE_WINDOW | OBJECT_ALWAYS_DRAWN, CHANNEL_SCENERY, segment, texture, -1, SCENERY_PLACE(place, 0), SCENERY_PLACE(place, 1),
                   SCENERY_PLACE(place, 2), 0, 0, 0);
 }
 
 static void add_scenery(void) {
     if (race_circuit != 3) return;
-    add_scenery_object(0x8008acc0u, 44, 0x8011f3c8u, 0);
-    add_scenery_object(0x8008c0a8u, 56, 0x8008c128u, 1);
-    add_scenery_object(0x8008c0c8u, 57, 0x8008c128u, 2);
-    add_scenery_object(0x8008c0e8u, 58, 0x8008c128u, 3);
-    add_scenery_object(0x8008c108u, 59, 0x8008c128u, 4);
+    add_scenery_object(SCENERY_A, 44, SCENERY_A_PICTURE, 0);
+    add_scenery_object(SCENERY_B(0), 56, SCENERY_B_PICTURE, 1);
+    add_scenery_object(SCENERY_B(1), 57, SCENERY_B_PICTURE, 2);
+    add_scenery_object(SCENERY_B(2), 58, SCENERY_B_PICTURE, 3);
+    add_scenery_object(SCENERY_B(3), 59, SCENERY_B_PICTURE, 4);
 }
 
 __attribute__((section(".recomp_patch")))
@@ -471,8 +478,8 @@ void set_up_race(void) {
     find_time_to_beat();
     load_circuit();
     start_race_music();
-    if (television_type == 1) set_video_mode(0x8008c4a0u);
-    else if (television_type == 2) set_video_mode(0x8008cd60u);
+    if (television_type == NTSC) set_video_mode(VIDEO_MODE_NTSC_RACE);
+    else if (television_type == MPAL) set_video_mode(VIDEO_MODE_MPAL_RACE);
     reset_controllers();
     reset_scene_pools();
     empty_skid_trails();

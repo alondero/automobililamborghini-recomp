@@ -1,4 +1,5 @@
 #include "records.h"
+#include "race_text.h"
 
 /* Recovered USA race times: their sums, their text, the best-five tables of
  * single races, and two results panels.
@@ -12,20 +13,18 @@
 
 #define ENTRY __attribute__((noinline, section(".recomp_patch")))
 
-enum { HOURS, MINUTES, SECONDS, TICKS };        /* fields of a RaceTime */
 #define SIXTY 60
 
 #define LAST_CIRCUIT 5
 
 #define no_time_text ((const u8 *)0x80089b30u)  /* --'--"-- */
-#define place_words ((const u32 *)0x8013e794u)  /* 1ST to 4TH, with dots */
 
 /* Enters one player's total time in the best five. Returns the place from 0,
  * or -1 when the time is not good enough or the player did not finish. */
 ENTRY s32 enter_best_race_time(s32 player_argument) {
     const s16 player = (s16)player_argument;
     const RaceTime *const total = &total_times[player];
-    if (total->field[MINUTES] >= SIXTY || total->field[MINUTES] < 0) return -1;
+    if (total->part[MINUTES] >= SIXTY || total->part[MINUTES] < 0) return -1;
     scratch_word = ticks(total);
 
     BestRaces *const best = &best_races[race_circuit >= LAST_CIRCUIT][race_difficulty != 0];
@@ -63,7 +62,7 @@ ENTRY void draw_player_results(s32 player_argument, s32 x_argument, s32 y_argume
     const s16 player = (s16)player_argument, x = (s16)x_argument, y = (s16)y_argument;
     draw_small_text((u32)&player_letter(player, 0), x, y, 1);
     for (s32 place = 0; place < 4; ++place)
-        draw_small_text(place_words[place], x - 46, y + 12 + 11 * place, 0);
+        draw_small_text(small_words[SMALL_PLACES + place], x - 46, y + 12 + 11 * place, 0);
     for (s32 place = 0; place < 4; ++place) {
         write_number(place_counts(player)[place], 3, 1);
         draw_small_text((u32)text_buffer, x + 42, y + 12 + 11 * place, 1);
@@ -125,16 +124,16 @@ ENTRY void write_time_text(s32 minutes_argument, s32 seconds_argument, s32 fract
 }
 
 static void set_fields(RaceTime *time, s16 value) {
-    for (s32 i = HOURS; i <= TICKS; ++i) time->field[i] = value;
+    for (s32 i = HOURS; i <= TICKS; ++i) time->part[i] = value;
 }
 
 /* Adds one field and carries at most one, which is enough for two values below
  * sixty. */
 static void add_field(RaceTime *sum, const RaceTime *time, s32 field) {
-    sum->field[field] = (s16)(sum->field[field] + time->field[field]);
-    if (sum->field[field] >= SIXTY) {
-        sum->field[field] = (s16)(sum->field[field] - SIXTY);
-        ++sum->field[field - 1];
+    sum->part[field] = (s16)(sum->part[field] + time->part[field]);
+    if (sum->part[field] >= SIXTY) {
+        sum->part[field] = (s16)(sum->part[field] - SIXTY);
+        ++sum->part[field - 1];
     }
 }
 
@@ -148,8 +147,8 @@ ENTRY void total_race_time(s32 player_argument) {
         add_field(sum, lap, TICKS);
         add_field(sum, lap, SECONDS);
         add_field(sum, lap, MINUTES);
-        sum->field[HOURS] = (s16)(sum->field[HOURS] + lap->field[HOURS]);
-        if (sum->field[HOURS] >= 10) {
+        sum->part[HOURS] = (s16)(sum->part[HOURS] + lap->part[HOURS]);
+        if (sum->part[HOURS] >= 10) {
             set_fields(sum, -1);
             return;
         }
@@ -164,14 +163,14 @@ ENTRY void total_championship_time(s32 player_argument) {
     set_fields(sum, 0);
     for (third_index = 1; third_index <= race_round; ++third_index) {
         const RaceTime *const time = round_time(player, third_index);
-        if (time->field[MINUTES] < 0) {
+        if (time->part[MINUTES] < 0) {
             set_fields(sum, -1);
             return;
         }
         add_field(sum, time, TICKS);
         add_field(sum, time, SECONDS);
-        sum->field[MINUTES] = (s16)(sum->field[MINUTES] + time->field[MINUTES]);
-        if (sum->field[MINUTES] >= SIXTY) {
+        sum->part[MINUTES] = (s16)(sum->part[MINUTES] + time->part[MINUTES]);
+        if (sum->part[MINUTES] >= SIXTY) {
             set_fields(sum, -1);
             return;
         }

@@ -1,4 +1,5 @@
 #include "records.h"
+#include "pak_state.h"
 
 /* Recovered USA name entry and best-race records: finish_name_entry_button, runtime
  * 0x8003F4EC..0x8003F5F0 (ROM 0x400EC..0x401F0), enter_best_championship_time,
@@ -14,7 +15,6 @@
 #define SCREEN_SAVE 31
 #define PAGE_CHAMPIONSHIP_BESTS 16
 #define BLINK_FRAMES 180
-#define rumble_pack(port) S32_AT(0x80110f08u + (u32)((s32)(port) * 4))
 #define first_place corner_a
 #define second_place corner_b
 
@@ -32,7 +32,7 @@ void finish_name_entry_button(void) {
     }
     counter = 0;
     do {
-        if ((connected_ports & (1 << counter)) != 0 && rumble_pack(counter) == 0) {
+        if ((connected_ports & (1 << counter)) != 0 && rumble_pak[counter] == 0) {
             pak_message = SCREEN_SAVE;
             pak_search = 3;
             change_screen(SCREEN_SAVE);
@@ -50,7 +50,7 @@ s32 enter_best_championship_time(s32 player_argument) {
     const s32 player = (s16)player_argument;
     lambo_name_restore(player);
     const RaceTime *const total = &total_times[player];
-    if (total->field[1] >= SECONDS_PER_MINUTE || total->field[1] < 0) return -1;
+    if (total->part[MINUTES] >= SECONDS_PER_MINUTE || total->part[MINUTES] < 0) return -1;
     scratch_word = ticks(total);
 
     BestRaces *const best = &best_races[CHAMPIONSHIP_BESTS][race_difficulty != 0];

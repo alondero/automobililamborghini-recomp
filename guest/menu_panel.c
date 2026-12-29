@@ -18,6 +18,8 @@ void draw_plate_text(s32 text, s32 x, s32 y, s32 centered);               /* pla
 
 /* Display lists of the ROM. Each sets a render mode and loads its picture, or
  * the four palettes of the sunken area. */
+#define SUNKEN_PICTURE 0x801f5978u
+#define SUNKEN_PALETTE 0x801f5a00u
 #define LIST_PANEL_FILL 0x801f8b40u
 #define LIST_PLATE_FONT 0x801f8aa0u
 #define LIST_AREA_PLAIN 0x801f8be0u
@@ -142,8 +144,8 @@ void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom) {
     set_render_mode(RENDER_OPAQUE);
     set_combine(COMBINE_PICTURE);
     set_palette_mode(0x8000u);
-    load_palette(0, 0x801f5a00u);
-    load_picture(0x801f5978u, 0, 0x00090240u, 0x0703f800u, 0x0003c03cu);
+    load_palette(0, SUNKEN_PALETTE);
+    load_picture(SUNKEN_PICTURE, 0, 0x00090240u, 0x0703f800u, 0x0003c03cu);
     draw_border(area.left, area.top, area.right, area.bottom, 8, 7);
 }
 

@@ -49,7 +49,7 @@ typedef struct {
     u8 unknown_02[2];
     AudioTask *task;
 } Message;
-enum { MESSAGE_RETRACE = 1, MESSAGE_RESET = 4, MESSAGE_QUIT = 10 };
+enum { MESSAGE_QUIT = 10 };
 
 /* One cached page of the ROM, in one of two lists. */
 typedef struct Page {
@@ -63,7 +63,8 @@ _Static_assert(sizeof(Page) == 0x14, "Page stride");
 #define PAGE_SIZE 0x800
 #define PAGE_READS 15
 #define pages ((Page *)0x801105e0u)
-#define pages_ready U8_AT(0x801105d0u)
+#define PAGE_STATE 0x801105d0u
+#define pages_ready U8_AT(PAGE_STATE)
 #define used_pages (*(Page **)0x801105d4u)      /* by rising ROM address */
 #define free_pages (*(Page **)0x801105d8u)
 #define read_request(index) (0x80110780u + (u32)(index) * 24)
@@ -318,7 +319,7 @@ ENTRY u32 get_sample_reader(u32 *state) {
         free_pages = pages;
         pages_ready = 1;
     }
-    *state = 0x801105d0u;
+    *state = PAGE_STATE;
     return PAGE_CALLBACK;
 }
 

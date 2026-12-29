@@ -48,6 +48,20 @@ static void draw_box(s32 x, s32 y, Box box, u32 texture_start, u32 step) {
     draw_command(RECTANGLE_STEP, step);
 }
 
+/* Pictures and vertices in the shared assets. The dial comes in six pieces. */
+#define DIAL_TOP 0x80160140u
+#define DIAL_LEFT 0x80160508u
+#define DIAL_UPPER_MIDDLE 0x80161350u
+#define DIAL_LOWER_MIDDLE 0x80162358u
+#define DIAL_RIGHT 0x80163360u
+#define DIAL_FAR_RIGHT 0x80164368u
+#define SHIFT_LIGHT 0x801265d0u
+#define MPH_PLATE 0x80164ea8u
+#define MPH_PLATE_PALETTE 0x80164f90u
+#define NEEDLE 0x80164e70u
+#define NEEDLE_PALETTE 0x80164e98u
+#define NEEDLE_VERTICES 0x80166f70u
+
 #define TRUE_COLOR 0x00180000u
 #define PALETTE 0x00500000u
 #define DIAL_PARTS 6
@@ -55,21 +69,21 @@ static const struct {
     Picture picture;
     Box box;
 } dial[DIAL_PARTS] = {
-    {{0x80160140u, 0x0700c060u, 0x070ef067u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(10), 0x0000c060u, 0x0009c014u}, {80, 0, 240, 24}},
-    {{0x80160508u, 0x07018040u, 0x0738f100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018040u, 0x0003c0e0u}, {0, 40, 64, 268}},
-    {{0x80161350u, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu}, {64, 24, 192, 152}},
-    {{0x80162358u, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu}, {64, 152, 192, 280}},
-    {{0x80163360u, 0x07018050u, 0x073ff100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018050u, 0x0003c0fcu}, {192, 24, 256, 280}},
-    {{0x80164368u, 0x07018040u, 0x072bf100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018040u, 0x0003c0acu}, {256, 44, 320, 220}},
+    {{DIAL_TOP, 0x0700c060u, 0x070ef067u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(10), 0x0000c060u, 0x0009c014u}, {80, 0, 240, 24}},
+    {{DIAL_LEFT, 0x07018040u, 0x0738f100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018040u, 0x0003c0e0u}, {0, 40, 64, 268}},
+    {{DIAL_UPPER_MIDDLE, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu}, {64, 24, 192, 152}},
+    {{DIAL_LOWER_MIDDLE, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu}, {64, 152, 192, 280}},
+    {{DIAL_RIGHT, 0x07018050u, 0x073ff100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018050u, 0x0003c0fcu}, {192, 24, 256, 280}},
+    {{DIAL_FAR_RIGHT, 0x07018040u, 0x072bf100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018040u, 0x0003c0acu}, {256, 44, 320, 220}},
 };
 static const Picture shift_light =
-    {0x801265d0u, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu};
+    {SHIFT_LIGHT, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu};
 static const Picture mph_plate =
-    {0x80164ea8u, 0x0700c050u, 0x0706f200u, SET_TILE | PIXELS_PALETTE_8 | TILE_LINE(4), 0x0000c050u, 0x0007c018u};
+    {MPH_PLATE, 0x0700c050u, 0x0706f200u, SET_TILE | PIXELS_PALETTE_8 | TILE_LINE(4), 0x0000c050u, 0x0007c018u};
 static const Picture gear_gate =
     {GEAR_GATE, 0x07050170u, 0x070bf156u, SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(6), 0x00050170u, 0x0017c01cu};
 static const Picture needle =
-    {0x80164e70u, 0x07048150u, 0x0700f400u, SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(2), 0x00048150u, 0x0007c004u};
+    {NEEDLE, 0x07048150u, 0x0700f400u, SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(2), 0x00048150u, 0x0007c004u};
 
 static void draw_dial(s32 x, s32 y) {
     pipe_sync();
@@ -104,7 +118,7 @@ static void draw_shift_light(s32 player, s32 x, s32 y, f32 revs, f32 shift_revs)
 
 /* Covers the unit on the dial when speeds are in miles. */
 static void draw_mph_plate(s32 x, s32 y) {
-    draw_command(SET_PICTURE | PIXELS_COLOR_16, 0x80164f90u);     /* all 256 colours */
+    draw_command(SET_PICTURE | PIXELS_COLOR_16, MPH_PLATE_PALETTE);     /* all 256 colours */
     tile_sync();
     draw_command(SET_TILE | TILE_PALETTES, 0x07000000u);
     load_sync();
@@ -126,14 +140,14 @@ static void draw_gear_gate(s32 x, s32 y, s32 gear) {
 static void draw_needle(s32 x, s32 y, f32 revs) {
     pipe_sync();
     draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_ON);
-    load_palette(0, 0x80164e98u);
+    load_palette(0, NEEDLE_PALETTE);
     load_picture(PALETTE, &needle);
     work = (f32)((f64)revs * DEGREES_PER_REV - NEEDLE_START);
     make_move_matrix(matrix_at(matrix_index), (f32)(x * 10 - 1200), (f32)(-y * 10 + 830), 0.0f);
     add_matrix(PUSH_LOAD_MATRIX);
     make_turn_matrix(matrix_at(matrix_index), work, 0.0f, 0.0f, -1.0f);
     add_matrix(MULTIPLY_MATRIX);
-    draw_command(LOAD_FOUR_VERTICES, 0x80166f70u);
+    draw_command(LOAD_FOUR_VERTICES, NEEDLE_VERTICES);
     draw_square();
     draw_command(RUN_LIST, LIST_SMALL_FONT);
 }

@@ -1,6 +1,7 @@
 #ifndef LAMBO_GUEST_RACE_WORLD_H
 #define LAMBO_GUEST_RACE_WORLD_H
 
+#include "race_text.h"
 #include "guest_globals.h"
 #include "race_seam.h"
 
@@ -146,9 +147,10 @@ typedef struct {
 #define pit_place(circuit, index) \
     ((PitPlace *)(0x801e9eccu + (u32)((s32)(circuit) * 0x30 + (s32)(index) * 0x10)))
 
-/* A race time; fields 1 to 3 are minutes, seconds and sixtieths. */
+/* A race time. A tick is a sixtieth of a second. */
+enum { HOURS, MINUTES, SECONDS, TICKS };
 typedef struct {
-    s16 field[4];
+    s16 part[4];
 } RaceTime;
 
 /* The time tables. A player is a channel less one. */
@@ -175,11 +177,6 @@ typedef struct {
     S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
 
 /* Values of notice, and sounds of the race. */
-#define NOTICE_WRONG_WAY 2
-#define NOTICE_CHECKPOINT 7
-#define NOTICE_FINAL_LAP 15
-#define NOTICE_LOW_FUEL 17
-#define NOTICE_NO_FUEL 18
 #define SOUND_WRONG_WAY 14
 #define SOUND_LOW_FUEL 15
 #define SOUND_WINNER 23

@@ -54,53 +54,81 @@ static void draw_figure(const Figure *figure, s32 frame, u32 player) {
                   figure->meshes, figure->turns, figure->actor + player * sizeof(Actor), (s32)player);
 }
 
+/* The working matrices of each figure, in RAM; docs/pit-scene-source.md. */
+#define THIRD_OBJECT_MATRICES 0x8020fdb0u
+#define FUEL_MAN_MATRICES 0x802101b0u
+#define REAR_FAR_WHEEL_2_MATRICES 0x80214530u
+#define REAR_NEAR_WHEEL_2_MATRICES 0x80214930u
+#define FRONT_FAR_WHEEL_2_MATRICES 0x80214d30u
+#define FRONT_NEAR_WHEEL_2_MATRICES 0x80215130u
+#define REAR_FAR_WHEEL_1_MATRICES 0x80215530u
+#define REAR_NEAR_WHEEL_1_MATRICES 0x80215930u
+#define FRONT_FAR_WHEEL_1_MATRICES 0x80215d30u
+#define FRONT_NEAR_WHEEL_1_MATRICES 0x80216130u
+#define REAR_FAR_OBJECT_MATRICES 0x80216638u
+#define REAR_NEAR_OBJECT_MATRICES 0x80216a38u
+#define FRONT_FAR_OBJECT_MATRICES 0x80216e38u
+#define FRONT_NEAR_OBJECT_MATRICES 0x80217238u
+#define REAR_FAR_CREW_MATRICES 0x80217638u
+#define REAR_NEAR_CREW_MATRICES 0x8021b238u
+#define FRONT_FAR_CREW_MATRICES 0x8021ee38u
+#define FRONT_NEAR_CREW_MATRICES 0x80222a38u
+#define FUEL_HOSE_MATRICES 0x80226638u
+#define FOURTH_MAN_MATRICES 0x8022a0b8u
+#define THIRD_MAN_MATRICES 0x8022dcb8u
+#define FOURTH_OBJECT_MATRICES 0x802318b8u
+/* Data of the figures that only this file uses. */
+#define THIRD_MAN 0x8020c288u
+#define THIRD_OBJECT 0x80208dd4u
+#define FOURTH_MAN 0x80209f3cu
+#define FOURTH_OBJECT 0x80209748u
+
 /* Refuelling. pit_stop.c moves both on when the player fills up. */
-static const Figure fuel_hose = FIGURE(0x80226638u, FUEL_HOSE, FUEL_HOSE_JOINTS, FUEL_HOSE_KEYS, 2, 1, 0);
-static const Figure fuel_man = FIGURE(0x802101b0u, FUEL_MAN, FUEL_MAN_JOINTS, FUEL_MAN_KEYS, 2, 1, 0);
+static const Figure fuel_hose = FIGURE(FUEL_HOSE_MATRICES, FUEL_HOSE, FUEL_HOSE_JOINTS, FUEL_HOSE_KEYS, 2, 1, 0);
+static const Figure fuel_man = FIGURE(FUEL_MAN_MATRICES, FUEL_MAN, FUEL_MAN_JOINTS, FUEL_MAN_KEYS, 2, 1, 0);
 
 /* A wheel's crew: one member, the two loose wheels and one more object, for
  * each side of the car. The same models play another script on each side. */
 #define CREW 4
+#define SAVED_POSE_SLIP 8       /* the original keeps the pose of this one a little further on */
 #define FRONT_OBJECT 0x80208050u
 #define REAR_CREW 0x801fde54u
 #define REAR_OBJECT 0x80202a18u
-#define FRONT_NEAR_WHEEL_1 0x80216130u          /* its matrices */
 static const Figure front_crew[2][CREW] = {
     [NEAR_SIDE] = {
-        FIGURE(0x80222a38u, FRONT_CREW, FRONT_CREW_JOINTS, FRONT_CREW_KEYS, 1, 2, NEAR_SIDE),
-        /* The saved pose of this one lies eight bytes further on. */
-        FIGURE_AT(FRONT_NEAR_WHEEL_1, POSE(FRONT_NEAR_WHEEL_1, 1), SAVED(POSE(FRONT_NEAR_WHEEL_1, 1), 1) + 8,
+        FIGURE(FRONT_NEAR_CREW_MATRICES, FRONT_CREW, FRONT_CREW_JOINTS, FRONT_CREW_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE_AT(FRONT_NEAR_WHEEL_1_MATRICES, POSE(FRONT_NEAR_WHEEL_1_MATRICES, 1), SAVED(POSE(FRONT_NEAR_WHEEL_1_MATRICES, 1), 1) + SAVED_POSE_SLIP,
                   FRONT_WHEEL_1, 1, FRONT_WHEEL_1_KEYS, 1, 2, NEAR_SIDE),
-        FIGURE(0x80215130u, FRONT_WHEEL_2, 1, FRONT_WHEEL_2_KEYS, 1, 2, NEAR_SIDE),
-        FIGURE(0x80217238u, FRONT_OBJECT, 1, 30, 1, 2, NEAR_SIDE),
+        FIGURE(FRONT_NEAR_WHEEL_2_MATRICES, FRONT_WHEEL_2, 1, FRONT_WHEEL_2_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE(FRONT_NEAR_OBJECT_MATRICES, FRONT_OBJECT, 1, 30, 1, 2, NEAR_SIDE),
     },
     [FAR_SIDE] = {
-        FIGURE(0x8021ee38u, FRONT_CREW, FRONT_CREW_JOINTS, FRONT_CREW_KEYS, 1, 2, FAR_SIDE),
-        FIGURE(0x80215d30u, FRONT_WHEEL_1, 1, FRONT_WHEEL_1_KEYS, 1, 2, FAR_SIDE),
-        FIGURE(0x80214d30u, FRONT_WHEEL_2, 1, FRONT_WHEEL_2_KEYS, 1, 2, FAR_SIDE),
-        FIGURE(0x80216e38u, FRONT_OBJECT, 1, 30, 1, 2, FAR_SIDE),
+        FIGURE(FRONT_FAR_CREW_MATRICES, FRONT_CREW, FRONT_CREW_JOINTS, FRONT_CREW_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(FRONT_FAR_WHEEL_1_MATRICES, FRONT_WHEEL_1, 1, FRONT_WHEEL_1_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(FRONT_FAR_WHEEL_2_MATRICES, FRONT_WHEEL_2, 1, FRONT_WHEEL_2_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(FRONT_FAR_OBJECT_MATRICES, FRONT_OBJECT, 1, 30, 1, 2, FAR_SIDE),
     }};
 static const Figure rear_crew[2][CREW] = {
     [NEAR_SIDE] = {
-        FIGURE(0x8021b238u, REAR_CREW, 15, 44, 1, 2, NEAR_SIDE),
-        FIGURE(0x80215930u, REAR_WHEEL_1, 1, REAR_WHEEL_1_KEYS, 1, 2, NEAR_SIDE),
-        FIGURE(0x80214930u, REAR_WHEEL_2, 1, REAR_WHEEL_2_KEYS, 1, 2, NEAR_SIDE),
-        FIGURE(0x80216a38u, REAR_OBJECT, 1, 35, 1, 2, NEAR_SIDE),
+        FIGURE(REAR_NEAR_CREW_MATRICES, REAR_CREW, 15, 44, 1, 2, NEAR_SIDE),
+        FIGURE(REAR_NEAR_WHEEL_1_MATRICES, REAR_WHEEL_1, 1, REAR_WHEEL_1_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE(REAR_NEAR_WHEEL_2_MATRICES, REAR_WHEEL_2, 1, REAR_WHEEL_2_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE(REAR_NEAR_OBJECT_MATRICES, REAR_OBJECT, 1, 35, 1, 2, NEAR_SIDE),
     },
     [FAR_SIDE] = {
-        FIGURE(0x80217638u, REAR_CREW, 15, 44, 1, 2, FAR_SIDE),
-        FIGURE(0x80215530u, REAR_WHEEL_1, 1, REAR_WHEEL_1_KEYS, 1, 2, FAR_SIDE),
-        FIGURE(0x80214530u, REAR_WHEEL_2, 1, REAR_WHEEL_2_KEYS, 1, 2, FAR_SIDE),
-        FIGURE(0x80216638u, REAR_OBJECT, 1, 35, 1, 2, FAR_SIDE),
+        FIGURE(REAR_FAR_CREW_MATRICES, REAR_CREW, 15, 44, 1, 2, FAR_SIDE),
+        FIGURE(REAR_FAR_WHEEL_1_MATRICES, REAR_WHEEL_1, 1, REAR_WHEEL_1_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(REAR_FAR_WHEEL_2_MATRICES, REAR_WHEEL_2, 1, REAR_WHEEL_2_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(REAR_FAR_OBJECT_MATRICES, REAR_OBJECT, 1, 35, 1, 2, FAR_SIDE),
     }};
 
 /* Two crew members of the single-player scene, each with one object. */
 #define FOURTH_OBJECT_POSE 0x8020fcb0u          /* not after its matrices */
-static const Figure third_man = FIGURE(0x8022dcb8u, 0x8020c288u, 15, 37, 1, 1, 0);
-static const Figure third_object = FIGURE(0x8020fdb0u, 0x80208dd4u, 1, 37, 1, 1, 0);
-static const Figure fourth_man = FIGURE(0x8022a0b8u, 0x80209f3cu, 15, 31, 1, 1, 0);
+static const Figure third_man = FIGURE(THIRD_MAN_MATRICES, THIRD_MAN, 15, 37, 1, 1, 0);
+static const Figure third_object = FIGURE(THIRD_OBJECT_MATRICES, THIRD_OBJECT, 1, 37, 1, 1, 0);
+static const Figure fourth_man = FIGURE(FOURTH_MAN_MATRICES, FOURTH_MAN, 15, 31, 1, 1, 0);
 static const Figure fourth_object =
-    FIGURE_AT(0x802318b8u, FOURTH_OBJECT_POSE, SAVED(FOURTH_OBJECT_POSE, 1), 0x80209748u, 1, 31, 1, 1, 0);
+    FIGURE_AT(FOURTH_OBJECT_MATRICES, FOURTH_OBJECT_POSE, SAVED(FOURTH_OBJECT_POSE, 1), FOURTH_OBJECT, 1, 31, 1, 1, 0);
 
 /* pit_crew.c keeps the height of this one for each player. It has one turn more
  * than the others, so its keys start later. */

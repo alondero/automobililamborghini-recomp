@@ -26,18 +26,32 @@ typedef struct {
     u16 mirrored;       /* across, when drawn wider than it is */
 } Picture;
 
-static const Picture tire_panel_left = {0x801f6cb8u, 32, 64, 16, 0};
-static const Picture tire_panel_right = {0x801f7cc0u, 32, 64, 16, 0};
-static const Picture tire_panel_label = {0x801f8cc8u, 32, 8, 16, 0};
-static const Picture tire_panel_picture = {0x801f5b38u, 32, 32, 32, 0};
-static const Picture tire_bar = {0x801f6b40u, 4, 46, 16, 0};
-static const Picture fuel_panel = {0x801f3a20u, 32, 64, 16, 1};
-static const Picture fuel_panel_picture = {0x801f4b30u, 32, 32, 32, 0};
-static const Picture fuel_label_left = {0x801f8fd8u, 16, 8, 16, 0};
-static const Picture fuel_label_right = {0x801f8ed0u, 16, 8, 16, 0};
-static const Picture pressure_scale = {0x801f35b8u, 8, 70, 16, 0};
-static const Picture pressure_mark = {0x801f4a28u, 16, 8, 16, 0};
-static const Picture fuel_bar = {0x801f32d0u, 8, 46, 16, 0};
+/* In the race data. */
+#define TIRE_PANEL_LEFT 0x801f6cb8u
+#define TIRE_PANEL_RIGHT 0x801f7cc0u
+#define TIRE_PANEL_LABEL 0x801f8cc8u
+#define TIRE_PANEL_PICTURE 0x801f5b38u
+#define TIRE_BAR 0x801f6b40u
+#define FUEL_PANEL 0x801f3a20u
+#define FUEL_PANEL_PICTURE 0x801f4b30u
+#define FUEL_LABEL_LEFT 0x801f8fd8u
+#define FUEL_LABEL_RIGHT 0x801f8ed0u
+#define PRESSURE_SCALE 0x801f35b8u
+#define PRESSURE_MARK 0x801f4a28u
+#define FUEL_BAR 0x801f32d0u
+#define LIST_GAUGE_MODES 0x8020fb48u
+static const Picture tire_panel_left = {TIRE_PANEL_LEFT, 32, 64, 16, 0};
+static const Picture tire_panel_right = {TIRE_PANEL_RIGHT, 32, 64, 16, 0};
+static const Picture tire_panel_label = {TIRE_PANEL_LABEL, 32, 8, 16, 0};
+static const Picture tire_panel_picture = {TIRE_PANEL_PICTURE, 32, 32, 32, 0};
+static const Picture tire_bar = {TIRE_BAR, 4, 46, 16, 0};
+static const Picture fuel_panel = {FUEL_PANEL, 32, 64, 16, 1};
+static const Picture fuel_panel_picture = {FUEL_PANEL_PICTURE, 32, 32, 32, 0};
+static const Picture fuel_label_left = {FUEL_LABEL_LEFT, 16, 8, 16, 0};
+static const Picture fuel_label_right = {FUEL_LABEL_RIGHT, 16, 8, 16, 0};
+static const Picture pressure_scale = {PRESSURE_SCALE, 8, 70, 16, 0};
+static const Picture pressure_mark = {PRESSURE_MARK, 16, 8, 16, 0};
+static const Picture fuel_bar = {FUEL_BAR, 8, 46, 16, 0};
 
 /* Smallest power of two that holds the size. */
 static inline u32 size_bits(u32 size) {
@@ -161,7 +175,7 @@ static s32 pit_stage(u32 player) {
 __attribute__((noinline, section(".recomp_patch")))
 void draw_pit_gauges(s32 player_argument) {
     const u32 player = (u8)player_argument;
-    draw_command(RUN_LIST, 0x8020fb48u);
+    draw_command(RUN_LIST, LIST_GAUGE_MODES);
     scratch = (s16)pit_stage(player);
     if (scratch == PIT_WAIT_FOR_FUEL || scratch == PIT_FUEL) {
         if (player_count == 1) draw_pit_fuel_gauge((s32)player, 32, 150);

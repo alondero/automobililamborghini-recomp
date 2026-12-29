@@ -8,7 +8,6 @@
 #define selected_circuit chosen_circuit[0]
 #define circuit_count() (player_count >= 3 ? 3 : 6)
 
-#define circuit_map(circuit) U32_AT(0x801265b0u + (u32)((s32)(circuit) * 4))
 #define map_alpha S16_AT(0x80098590u)
 
 void make_scale_matrix(u32 matrix, f32 x, f32 y, f32 z);                    /* scale */
@@ -37,7 +36,7 @@ void draw_circuit_map(s32 circuit, s32 x, s32 y, f32 scale, f32 degrees) {
     draw_command(RUN_LIST, LIST_MAP_MODES);
     draw_command(SET_ALPHA_COMPARE, 1);
     draw_command(SET_BLEND_COLOR, 0x20u);
-    draw_command(SET_PICTURE | PIXELS_GRAY_ALPHA_16, circuit_map((s16)circuit));
+    draw_command(SET_PICTURE | PIXELS_GRAY_ALPHA_16, circuit_pictures[(s16)circuit]);
     draw_command(SET_TILE | PIXELS_GRAY_ALPHA_16, 0x0705c170u);
     load_sync();
     draw_command(LOAD_BLOCK, 0x0763f19au);

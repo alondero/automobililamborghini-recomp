@@ -8,6 +8,12 @@
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 
+/* Pictures, lists and vertices in the menu data. */
+#define SHINE_PICTURE 0x801f4c58u
+#define SHINE_PALETTE 0x801f4e60u
+#define LIST_SHINING_MODEL 0x801f5540u
+#define FLAG_PICTURE 0x801f1bc8u
+#define FLAG_PALETTE 0x801f4c30u
 #define MENU_LIGHTS 0x801ea178u
 #define shine_directions (0x801f9a20u + (u32)((s32)task_index * 32))
 #define SHINE_X F32_AT(0x8008e31cu)             /* -2.05, where the flag is */
@@ -93,8 +99,8 @@ static void set_shine(void) {
     draw_command(LOAD_REFLECTION_X, shine_directions);
     draw_command(LOAD_REFLECTION_Y, shine_directions + 16);
     pipe_sync();
-    load_palette(0, 0x801f4e60u);
-    draw_command(SET_PICTURE | PIXELS_PALETTE_16, 0x801f4c58u);
+    load_palette(0, SHINE_PALETTE);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_16, SHINE_PICTURE);
     draw_command(SET_TILE | PIXELS_PALETTE_16, 0x07014050u);
     load_sync();
     draw_command(LOAD_BLOCK, 0x070ff400u);
@@ -124,8 +130,8 @@ void draw_menu_background(void) {
     draw_pattern();
     set_shine();
     place(-2.05f, -2.4f);
-    draw_command(RUN_LIST, 0x801f5540u);
+    draw_command(RUN_LIST, LIST_SHINING_MODEL);
     place(0.0f, 0.04f);
     cloth_waves = 1;
-    draw_waving_cloth(0x801f1bc8u, 0x801f4c30u, 13, 9, 32, 32, 192, 129, 16, 16, 0);
+    draw_waving_cloth(FLAG_PICTURE, FLAG_PALETTE, 13, 9, 32, 32, 192, 129, 16, 16, 0);
 }

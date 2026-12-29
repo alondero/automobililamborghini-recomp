@@ -232,13 +232,16 @@ void return_microcode_voice(Mixer *mixer, Voice *voice) {
     voice->channel = 0;
 }
 
+#define CENT_UP F32_AT(0x8008f110u)         /* 1.000578, the 1200th root of 2 */
+#define CENT_DOWN F32_AT(0x8008f114u)       /* 0.999423, one divided by it */
+
 /* Hundredths of a semitone to a pitch ratio, by repeated squaring. */
 __attribute__((noinline, section(".recomp_patch")))
 f32 cents_to_pitch_ratio(s32 cents) {
-    f32 ratio = 1.0f, power = F32_AT(0x8008f110u);      /* 2^(1/1200) */
+    f32 ratio = 1.0f, power = CENT_UP;
     if (cents < 0) {
         cents = -cents;
-        power = F32_AT(0x8008f114u);                    /* 2^(-1/1200) */
+        power = CENT_DOWN;
     }
     for (; cents != 0; cents >>= 1) {
         if ((cents & 1) != 0) ratio *= power;

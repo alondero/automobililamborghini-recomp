@@ -264,9 +264,9 @@
 #define set_default_championship func_8003F304
 #define open_car_selection_button func_8003F3DC
 #define back_button func_8003F6CC
-#define open_screen_5_button func_8003F778
-#define open_screen_6_button func_8003F7A0
-#define open_screen_8_button func_8003F7C8
+#define open_game_options_button func_8003F778
+#define open_sound_options_button func_8003F7A0
+#define open_controller_options_button func_8003F7C8
 #define leave_records_button func_8003F7F0
 #define save_records_button func_8003F8A4
 #define previous_record_page_button func_8003F944
@@ -276,7 +276,7 @@
 #define effect_volume_up_button func_8003FBE4
 #define effect_volume_down_button func_8003FC50
 #define control_scheme_button func_8003FCB0
-#define rumble_button func_8003FD40
+#define steering_mode_button func_8003FD40
 #define previous_controller_button func_8003FD74
 #define next_controller_button func_8003FE98
 #define name_space_button func_8003FFC0

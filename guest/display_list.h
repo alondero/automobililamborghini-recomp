@@ -5,7 +5,7 @@
 #include "race_world.h"
 
 /* The frame's display list and matrices, filled by the game thread. */
-#define matrix_at(index) (0x800a6738u + (u32)((s32)(index) * 64))
+#define matrix_at(index) (SCENE_MATRICES + (u32)((s32)(index) * 64))
 #define matrix_physical(index) rsp_address(matrix_at(index))
 
 static inline void draw_command(u32 first, u32 second) {

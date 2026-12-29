@@ -24,6 +24,9 @@ _Static_assert(sizeof(MessageQueue) == 0x18, "MessageQueue");
 #define ROM_MESSAGES 0x800987c8u                /* a read from the ROM ended */
 #define ROM_MESSAGE_BUFFER 0x800988e0u
 
+/* Kinds of messages from the scheduler and the pad thread. */
+enum { MESSAGE_RETRACE = 1, MESSAGE_TASK_DONE = 2, MESSAGE_RESET = 4, MESSAGE_PADS = 5 };
+
 #define OS_EVENT_SI 5                           /* a serial transfer ended */
 #define PAD_READ_DONE 4321                      /* sent with it during a controller read */
 #define pak_event_message U32_AT(0x80112670u)   /* sent with that event during Controller Pak work */

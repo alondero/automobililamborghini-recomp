@@ -1,3 +1,4 @@
+#include "menu_input.h"
 #include "object_lists.h"
 #include "race_world.h"
 #include "rom_ranges.h"
@@ -34,12 +35,12 @@ void set_up_menu_scene(void) {
     fade_delay = 15;
     for (s32 i = 3; i >= 0; --i) light_vector[i] = 1;
     shared_pads = 0;
-    S16_AT(0x800985b0u) = 0;
+    menu_state.typing = 0;
     sky_heading = 0.0f;
     menu_screen_step = 0;
     menu_highlight_step = 0;
     menu_highlight = 0;
-    S16_AT(0x80098590u) = 0;
+    menu_state.transition = 0;
     fog_near = 995;      /* fog range */
     fog_far = 1000;
     fog_red = 15;        /* fog color */
@@ -50,14 +51,14 @@ void set_up_menu_scene(void) {
     camera_y[1] = 0.0f;
     camera_x[1] = 0.0f;
     camera_z[1] = 5.0f;
-    S16_AT(0x800ce770u) = 0;
+    unused_800ce770 = 0;
     menu_next_item = 0;
     menu_depth = 0;
     menu_screen = 0;
     menu_next = -1;
-    S16_AT(0x800985acu) = 300;
-    S16_AT(0x800985a4u) = 52;
-    S16_AT(0x800985a6u) = 96;
-    S16_AT(0x800985a8u) = 268;
-    S16_AT(0x800985aau) = 128;
+    menu_state.title_timer = 300;
+    menu_state.shown_left = 52;
+    menu_state.shown_top = 96;
+    menu_state.shown_right = 268;
+    menu_state.shown_bottom = 128;
 }

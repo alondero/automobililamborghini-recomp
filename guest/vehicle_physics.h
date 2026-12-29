@@ -29,7 +29,6 @@ _Static_assert(sizeof(Wheel) == 0x2c, "Wheel stride");
 #define rear_slide_wear ((f32 *)0x8008931cu)
 #define rear_spin_wear ((f32 *)0x80089324u)
 
-#define NOTICE_WORN_TIRES 16
 #define SOUND_WORN_TIRES 15
 
 /* Tire sound state for four players of four wheels. This body requests the

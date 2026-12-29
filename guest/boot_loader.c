@@ -1,6 +1,7 @@
 #include "game_flow.h"
 #include "message_queues.h"
 #include "rom_ranges.h"
+#include "pak_state.h"
 
 /* Recovered USA main game thread, BootLoadInitialAssets, runtime 0x80000564..
  * 0x80001CD0 (ROM 0x1164..0x28D0). It starts the scheduler and the controller
@@ -10,7 +11,6 @@
  * buttons for each controller read. The original keeps its loop counters in
  * fixed globals. Evidence and contracts: docs/game-states-source.md. */
 
-enum { NTSC = 1, MPAL = 2 };
 
 #define SCHEDULER 0x80098f08u
 #define SCHEDULER_STACK 0x80099198u
@@ -20,18 +20,13 @@ enum { NTSC = 1, MPAL = 2 };
 #define PAD_THREAD_ENTRY 0x800099fcu
 #define THREAD_STACK_SIZE 0x2000u
 
-#define stick_presses(port) UHALF(0x800a3a08u, port)    /* the stick acts as buttons */
+#define stick_presses(port) (*(u16 *)&menu_repeat(port))    /* the stick acts as buttons */
 #define STICK_LIMIT 50
 
 #define pak_result scratch_word
-#define pak_present(port) U32_AT(0x80110f08u + (u32)((s32)(port) * 4))
-#define pak_flags U32_AT(0x80110f48u)
-#define GAME_CODE 0x4e4c4345u                   /* NLCE */
-#define COMPANY_CODE 0x3630                     /* "60" */
 
 #define port_index counter
 #define port_bit fourth_index
-#define pak_notice(field) HALF(0x800986b0u, field)
 
 #define frame_retraces(task) HALF(0x800981e0u, task)    /* retraces a task took */
 #define FRAME_BUFFERS 0x8036a000u
@@ -42,10 +37,13 @@ enum { NTSC = 1, MPAL = 2 };
 #define TICKS_PER_SECOND 60
 #define WARNING_SECONDS 8
 
-enum { MESSAGE_RETRACE = 1, MESSAGE_TASK_DONE = 2, MESSAGE_RESET = 4 };
-#define NO_MESSAGE (-1)
+#define NOTHING_RECEIVED (-1)
 
-#define PERSPECTIVE_SCALE 0x800a2dbcu
+/* The entry of the address translation that no other code uses. */
+#define PAGE_4_MB 0x7fe000u
+#define SEGMENT_ADDRESS 0x01000000u
+#define SEGMENT_MEMORY 0x80100000u
+
 #define FAR_PLANE F32_AT(0x8008d60cu)           /* 550.0 */
 
 void osCreateMesgQueue_recomp(u32 queue, u32 messages, s32 count);
@@ -94,19 +92,19 @@ static void start_system(void) {
     osStartThread_recomp(PAD_THREAD);
     osCreateMesgQueue_recomp(ROM_MESSAGES, ROM_MESSAGE_BUFFER, 1);
     pak_state = scan_paks(0);
-    save_port = (s16)pak_flags;
+    save_port = (s16)pak_port;
     osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, PAD_READ_DONE);
     start_reading_controllers(PAD_MESSAGES);
 
     port_index = 0;
     port_bit = 1;
     do {
-        HALF(0x800a3a10u, port_index) = (connected_ports & port_bit) != 0;
+        control_scheme(port_index) = (connected_ports & port_bit) != 0;
         ++port_index;
         port_bit = (s16)(port_bit << 1);
     } while (port_index < 4);
 
-    write_translation_entry(0, 0x7fe000u, 0x01000000u, 0x80100000u, -1, -1);
+    write_translation_entry(0, PAGE_4_MB, SEGMENT_ADDRESS, SEGMENT_MEMORY, -1, -1);
     load_from_rom(SHARED_ASSETS_ROM, SHARED_ASSETS, STRINGS_ROM - SHARED_ASSETS_ROM);
     load_effect_bank(EFFECT_BANK_ROM, EFFECT_SAMPLES_ROM);
 }
@@ -136,12 +134,12 @@ static void set_defaults(void) {
     chosen_laps[0] = 6;
     chosen_reversed[0] = 0;
     pit_stop_turn = 0;
-    D_800CE7B8 = 0;
+    turn_signs_off = 0;
     catch_up_setting = 0;
     show_mph = 1;
     split_layout = 0;
     /* The game's own records, until a Controller Pak replaces them. */
-    for (word = 0; word < 448; ++word) U32_AT(0x800a4160u + word * 4) = U32_AT(0x80120ba0u + word * 4);
+    for (word = 0; word < SAVED_WORDS; ++word) saved_words[word] = default_saved_words[word];
 }
 
 static void show_pak_screen(s32 screen) {
@@ -151,74 +149,74 @@ static void show_pak_screen(s32 screen) {
 
 static void check_pak(void) {
     osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, (s32)pak_event_message);
-    pak_flags = (u32)(s32)save_port;
-    pak_result = find_pak_note(U32_AT(0x80088db0u), U32_AT(0x80088db4u), COMPANY_CODE, GAME_CODE, 1);
+    pak_port = save_port;
+    pak_result = find_pak_note(save_note_name, save_note_extension, COMPANY_CODE, GAME_CODE, 1);
     switch (pak_result) {
     case 1:                                         /* the save file exists */
         ++save_possible;
         ++save_file_exists;
         break;
     case 0:                                         /* it does not: is there room? */
-        if (pak_free_bytes >> 8 < 7) show_pak_screen(19);
-        else if (pak_notes_used >= pak_notes_allowed) show_pak_screen(21);
+        if (pak_free_bytes >> PAGE_SHIFT < SAVE_PAGES) show_pak_screen(PAK_NEEDS_PAGES);
+        else if (pak_notes_used >= pak_notes_allowed) show_pak_screen(PAK_FULL);
         else ++save_possible;
         break;
     case -1:
-        show_pak_screen(16);
-        pak_search = 1;
+        show_pak_screen(PAK_CHANGED);
+        pak_search = SEARCH_REPORT;
         break;
     case -2:
-        show_pak_screen(2);
-        pak_search = 1;
+        show_pak_screen(PAK_DAMAGED);
+        pak_search = SEARCH_REPORT;
         break;
     case -3:
-        show_pak_screen(15);
-        pak_search = 1;
+        show_pak_screen(PAK_REMOVED);
+        pak_search = SEARCH_REPORT;
         break;
     }
     empty_scheduler_messages();
 }
 
 static void choose_first_state(void) {
-    if (pak_message != 0) return;
+    if (pak_message != NO_MESSAGE) return;
     switch (pak_state) {
-    case 0:
+    case PAK_READY:
         if (menu_port >= 0) {                       /* START is held: manage the Pak */
             pressed_buttons(menu_port) &= (u16)~BUTTON_START;
             consumed_buttons(menu_port) |= BUTTON_START;
-            show_pak_screen(0);
+            show_pak_screen(NO_MESSAGE);
             save_prompt = 0;
             break;
         }
         game_state = STATE_TITLE;
         port_index = 0;
         do {
-            if (pak_present(port_index) != 0) {     /* a Rumble Pak */
+            if (rumble_pak[port_index] != 0) {     /* a Rumble Pak */
                 game_state = STATE_LOGO;
-                pak_notice(0) = 29;
-                pak_notice(3) = -1;
-                pak_notice(2) = -1;
-                pak_notice(1) = -1;
+                pak_notice[0] = RUMBLE_PAK_FOUND;
+                pak_notice[3] = NO_NOTICE;
+                pak_notice[2] = NO_NOTICE;
+                pak_notice[1] = NO_NOTICE;
                 break;
             }
             ++port_index;
         } while (port_index < 4);
         break;
-    case -1:                                        /* no controller */
-        pak_notice(0) = 1;
-        pak_notice(1) = 0;
-        pak_notice(3) = -1;
-        pak_notice(2) = -1;
+    case PAK_MISSING:
+        pak_notice[0] = PAK_NONE;
+        pak_notice[1] = TEXT_NOT_SAVED;
+        pak_notice[3] = NO_NOTICE;
+        pak_notice[2] = NO_NOTICE;
         port_index = 0;
         do {
-            if (pak_present(port_index) != 0) pak_notice(3) = 29;
+            if (rumble_pak[port_index] != 0) pak_notice[3] = RUMBLE_PAK_FOUND;
             ++port_index;
         } while (port_index < 4);
         game_state = STATE_LOGO;
         break;
-    case -2:
+    case PAK_UNREADABLE:
         save_prompt = 0;
-        show_pak_screen(2);
+        show_pak_screen(PAK_DAMAGED);
         break;
     }
 }
@@ -240,8 +238,8 @@ static void choose_first_screen(void) {
     save_file_exists = 0;
     save_possible = 0;
     save_prompt = 0;
-    pak_message = 0;
-    if (pak_state == 0) check_pak();
+    pak_message = NO_MESSAGE;
+    if (pak_state == PAK_READY) check_pak();
     choose_first_state();
 }
 
@@ -249,7 +247,7 @@ static void choose_first_screen(void) {
 static void submit_first_frame(void) {
     make_scale_matrix(WORLD_SCALE_MATRIX, 0.01f, 0.01f, 0.01f);
     make_move_matrix(IDENTITY_MATRIX, 0.0f, 0.0f, 0.0f);
-    make_perspective_matrix(FIRST_FRAME_MATRIX, PERSPECTIVE_SCALE, 43.0f, 4.0f / 3.0f, 1.0f, FAR_PLANE, 20.0f);
+    make_perspective_matrix(FIRST_FRAME_MATRIX, (u32)&perspective_scale, 43.0f, 4.0f / 3.0f, 1.0f, FAR_PLANE, 20.0f);
     make_parallel_view_matrix(SCREEN_MATRIX, -1600.0f, 1600.0f, -1200.0f, 1200.0f, 10.0f, 1000.0f, 100.0f);
     task_matrices = (u32)this_slot->matrices;
     display_list_cursor = task_matrices + sizeof this_slot->matrices;
@@ -291,14 +289,14 @@ static s32 on_retrace(void) {
 /* Hours at most 99, minutes, seconds, and ticks of a sixtieth. A completed
  * frame is worth two ticks. */
 static void advance_clock(RaceTime *clock) {
-    if (!lambo_is_race_clock_frozen()) clock->field[3] += 2;
-    if (clock->field[3] < TICKS_PER_SECOND) return;
-    clock->field[3] -= TICKS_PER_SECOND;
-    if (++clock->field[2] < 60) return;
-    clock->field[2] = 0;
-    if (++clock->field[1] < 60) return;
-    clock->field[1] = 0;
-    if (clock->field[0] != 99) ++clock->field[0];
+    if (!lambo_is_race_clock_frozen()) clock->part[TICKS] += 2;
+    if (clock->part[TICKS] < TICKS_PER_SECOND) return;
+    clock->part[TICKS] -= TICKS_PER_SECOND;
+    if (++clock->part[SECONDS] < 60) return;
+    clock->part[SECONDS] = 0;
+    if (++clock->part[MINUTES] < 60) return;
+    clock->part[MINUTES] = 0;
+    if (clock->part[HOURS] != 99) ++clock->part[HOURS];
 }
 
 static void advance_countdown(void) {
@@ -310,7 +308,7 @@ static void advance_countdown(void) {
     if (countdown_ticks < TICKS_PER_SECOND) return;
     countdown_ticks -= TICKS_PER_SECOND;
     if (!lambo_is_countdown_frozen()) --countdown;
-    if (countdown < WARNING_SECONDS) play_sound(44, 0.7f, 0x4002, 64, 0);
+    if (countdown < WARNING_SECONDS) play_sound(44, 0.7f, 0x4002, CENTER_PAN, 0);
     if (countdown < 0) countdown = 0;
 }
 
@@ -372,7 +370,7 @@ static void update_buttons(void) {
 
 static __attribute__((noinline)) s32 receive_message(void) {
     s16 *message = 0;
-    if (osRecvMesg_recomp(SCHEDULER_MESSAGES, &message, 0) == NO_MESSAGE) return 0;
+    if (osRecvMesg_recomp(SCHEDULER_MESSAGES, &message, 0) == NOTHING_RECEIVED) return 0;
     switch (*message) {
     case MESSAGE_RETRACE: return on_retrace();
     case MESSAGE_TASK_DONE: on_task_done(); break;
@@ -382,7 +380,7 @@ static __attribute__((noinline)) s32 receive_message(void) {
 }
 
 static __attribute__((noinline)) void receive_pads(void) {
-    if (osRecvMesg_recomp(PAD_MESSAGES, 0, 0) == NO_MESSAGE) return;
+    if (osRecvMesg_recomp(PAD_MESSAGES, 0, 0) == NOTHING_RECEIVED) return;
     unpack_controller_replies((u32)controller_pads);
     lambo_pads_read();
     update_buttons();

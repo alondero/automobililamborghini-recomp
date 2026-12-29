@@ -16,8 +16,6 @@
 #define RDP_OUTPUT 0x80112ac0u
 #define RDP_OUTPUT_SIZE 32000
 #define YIELD_BUFFER 0x8011a7d0u
-#define SCENE_MATRICES 0x800a6738u
-#define SCENE_LIGHTS 0x800a2fc0u
 #define WAIT 1
 
 void write_back_data_cache(u32 address, s32 size);      /* write back the data cache */

@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "sound_bank.h"
 
 /* Recovered USA audio library, effect player: runtime 0x80075D10..0x80076A5C
  * without the bank reader's instrument part (guest/song_data.c). The game sets
@@ -402,20 +403,7 @@ void stop_selected_sound(SoundPlayer *player) {
     post(player, SOUND_STOP, &player->sounds[player->selected], 0);
 }
 
-/* A bank file: magic number, then the offsets of its banks. */
 #define BANK_MAGIC 0x4231           /* "B1" */
-typedef struct {
-    s16 instrument_count;
-    u8 located;
-    s32 sample_rate;
-    u32 percussion;
-    u32 instruments[1];
-} Bank;
-typedef struct {
-    s16 magic, bank_count;
-    u32 banks[1];
-} BankFile;
-
 void relocate_instrument(u32 instrument, u32 file, u32 unused, u32 samples);
 
 /* Turns the offsets of a loaded bank file into addresses. Marks in the file

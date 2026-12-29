@@ -1,35 +1,8 @@
-/* USA symbols consumed by the pit source patch. Racer/body tables use the
- * port's expanded-field layout; all other symbols retain their ROM layout. */
-pit_stage_index = 0x8020FBC8;
-pit_stage_order = 0x8020FBC0;
-pit_entry_pending = 0x8020FBCC;
-pit_turning = 0x8020FBD8;
-pit_fuel = 0x8020FCA4;
-pit_pressure = 0x8020FC9C;
-pit_pressure_limit = 0x80229CA8;
-pit_spill_ticks = 0x80229CB0;
-pit_turns = 0x8020FBA0;
-pit_previous_turns = 0x8020FBA8;
-pit_direction_index = 0x8020FBB0;
-pit_directions = 0x8020FB90;
-pit_turn_start = 0x80229C78;
-pit_sound = 0x80229C80;
-pit_tyres_fitted = 0x8020FB38;
-pit_tyre_parts = 0x8020FC1C;
-pit_animation_a = 0x801FBCF4;
-pit_animation_b = 0x801FDE24;
-pit_exit_animation = 0x80207158;
-pit_model_a = 0x801FB5A4;
-pit_model_b = 0x801FD794;
-pit_front_tyre_values = 0x8013E290;
-pit_rear_tyre_values = 0x8013E2D0;
-
 /* N64Recomp's reserved manual host-call range. */
 lambo_get_automatic_pit_stops = 0x8F000000;
 lambo_get_extra_vehicles = 0x8F000004;
 
 /* USA vehicle-selection state; descriptors are loaded from ROM 0xAEE80. */
-selection_availability = 0x800985C0;
 selection_descriptors = 0x8013D490;
 
 /* USA menu input state and setting query. */

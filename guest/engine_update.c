@@ -118,9 +118,9 @@ static void warn_low_fuel(Racer *racer) {
     racer->tire_warning_delay += 600;
     if ((f64)racer->fuel < 15.0) {
         play_sound(SOUND_LOW_FUEL, 0.5f, FULL_PITCH, CENTER_PAN, 0);
-        notice[now_channel] = NOTICE_NO_FUEL;
+        notice[now_channel] = NOTICE_ALMOST_EMPTY;
     } else {
-        notice[now_channel] = NOTICE_LOW_FUEL;
+        notice[now_channel] = NOTICE_FUEL_LOW;
     }
     notice_ticks[now_channel] = 45;
 }

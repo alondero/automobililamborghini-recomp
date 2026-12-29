@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "serial_buffers.h"
 
 /* Recovered USA serial port driver: the lock around serial transfers, the
  * power-on query of the four ports and the query for an accessory in a pad.
@@ -26,8 +27,6 @@ enum { REQUEST_STATUS = 0 };
 #define RUN_REQUESTS 1
 #define END_OF_REQUESTS 0xfe
 #define FILLER 0xff
-#define PAD_BUFFER 0x8011c640u
-#define ACCESSORY_BUFFER 0x8011c6d0u
 enum { FETCH_ANSWERS = 0, SEND_REQUESTS = 1 };
 
 #define lock_ready S32_AT(0x8008d200u)

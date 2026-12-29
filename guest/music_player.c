@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "sound_bank.h"
 
 /* Recovered USA sound startup and music control, runtime 0x80066010..
  * 0x800662B4, 0x80066728..0x800667A0 and 0x80066828..0x80066B64. The game thread
@@ -20,10 +21,6 @@
 /* The heap takes the name and line of each request; one copy of the name each. */
 #define SOURCE_NAME(request) (0x8008e910u + (request) * 12u)    /* LIB_Audio.c */
 
-/* Sound effects. A slot is the sound player's number for a sound, or -1. */
-#define sound_count S32_AT(0x8008c1a0u)
-#define sound_slot(sound) S16_AT(0x8010e270u + (u32)(sound) * 2)
-#define NO_SLOT (-1)
 typedef struct {
     s32 sounds, events;
     u32 heap;
@@ -101,7 +98,7 @@ ENTRY void start_audio(u32 scheduler, u32 task_queue, s32 priority, s32 frame_re
 
 /* Boot: unpacks the bank of the sound effects and gives every sound a slot. */
 ENTRY void load_effect_bank(u32 bank_rom, u32 samples_rom) {
-    if (sound_count != 0) shut_down_sounds();
+    if (effect_count != 0) shut_down_sounds();
     unpack_asset(bank_rom, effect_bank, 0);
     sound_player_setup.sounds = 86;
     sound_player_setup.events = 50;
@@ -109,12 +106,11 @@ ENTRY void load_effect_bank(u32 bank_rom, u32 samples_rom) {
     set_up_effect_player(sound_player_address, &sound_player_setup);
     relocate_bank_file(effect_bank, samples_rom);
 
-    const u32 bank = U32_AT(effect_bank + 4);
-    const u32 instrument = U32_AT(bank + 12);
-    const s32 sounds = S16_AT(instrument + 14);
+    const Instrument *const effects = (const Instrument *)first_bank(effect_bank)->instruments[0];
+    const s32 sounds = effects->sound_count;
     for (s32 sound = 0; (u32)sound < (u32)sounds; ++sound) {
-        sound_slot(sound) = (s16)prepare_sound(sound_player_address, ((const u32 *)(instrument + 16))[sound]);
-        if (sound_slot(sound) != NO_SLOT) ++sound_count;
+        sound_slot(sound) = (s16)prepare_sound(sound_player_address, effects->sounds[sound]);
+        if (sound_slot(sound) != NO_SLOT) ++effect_count;
     }
 }
 
@@ -149,7 +145,7 @@ ENTRY void load_song(u32 song_rom, u32 bank_rom, u32 samples_rom) {
     find_track_time(song, SONG_END, -1);
     set_song_loop(music_player, SONG_START, SONG_END, FOR_EVER);
     set_song_track(music_player, song);
-    set_song_bank(music_player, U32_AT(song_bank + 4));
+    set_song_bank(music_player, (u32)first_bank(song_bank));
     song_ready = 1;
 }
 

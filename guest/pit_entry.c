@@ -15,9 +15,9 @@ void start_pit_stop(s32 player_argument) {
     RaceTime *const clock = &pit_clocks[player];
     pit_restart[player] = 1;
     start_pit_display(player);
-    clock->field[3] = 0;
-    clock->field[2] = 0;
-    clock->field[1] = 0;
+    clock->part[TICKS] = 0;
+    clock->part[SECONDS] = 0;
+    clock->part[MINUTES] = 0;
     pump_voice = 62;
     pit_engine_ticks = 0;
 }

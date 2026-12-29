@@ -19,6 +19,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import gen_jp_syms_toml as gen  # noqa: E402
+from tests.guest_names import service_names  # noqa: E402
 
 CONFIG_TEXT = (ROOT / "lamborghini.jp.toml").read_text(encoding="utf-8")
 SYMS = tomllib.loads((ROOT / "lamborghini.jp.syms.toml").read_text(encoding="utf-8"))
@@ -131,7 +132,8 @@ class JapaneseInputStructureTests(unittest.TestCase):
             extra = r"(?:__attribute__\(\((?:noinline|naked)\)\)\s*)?"
             entries.update(re.findall(rf'^{extra}(?:{marks})\s*{extra}(?:const )?\w+[\s*]+(\w+)\s*\(',
                                       text, re.MULTILINE))
-        self.assertEqual(entries, gen.USA_ONLY_SOURCE_REPLACEMENTS)
+        names = service_names()
+        self.assertEqual({names.get(entry, entry) for entry in entries}, gen.USA_ONLY_SOURCE_REPLACEMENTS)
 
     def test_function_start_addresses_are_unique(self):
         # Two functions starting at one address would give the recompiler two bodies

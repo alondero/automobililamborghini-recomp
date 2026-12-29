@@ -224,9 +224,9 @@ static void retire_players(void) {
                 RaceTime *const result = round_time(counter - 1, race_round);
                 racers[counter].place = row;
                 row += 1;
-                result->field[3] = -1;
-                result->field[2] = -1;
-                result->field[1] = -1;
+                result->part[TICKS] = -1;
+                result->part[SECONDS] = -1;
+                result->part[MINUTES] = -1;
                 break;
             }
         }
@@ -238,7 +238,7 @@ static void run_pause_menu(void) {
     scratch = (s16)(pressed_buttons(menu_port) & BUTTONS_CONFIRM);
     if (scratch == 0) return;
     consume_buttons();
-    play_sound(0x37, 0.5f, 0x4002, 0x40, 0);
+    play_sound(0x37, 0.5f, 0x4002, CENTER_PAN, 0);
     switch (pause_cursor) {
     case 0: /* continue */
         pause_menu = PAUSE_OFF;
@@ -324,21 +324,21 @@ static void run_view_adjustment(void) {
 
 static void run_pause_state(void) {
     switch (pause_menu) {
-    case 0:
+    case PAUSE_OFF:
         run_unpaused();
         break;
-    case 1:
+    case PAUSE_MENU:
         run_pause_menu();
         break;
-    case 2:
+    case PAUSE_VIEW:
         run_view_adjustment();
         break;
     case 3:
         /* The original then clears both halfwords again for one player, but
          * it has just stored a player count of zero. */
         player_count = 0;
-        D_8009B1AC = D_8009B19C;
-        D_8009B19C = 0;
+        unused_8009b1ac = unused_8009b19c;
+        unused_8009b19c = 0;
         break;
     default:
         break;

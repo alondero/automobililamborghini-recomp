@@ -77,7 +77,7 @@ class ReplacementWiringTests(unittest.TestCase):
         # Warp, reset, save state and replay run in the top-level dispatcher
         # before it reads the state word, never inside the replaced body. Their
         # own order is tested by tests/test_frame_seams.cpp.
-        source = text("guest/game_states.c")
+        source = guest_source("guest/game_states.c")
         body = source[source.index(f"void {DISPATCHER}(void)"):]
         order = [body.index(call) for call in ("lambo_frame_begin()", "lambo_frame_run()", "step_state()", "lambo_frame_end()")]
         self.assertEqual(order, sorted(order))

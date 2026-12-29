@@ -179,9 +179,9 @@ static void run_out_of_time(void) {
             phase_timer = END_UPDATES;
             this_racer->place = this_racer->rank;
             RaceTime *const result = round_time(now_channel - 1, race_round);
-            result->field[3] = -1;
-            result->field[2] = -1;
-            result->field[1] = -1;
+            result->part[TICKS] = -1;
+            result->part[SECONDS] = -1;
+            result->part[MINUTES] = -1;
         } else if (vehicles[vehicle_of_channel[1]].speed == 0 && vehicles[vehicle_of_channel[2]].speed == 0) {
             end_without_finish();
             show_final_notice(NOTICE_GAME_OVER);

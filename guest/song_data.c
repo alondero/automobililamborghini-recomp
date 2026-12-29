@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "sound_bank.h"
 
 /* Recovered USA audio library, song and instrument data: runtime
  * 0x80076430..0x8007651C, 0x80076628..0x80076668 and 0x800783A0..0x800789C0.
@@ -20,14 +21,6 @@ typedef struct {
     u32 envelope, key_range, wave;
     u8 pan, volume, located;
 } Sound;
-
-typedef struct {
-    u8 volume, pan, priority, located;
-    u8 unknown_04[8];           /* vibrato and tremolo, guest/song_player.c */
-    s16 bend_range;
-    s16 sound_count;
-    u32 sounds[1];
-} Instrument;
 
 typedef struct {
     s16 unknown_00;

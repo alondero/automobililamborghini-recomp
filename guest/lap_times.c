@@ -9,8 +9,6 @@
 #define THIRD_SPLIT_VIEW 3
 #define LAP_TIME_TICKS 180
 #define NOTICE_UPDATES 60
-#define NOTICE_LAP_RECORD 3
-#define NOTICE_OWN_BEST 5
 #define SOUND_LAP_RECORD 21
 #define leader_lap index_b
 
@@ -38,9 +36,9 @@ static s32 take_time(s32 player) {
     if (racer->lap < 2 || racer->lap > lap_count + 1) return 0;
     last_lap[player] = lap_clock[player];
     *lap_time(player, racer->lap - 2) = last_lap[player];
-    lap_clock[player].field[3] = 0;
-    lap_clock[player].field[2] = 0;
-    lap_clock[player].field[1] = 0;
+    lap_clock[player].part[TICKS] = 0;
+    lap_clock[player].part[SECONDS] = 0;
+    lap_clock[player].part[MINUTES] = 0;
     return 1;
 }
 
@@ -66,7 +64,7 @@ static void time_lap(s32 player) {
         own_best[now_channel - 1] = last_lap[player];
         if (vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL && racer->lap >= 3 &&
             race_mode != MODE_ARCADE)
-            show(player, NOTICE_OWN_BEST);
+            show(player, NOTICE_BEST_LAP);
     }
     if (scratch_word >= best_lap_ticks) return;
     if (vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL && race_mode != MODE_ARCADE) {

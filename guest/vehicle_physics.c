@@ -267,7 +267,7 @@ static void wear_tire(Vehicle *vehicle, f32 loss, f32 fresh, f64 warning, f64 wo
                 racers[now_channel].fuel_warning_delay += 150;
                 notice[now_channel] = NOTICE_WORN_TIRES;
                 notice_ticks[now_channel] = 45;
-                play_sound(SOUND_WORN_TIRES, 0.5f, 0x7fff, 0x40, 0);
+                play_sound(SOUND_WORN_TIRES, 0.5f, 0x7fff, CENTER_PAN, 0);
             }
         }
     } else if ((f64)work_c < (f64)work_b * worn) {

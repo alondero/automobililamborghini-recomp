@@ -1,4 +1,7 @@
+#include "menu_input.h"
 #include "race_world.h"
+#undef target_x          /* camera tables; fields of MenuState here */
+#undef target_y
 
 /* Recovered USA menu button handlers, runtime 0x8003DA80..0x8003F4EC and
  * 0x800408C0..0x80041014. The menu tables in ROM 0x149AF0..0x14AA50 hold their
@@ -16,16 +19,6 @@ enum {
     SCREEN_PLAYERS_DONE = 12, SCREEN_FIRST_CAR = 20,
 };
 
-/* The setting an on/off button points at. */
-typedef struct {
-    u8 unknown_00[8];
-    s16 *setting;
-    u8 unknown_0c[0x14];
-} MenuItem;
-_Static_assert(sizeof(MenuItem) == 0x20, "MenuItem stride");
-#define menu_items (*(MenuItem **)0x80098588u)
-#define menu_cursor S16_AT(0x8009858cu)
-
 #define laps_now chosen_laps[0]
 
 /* A championship the player edits. Rounds count from 1. */
@@ -34,30 +27,15 @@ _Static_assert(sizeof(MenuItem) == 0x20, "MenuItem stride");
 #define to_round second_index
 #define from_round row
 
-/* Menu history and the slide between screens. */
-#define D_80098594 S16_AT(0x80098594u)
-#define D_8009859A S16_AT(0x8009859au)
-
 #define PERCENT_UP F64_AT(0x8008e2e8u)      /* 0.01 */
 #define PERCENT_DOWN F64_AT(0x8008e2f0u)    /* 0.01 */
 
-/* The controller page: one port at a time, and the items that depend on it. */
-#define port_scheme ((u16 *)0x800a3a10u)
-#define port_rumble ((u16 *)0x800a3a18u)
-#define item_connected S16_AT(0x801eaba2u)      /* 0 shows the item, -1 hides it */
-#define item_scheme_setting U32_AT(0x801eabc8u)
-#define item_port_text S16_AT(0x801eabfau)
-#define item_rumble S16_AT(0x801eac02u)
-#define item_rumble_setting U32_AT(0x801eac28u)
-
-#define name_length S16_AT(0x800985bcu)
-#define entered_name(player) ((u8 *)(0x800a4819u + (u32)((s32)(player) * 13)))
 
 #define BUTTON __attribute__((noinline, section(".recomp_patch")))
 
 BUTTON void unused_menu_button(void) { scratch = 0; }
 
-BUTTON void toggle_setting_button(void) { *menu_items[menu_cursor].setting ^= 1; }
+BUTTON void toggle_setting_button(void) { *menu_state.items[menu_state.item].value ^= 1; }
 
 /* Number of players. Three and four always run a single race. */
 BUTTON void one_player_button(void) {
@@ -255,13 +233,13 @@ BUTTON void back_button(void) {
     menu_screen_step = -32;
     menu_highlight_step = 0;
     menu_highlight = 0;
-    D_80098594 = 255;
-    D_8009859A = 0;
+    menu_state.logo = 255;
+    menu_state.logo_delta = 0;
 }
 
-BUTTON void open_screen_5_button(void) { change_screen(5); }
-BUTTON void open_screen_6_button(void) { change_screen(6); }
-BUTTON void open_screen_8_button(void) { change_screen(8); }
+BUTTON void open_game_options_button(void) { change_screen(5); }
+BUTTON void open_sound_options_button(void) { change_screen(6); }
+BUTTON void open_controller_options_button(void) { change_screen(8); }
 
 BUTTON void leave_records_button(void) {
     stop_flashing();
@@ -320,23 +298,23 @@ BUTTON void effect_volume_down_button(void) {
 
 /* Control scheme 2 has no rumble choice. */
 BUTTON void control_scheme_button(void) {
-    port_scheme[shown_port] ^= 3;
-    if (port_scheme[shown_port] == 1) {
-        item_rumble = 0;
+    control_scheme(shown_port) ^= SCHEME_CONTROLLER ^ SCHEME_WHEEL;
+    if (control_scheme(shown_port) == SCHEME_CONTROLLER) {
+        CONTROLLER_ITEMS[CONTROLLER_STEERING].availability = 0;
     } else {
-        item_rumble = -1;
-        port_rumble[shown_port] = 0;
+        CONTROLLER_ITEMS[CONTROLLER_STEERING].availability = -1;
+        semi_analog(shown_port) = 0;
     }
 }
 
-BUTTON void rumble_button(void) { port_rumble[shown_port] ^= 1; }
+BUTTON void steering_mode_button(void) { semi_analog(shown_port) ^= 1; }
 
 static void show_port(void) {
-    item_port_text = shown_port + 37;
-    item_scheme_setting = (u32)&port_scheme[shown_port];
-    item_rumble_setting = (u32)&port_rumble[shown_port];
-    item_connected = connected_ports & (1 << shown_port) ? 0 : -1;
-    item_rumble = port_scheme[shown_port] == 1 ? 0 : -1;
+    CONTROLLER_ITEMS[CONTROLLER_SOCKET].choice[0] = shown_port + 37;
+    CONTROLLER_ITEMS[CONTROLLER_TYPE_VALUE].value = (volatile s16 *)&control_scheme(shown_port);
+    CONTROLLER_ITEMS[CONTROLLER_STEERING_VALUE].value = (volatile s16 *)&semi_analog(shown_port);
+    CONTROLLER_ITEMS[CONTROLLER_TYPE].availability = connected_ports & (1 << shown_port) ? 0 : -1;
+    CONTROLLER_ITEMS[CONTROLLER_STEERING].availability = control_scheme(shown_port) == SCHEME_CONTROLLER ? 0 : -1;
 }
 
 BUTTON void previous_controller_button(void) {
@@ -353,14 +331,14 @@ BUTTON void next_controller_button(void) {
 
 /* Name entry: the space and rub-out keys. */
 BUTTON void name_space_button(void) {
-    entered_name(viewport)[name_length] = ' ';
-    ++name_length;
-    entered_name(viewport)[name_length] = 0;
+    player_name(viewport)[menu_state.name_length] = ' ';
+    ++menu_state.name_length;
+    player_name(viewport)[menu_state.name_length] = 0;
 }
 
 BUTTON void name_rub_out_button(void) {
-    if (name_length != 0) --name_length;
-    entered_name(viewport)[name_length] = 0;
+    if (menu_state.name_length != 0) --menu_state.name_length;
+    player_name(viewport)[menu_state.name_length] = 0;
 }
 
 /* Continue buttons after a race. */

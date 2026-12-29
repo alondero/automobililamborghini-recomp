@@ -1,4 +1,5 @@
 #include "game_flow.h"
+#include "video_state.h"
 
 /* Recovered USA threads and state that stand between the game and the video and
  * cartridge hardware, runtime 0x800734E0..0x80073668, 0x80078D50, 0x8007D890,
@@ -6,21 +7,6 @@
  * None of these functions touches a device register: those parts of the library
  * are kept as reference source in guest/os.
  * Evidence and contracts: docs/device-code-source.md. */
-
-/* What one frame shows. The library keeps two: the one on the screen and the
- * one that replaces it at the next retrace. */
-typedef struct {
-    u16 changes;
-    u16 retraces;                   /* between two messages to the client */
-    u32 framebuffer;
-    u32 mode;
-    u32 control;
-    u32 queue;                      /* the client's, or 0 */
-    u32 message;
-} VideoState;
-#define video_shown (*(VideoState **)0x8008d1a0u)
-#define video_next (*(VideoState **)0x8008d1a4u)
-#define VIDEO_FRAMEBUFFER 0x10      /* changes: a buffer was set */
 
 /* The part both manager threads share; `argument` of their entry points. */
 typedef struct {
@@ -222,7 +208,7 @@ DEVICE u32 next_frame_buffer(void) {
 DEVICE void set_next_frame_buffer(u32 framebuffer) {
     const u32 mask = disable_interrupts();
     video_next->framebuffer = framebuffer;
-    video_next->changes |= VIDEO_FRAMEBUFFER;
+    video_next->changes |= CHANGE_FRAMEBUFFER;
     restore_interrupts(mask);
 }
 

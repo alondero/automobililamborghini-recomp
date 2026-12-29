@@ -1,4 +1,5 @@
 #include "game_flow.h"
+#include "message_queues.h"
 
 /* Recovered USA task scheduler, runtime 0x80073780..0x800740BC. One thread
  * shares the RSP and the RDP between the game's graphics tasks and the audio
@@ -64,7 +65,6 @@ _Static_assert(__builtin_offsetof(Scheduler, thread) == 0xb0, "thread");
 _Static_assert(__builtin_offsetof(Scheduler, clients) == 0x260, "clients");
 _Static_assert(__builtin_offsetof(Scheduler, audio_waiting) == 0x280, "audio_waiting");
 
-enum { MESSAGE_RETRACE = 1, MESSAGE_RESET = 4 };                /* to the clients */
 enum { ON_RETRACE = 666, ON_RSP_DONE, ON_RDP_DONE, ON_RESET };  /* to this thread */
 enum { EVENT_RSP = 4, EVENT_RDP = 9, EVENT_RESET = 14 };
 enum { NO_WAIT = 0, WAIT = 1 };
@@ -73,11 +73,10 @@ enum { NO_WAIT = 0, WAIT = 1 };
 #define VIDEO_THREAD_PRIORITY 254
 #define SCHEDULER_THREAD_ID 4
 #define SCHEDULER_ENTRY 0x80073c84u             /* scheduler_thread in the ROM */
-#define VIDEO_MODE(mode) (0x8008c360u + (u32)(mode) * 0x50u)
 
 /* Set when the scheduler hands a list to the RDP. No reader was found. */
 #define rdp_started U32_AT(0x8008d0d0u)
-#define D_8008D0D4 U32_AT(0x8008d0d4u)
+#define unused_8008d0d4 U32_AT(0x8008d0d4u)
 /* 1 in the ROM: the screen stays black until the first frame is complete. */
 #define screen_held_black U32_AT(0x8008d0d8u)
 
@@ -129,7 +128,7 @@ static void start_tasks(Scheduler *scheduler, Task *rsp, Task *rdp) {
     if (rdp && rdp != rsp) {
         start_rdp_list(rdp->output, *rdp->output_size);
         rdp_started = 1;
-        D_8008D0D4 = 0;
+        unused_8008d0d4 = 0;
         scheduler->rdp_task = rdp;
     }
 }
@@ -365,7 +364,7 @@ SCHEDULER void start_scheduler(Scheduler *scheduler, u32 stack, s32 priority, s3
     osCreateMesgQueue_recomp(scheduler->events, scheduler->event_messages, 8);
     osCreateMesgQueue_recomp(scheduler->tasks, scheduler->task_messages, 8);
     start_video_thread(VIDEO_THREAD_PRIORITY);
-    set_video_mode(VIDEO_MODE((u8)video_mode));
+    set_video_mode(video_mode((u8)video_mode));
     blank_picture(1);
     osSetEventMesg_recomp(EVENT_RSP, scheduler->events, ON_RSP_DONE);
     osSetEventMesg_recomp(EVENT_RDP, scheduler->events, ON_RDP_DONE);

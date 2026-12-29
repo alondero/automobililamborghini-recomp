@@ -1,5 +1,6 @@
 #include "message_queues.h"
 #include "race_world.h"
+#include "pak_state.h"
 
 /* Recovered USA Controller Pak file access, runtime 0x80068B10..0x80069BA0:
  * the scan that finds a Pak and lists its notes, the text of the Pak's
@@ -18,7 +19,7 @@ enum {
 #define scan_ready S32_AT(0x8008c1d0u)
 #define pad_status 0x80110d50u
 #define pak_queue U32_AT(0x80110d60u)
-#define connected_ports_address 0x800a39d8u
+#define connected_ports_address ((u32)&connected_ports)
 
 /* Driver records: one for each port's Rumble Pak, one for the Pak in use and
  * one for the first look at a port. */
@@ -26,15 +27,12 @@ enum {
 #define rumble_record(port) (0x80110d68u + (u32)((s32)(port) * RUMBLE_STRIDE))
 #define THE_PAK 0x80110f50u
 #define PROBED_PAK 0x80110fb8u
-#define rumble_pak ((s32 *)0x80110f08u)
 #define motor_running ((s32 *)0x80110f18u)
 #define rumble_request ((s32 *)0x80110f28u)
 #define rumble_pulse ((s32 *)0x80110f38u)
 #define rumble_paks S32_AT(0x80112650u)
 
 /* The notes of the Pak in use, as the driver gives them and as listed. */
-#define NAME_LENGTH 16
-#define EXTENSION_LENGTH 4
 typedef struct {
     s32 size;
     u32 game;
@@ -44,21 +42,8 @@ typedef struct {
     u8 unknown_1e[2];
 } DriverNote;
 _Static_assert(sizeof(DriverNote) == 32, "DriverNote stride");
-typedef struct {
-    u8 shown_name[NAME_LENGTH + 1], shown_extension[EXTENSION_LENGTH + 1];
-    u8 name[NAME_LENGTH + 1], extension[EXTENSION_LENGTH + 1];
-    s32 size;
-    u16 company;
-    u32 game;
-} Note;
-_Static_assert(sizeof(Note) == 56, "Note stride");
-_Static_assert(__builtin_offsetof(Note, extension) == 0x27, "note extension");
 #define pak_label ((u8 *)0x80111020u)
-#define notes_allowed U32_AT(0x80111044u)
-#define notes_used U32_AT(0x80111048u)
-#define free_bytes 0x8011104cu
 #define driver_notes ((const DriverNote *)0x80111050u)
-#define notes ((Note *)0x80111850u)
 
 /* The Pak's character set as ASCII. Codes without a character read as space. */
 #define ascii_of ((const u8 *)0x8008c1d4u)
@@ -88,7 +73,6 @@ s32 remove_pak_note(u32 pak, s32 company, u32 game, const u8 *name, const u8 *ex
 void stop_rumble_motor(s32 port);                                       /* stops the motor */
 
 enum { SCAN_ALL = 0, SCAN_THIS_PORT = 1, SCAN_NEXT = 2 };
-enum { PAK_READY = 0, PAK_MISSING = -1, PAK_UNREADABLE = -2 };
 
 static void start_scanner(void) {
     if (scan_ready != 0) return;
@@ -134,15 +118,15 @@ static void list_notes(void) {
     u32 found = 0;
     read_pak_label(THE_PAK, pak_label, &length);
     pak_label[length] = 0;
-    count_pak_notes(THE_PAK, &notes_allowed, &notes_used);
-    pak_free_space(THE_PAK, free_bytes);
+    count_pak_notes(THE_PAK, (u32 *)&pak_notes_allowed, (u32 *)&pak_notes_used);
+    pak_free_space(THE_PAK, (u32)&pak_free_bytes);
     /* Repeats until the driver has given every note it counted. */
-    while (notes_used != found) {
+    while ((u32)pak_notes_used != found) {
         found = 0;
-        for (u32 i = 0; i < notes_allowed; ++i)
+        for (u32 i = 0; i < (u32)pak_notes_allowed; ++i)
             if (read_note_state(THE_PAK, i, &driver_notes[found]) == DRIVER_OK) ++found;
     }
-    for (u32 i = 0; i < notes_used; ++i) {
+    for (u32 i = 0; i < (u32)pak_notes_used; ++i) {
         const DriverNote *const from = &driver_notes[i];
         Note *const note = &notes[i];
         note->size = from->size;

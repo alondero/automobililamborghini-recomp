@@ -21,8 +21,6 @@ enum {
     EVENT_PIT_SIGN_LAST = 27
 };
 
-#define D_80098716 S16S(0x80098716u)
-#define D_80098726 S16S(0x80098726u)
 
 /* Channels of the computer cars that hold the two pit boxes; 0 is free. */
 #define pit_box_a pit_box_channel[0]
@@ -63,8 +61,8 @@ static void take_place(void) {
 
 static void clear_signs(void) {
     racers[now_channel].mistake_delay = 2000;
-    D_80098716[now_channel] = 0;
-    D_80098726[now_channel] = 0;
+    banner_phase[now_channel - 1] = 0;
+    banner_clock[now_channel - 1] = 0;
 }
 
 static void announce_checkpoint(void) {
@@ -135,7 +133,7 @@ static void cross_lap_line(void) {
         file_time(race_round - 1);
         end_when_players_finish();
     } else if (racer->lap == lap_count && notice[now_channel] == 0) {
-        notice[now_channel] = NOTICE_FINAL_LAP;
+        notice[now_channel] = NOTICE_LAST_LAP;
         notice_ticks[now_channel] = 60;
     }
 }
@@ -310,7 +308,7 @@ void handle_track_trigger(s32 event_argument, s32 crossed_argument) {
         if (crossed && pit_stops_enabled != 0 && race_reversed != 0) stop_in_pit(1);
         break;
     case EVENT_TURN_SIGN_FIRST ... EVENT_TURN_SIGN_LAST:
-        if (D_800CE7B8 == 0 && race_reversed == 0 && is_player() && vehicles[now_vehicle].speed >= 61) {
+        if (turn_signs_off == 0 && race_reversed == 0 && is_player() && vehicles[now_vehicle].speed >= 61) {
             turn_sign[now_channel] = (s16)(event - EVENT_TURN_SIGN_FIRST);
             turn_sign_ticks[now_channel] = 45;
         }

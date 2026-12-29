@@ -72,10 +72,21 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define computer_pace S16_AT(0x8009873au)       /* base pace of the computer cars */
 #define pit_box_channel S16S(0x80098efcu)       /* the computer car in pit box 0 or 2; 0 is free */
 #define pit_stop_turn S16_AT(0x80099194u)       /* the last pit stop length a computer car took, 0 to 9 */
-#define D_8009B19C S16_AT(0x8009b19cu)
-#define D_8009B1AC S16_AT(0x8009b1acu)
-#define D_800CE7B8 S16_AT(0x800ce7b8u)
-#define D_800CE7C4 S16_AT(0x800ce7c4u)
+#define circuit_pictures ((const u32 *)0x801265b0u)     /* outline of each circuit */
+#define category_open S16S(0x800985c0u)         /* car categories the player may choose */
+/* The frame under construction: matrices, then lights, for each task. */
+#define SCENE_MATRICES 0x800a6738u
+#define SCENE_LIGHTS 0x800a2fc0u
+/* The names the players entered, by channel from 1, ended by 0. */
+#define NAME_ROOM 13
+#define player_name(channel) (U8S(0x800a4819u) + (s32)(channel) * NAME_ROOM)
+#define turn_signs_off S16_AT(0x800ce7b8u)      /* only ever set to 0 */
+#define start_ticks S16_AT(0x800ce7c4u)         /* the countdown, two each update; guest/hud_dispatch.c */
+/* Written, but nothing reads them for a purpose; docs/guest-naming.md. */
+#define unused_8009b19c S16_AT(0x8009b19cu)
+#define unused_8009b1ac S16_AT(0x8009b1acu)
+#define unused_80098ef4 S16_AT(0x80098ef4u)
+#define unused_800ce770 S16_AT(0x800ce770u)     /* 0 in the menus, 1 in a demo */
 /* The controller page of the options: 1 is semi-analog steering. */
 #define semi_analog(port) UHALF(0x800a3a18u, port)
 #define banner_phase S16S(0x80098718u)          /* by player; the banners of guest/finish_banner.c */
@@ -118,6 +129,12 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 
 /* Boot, retraces and the frame's tasks. */
 #define television_type U32_AT(0x80000300u)
+enum { NTSC = 1, MPAL = 2 };                    /* television_type */
+#define video_mode(number) (0x8008c360u + (u32)(number) * 0x50u)    /* the library's table */
+#define VIDEO_MODE_NTSC_RACE video_mode(4)
+#define VIDEO_MODE_NTSC video_mode(6)
+#define VIDEO_MODE_MPAL_RACE video_mode(32)
+#define VIDEO_MODE_MPAL video_mode(34)
 #define tasks_in_flight S16_AT(0x80098270u)
 #define pad_requests S16_AT(0x80098272u)
 #define scheduler_queue U32_AT(0x80098848u)
@@ -147,7 +164,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define victory_player S16_AT(0x800985d0u)
 #define record_page S16_AT(0x800985d8u)
 #define record_blink S16S(0x800985e0u)          /* frames a new record keeps blinking */
-#define light_vector S16S(0x800a3a08u)          /* the menu scene's; menu_repeat in a race */
+#define light_vector (&menu_repeat(0))          /* the menu scene's; menu_repeat in a race */
 #define points_of_place S16S(0x801ea164u)
 #define standing_points S16S(0x80901200u)       /* by channel, relocated */
 #define standing_place S16S(0x80901300u)
@@ -178,7 +195,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define records_settled S16_AT(0x800a3a56u)
 #define save_needed S16_AT(0x800a3a58u)
 #define saved_progress U16_AT(0x800a4170u)
-#define pak_port S32_AT(0x80110f48u)
+#define pak_port S32_AT(0x80110f48u)           /* the Controller Pak in use; guest/pak_state.h */
 #define pak_notes_allowed S32_AT(0x80111044u)
 #define pak_notes_used S32_AT(0x80111048u)
 #define pak_free_bytes S32_AT(0x8011104cu)
@@ -189,7 +206,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define glyph_width S16S(0x8015da8au)
 #define glyph_left S16S(0x8016f650u)
 #define text_buffer U8S(0x801797e0u)
-#define text_buffer_signed S8S(0x801797e0u)     /* the same bytes */
+#define text_buffer_signed ((s8 *)text_buffer)     /* the same bytes */
 
 /* Scene, sky and fog. */
 #define cloth_waves S16_AT(0x800a2d0au)         /* nonzero moves the menu flag */
@@ -326,7 +343,7 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 /* Camera tables, one entry per channel, relocated from 0x800A2D10 onward to
  * one 0x100-byte page each. Positions are world units; targets are world
  * units divided by 100 except in the intro. */
-#define camera_view S16S(0x80900000u)
+#define camera_view S16S(RACE_FIELD_BASE)
 #define camera_distance ((u16 *)0x80900100u)
 #define camera_heading S16S(0x80900200u)        /* degrees added to the car's course */
 #define camera_ceiling S16S(0x80900300u)

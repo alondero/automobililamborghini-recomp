@@ -1,14 +1,11 @@
 #include "race_world.h"
+#include "mixer.h"
 
 /* Recovered USA audio library, mixer: runtime 0x80078CE4..0x80078D50,
  * 0x80078E98..0x80079270, 0x8007FA90..0x8007FB2C and 0x8007FC80. It owns the
  * voices of the audio microcode, calls the effect and song players when they
  * are due and builds one audio command list. Time is counted in samples.
  * Evidence: docs/audio-code-source.md. */
-
-typedef struct Link {
-    struct Link *next, *previous;
-} Link;
 
 typedef struct Player Player;
 /* The effect player and the song player begin with this record. `due_now` does
@@ -29,30 +26,6 @@ struct Stage {
     s32 (*set)(Stage *stage, s32 parameter, u32 value);
 };
 #define SET_OUTPUT 6
-
-/* A change of one voice, waiting for its sample. */
-typedef struct Update {
-    struct Update *next;
-} Update;
-
-typedef struct {
-    Player *players;
-    Link free_voices;           /* 0x04 */
-    Link used_voices;           /* 0x0c */
-    Link ended_voices;          /* 0x14: free again after this command list */
-    s32 update_time;            /* 0x1c: the time given to new voice changes */
-    s32 time;                   /* 0x20: start of the next block */
-    u8 unknown_24[8];
-    Update *free_updates;       /* 0x2c */
-    u8 unknown_30[8];
-    Stage *output;              /* 0x38 */
-    u8 unknown_3c[8];
-    s32 sample_rate;            /* 0x44 */
-    s32 block_limit;            /* 0x48: most samples of one block */
-} Mixer;
-_Static_assert(__builtin_offsetof(Mixer, output) == 0x38, "Mixer output");
-_Static_assert(__builtin_offsetof(Mixer, block_limit) == 0x48, "Mixer block limit");
-#define mixer (*(Mixer **)0x8008d0f0u)
 
 #define BLOCK 16                /* the microcode works in blocks of 16 samples */
 #define NEVER 0x7fffffff

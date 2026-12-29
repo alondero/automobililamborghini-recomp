@@ -29,7 +29,7 @@ static void copy_pose(Matrix *to, const Matrix *from, const Actor *actor) {
 }
 
 static void play(s32 id) {
-    play_sound(id, 0.5f, 0x7fff, 64, 0);
+    play_sound(id, 0.5f, 0x7fff, CENTER_PAN, 0);
 }
 
 static s32 loops_again(Key *key, u32 player) {

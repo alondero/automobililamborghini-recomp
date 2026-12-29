@@ -105,7 +105,7 @@ void handle_pit_stop(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, 
                 ++pit_stage_index[slot];
                 pit_pressure_limit[slot] = 44 - (pit_fuel[slot] >> 7);
                 pit_sound = slot ? 0x4e : 0x1d;
-                play_sound(pit_sound, 1.0f, 0x6d60, 0x40, 0);
+                play_sound(pit_sound, 1.0f, 0x6d60, CENTER_PAN, 0);
             }
             break;
         case PIT_WAIT_FOR_FUEL:
@@ -113,7 +113,7 @@ void handle_pit_stop(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, 
             if (automatic) stick_y = 8;
             if (stick_y >= 8 || (pressed_buttons(slot) & BUTTON_B)) {
                 ++pit_stage_index[slot];
-                play_sound(nozzle_sound, 0.5f, 0x4000, 0x40, 0);
+                play_sound(nozzle_sound, 0.5f, 0x4000, CENTER_PAN, 0);
             }
             break;
         case PIT_FUEL:
@@ -151,7 +151,7 @@ void handle_pit_stop(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, 
                         pit_fuel[slot] += (s32)(sine_of((float)((double)delivery_fraction * 1.57079628)) * 64.0f);
                     }
                     if (sound_in_use(fuel_sound) == 0)
-                        play_sound(fuel_sound, 0.5f, 0x4268, 0x40, 0);
+                        play_sound(fuel_sound, 0.5f, 0x4268, CENTER_PAN, 0);
                 }
             }
             scratch = pressed_buttons(slot) & BUTTON_B;
@@ -162,7 +162,7 @@ void handle_pit_stop(s8 stick_x, s8 stick_y, s32 buttons, s32 previous_buttons, 
                 fuel_hose_keys[slot][HOSE_FUELLING_LOOP].repeated = LOOP_ENDS;
                 fuel_man_keys[slot][MAN_FUELLING_LOOP].repeated = LOOP_ENDS;
                 ++pit_stage_index[slot];
-                play_sound(nozzle_sound, 0.5f, 0x2710, 0x40, 0);
+                play_sound(nozzle_sound, 0.5f, 0x2710, CENTER_PAN, 0);
                 stop_sound(fuel_sound);
                 pit_turns[slot] = pit_pressure[slot] = pit_pressure_limit[slot] = 0;
             }

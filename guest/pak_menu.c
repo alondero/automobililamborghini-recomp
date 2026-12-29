@@ -1,5 +1,6 @@
 #include "message_queues.h"
 #include "race_world.h"
+#include "pak_state.h"
 
 /* Recovered USA Controller Pak menus, runtime 0x8004E098..0x8004FC60. The
  * buttons of the note list (screens 18 to 20) and of the messages in the menus
@@ -20,22 +21,9 @@ enum {
 /* The question on a save_prompt screen, answered by the Yes and No buttons. */
 enum { ASK_NOTHING = 0, ASK_DELETE = 1, ASK_REPAIR = 2, ASK_CREATE = 4, ASK_LOAD = 5, ASK_SAVE = 6 };
 
-/* The pak_message shown, an index into the strings at 0x801E9EB0. */
-enum {
-    NO_MESSAGE = 0,
-    PAK_NONE = 1, PAK_DAMAGED = 2, REPAIR_FAILED = 4, DELETE_FAILED = 13, PAK_REMOVED = 15, PAK_CHANGED = 16,
-    PAK_NEEDS_PAGES = 19, PAK_FULL = 21, RECORDS_NOT_SAVED = 24, RECORDS_BAD = 25,
-    RECORDS_SAVED = 27, RUMBLE_PAK_FOUND = 29, REINSERT_PAK = 30, INSERT_RUMBLE_PAKS = 31, NOT_A_PAK = 33,
-};
-
-/* What the next pak_search for the Pak does with its result. */
-enum { SEARCH_NONE = 0, SEARCH_REPORT = 1, SEARCH_CONTINUE = 2, SEARCH_ONLY = 3 };
-
 /* Ports count from 0; -1 is none. */
 #define PORTS 4
-#define rumble_pak(port) S32_AT(0x80110f08u + (u32)((s32)(port) * 4))
 
-enum { PAK_READY = 0, PAK_MISSING = -1, PAK_UNREADABLE = -2 };
 #define pak_result scratch_word
 
 /* The save file. */
@@ -48,31 +36,10 @@ typedef struct {
 } SaveFile;
 _Static_assert(sizeof(SaveFile) == 1792, "save file size");
 #define loaded (*(SaveFile *)0x800a3a60u)
-#define records (*(SaveFile *)0x800a4160u)
+#define records (*(SaveFile *)saved_words)
 #define save_title ((const u8 *)0x80089b20u)        /* "TITUS LAM64" */
 #define summed unsigned_index
-#define SAVE_NAME U32_AT(0x80088db0u)
-#define SAVE_EXTENSION U32_AT(0x80088db4u)
-#define COMPANY_CODE 0x3630                         /* "60" */
-#define GAME_CODE 0x4e4c4345u                       /* "NLCE" */
 
-/* The notes on the Pak, listed by the last pak_search. */
-#define NOTES 16
-typedef struct {
-    u8 shown_name[17], shown_extension[5];
-    u8 name[17], extension[5];                      /* in the Pak's characters */
-    s32 size;
-    u16 company;
-    u32 game;
-} Note;
-_Static_assert(sizeof(Note) == 56, "Note stride");
-_Static_assert(__builtin_offsetof(Note, name) == 0x16, "note name");
-_Static_assert(__builtin_offsetof(Note, company) == 0x30, "note company");
-#define notes ((const Note *)0x80111850u)
-#define PAGE_SHIFT 8
-#define SAVE_PAGES 7
-
-#define notice_line(line) S16_AT(0x800986b0u + (u32)((line) * 2))   /* messages of the logo screen */
 
 void osSetEventMesg_recomp(s32 event, u32 queue, s32 value);
 void empty_scheduler_messages(void);                   /* gives the ports back to the controllers */
@@ -118,11 +85,11 @@ static void set_message(s32 text, s32 next_search) {
 PAK void leave_note_list_button(void) {
     counter = 0;
     do {
-        if (rumble_pak(counter) != 0) {
-            notice_line(0) = RUMBLE_PAK_FOUND;
-            notice_line(3) = -1;
-            notice_line(2) = -1;
-            notice_line(1) = -1;
+        if (rumble_pak[counter] != 0) {
+            pak_notice[0] = RUMBLE_PAK_FOUND;
+            pak_notice[3] = -1;
+            pak_notice[2] = -1;
+            pak_notice[1] = -1;
             change_screen(LEAVE_FOR_LOGO);
             return;
         }
@@ -177,7 +144,7 @@ static void use_loaded_records(void) {
 
 static void load_records(void) {
     reach_save_port();
-    pak_result = load_pak_file(SAVE_NAME, SAVE_EXTENSION, COMPANY_CODE, GAME_CODE, &loaded, sizeof loaded);
+    pak_result = load_pak_file(save_note_name, save_note_extension, COMPANY_CODE, GAME_CODE, &loaded, sizeof loaded);
     switch (pak_result) {
     case 0:
         if (check_loaded_save_file() == 0) {
@@ -280,7 +247,7 @@ static void repair_searched_pak(void) {
     case 1: set_message(PAK_REMOVED, SEARCH_CONTINUE); break;
     case 2: set_message(PAK_CHANGED, SEARCH_CONTINUE); break;
     case 4: pak_message = PAK_DAMAGED; break;
-    case 10: pak_message = rumble_pak(save_port) != 0 ? NOT_A_PAK : REPAIR_FAILED; break;
+    case 10: pak_message = rumble_pak[save_port] != 0 ? NOT_A_PAK : REPAIR_FAILED; break;
     case 11: set_message(NOT_A_PAK, SEARCH_CONTINUE); break;
     }
     open_message();
@@ -428,7 +395,7 @@ PAK void find_save_file(void) {
         find_controller_pak();
         if (pak_message != NO_MESSAGE || pak_state != PAK_READY) return;
     }
-    pak_result = find_pak_note(SAVE_NAME, SAVE_EXTENSION, COMPANY_CODE, GAME_CODE, 1);
+    pak_result = find_pak_note(save_note_name, save_note_extension, COMPANY_CODE, GAME_CODE, 1);
     switch (pak_result) {
     case 1:
         ++save_possible;
@@ -548,7 +515,7 @@ static void write_records(void) {
     records.checksum = summed;
     records.checksum_inverse = summed ^ 0xffff;
     take_ports();
-    pak_result = save_pak_file(SAVE_NAME, SAVE_EXTENSION, COMPANY_CODE, GAME_CODE, &records, sizeof records);
+    pak_result = save_pak_file(save_note_name, save_note_extension, COMPANY_CODE, GAME_CODE, &records, sizeof records);
     switch (pak_result) {
     case 0:
         save_file_exists = 1;
@@ -590,7 +557,7 @@ PAK void save_records_and_leave(void) {
         change_screen(LEAVE_MENUS);
         return;
     }
-    if (save_port >= 0 && rumble_pak(save_port) != 0) {
+    if (save_port >= 0 && rumble_pak[save_port] != 0) {
         set_message(REINSERT_PAK, SEARCH_CONTINUE);
         change_screen(SCREEN_MESSAGE);
         return;

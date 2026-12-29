@@ -25,7 +25,6 @@
 #define ROM_REQUESTS 0x80098870u
 #define ROM_REQUEST 0x80098e80u
 
-enum { MESSAGE_TASK_DONE = 2, MESSAGE_PADS = 5 };
 enum { WAIT = 1 };
 
 void __osInitialize_common_recomp(void);

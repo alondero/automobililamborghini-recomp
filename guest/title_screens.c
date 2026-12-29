@@ -1,6 +1,8 @@
 #include "display_list.h"
+#include "menu_input.h"
 #include "rom_ranges.h"
 #include "task_slot.h"
+#include "pak_state.h"
 
 /* Recovered USA title screens and screen changes, runtime 0x80037510..
  * 0x80037DA4, 0x80037FD8..0x8003816C and 0x800448DC..0x80044FDC. The game state
@@ -13,16 +15,11 @@
 #define ENTRY __attribute__((noinline, section(".recomp_patch")))
 
 
-enum { NTSC = 1, MPAL = 2 };
-#define VIDEO_MODE_NTSC 0x8008c540u
-#define VIDEO_MODE_MPAL 0x8008ce00u
-
 
 /* The fade of the whole screen, stepped by the state machine. */
 
 #define screen_updates S16_AT(0x800985acu)      /* updates a title screen still stays */
 #define FADE_OUT_AT 50
-#define D_800985AE S16_AT(0x800985aeu)
 
 /* The open menu screen, the next one, and the way back. */
 #define menu_can_return S16S(0x80089a94u)       /* by screen; 0 is never returned to */
@@ -30,7 +27,14 @@ enum { SCREEN_RACE_RESULTS = 25, SCREEN_STATISTICS = 27, SCREEN_SPLIT_RESULTS = 
 
 /* Controller Pak notices for the first screen, as text numbers, or -1. */
 #define PAK_NOTICES 4
-#define pak_notice S16S(0x800986b0u)
+
+/* The license text, in the program itself. */
+#define TEXT_THE_TRADEMARKS 0x8008dff0u
+#define TEXT_AUTOMOBILI_LAMBORGHINI 0x8008e000u
+#define TEXT_AND_DIABLO 0x8008e018u         /* AND DIABLO ARE OWNED BY, */
+#define TEXT_AND_USED 0x8008e034u           /* AND USED UNDER LICENSE FROM, */
+#define TEXT_OWNER 0x8008e054u              /* AUTOMOBILI LAMBORGHINI S.P.A., ITALY */
+#define TEXT_NINTENDO 0x8008e07cu           /* LICENSED BY NINTENDO */
 
 #define LOGO_PICTURE 0x801ebbc0u
 #define OPAQUE 256
@@ -149,12 +153,12 @@ ENTRY void set_up_license_screen(void) {
 ENTRY void draw_license_screen(void) {
     begin_flat_screen();
     draw_logo();
-    draw_small_text(0x8008dff0u, 160, 100, 1);    /* THE TRADEMARKS */
-    draw_small_text(0x8008e000u, 160, 111, 1);    /* AUTOMOBILI LAMBORGHINI */
-    draw_small_text(0x8008e018u, 160, 122, 1);    /* AND DIABLO ARE OWNED BY, */
-    draw_small_text(0x8008e034u, 160, 133, 1);    /* AND USED UNDER LICENSE FROM, */
-    draw_small_text(0x8008e054u, 160, 144, 1);    /* AUTOMOBILI LAMBORGHINI S.P.A., ITALY */
-    draw_small_text(0x8008e07cu, 160, 190, 1);    /* LICENSED BY NINTENDO */
+    draw_small_text(TEXT_THE_TRADEMARKS, 160, 100, 1);
+    draw_small_text(TEXT_AUTOMOBILI_LAMBORGHINI, 160, 111, 1);
+    draw_small_text(TEXT_AND_DIABLO, 160, 122, 1);
+    draw_small_text(TEXT_AND_USED, 160, 133, 1);
+    draw_small_text(TEXT_OWNER, 160, 144, 1);
+    draw_small_text(TEXT_NINTENDO, 160, 190, 1);
     count_down(-5, STATE_MENU);
 }
 
@@ -179,7 +183,7 @@ static void open_results(s16 screen) {
     set_up_menu_scene();
     menu_next = screen;
     set_up_menu_screen();
-    D_800985AE = 0;
+    menu_state.port = 0;
     menu_port = 0;
 }
 

@@ -1,5 +1,6 @@
 #include "pit_state.h"
 #include "race_world.h"
+#include "rom_ranges.h"
 
 /* Recovered USA pit-stop sounds and an unused camera path.
  *   step_unused_pit_camera  runtime 0x80069FD8  steps the camera path; not called
@@ -25,7 +26,7 @@ _Static_assert(sizeof(CameraKey) == 0x20, "CameraKey stride");
 #define FULL_TURN_B F64_AT(0x8008ea98u)
 
 /* The engine of the car that pulls away. */
-#define engine_state U32_AT(0x801e9eb0u)
+#define engine_state U32_AT(MENU_OR_RACE_DATA)
 #define engine_gear pit_table_word
 #define engine_sound pit_voice
 enum { ENGINE_OFF = 0, ENGINE_DRIVE = 1, ENGINE_SHIFT = 2, ENGINE_REV = 3, ENGINE_REV_DOWN = 4 };

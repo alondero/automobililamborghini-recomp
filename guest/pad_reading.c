@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "serial_buffers.h"
 
 /* Recovered USA controller polling, runtime 0x80074130..0x80074388. The game
  * sends one request block to the controller hardware and later unpacks the
@@ -26,8 +27,8 @@ _Static_assert(sizeof(PadRecord) == 8, "PadRecord stride");
 
 
 #define BLOCK_WORDS 16
-#define pad_block ((u32 *)0x8011c640u)
-#define pad_records ((PadRecord *)0x8011c640u)
+#define pad_block ((u32 *)PAD_BUFFER)
+#define pad_records ((PadRecord *)PAD_BUFFER)
 
 /* Writes one request per port. */
 PADS void pack_controller_requests(void) {

@@ -3,23 +3,23 @@
 
 #include "display_commands.h"
 #include "hud_anchor.h"
+#include "race_text.h"
 #include "race_world.h"
 
 /* USA guest bindings for the per-frame 2D dispatcher at 0x8004FC60. What
- * other sources use too is in guest_globals.h. Unknown storage keeps its
- * address as its name. */
+ * other sources use too is in guest_globals.h. */
 
-/* Text scratch buffer and the two string-pointer tables drawn from it. */
-#define HUD_TEXT 0x801797e0u
-#define hud_text(index) S8_AT(HUD_TEXT + (u32)(s32)(index))
-#define SMALL_STRINGS 0x8013e720u
-#define LARGE_STRINGS 0x8013e6bcu
-#define small_string(offset) U32_AT(SMALL_STRINGS + (offset))
-#define large_string(offset) U32_AT(LARGE_STRINGS + (offset))
-#define string_at(table, index) U32_AT((table) + (u32)((s32)(index) * 4))
+/* Text scratch buffer, as an address and by character. */
+#define HUD_TEXT ((u32)text_buffer)
+#define hud_text(index) text_buffer_signed[(s32)(index)]
 
-#define D_80166F48(index) S16_AT(0x80166f48u + (u32)((s32)(index) * 2))
-#define D_801797D0(index) S16_AT(0x801797d0u + (u32)((s32)(index) * 2))
+/* The pause menu: which entries it shows, and their small words. */
+enum {
+    PAUSE_CONTINUE, PAUSE_RESTART, PAUSE_RETIRE, PAUSE_VIEW_ENTRY, PAUSE_SPLIT, PAUSE_UNUSED, PAUSE_LEAVE,
+    PAUSE_ENTRIES
+};
+#define pause_entry_words S16S(0x80166f48u)
+#define pause_entry_shown S16S(0x801797d0u)
 
 /* Ordered game services called by the recovered body. Parameter names are
  * limited to what the call sites show. Floats that follow an integer first

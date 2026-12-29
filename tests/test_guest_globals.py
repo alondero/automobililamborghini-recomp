@@ -27,20 +27,6 @@ HOST_RECORDS = [
     ("VisibilityRow", "LamboVisibilityRow", {"segment": "segment"}),
     ("TrackSegment", "LamboTrackSegment", {"road": "road"}),
 ]
-# Frame, menu, pit crew, Controller Pak and sound addresses that several sources
-# still write. This list may only shrink.
-REPEATED_ELSEWHERE = {
-    0x80086A90, 0x80086B60, 0x80088DB0, 0x80088DB4, 0x8008C1A0, 0x8008C340, 0x8008C348, 0x8008D0F0,
-    0x8008D1A4, 0x80098240, 0x80098278, 0x80098590, 0x800985AC, 0x800986B0, 0x80098788, 0x800987C8,
-    0x80098E98, 0x800A2C00, 0x800A2CC0, 0x800A2DBC, 0x800A2FC0, 0x800A39CC, 0x800A39D8, 0x800A3A08,
-    0x800A3A10, 0x800A3A18, 0x800A4160, 0x800A4819, 0x800A6738, 0x800BF1D8, 0x800C6C20, 0x8010E270,
-    0x801105D0, 0x80110F08, 0x80110F48, 0x80111044, 0x80111048, 0x8011104C, 0x80111850, 0x80112658,
-    0x8011C640, 0x8011C6D0, 0x8011EF98, 0x8011EFD8, 0x8011F100, 0x8011F208, 0x8011F2A0, 0x801265B0,
-    0x801275D8, 0x80127DE0, 0x8013E70C, 0x8013E720, 0x8013E778, 0x80166FB0, 0x80166FF0, 0x80167130,
-    0x801797E0, 0x801E9EB0, 0x8020EF18, 0x8020FB38, 0x8020FB40, 0x8020FBA0, 0x8020FBC8, 0x8020FBCC,
-    0x8020FBD4, 0x8020FBD8, 0x8020FBDC, 0x8020FC9C, 0x8020FCA4, 0x80229C84, 0x80229C8C, 0x80229C94,
-    0x80229C9C, 0x80229CB0, 0x80344800, 0x80900000,
-}
 BASE_TYPES = r"(?:[su](?:8|16|32|64)|f32|f64)"
 
 
@@ -145,10 +131,9 @@ class GuestGlobalsTests(unittest.TestCase):
         # A role alias such as `#define trail scratch_vehicle` names no address.
         self.assertEqual({hex(address): names for (_, address), names in bindings().items() if len(names) > 1}, {})
 
-    def test_race_and_track_addresses_are_written_once(self):
-        self.assertEqual({hex(address) for address in repeated_addresses() - REPEATED_ELSEWHERE}, set())
-        self.assertEqual({hex(address) for address in REPEATED_ELSEWHERE - repeated_addresses()}, set(),
-                         "remove an address from REPEATED_ELSEWHERE once it is written once")
+    def test_every_address_is_written_once(self):
+        self.assertEqual({hex(address) for address in repeated_addresses()}, set(),
+                         "give the address one name in a header and use that")
 
     def test_records_are_read_by_field(self):
         for path in SOURCES:
@@ -182,10 +167,10 @@ class GuestGlobalsTests(unittest.TestCase):
         # menu_state is the record whose first field is menu_screen.
         self.assertEqual({hex(a): by_address[a] for a in shared & set(by_address)}, {"0x80098560": ["menu_state"]})
 
-    def test_shared_services_name_one_registered_symbol(self):
+    def test_function_names_stand_for_one_registered_symbol(self):
         names = service_names()
         self.assertEqual(len(names), len(set(names.values())))
-        registered = set(re.findall(r'name = "(func_[0-9A-F]{8})"', text(ROOT / "lamborghini.syms.toml")))
+        registered = set(re.findall(r'name = "(\w+)"', text(ROOT / "lamborghini.syms.toml")))
         self.assertEqual(set(names.values()) - registered, set())
 
     def test_race_tables_match_the_host_bounds(self):

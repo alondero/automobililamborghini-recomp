@@ -12,7 +12,30 @@
  * blue-strip query, the expanded-field rank text below and the optional tire
  * display in guest/tire_display.c; see docs/hud-dispatch-source.md. */
 
-#define BLUE_STRIP_DL 0x80167170u
+#define LIST_BLUE_STRIP 0x80167170u
+
+/* The end of a race for one player: the same steps as guest/finish_banner.c,
+ * with constants of their own. */
+#define TITLE_GROWTH F64_AT(0x8008e560u)        /* 0.066666 */
+#define TITLE_FADE_FROM F64_AT(0x8008e568u)     /* 1.1 */
+#define TITLE_FADE_ORIGIN F64_AT(0x8008e570u)   /* 1.1 */
+#define TITLE_FADE_RATE F64_AT(0x8008e578u)     /* 140 */
+#define TITLE_OPAQUE F64_AT(0x8008e580u)        /* 255 */
+#define PLACE_SHRINK F64_AT(0x8008e588u)        /* 0.05 */
+#define PLACE_OPAQUE F64_AT(0x8008e590u)        /* 255 */
+#define PIT_SIGN_SCALE F32_AT(0x8008e558u)      /* 1.2 */
+#define MPH_PER_KMH(quarter) (&((const f64 *)0x8008e598u)[(quarter) - 1])  /* 0.621 for each view */
+#define COUNT_GROWTH F64_AT(0x8008e5b8u)        /* 0.2 */
+
+/* Values of start_ticks, which counts two each update from the first frame of
+ * the countdown: a word every 50, from THREE at 100 to GO at 250. */
+#define START_ENGINES 20
+#define START_WORDS 100
+#define START_WORD_TICKS 50
+#define START_CATCH_THROTTLE 240        /* a throttle held here is the last too early one */
+#define START_GO 250
+#define START_DEMO_TITLE 291            /* a demo shows PRESS START from here */
+#define START_END 298
 
 static void hud_gfx(u32 w0, u32 w1) {
     u32 *command = (u32 *)display_list_cursor;
@@ -22,7 +45,7 @@ static void hud_gfx(u32 w0, u32 w1) {
 }
 
 static void hud_time(const RaceTime *time) {
-    write_time_text(time->field[1], time->field[2], time->field[3]);
+    write_time_text(time->part[MINUTES], time->part[SECONDS], time->part[TICKS]);
 }
 
 /* The decorative strip keeps its command slot so neighbouring commands do
@@ -31,7 +54,7 @@ static void hud_blue_strip(void) {
     u32 *command = (u32 *)display_list_cursor;
     display_list_cursor = (u32)(command + 2);
     command[0] = RUN_LIST;
-    command[1] = BLUE_STRIP_DL;
+    command[1] = LIST_BLUE_STRIP;
     if (lambo_hud_blue_bar_removed()) {
         command[0] = 0;
         command[1] = 0;
@@ -69,11 +92,11 @@ static void hud_speedometer(s32 player, s32 x, s32 y, s32 body_slot) {
 static void hud_message(s32 slot, s32 x, s32 y, f32 scale) {
     s16 message = notice[slot + 1];
     scratch = message;
-    if (message != 0) draw_large_text(string_at(LARGE_STRINGS, scratch), x, y, scale, 0xff);
+    if (message != 0) draw_large_text(large_words[scratch], x, y, scale, 0xff);
 }
 
-/* One-player sequence shown while racer 1 field +0x02 is 1. Step
- * 0x80098718 selects a scaled string, then the place with its suffix, then
+/* One-player sequence shown once player 1 has finished. banner_phase
+ * selects a scaled string, then the place with its suffix, then
  * the settled place with two formatted time rows. */
 static void hud_place_sequence(void) {
     s16 step = banner_phase[0];
@@ -83,52 +106,52 @@ static void hud_place_sequence(void) {
             banner_phase[0] += 1;
             banner_clock[0] = 0;
         }
-        work = (f32)((f64)(f32)banner_clock[0] * F64_AT(0x8008e560u) + 0.5);
-        if (F64_AT(0x8008e568u) < (f64)work) {
-            scratch = (s16)(s32)(F64_AT(0x8008e580u) -
-                ((f64)work - F64_AT(0x8008e570u)) * F64_AT(0x8008e578u));
+        work = (f32)((f64)(f32)banner_clock[0] * TITLE_GROWTH + 0.5);
+        if (TITLE_FADE_FROM < (f64)work) {
+            scratch = (s16)(s32)(TITLE_OPAQUE -
+                ((f64)work - TITLE_FADE_ORIGIN) * TITLE_FADE_RATE);
         } else {
             scratch = 0xff;
         }
         if (racers[1].place == 1) {
-            draw_large_text(large_string(0x18), 0xa0, 0x3c, work, scratch);
+            draw_large_text(large_words[NOTICE_WINNER], 0xa0, 0x3c, work, scratch);
         } else {
-            draw_large_text(large_string(0x20), 0xa0, 0x3c, work, scratch);
+            draw_large_text(large_words[NOTICE_FINISH], 0xa0, 0x3c, work, scratch);
         }
     } else if (step == 1) {
         s16 place;
         banner_clock[0] += 2;
         if (banner_clock[0] >= 0x14) banner_phase[0] += 1;
-        work = (f32)(3.0 - (f64)(f32)banner_clock[0] * F64_AT(0x8008e588u));
+        work = (f32)(3.0 - (f64)(f32)banner_clock[0] * PLACE_SHRINK);
         if (2.25 < (f64)work) {
-            scratch = (s16)(s32)(F64_AT(0x8008e590u) - ((f64)work - 2.25) * 256.0);
+            scratch = (s16)(s32)(PLACE_OPAQUE - ((f64)work - 2.25) * 256.0);
         } else {
             scratch = 0xff;
         }
         place = racers[now_channel].place;
-        hud_text(0) = (s8)(place + 0x30);
+        hud_text(0) = (s8)(place + '0');
         hud_text(1) = 0;
         hud_place_text(place);
         draw_large_text(HUD_TEXT, hud_place_is_wide() ? 0x50 : 0x64, 0x3c, work, scratch);
         hud_place_suffix_position();
-        draw_large_text(string_at(0x8013e70cu, scratch), second_index,
+        draw_large_text(large_words[WORD_ST + scratch], second_index,
             0x28 - (0x14 - banner_clock[0]) * 4, 1.0f, 0xff);
-        draw_large_text(large_string(0x60), (0x14 - banner_clock[0]) * 8 + 0xd2, 0x50, 1.0f, 0xff);
+        draw_large_text(large_words[WORD_PLACE], (0x14 - banner_clock[0]) * 8 + 0xd2, 0x50, 1.0f, 0xff);
     } else if (step == 2) {
         s16 place = racers[1].place;
-        hud_text(0) = (s8)(place + 0x30);
+        hud_text(0) = (s8)(place + '0');
         hud_text(1) = 0;
         hud_place_text(place);
         draw_large_text(HUD_TEXT, hud_place_is_wide() ? 0x50 : 0x64, 0x3c, 2.0f, 0xff);
         hud_place_suffix_position();
-        draw_large_text(string_at(0x8013e70cu, scratch), second_index, 0x32, 1.0f, 0xff);
-        draw_large_text(large_string(0x60), 0xd2, 0x46, 1.0f, 0xff);
+        draw_large_text(large_words[WORD_ST + scratch], second_index, 0x32, 1.0f, 0xff);
+        draw_large_text(large_words[WORD_PLACE], 0xd2, 0x46, 1.0f, 0xff);
         hud_gfx(RUN_LIST, LIST_SMALL_FONT);
         hud_time(&race_times[now_channel - 1]);
-        draw_small_text(small_string(0x58), 0x74, 0xbe, 1);
+        draw_small_text(small_words[SMALL_TOTAL_TIME], 0x74, 0xbe, 1);
         draw_small_text(HUD_TEXT, 0xcc, 0xbe, 1);
         hud_time(&own_best[now_channel - 1]);
-        draw_small_text(small_string(0x84), 0x74, 0xd2, 1);
+        draw_small_text(small_words[SMALL_BEST_LAP_HEADING], 0x74, 0xd2, 1);
         draw_small_text(HUD_TEXT, 0xc4, 0xd2, 1);
     }
 }
@@ -139,7 +162,7 @@ static void hud_time_trial_row(void) {
     s16 lap;
     hud_gfx(RUN_LIST, LIST_SMALL_FONT);
     lambo_hud_anchor(HUD_ANCHOR_PIN_LEFT);
-    draw_small_text(small_string(0x64), 0x3c, 0x14, 1);
+    draw_small_text(small_words[SMALL_PREVIOUS], 0x3c, 0x14, 1);
     lap = racers[now_channel].lap;
     third_index = lap;
     if (lap >= 2) {
@@ -147,9 +170,9 @@ static void hud_time_trial_row(void) {
         counter = 1;
         do {
             scratch = (s16)(counter * 10 + 0x15);
-            hud_text(0) = 0x2d;
-            hud_text(1) = (s8)(counter + 0x30);
-            hud_text(2) = 0x3a;
+            hud_text(0) = '-';
+            hud_text(1) = (s8)(counter + '0');
+            hud_text(2) = ':';
             hud_text(3) = 0;
             draw_small_text(HUD_TEXT, 0x1a, scratch, 1);
             hud_time(lap_time(0, third_index - 2));
@@ -161,9 +184,9 @@ static void hud_time_trial_row(void) {
             counter = next;
         } while (next < 5);
     } else {
-        hud_text(0) = 0x2d;
-        hud_text(1) = 0x31;
-        hud_text(2) = 0x3a;
+        hud_text(0) = '-';
+        hud_text(1) = '1';
+        hud_text(2) = ':';
         hud_text(3) = 0;
         draw_small_text(HUD_TEXT, 0x1a, 0x1f, 1);
         write_time_text(0x3c, 0, 0);
@@ -171,10 +194,10 @@ static void hud_time_trial_row(void) {
     }
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
     lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
-    draw_small_text(small_string(0x68), 0x104, 0x14, 1);
+    draw_small_text(small_words[SMALL_RECORD], 0x104, 0x14, 1);
     hud_time(&best_lap);
     draw_small_text(HUD_TEXT, 0x104, 0x1f, 1);
-    draw_small_text(small_string(0x10), 0x104, 0x30, 1);
+    draw_small_text(small_words[SMALL_BEST_LAP], 0x104, 0x30, 1);
     hud_time(&own_best[0]);
     draw_small_text(HUD_TEXT, 0x104, 0x3b, 1);
 }
@@ -203,19 +226,19 @@ static void hud_one_player(void) {
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
     if (race_mode != MODE_ARCADE) {
         hud_gfx(RUN_LIST, LIST_SMALL_FONT);
-        draw_small_text(small_string(0x08), 0xa0, 0x14, 1);
+        draw_small_text(small_words[SMALL_LAP_TIME], 0xa0, 0x14, 1);
         hud_time(&lap_clock[0]);
         draw_small_text(HUD_TEXT, 0x81, 0x1f, 0);
         if (notice_blocked[0] != 0 && race_mode != MODE_TIME_TRIAL) {
             hud_time(&last_lap[0]);
-            draw_small_text(small_string(0x0c), 0x30, 0x48, 1);
+            draw_small_text(small_words[SMALL_LAST_LAP], 0x30, 0x48, 1);
             draw_small_text(HUD_TEXT, 0x30, 0x52, 1);
             hud_time(&own_best[0]);
-            draw_small_text(small_string(0x10), 0x110, 0x48, 1);
+            draw_small_text(small_words[SMALL_BEST_LAP], 0x110, 0x48, 1);
             draw_small_text(HUD_TEXT, 0x110, 0x52, 1);
         }
     } else {
-        draw_chrome_text(small_string(0x04), 0xa0, 0x13, 1);
+        draw_chrome_text(small_words[SMALL_TIME], 0xa0, 0x13, 1);
         write_number(arcade_time, 3, 1);
         draw_chrome_text(HUD_TEXT, 0xa0, 0x22, 1);
     }
@@ -227,7 +250,7 @@ static void hud_one_player(void) {
         }
         if (pit_sign_ticks[1] != 0 && pit_stops_enabled != 0) {
             pit_sign_ticks[1] -= 1;
-            draw_pit_lane_sign(pit_sign[1], 0xa0, 0x70, 0x70, F32_AT(0x8008e558u));
+            draw_pit_lane_sign(pit_sign[1], 0xa0, 0x70, 0x70, PIT_SIGN_SCALE);
         }
     }
     if (racers[1].pit_view == 0) {
@@ -314,7 +337,7 @@ static void hud_side_half(s32 player) {
 static void hud_two_player(void) {
     if (split_layout == 0) {
         if (race_mode == MODE_ARCADE) {
-            draw_chrome_text(small_string(0x04), 0x88, 0x70, 1);
+            draw_chrome_text(small_words[SMALL_TIME], 0x88, 0x70, 1);
             write_number(arcade_time, 3, 1);
             draw_chrome_text(HUD_TEXT, 0xbc, 0x70, 1);
         }
@@ -325,7 +348,7 @@ static void hud_two_player(void) {
     if (racers[1].status != RACER_FINISHED || racers[2].status != RACER_FINISHED) {
         hud_blue_strip();
         if (race_mode == MODE_ARCADE) {
-            draw_chrome_text(small_string(0x04), 0xa0, 0x13, 1);
+            draw_chrome_text(small_words[SMALL_TIME], 0xa0, 0x13, 1);
             write_number(arcade_time, 3, 1);
             draw_chrome_text(HUD_TEXT, 0xa0, 0x22, 1);
         }
@@ -337,24 +360,25 @@ static void hud_two_player(void) {
 
 /* Quadrant speed readout: the number, then its unit label. The unit flag
  * 0x800CE802 selects the unscaled value or one scaled by a ROM double. */
-static void hud_quad_speed(s32 racer, s32 unscaled, u32 scale, enum hud_anchor side,
+/* A scale of 0 leaves the speed in kilometres. */
+static void hud_quad_speed(s32 racer, const f64 *scale, enum hud_anchor side,
                            s32 number_x, s32 label_x, s32 y) {
     s32 speed = vehicles[vehicle_of_channel[racer]].speed;
-    if (unscaled) write_number(speed, 3, 0);
-    else write_number((s32)((f64)(f32)speed * F64_AT(scale)), 3, 0);
+    if (!scale) write_number(speed, 3, 0);
+    else write_number((s32)((f64)(f32)speed * *scale), 3, 0);
     lambo_hud_anchor(side);
     draw_small_text(HUD_TEXT, number_x, y, 0);
-    draw_small_text(small_string(unscaled ? 0x14 : 0x18), label_x, y, 1);
+    draw_small_text(small_words[scale ? SMALL_MPH : SMALL_KMH], label_x, y, 1);
 }
 
-/* Quadrant text for vehicle halfword +0xA8: its digit, or 'N' for zero. */
-static void hud_quad_a8_text(s32 racer) {
+/* The gear of a car in a quarter view, or 'N' for neutral. */
+static void hud_quad_gear_text(s32 racer) {
     s16 value = vehicles[vehicle_of_channel[racer]].gear;
     scratch = value;
     if (value != 0) {
         write_number(scratch, 1, 1);
     } else {
-        hud_text(0) = 0x4e;
+        hud_text(0) = 'N';
         hud_text(1) = 0;
     }
 }
@@ -386,59 +410,59 @@ static void hud_quad_message(s32 slot, enum hud_anchor side, s32 x, s32 y) {
     scratch = message;
     if (message != 0) {
         lambo_hud_anchor(side);
-        draw_small_text(string_at(LARGE_STRINGS, scratch), x, y, 1);
+        draw_small_text(large_words[scratch], x, y, 1);
     }
 }
 
 static void hud_quad(void) {
     hud_text(1) = 0;
-    hud_text(0) = (s8)(racers[1].rank + 0x30);
+    hud_text(0) = (s8)(racers[1].rank + '0');
     lambo_hud_anchor(HUD_ANCHOR_QUAD_TEXT_BEGIN);
     draw_chrome_text(HUD_TEXT, 0x20, 0x10, 1);
-    hud_text(0) = (s8)(racers[2].rank + 0x30);
+    hud_text(0) = (s8)(racers[2].rank + '0');
     lambo_hud_anchor(HUD_ANCHOR_QUAD_RIGHT);
     draw_chrome_text(HUD_TEXT, 0x110, 0x10, 1);
-    hud_text(0) = (s8)(racers[3].rank + 0x30);
+    hud_text(0) = (s8)(racers[3].rank + '0');
     lambo_hud_anchor(HUD_ANCHOR_QUAD_LEFT);
     draw_chrome_text(HUD_TEXT, 0x20, 0x80, 1);
     if (player_count == 4) {
-        hud_text(0) = (s8)(racers[4].rank + 0x30);
+        hud_text(0) = (s8)(racers[4].rank + '0');
         lambo_hud_anchor(HUD_ANCHOR_QUAD_RIGHT);
         draw_chrome_text(HUD_TEXT, 0x110, 0x80, 1);
     }
     lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
     hud_gfx(RUN_LIST, LIST_SMALL_FONT);
     if (show_mph != 0) {
-        hud_quad_speed(1, 0, 0x8008e598u, HUD_ANCHOR_QUAD_LEFT, 0x14, 0x3e, 0x68);
-        hud_quad_speed(2, 0, 0x8008e5a0u, HUD_ANCHOR_QUAD_RIGHT, 0xf2, 0x11d, 0x68);
-        hud_quad_speed(3, 0, 0x8008e5a8u, HUD_ANCHOR_QUAD_LEFT, 0x14, 0x3e, 0xdc);
+        hud_quad_speed(1, MPH_PER_KMH(1), HUD_ANCHOR_QUAD_LEFT, 0x14, 0x3e, 0x68);
+        hud_quad_speed(2, MPH_PER_KMH(2), HUD_ANCHOR_QUAD_RIGHT, 0xf2, 0x11d, 0x68);
+        hud_quad_speed(3, MPH_PER_KMH(3), HUD_ANCHOR_QUAD_LEFT, 0x14, 0x3e, 0xdc);
         if (player_count == 4) {
-            hud_quad_speed(4, 0, 0x8008e5b0u, HUD_ANCHOR_QUAD_RIGHT, 0xf2, 0x11d, 0xdc);
+            hud_quad_speed(4, MPH_PER_KMH(4), HUD_ANCHOR_QUAD_RIGHT, 0xf2, 0x11d, 0xdc);
         }
         lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
     } else {
-        hud_quad_speed(1, 1, 0, HUD_ANCHOR_QUAD_LEFT, 0x14, 0x46, 0x68);
-        hud_quad_speed(2, 1, 0, HUD_ANCHOR_QUAD_RIGHT, 0xeb, 0x11d, 0x68);
-        hud_quad_speed(3, 1, 0, HUD_ANCHOR_QUAD_LEFT, 0x14, 0x46, 0xdc);
+        hud_quad_speed(1, 0, HUD_ANCHOR_QUAD_LEFT, 0x14, 0x46, 0x68);
+        hud_quad_speed(2, 0, HUD_ANCHOR_QUAD_RIGHT, 0xeb, 0x11d, 0x68);
+        hud_quad_speed(3, 0, HUD_ANCHOR_QUAD_LEFT, 0x14, 0x46, 0xdc);
         if (player_count == 4) {
-            hud_quad_speed(4, 1, 0, HUD_ANCHOR_QUAD_RIGHT, 0xeb, 0x11d, 0xdc);
+            hud_quad_speed(4, 0, HUD_ANCHOR_QUAD_RIGHT, 0xeb, 0x11d, 0xdc);
         }
     }
     lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
     draw_small_lap_counter(racers[1].lap, 0x60, 0x13);
     draw_small_lap_counter(racers[2].lap, 0xb4, 0x13);
     draw_small_lap_counter(racers[3].lap, 0x60, 0xd8);
-    hud_quad_a8_text(1);
+    hud_quad_gear_text(1);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_LEFT);
     draw_small_text(HUD_TEXT, 0x19, 0x5e, 1);
-    hud_quad_a8_text(2);
+    hud_quad_gear_text(2);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_RIGHT);
     draw_small_text(HUD_TEXT, 0x118, 0x5e, 1);
-    hud_quad_a8_text(3);
+    hud_quad_gear_text(3);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_LEFT);
     draw_small_text(HUD_TEXT, 0x19, 0xd2, 1);
     if (player_count == 4) {
-        hud_quad_a8_text(4);
+        hud_quad_gear_text(4);
         lambo_hud_anchor(HUD_ANCHOR_QUAD_RIGHT);
         draw_small_text(HUD_TEXT, 0x118, 0xd2, 1);
         lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
@@ -503,56 +527,55 @@ static void hud_message_timers(void) {
     } while (next < 4);
 }
 
-/* Moves the menu cursor 0x800CE810 to the next enabled entry. */
+/* Moves the pause menu cursor to the next entry that is shown. */
 static void hud_menu_cursor(u32 mask, s32 step) {
     s16 cursor;
     if ((pressed_buttons(menu_port) & mask) == 0) return;
     consumed_buttons(menu_port) |= mask;
     pressed_buttons(menu_port) &= ~mask;
-    play_sound(0x34, 0.5f, 0x5dc0, 0x40, 0);
+    play_sound(0x34, 0.5f, 0x5dc0, CENTER_PAN, 0);
     do {
         cursor = (s16)((s16)pause_cursor + step);
         pause_cursor = cursor;
         if (step < 0) {
-            if (cursor < 0) pause_cursor = 6;
-        } else if (cursor == 7) {
+            if (cursor < 0) pause_cursor = PAUSE_ENTRIES - 1;
+        } else if (cursor == PAUSE_ENTRIES) {
             pause_cursor = 0;
         }
-    } while (D_801797D0((s16)pause_cursor) == 0);
+    } while (pause_entry_shown[(s16)pause_cursor] == 0);
 }
 
-/* Seven-entry menu drawn while 0x800CE808 is 1. The enabled entries depend
- * on the race mode and player count. */
+/* The pause menu. Its entries depend on the race mode and player count. */
 static void hud_menu(void) {
     s16 enabled;
     s16 next;
     counter = 3;
-    D_801797D0(6) = 1;
-    enabled = D_801797D0(6);
-    D_801797D0(3) = enabled;
-    D_801797D0(0) = enabled;
+    pause_entry_shown[PAUSE_LEAVE] = 1;
+    enabled = pause_entry_shown[PAUSE_LEAVE];
+    pause_entry_shown[PAUSE_VIEW_ENTRY] = enabled;
+    pause_entry_shown[PAUSE_CONTINUE] = enabled;
     if (race_mode == MODE_CHAMPIONSHIP) {
-        D_801797D0(2) = 1;
-        D_801797D0(1) = D_801797D0(2);
+        pause_entry_shown[PAUSE_RETIRE] = 1;
+        pause_entry_shown[PAUSE_RESTART] = pause_entry_shown[PAUSE_RETIRE];
         counter += 2;
     } else {
-        D_801797D0(1) = 0;
+        pause_entry_shown[PAUSE_RESTART] = 0;
         if (player_count >= 3) {
-            D_801797D0(2) = 1;
+            pause_entry_shown[PAUSE_RETIRE] = 1;
             counter += 1;
         } else {
-            D_801797D0(2) = 0;
+            pause_entry_shown[PAUSE_RETIRE] = 0;
         }
     }
     if (player_count == 2) {
-        D_801797D0(4) = 1;
+        pause_entry_shown[PAUSE_SPLIT] = 1;
         counter += 1;
     } else {
-        D_801797D0(4) = 0;
+        pause_entry_shown[PAUSE_SPLIT] = 0;
     }
-    D_801797D0(5) = 0;
-    hud_menu_cursor(0x800u, -1);
-    hud_menu_cursor(0x400u, 1);
+    pause_entry_shown[PAUSE_UNUSED] = 0;
+    hud_menu_cursor(PAD_UP, -1);
+    hud_menu_cursor(PAD_DOWN, 1);
     scratch = (s16)(counter * 8 + 0xf);
     hud_gfx(PIPE_SYNC, 0);
     hud_gfx(SET_RENDER_MODE, 0x0c184240u);
@@ -560,19 +583,19 @@ static void hud_menu(void) {
     hud_gfx(SET_PRIMITIVE_COLOR, 0x18150fc4u);
     hud_gfx((((u32)(scratch + 0x77) & 0x3ffu) << 2) | FILL_RECTANGLE | 0x354000,
         (((u32)(0x78 - scratch) & 0x3ffu) << 2) | 0x001a8000u);
-    draw_chrome_text(small_string(0x20), 0xa0, 0x7e - scratch, 1);
+    draw_chrome_text(small_words[SMALL_PAUSED], 0xa0, 0x7e - scratch, 1);
     hud_gfx(RUN_LIST, LIST_SMALL_FONT);
     scratch = (s16)(0x96 - scratch);
     part_index = 0;
     do {
-        if (D_801797D0(part_index) != 0) {
-            u32 label = string_at(SMALL_STRINGS, D_80166F48(part_index));
+        if (pause_entry_shown[part_index] != 0) {
+            u32 label = small_words[pause_entry_words[part_index]];
             if ((s16)pause_cursor == part_index) {
                 u8 *source = (u8 *)label;
                 u8 character;
                 s16 at;
-                hud_text(0) = 0x40;
-                hud_text(1) = 0x20;
+                hud_text(0) = '@';
+                hud_text(1) = ' ';
                 counter = 2;
                 do {
                     character = *source;
@@ -582,10 +605,10 @@ static void hud_menu(void) {
                 } while (character != 0);
                 at = (s16)(counter - 1);
                 counter = at;
-                hud_text(at) = 0x20;
+                hud_text(at) = ' ';
                 at = (s16)(counter + 1);
                 counter = at;
-                hud_text(at) = 0x3d;
+                hud_text(at) = '=';
                 at = (s16)(counter + 1);
                 counter = at;
                 hud_text(at) = 0;
@@ -597,21 +620,20 @@ static void hud_menu(void) {
         }
         next = (s16)(part_index + 1);
         part_index = next;
-    } while (next < 7);
+    } while (next < PAUSE_ENTRIES);
 }
 
-/* Advances counter 0x800CE7C4 by two per update. Fixed counter values
- * start sounds, consume button bits 0xA000, store vehicle and racer values,
- * and draw one scaled string per 0x32 counts from 0x64. */
-static void hud_counter_sequence(void) {
+/* The countdown: THREE, TWO, ONE, GO, each with its sound. The throttle just
+ * before GO decides how well a player starts. */
+static void hud_countdown(void) {
     s16 value;
-    D_800CE7C4 += 2;
-    if (D_800CE7C4 == 0x14) play_sound(0x16, 0.5f, 0x7fff, 0x40, 0);
-    if (D_800CE7C4 == 0xfa) {
-        play_sound(0x1d, 0.94f, 0x5dc0, 0x40, 0);
+    start_ticks += 2;
+    if (start_ticks == START_ENGINES) play_sound(0x16, 0.5f, 0x7fff, CENTER_PAN, 0);
+    if (start_ticks == START_GO) {
+        play_sound(0x1d, 0.94f, 0x5dc0, CENTER_PAN, 0);
         race_phase = PHASE_RACING;
     }
-    if (D_800CE7C4 == 0xf0) {
+    if (start_ticks == START_CATCH_THROTTLE) {
         counter = 1;
         if (player_count > 0) {
             do {
@@ -621,8 +643,8 @@ static void hud_counter_sequence(void) {
                     pressed_buttons(counter - 1) &= ~scratch;
                     consumed_buttons(counter - 1) |= scratch;
                 }
-                if (vehicles[vehicle_of_channel[counter]].engine_speed >= 0xbb9) {
-                    vehicles[vehicle_of_channel[counter]].engine_speed = 0x514;
+                if (vehicles[vehicle_of_channel[counter]].engine_speed > 3000) {
+                    vehicles[vehicle_of_channel[counter]].engine_speed = 1300;
                     racers[counter].pace = 70.0f;
                 } else {
                     racers[counter].pace = 85.0f;
@@ -632,7 +654,7 @@ static void hud_counter_sequence(void) {
             } while (player_count >= value);
         }
     }
-    if (D_800CE7C4 >= 0xf1) {
+    if (start_ticks > START_CATCH_THROTTLE) {
         counter = 0;
         if (player_count > 0) {
             do {
@@ -641,7 +663,7 @@ static void hud_counter_sequence(void) {
                 if (value != 0 || race_mode == MODE_DEMO) {
                     pressed_buttons(counter) &= ~scratch;
                     consumed_buttons(counter) |= scratch;
-                    vehicles[vehicle_of_channel[counter]].engine_speed = 0xdac;
+                    vehicles[vehicle_of_channel[counter]].engine_speed = 3500;
                     racers[counter + 1].pace = 105.0f;
                 }
                 value = (s16)(counter + 1);
@@ -649,17 +671,18 @@ static void hud_counter_sequence(void) {
             } while (value < player_count);
         }
     }
-    value = D_800CE7C4;
-    if (value == 0x64 || value == 0x96 || value == 0xc8) {
-        play_sound(0, 0.8f, 0x5dc0, 0x40, 0);
+    value = start_ticks;
+    if (value == START_WORDS || value == START_WORDS + START_WORD_TICKS ||
+        value == START_WORDS + 2 * START_WORD_TICKS) {
+        play_sound(0, 0.8f, 0x5dc0, CENTER_PAN, 0);
     }
-    scratch = D_800CE7C4;
-    value = (s16)(scratch - 0x64);
+    scratch = start_ticks;
+    value = (s16)(scratch - START_WORDS);
     scratch = value;
     if (value > 0) {
         counter = 0;
-        while (scratch >= 0x32) {
-            scratch -= 0x32;
+        while (scratch >= START_WORD_TICKS) {
+            scratch -= START_WORD_TICKS;
             counter += 1;
         }
         value = (s16)(scratch - 0x14);
@@ -668,11 +691,11 @@ static void hud_counter_sequence(void) {
             work = 1.0f;
             scratch = 0xff;
         } else {
-            work = (f32)((f64)(f32)scratch * F64_AT(0x8008e5b8u) + 1.0);
+            work = (f32)((f64)(f32)scratch * COUNT_GROWTH + 1.0);
             scratch = (s16)(0xf0 - scratch * 0x10);
         }
         if (scratch > 0) {
-            draw_large_text(string_at(0x8013e6e8u, counter), 0xa0, 0x6e, work, scratch);
+            draw_large_text(large_words[WORD_THREE + counter], 0xa0, 0x6e, work, scratch);
         }
     }
 }
@@ -683,12 +706,12 @@ void draw_race_hud(void) {
     hud_gfx(RUN_LIST, LIST_VIEW_FULL);
     hud_gfx(LOAD_PROJECTION, rsp_address(SCREEN_MATRIX));
     if (race_mode == MODE_DEMO) {
-        if (control_scheme(0) == 0) {
+        if (control_scheme(0) == SCHEME_EMPTY) {
             hud_gfx(RUN_LIST, LIST_SMALL_FONT);
-            draw_small_text(small_string(0x8c), 0xa0, 0xbe, 1);
-            draw_small_text(small_string(0x90), 0xa0, 0xc8, 1);
-        } else if (D_800CE7C4 >= 0x123 && (game_tick & 0x40) != 0 && fade_level == FADE_CLEAR) {
-            draw_large_text(large_string(0x4c), 0xa0, 0x1e, 1.0f, 0xdc);
+            draw_small_text(small_words[SMALL_NO_CONTROLLER], 0xa0, 0xbe, 1);
+            draw_small_text(small_words[SMALL_POWER_ON], 0xa0, 0xc8, 1);
+        } else if (start_ticks >= START_DEMO_TITLE && (game_tick & 0x40) != 0 && fade_level == FADE_CLEAR) {
+            draw_large_text(large_words[WORD_PRESS_START], 0xa0, 0x1e, 1.0f, 0xdc);
         }
     } else {
         s16 players = player_count;
@@ -696,9 +719,9 @@ void draw_race_hud(void) {
         else if (players == 2) hud_two_player();
         else if (players == 3 || players == 4) hud_quad();
         lambo_hud_anchor(HUD_ANCHOR_QUAD_TEXT_END);
-        if (pause_menu == 0) hud_message_timers();
+        if (pause_menu == PAUSE_OFF) hud_message_timers();
         draw_tire_display();
-        if (pause_menu == 1) hud_menu();
+        if (pause_menu == PAUSE_MENU) hud_menu();
     }
-    if (race_phase >= PHASE_COUNTDOWN && pause_menu == 0 && D_800CE7C4 < 0x12a) hud_counter_sequence();
+    if (race_phase >= PHASE_COUNTDOWN && pause_menu == PAUSE_OFF && start_ticks < START_END) hud_countdown();
 }

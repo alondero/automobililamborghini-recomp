@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "video_state.h"
 
 /* Recovered USA library calls that only touch RAM: two settings of the next video
  * frame, and the 64-bit clock.
@@ -6,23 +7,6 @@
  *   set_video_mode  runtime 0x80075060  sets the video mode
  *   read_clock  runtime 0x80082390  reads the clock
  * Evidence and contracts: docs/device-code-source.md. */
-
-/* Register values of one video mode; only the second word matters here. */
-typedef struct {
-    u32 type;
-    u32 control;
-} VideoMode;
-
-/* What the next retrace will show. The video thread owns the rest of it. */
-typedef struct {
-    u16 changes;
-    u16 retraces;
-    u32 framebuffer;
-    const VideoMode *mode;
-    u32 control;
-} VideoState;
-#define video_next (*(VideoState **)0x8008d1a4u)
-enum { CHANGE_MODE = 0x01, CHANGE_BLACK = 0x20 };
 
 /* The processor's cycle counter has 32 bits. The video thread adds what has
  * passed to the clock at each retrace and notes the counter. */

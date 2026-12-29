@@ -1,5 +1,6 @@
 #include "display_list.h"
 #include "hud_decimal.h"
+#include "race_text.h"
 
 /* Recovered USA race readouts, drawn on the game thread by the 2D dispatcher
  * at a pixel position.
@@ -8,14 +9,11 @@
  *   draw_gear_readout  runtime 0x80057B70  gear, and the shift gate
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define position_label U32_AT(0x8013e720u)
-#define kmh_label U32_AT(0x8013e734u)
-#define mph_label U32_AT(0x8013e738u)
 #define MPH_PER_KMH F64_AT(0x8008e5e8u)     /* 0.621 */
 
 __attribute__((section(".recomp_patch")))
 void draw_place_readout(s32 place, s32 x, s32 y) {
-    draw_chrome_text(position_label, (s16)x, (s16)y, 1);
+    draw_chrome_text(small_words[SMALL_RANK], (s16)x, (s16)y, 1);
     s8 *end = hud_decimal(text_buffer_signed, (s16)place);
     *end = '/';
     hud_decimal(end + 1, field_size);
@@ -28,11 +26,11 @@ void draw_speed_readout(s32 channel, s32 x, s32 y) {
     if (show_mph) {
         write_number((s32)((f64)(f32)speed * MPH_PER_KMH), 3, 0);
         draw_small_text((u32)text_buffer_signed, (s16)x, (s16)y, 0);
-        draw_small_text(mph_label, (s16)x + 42, (s16)y, 1);
+        draw_small_text(small_words[SMALL_MPH], (s16)x + 42, (s16)y, 1);
     } else {
         write_number(speed, 3, 0);
         draw_small_text((u32)text_buffer_signed, (s16)x, (s16)y, 0);
-        draw_small_text(kmh_label, (s16)x + 42, (s16)y, 1);
+        draw_small_text(small_words[SMALL_KMH], (s16)x + 42, (s16)y, 1);
     }
 }
 

@@ -20,7 +20,12 @@ enum { WORD_SPARE = 72, WORD_TITLES = 72, WORD_CONTROLLERS = 36, WORD_DONE = 29,
 /* Item words at and above this index name an entry of texts[]. */
 enum { PORT_WORD = 0x400 };
 #define ROM_CALLBACK(address) ((void (*)(void))(address))
+/* The menu calls a button by its address in the ROM: the names in
+ * guest/function_names.h stand for 0xc00 more. */
 #define ROM_DONE ROM_CALLBACK(0x8003eacc)
+#define ROM_GAME_OPTIONS ROM_CALLBACK(0x8003eb78)   /* open_game_options_button */
+#define ROM_SOUND ROM_CALLBACK(0x8003eba0)          /* open_sound_options_button */
+#define ROM_CONTROLLERS ROM_CALLBACK(0x8003ebc8)    /* open_controller_options_button */
 
 enum { ROW_CHOICE, ROW_NUMBER, ROW_SIGNED };
 typedef struct {
@@ -180,9 +185,9 @@ static void build_options(void) {
         const char *text;
         s32 word;
     } links[8] = {
-        {ROM_CALLBACK(0x8003eb78), 0, WORD_GAME}, {open_display, "DISPLAY", 0},
-        {ROM_CALLBACK(0x8003ebc8), 0, WORD_CONTROLLERS}, {open_graphics, "GRAPHICS", 0},
-        {ROM_CALLBACK(0x8003eba0), 0, WORD_SOUND}, {open_scenery, "SCENERY", 0},
+        {ROM_GAME_OPTIONS, 0, WORD_GAME}, {open_display, "DISPLAY", 0},
+        {ROM_CONTROLLERS, 0, WORD_CONTROLLERS}, {open_graphics, "GRAPHICS", 0},
+        {ROM_SOUND, 0, WORD_SOUND}, {open_scenery, "SCENERY", 0},
         {open_gameplay, "GAMEPLAY", 0}, {open_view, "VIEW", 0},
     };
     begin(144);

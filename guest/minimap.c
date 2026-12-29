@@ -6,7 +6,6 @@
  * racer and a number over each human player.
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define circuit_outline ((const u32 *)0x801265b0u)      /* texture, by circuit */
 #define NUMBER_PALETTE 0x801652e8u
 #define NUMBER_TEXTURE 0x801652d0u
 #define ARROW_PALETTE 0x80165350u
@@ -38,7 +37,7 @@ typedef struct {
 
 static void select_outline(void) {
     draw_command(RUN_LIST, LIST_MAP_MODES);
-    draw_command(SET_PICTURE | PIXELS_GRAY_ALPHA_16, circuit_outline[race_circuit]);
+    draw_command(SET_PICTURE | PIXELS_GRAY_ALPHA_16, circuit_pictures[race_circuit]);
     draw_command(SET_TILE | PIXELS_GRAY_ALPHA_16, 0x0705c170u);
     load_sync();
     draw_command(LOAD_BLOCK, 0x0763f19au);

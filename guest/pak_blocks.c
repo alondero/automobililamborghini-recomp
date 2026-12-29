@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "serial_buffers.h"
 
 /* Recovered USA Controller Pak block transfers, runtime 0x8007A1E4..0x8007A524
  * and 0x800832FC..0x80084660 without the file system between them: reading and
@@ -27,7 +28,6 @@ enum { REQUEST_PAK_READ = 2, REQUEST_PAK_WRITE = 3 };
 #define END_OF_REQUESTS 0xfe
 #define FILLER 0xff
 #define SKIP_PORT 0
-#define ACCESSORY_BUFFER 0x8011c6d0u
 enum { FETCH_ANSWERS = 0, SEND_REQUESTS = 1 };
 /* The interface puts its errors above the answer size. */
 #define ANSWER_ERROR(size) (((size) & 0xc0) >> 4)

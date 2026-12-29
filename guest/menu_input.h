@@ -55,6 +55,35 @@ _Static_assert(__builtin_offsetof(MenuState, shown_left) == 0x44, "drawn panel")
 _Static_assert(__builtin_offsetof(MenuState, port) == 0x4e, "menu input port");
 _Static_assert(__builtin_offsetof(MenuState, name_length) == 0x5c, "name cursor");
 
+/* The items of the screens that code changes, as the ROM's tables have them.
+ * A value plate follows the button that changes it. */
+#define items_of(address) ((volatile MenuItem *)(address))
+#define PLAYER_ITEMS items_of(0x801ea3a0u)
+#define MODE_ITEMS items_of(0x801ea480u)
+#define ARCADE_ITEMS items_of(0x801ea520u)
+#define TIME_TRIAL_ITEMS items_of(0x801ea6a0u)
+#define CIRCUIT_ITEMS items_of(0x801ea760u)
+#define CAR_ITEMS items_of(0x801ea8a0u)
+#define CONTROLLER_ITEMS items_of(0x801eab40u)
+#define OPTION_ITEMS items_of(0x801eada0u)
+#define CHAMPIONSHIP_ITEMS items_of(0x801eae40u)
+#define NAME_ITEMS items_of(0x801eb140u)
+enum { MODE_TIME_TRIALS = 3 };                          /* after arcade, championship, single race */
+enum { ARCADE_DIRECTION = 9 };
+enum { TIME_TRIAL_DIRECTION = 3 };
+enum { CIRCUIT_DIRECTION = 7 };
+enum { CAR_GEARBOX = 3, CAR_GEARBOX_VALUE };
+enum {
+    CONTROLLER_TYPE = 3, CONTROLLER_TYPE_VALUE, CONTROLLER_SOCKET,
+    CONTROLLER_STEERING, CONTROLLER_STEERING_VALUE      /* full or semi-analog */
+};
+enum { OPTION_SAVE = 3 };
+enum {
+    ROUND_ADD = 1, ROUND_REMOVE = 2, ROUND_LAPS = 12, ROUND_PIT_STOPS = 15, ROUND_PIT_STOPS_VALUE,
+    ROUND_DIRECTION, ROUND_DIRECTION_VALUE
+};
+enum { NAME_SPACE = 1 };
+
 extern volatile MenuState menu_state;
 extern volatile MenuPad menu_pads[4];
 extern volatile s16 menu_back_enabled[];

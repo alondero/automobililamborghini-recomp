@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "race_text.h"
 
 /* Recovered USA lap counters and road signs, runtime 0x80057864..0x80057A14
  * and 0x80058048..0x8005902C. The 2D dispatcher calls them on the game thread:
@@ -8,8 +9,7 @@
  *   draw_pit_lane_sign  sign that points to the pit lane
  * Evidence: docs/track-geometry-source.md. */
 
-#define hud_text 0x801797e0u
-#define word_lap U32_AT(0x8013e73cu)
+#define hud_text ((u32)text_buffer)
 #define SLASH_CHROME 0x8008e550u
 #define SLASH_SMALL 0x8008e554u
 
@@ -17,7 +17,7 @@
 __attribute__((noinline, section(".recomp_patch")))
 void draw_chrome_lap_counter(s32 lap, s32 x_argument, s32 y_argument) {
     const s16 x = (s16)x_argument, y = (s16)y_argument, below = (s16)(y + 15);
-    draw_chrome_text(word_lap, x + 2, y, 1);
+    draw_chrome_text(small_words[SMALL_LAP], x + 2, y, 1);
     write_number((s16)lap, 2, 1);
     draw_chrome_text(hud_text, x - 16, below, 1);
     draw_chrome_text(SLASH_CHROME, x, below, 1);
@@ -30,7 +30,7 @@ void draw_small_lap_counter(s32 lap_argument, s32 x_argument, s32 y_argument) {
     const s16 x = (s16)x_argument, y = (s16)y_argument;
     s16 lap = (s16)lap_argument;
     if (lap > lap_count) lap = lap_count;
-    draw_small_text(word_lap, x, y, 1);
+    draw_small_text(small_words[SMALL_LAP], x, y, 1);
     write_number(lap, 2, 1);
     draw_small_text(hud_text, x + 24, y, 1);
     draw_small_text(SLASH_SMALL, x + 35, y, 1);

@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "mixer.h"
 
 /* Recovered USA audio synthesizer, echo effect: runtime 0x80080040..0x8008051C
  * and 0x80085E30..0x80086A7C. The echo keeps the past of the echo buffers in a
@@ -119,10 +120,16 @@ typedef struct {
 enum { SMALL_ROOM = 1, BIG_ROOM = 2, CHORUS = 3, FLANGE = 4, ECHO = 5, OWN = 6 };
 #define SETUP_AT(address) ((const EffectSetup *)(address))
 
+#define SMALL_ROOM_SETUP ((const EffectSetup *)0x8008d210u)
+#define BIG_ROOM_SETUP ((const EffectSetup *)0x8008d278u)
+#define ECHO_SETUP ((const EffectSetup *)0x8008d300u)
+#define CHORUS_SETUP ((const EffectSetup *)0x8008d328u)
+#define FLANGE_SETUP ((const EffectSetup *)0x8008d350u)
+#define EMPTY_SETUP ((const EffectSetup *)0x8008d378u)       /* no taps */
+
 void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
 u32 physical_address_of(const void *address);                                                 /* physical address */
 void set_up_stage(Stage *stage, Run *run, Set *set, s32 kind);                         /* new stage */
-#define now_sample_rate S32_AT(mixer_address + 0x44)
 
 /* Fills in a low-pass filter from its cutoff. */
 SYNTH void set_low_pass_filter(LowPass *filter) {
@@ -153,13 +160,13 @@ static f32 chorus_depth(s32 depth, f64 unit, const Tap *tap) {
 
 static const EffectSetup *effect_setup(const Settings *settings) {
     switch (settings->effect) {
-    case SMALL_ROOM: return SETUP_AT(0x8008d210u);
-    case BIG_ROOM: return SETUP_AT(0x8008d278u);
-    case ECHO: return SETUP_AT(0x8008d300u);
-    case CHORUS: return SETUP_AT(0x8008d328u);
-    case FLANGE: return SETUP_AT(0x8008d350u);
+    case SMALL_ROOM: return SMALL_ROOM_SETUP;
+    case BIG_ROOM: return BIG_ROOM_SETUP;
+    case ECHO: return ECHO_SETUP;
+    case CHORUS: return CHORUS_SETUP;
+    case FLANGE: return FLANGE_SETUP;
     case OWN: return (const EffectSetup *)settings->own_effect;
-    default: return SETUP_AT(0x8008d378u);  /* no taps */
+    default: return EMPTY_SETUP;
     }
 }
 
@@ -224,7 +231,7 @@ SYNTH s32 change_effect_setting(Effect *effect, s32 number, const s32 *setting) 
     case BACK: tap->back = (s16)value; break;
     case FORWARD: tap->forward = (s16)value; break;
     case GAIN: tap->gain = (s16)value; break;
-    case CHORUS_RATE: tap->chorus_step = chorus_step(value, now_sample_rate); break;
+    case CHORUS_RATE: tap->chorus_step = chorus_step(value, mixer->sample_rate); break;
     case CHORUS_DEPTH: tap->chorus_depth = chorus_depth(value, DEPTH_UNIT_COPY, tap); break;
     case CUTOFF:
         if (!tap->low_pass) break;

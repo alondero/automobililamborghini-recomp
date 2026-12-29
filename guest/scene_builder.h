@@ -44,8 +44,8 @@ typedef union {
 } SceneMatrix;
 _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 
-#define scene_matrix(index) ((SceneMatrix *)(0x800a6738u + ((u32)(s32)(index) << 6)))
-#define scene_light(index) ((SceneLights *)(0x800a2fc0u + (u32)(s32)(index) * 0x28u))
+#define scene_matrix(index) ((SceneMatrix *)(SCENE_MATRICES + ((u32)(s32)(index) << 6)))
+#define scene_light(index) ((SceneLights *)(SCENE_LIGHTS + (u32)(s32)(index) * 0x28u))
 
 #define car_vertices MATRIX_BLOCK_TABLE
 
@@ -75,7 +75,7 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define part_flags fourth_index
 #define scratch_x local_x
 #define scratch_z local_z
-#define display_list (*(u32 **)0x800a39ccu)
+#define display_list (*(u32 **)&display_list_cursor)
 #define detail_model (*(DetailModel **)0x800a39d0u)
 #define camera_segment (*(s16 *)0x800bf1ccu)
 #define scratch_distance work

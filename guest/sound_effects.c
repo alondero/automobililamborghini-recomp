@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "sound_bank.h"
 
 /* Recovered USA sound-effect requests, runtime 0x800662B4..0x80066384
  * (shut_down_sounds), 0x80066384..0x80066728 (play_sound, play_sound_later and
@@ -6,9 +7,6 @@
  * of the game starts, changes and stops here, by its number.
  * Evidence and contracts: docs/engine-audio.md. */
 
-#define sound_count U32_AT(0x8008c1a0u)
-#define sound_slot(sound) S16_AT(0x8010e270u + (u32)(sound) * 2)
-#define NO_SLOT (-1)
 
 enum { STOPPED = 0, PLAYING = 1 };
 enum { SET_PITCH = 1, SET_VOLUME = 2, SET_PAN = 4 };
@@ -97,12 +95,12 @@ __attribute__((section(".recomp_patch")))
 void shut_down_sounds(void) {
     s32 sound;
     lambo_engine_sound_reset();
-    if (sound_count == 0) return;
-    for (sound = 0; (u32)sound < sound_count; ++sound)
+    if (effect_count == 0) return;
+    for (sound = 0; (u32)sound < (u32)effect_count; ++sound)
         if (sound_in_use(sound)) stop_sound(sound);
-    while (sound_count != 0) {
-        --sound_count;
-        free_sound(sound_player_address, (s32)sound_count);
+    while (effect_count != 0) {
+        --effect_count;
+        free_sound(sound_player_address, (s32)(u32)effect_count);
     }
     remove_effect_player(sound_player_address);
 }
