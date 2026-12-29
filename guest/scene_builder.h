@@ -72,6 +72,7 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define tile_right corner_c
 #define tile_bottom corner_d
 #define object_flags scratch
+#define part_flags fourth_index
 #define scratch_x local_x
 #define scratch_z local_z
 #define display_list (*(u32 **)0x800a39ccu)

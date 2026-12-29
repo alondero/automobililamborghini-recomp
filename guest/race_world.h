@@ -174,13 +174,6 @@ typedef struct {
 #define default_distance(view, column) \
     S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
 
-/* Race state. */
-#define MODE_TIME_TRIAL 0
-#define MODE_ARCADE 1
-#define MODE_SINGLE_RACE 2
-#define MODE_CHAMPIONSHIP 3
-#define MODE_DEMO 4
-
 /* Values of notice, and sounds of the race. */
 #define NOTICE_WRONG_WAY 2
 #define NOTICE_CHECKPOINT 7

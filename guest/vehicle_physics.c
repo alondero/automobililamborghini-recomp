@@ -59,7 +59,7 @@ static void distribute_load(Vehicle *vehicle) {
  * bump the remaining wheels of this update move as if airborne. That is the
  * original behavior. */
 static void bump_stop_rumble(Vehicle *vehicle) {
-    if ((f64)work < -0.5 && racers[now_channel].status != 1) {
+    if ((f64)work < -0.5 && racers[now_channel].status != RACER_FINISHED) {
         scratch_half = (s16)(vehicle->channel - 1);
         if (scratch_half < 4) {
             if (rumble_intensity(scratch_half) < 50) rumble_intensity(scratch_half) = 50;
@@ -277,7 +277,7 @@ static void wear_tire(Vehicle *vehicle, f32 loss, f32 fresh, f64 warning, f64 wo
 }
 
 static s32 tires_wear(void) {
-    return pit_stops_enabled != 0 && racers[now_channel].status != 1;
+    return pit_stops_enabled != 0 && racers[now_channel].status != RACER_FINISHED;
 }
 
 /* Demand 16 below rate 2000 locks the wheel. */
@@ -347,7 +347,7 @@ static void reduce_slide(void) {
 
 static void mark_slide(const Vehicle *vehicle, f64 rumble) {
     if (rumble < (f64)work && rumble_intensity(now_channel - 1) < 32 &&
-        racers[now_channel].status != 1) {
+        racers[now_channel].status != RACER_FINISHED) {
         rumble_intensity(now_channel - 1) = 28;
         rumble_ticks(now_channel - 1) = 20;
     }

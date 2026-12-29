@@ -63,7 +63,7 @@ static void begin_task(void) {
 
 static void update_rumble(void) {
     for (counter = 0; counter < 4; ++counter) {
-        if (rumble_ticks(counter) > 0 && rumble_intensity(counter) != 0 && race_mode != 4) {
+        if (rumble_ticks(counter) > 0 && rumble_intensity(counter) != 0 && race_mode != MODE_DEMO) {
             rumble_ticks(counter) -= 1;
             request_rumble(counter, rumble_intensity(counter));
         } else {
@@ -113,7 +113,7 @@ static void update_nearest_engine(void) {
 }
 
 static void update_race(void) {
-    if (pause_menu != 0 || race_phase == 1) {
+    if (pause_menu != 0 || race_phase == PHASE_LEAVING) {
         update_car_shadows();
         return;
     }
@@ -159,7 +159,7 @@ static void open_pause_menu(void) {
     }
     scratch = (s16)(pressed_buttons(menu_port) & BUTTONS_CONFIRM);
     consume_buttons();
-    pause_menu = 1;
+    pause_menu = PAUSE_MENU;
     pause_cursor = 0;
     menu_repeat(menu_port) = 1;
     for (counter = 0; counter < 4; ++counter) {
@@ -181,9 +181,9 @@ static void run_unpaused(void) {
         scratch |= pressed_buttons(counter);
     }
     if (!(scratch & BUTTON_START)) return;
-    if (race_mode == 4 || race_phase == 1) {
-        if (fade_level == 0xff) stop_effects_and_leave_race();
-    } else if (race_phase == 4 || race_phase == 5) {
+    if (race_mode == MODE_DEMO || race_phase == PHASE_LEAVING) {
+        if (fade_level == FADE_CLEAR) stop_effects_and_leave_race();
+    } else if (race_phase == PHASE_TIME_OUT || race_phase == PHASE_FINISHED) {
         if (fade_step == 0) begin_transition();
     } else {
         open_pause_menu();
@@ -241,7 +241,7 @@ static void run_pause_menu(void) {
     play_sound(0x37, 0.5f, 0x4002, 0x40, 0);
     switch (pause_cursor) {
     case 0: /* continue */
-        pause_menu = 0;
+        pause_menu = PAUSE_OFF;
         menu_repeat(menu_port) = 0;
         break;
     case 1: /* restart */
@@ -249,26 +249,26 @@ static void run_pause_menu(void) {
         stop_music();
         stop_race_effects();
         lambo_flow_seam(FLOW_SEAM_RACE_RESTART);
-        game_state = 7;
+        game_state = STATE_RACE;
         break;
     case 2: /* retire */
         if (player_count < 3) {
             retire_players();
-            load_race(9);
+            load_race(STATE_RACE_RESULTS);
         } else {
-            load_race(0xf);
+            load_race(STATE_SPLIT_RESULTS);
         }
         break;
     case 3: /* view adjustment */
-        pause_menu = 2;
+        pause_menu = PAUSE_VIEW;
         menu_repeat(menu_port) = 0;
         break;
     case 4: /* two-player split direction */
         split_layout ^= 1;
         break;
     case 6: /* leave the race */
-        race_phase = 1;
-        pause_menu = 0;
+        race_phase = PHASE_LEAVING;
+        pause_menu = PAUSE_OFF;
         begin_transition();
         break;
     default:
@@ -304,7 +304,7 @@ static void run_view_adjustment(void) {
     scratch = (s16)(pressed_buttons(menu_port) & BUTTONS_CONFIRM);
     if (scratch != 0) {
         consume_buttons();
-        pause_menu = 1;
+        pause_menu = PAUSE_MENU;
         menu_repeat(menu_port) = 1;
         reset_views();
     }
@@ -363,12 +363,12 @@ static void advance_round(void) {
         break;
     case 2:
         stop_race_effects();
-        game_state = 9;
+        game_state = STATE_RACE_RESULTS;
         break;
     case 3:
         if (championship_rounds >= race_round) {
             stop_race_effects();
-            game_state = 9;
+            game_state = STATE_RACE_RESULTS;
         } else {
             stop_effects_and_leave_race();
         }
@@ -384,7 +384,7 @@ static void run_race_phase(void) {
         if (fade_level == 0) stop_effects_and_leave_race();
         break;
     case 3:
-        if (race_mode != 4) break;
+        if (race_mode != MODE_DEMO) break;
         if (fade_step == 0) {
             demo_timer -= 1;
             if (demo_timer < 0) begin_transition();
@@ -401,7 +401,7 @@ static void run_race_phase(void) {
         break;
     case 5:
         phase_timer -= 1;
-        if (phase_timer == 0 && (player_count >= 3 || race_mode == 1)) begin_transition();
+        if (phase_timer == 0 && (player_count >= 3 || race_mode == MODE_ARCADE)) begin_transition();
         if (fade_level == 0) advance_round();
         break;
     default:
@@ -607,7 +607,7 @@ void run_race_frame(void) {
     begin_task();
     update_race();
     update_skid_marks();
-    if (race_phase == 3 && pause_menu == 0) rank_racers();
+    if (race_phase == PHASE_RACING && pause_menu == 0) rank_racers();
     run_pause_state();
     run_race_phase();
     build_projections();

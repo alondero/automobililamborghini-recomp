@@ -21,11 +21,6 @@ enum { NTSC = 1, MPAL = 2 };
 #define THREAD_STACK_SIZE 0x2000u
 
 #define stick_presses(port) UHALF(0x800a3a08u, port)    /* the stick acts as buttons */
-#define BUTTON_START 0x1000
-#define STICK_RIGHT 0x0100
-#define STICK_LEFT 0x0200
-#define STICK_DOWN 0x0400
-#define STICK_UP 0x0800
 #define STICK_LIMIT 50
 
 #define pak_result scratch_word
@@ -44,12 +39,9 @@ enum { NTSC = 1, MPAL = 2 };
 
 #define countdown arcade_time           /* seconds left, arcade race */
 #define countdown_ticks S16_AT(0x800ce772u)
-#define PHASE_RACING 3
-#define MODE_ARCADE 1
 #define TICKS_PER_SECOND 60
 #define WARNING_SECONDS 8
 
-enum { STATE_LOGO = 1, STATE_TITLE = 3, STATE_PAK = 13 };
 enum { MESSAGE_RETRACE = 1, MESSAGE_TASK_DONE = 2, MESSAGE_RESET = 4 };
 #define NO_MESSAGE (-1)
 
@@ -351,10 +343,10 @@ static u32 buttons_of(u32 port, s32 use_stick) {
     const Pad *const pad = &controller_pads[port];
     u32 buttons = pad->buttons;
     if (!use_stick) return buttons;
-    if (pad->stick_x < -STICK_LIMIT) buttons |= STICK_LEFT;
-    if (pad->stick_x > STICK_LIMIT) buttons |= STICK_RIGHT;
-    if (pad->stick_y < -STICK_LIMIT) buttons |= STICK_DOWN;
-    if (pad->stick_y > STICK_LIMIT) buttons |= STICK_UP;
+    if (pad->stick_x < -STICK_LIMIT) buttons |= PAD_LEFT;
+    if (pad->stick_x > STICK_LIMIT) buttons |= PAD_RIGHT;
+    if (pad->stick_y < -STICK_LIMIT) buttons |= PAD_DOWN;
+    if (pad->stick_y > STICK_LIMIT) buttons |= PAD_UP;
     return buttons;
 }
 

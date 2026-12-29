@@ -234,18 +234,18 @@ void draw_scene(s16 object) {
         do {
             lambo_scene_object_begin((u16)object);
             object_flags = (s16)vehicles[object].flags;
-            if (object_flags & 0x44) {
+            if (object_flags & OBJECT_ATTACHED) {
                 root = vehicles[object].parent_object;
             } else {
                 root = object;
             }
             detail_bias = detail_bias_by_players[player_count];
-            if ((race_phase != -1) && (vehicle_of_channel[viewport] != root)) {
+            if ((race_phase != PHASE_MENUS) && (vehicle_of_channel[viewport] != root)) {
                 detail_bias += 1;
             }
 
             /* Stage 1: reject objects behind or far from this viewport. */
-            if (!(object_flags & 0x444)) {
+            if (!(object_flags & (OBJECT_ATTACHED | OBJECT_ALWAYS_DRAWN))) {
                 if ((vehicle_of_channel[viewport] == object) && ((s32)camera_distance[viewport] < 0x65)) {
                     hide(object, &hidden);
                 } else {
@@ -261,7 +261,7 @@ void draw_scene(s16 object) {
                         hidden = 0;
                     }
                 }
-            } else if (object_flags & 0x44) {
+            } else if (object_flags & OBJECT_ATTACHED) {
                 row = vehicles[vehicles[object].parent_object].matrix;
                 if (row < 0) {
                     hide(object, &hidden);
@@ -272,7 +272,7 @@ void draw_scene(s16 object) {
                 hidden = 0;
             }
 
-            if ((object_flags & 3) && (hidden == 0)) {
+            if ((object_flags & (OBJECT_FIXED | OBJECT_MOVING)) && (hidden == 0)) {
                 /* Stage 2: lights. A change of light set or scale costs a new
                  * slot; children reuse the slot their root recorded. */
                 if ((vehicles[root].light != cached_light) || (vehicles[root].light_scale != cached_light_scale)) {
@@ -297,7 +297,7 @@ void draw_scene(s16 object) {
 
                 /* Stage 3: model matrices. Flag 4 reuses the parent's four
                  * matrices; otherwise build translation and three rotations. */
-                if (object_flags & 4) {
+                if (object_flags & OBJECT_AT_PARENT) {
                     vehicles[object].matrix = row;
                     GFX(PUSH_LOAD_MATRIX, rsp_address(scene_matrix(row)));
                     row += 1;
@@ -326,21 +326,21 @@ void draw_scene(s16 object) {
                     }
                     use_next_matrix(PUSH_LOAD_MATRIX);
                     GFX(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
-                    if (vehicles[object].turns & 0x20) {
+                    if (vehicles[object].turns & PAIR_ROLL) {
                         split_rotation(vehicles[object].roll_sin, vehicles[object].roll_cos);
                         rotation_about_z(scene_matrix(matrix_index));
                     } else {
                         make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_z >> 6), 0.0f, 0.0f, 1.0f);
                     }
                     use_next_matrix(MULTIPLY_MATRIX);
-                    if (vehicles[object].turns & 8) {
+                    if (vehicles[object].turns & PAIR_PITCH) {
                         split_rotation(vehicles[object].pitch_sin, vehicles[object].pitch_cos);
                         rotation_about_x(scene_matrix(matrix_index));
                     } else {
                         make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_x >> 6), 1.0f, 0.0f, 0.0f);
                     }
                     use_next_matrix(MULTIPLY_MATRIX);
-                    if (vehicles[object].turns & 0x10) {
+                    if (vehicles[object].turns & PAIR_FACING) {
                         split_rotation(vehicles[object].facing_x, vehicles[object].facing_z);
                         rotation_about_y(scene_matrix(matrix_index));
                     } else {
@@ -349,8 +349,8 @@ void draw_scene(s16 object) {
                     use_next_matrix(MULTIPLY_MATRIX);
                 }
 
-                if (object_flags & 0x40) {
-                    if (((race_phase == -1) || (player_count < 3) || (vehicles[object].parent_object == viewport_vehicle)) && (hidden == 0)) {
+                if (object_flags & OBJECT_MATRICES) {
+                    if (((race_phase == PHASE_MENUS) || (player_count < 3) || (vehicles[object].parent_object == viewport_vehicle)) && (hidden == 0)) {
                         GFX(CLEAR_GEOMETRY, 0x00020200u);
                         GFX(0x04003cefu, (u32)(vehicles[object].matrix_block << 9) + (u32)(task_index << 8) + car_vertices);
                     } else {
@@ -361,7 +361,7 @@ void draw_scene(s16 object) {
 
                 /* Stage 4: scaled distance from the viewport, which selects
                  * every distance-dependent model below. */
-                if (object_flags & 0x44) {
+                if (object_flags & OBJECT_ATTACHED) {
                     row = vehicles[object].parent_object;
                 } else {
                     row = object;
@@ -376,7 +376,7 @@ void draw_scene(s16 object) {
                 object_distance = (s16)lambo_scene_object_distance(object_distance);
 
                 /* Stage 5: the object's own model. */
-                if ((object_flags & 8) && (hidden == 0)) {
+                if ((object_flags & CAR_IN_RACE) && (hidden == 0)) {
                     detail_model = (DetailModel *)vehicles[object].model;
                     if (object_distance < (s32)detail_model->thresholds[7]) {
                         detail_level = 0;
@@ -398,13 +398,13 @@ void draw_scene(s16 object) {
                     }
                 } else {
                     detail_level = -1;
-                    if (((object_distance < 0x96) || (object_flags & 0x400)) && !(object_flags & 0x200) && (hidden == 0)) {
-                        if (!(object_flags & 0x800)) {
+                    if (((object_distance < 0x96) || (object_flags & OBJECT_ALWAYS_DRAWN)) && !(object_flags & OBJECT_TRACK) && (hidden == 0)) {
+                        if (!(object_flags & OBJECT_BANNER)) {
                             GFX(RUN_LIST, vehicles[object].model);
                         } else {
                             if (vehicles[object].speed != 0) {
                                 second_index = 2;
-                            } else if (race_mode != 1) {
+                            } else if (race_mode != MODE_ARCADE) {
                                 if (index_b >= lap_count) {
                                     second_index = 1;
                                 } else {
@@ -432,19 +432,19 @@ void draw_scene(s16 object) {
                 }
 
                 /* Stage 6: textures and tile window for flagged objects. */
-                if (object_flags & 0x20) {
+                if (object_flags & OBJECT_REFLECTION) {
                     unsigned_index = (u16)vehicles[vehicles[object].parent_object].channel;
                     if (!((s32)unsigned_index < 5)) {
                         unsigned_index = (u16)(unsigned_index - 4);
                     }
-                    if (race_phase < 0) {
+                    if (race_phase < PHASE_INTRO) {
                         LOAD_TEXTURES(CLOUD_PALETTE, CLOUD_PICTURE);
                     } else {
                         LOAD_TEXTURES(track_header->reflection_palettes[racers[unsigned_index].in_tunnel],
                             track_header->reflection_images[racers[unsigned_index].in_tunnel]);
                     }
                 }
-                if (object_flags & 0x30) {
+                if (object_flags & (OBJECT_REFLECTION | OBJECT_TEXTURE_WINDOW)) {
                     tile_left = vehicles[object].texture_u;
                     tile_top = vehicles[object].texture_v;
                     tile_right = (s16)(vehicles[object].texture_width + tile_left);
@@ -456,7 +456,7 @@ void draw_scene(s16 object) {
                 /* Stage 7: the track root draws the camera's segment, then
                  * each segment in that segment's visibility row that passes
                  * the radius and view-cone tests. */
-                if (object_flags & 0x200) {
+                if (object_flags & OBJECT_TRACK) {
                     TrackSegment *segment;
                     /* One answer for the whole walk. */
                     const f32 radius = lambo_scene_radius(visible_radius(), race_circuit, player_count);
@@ -567,51 +567,51 @@ void draw_scene(s16 object) {
                         if (nodes++ == lamp_from) lambo_scene_lamp_begin((u16)object);
                         GFX(SET_PRIMITIVE_COLOR,
                             (u32)node->color[3] | ((u32)node->color[0] << 24) | ((u32)node->color[1] << 16) | ((u32)node->color[2] << 8));
-                        fourth_index = (s16)parts[node_index].flags;
-                        if (fourth_index & 8) {
+                        part_flags = (s16)parts[node_index].flags;
+                        if (part_flags & PART_MOVE) {
                             node = &parts[node_index];
                             make_move_matrix(scene_matrix(matrix_index), (f32)node->offset_x, (f32)node->height, (f32)node->offset_z);
-                            if (fourth_index & 1) {
+                            if (part_flags & PART_PUSH) {
                                 use_next_matrix(PUSH_MATRIX);
                             } else {
                                 use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
-                        if (fourth_index & 8) {
+                        if (part_flags & PART_MOVE) {
                             make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].tilt_angle, 1.0f, 0.0f, 0.0f);
-                            if (fourth_index & 8) {
+                            if (part_flags & PART_MOVE) {
                                 use_next_matrix(MULTIPLY_MATRIX);
-                            } else if (fourth_index & 1) {
+                            } else if (part_flags & PART_PUSH) {
                                 use_next_matrix(PUSH_MATRIX);
                             } else {
                                 use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
-                        if (fourth_index & 0x10) {
+                        if (part_flags & PART_STEER) {
                             make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].steer_angle, 0.0f, 1.0f, 0.0f);
-                            if (fourth_index & 8) {
+                            if (part_flags & PART_MOVE) {
                                 use_next_matrix(MULTIPLY_MATRIX);
-                            } else if (fourth_index & 1) {
+                            } else if (part_flags & PART_PUSH) {
                                 use_next_matrix(PUSH_MATRIX);
                             } else {
                                 use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
-                        if (fourth_index & 0x20) {
+                        if (part_flags & PART_ROLL) {
                             make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].roll_angle, 0.0f, 0.0f, 1.0f);
-                            if (fourth_index & 0x18) {
+                            if (part_flags & (PART_MOVE | PART_STEER)) {
                                 use_next_matrix(MULTIPLY_MATRIX);
-                            } else if (fourth_index & 1) {
+                            } else if (part_flags & PART_PUSH) {
                                 use_next_matrix(PUSH_MATRIX);
                             } else {
                                 use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
-                        if (!(fourth_index & 0x40)) {
-                            if (fourth_index & 4) {
+                        if (!(part_flags & PART_HIDDEN)) {
+                            if (part_flags & PART_DETAIL) {
                                 detail_model = (DetailModel *)parts[node_index].mesh;
                                 if (detail_level != -1) {
-                                    if ((race_mode == 4) && (vehicle_of_channel[1] == parts[node_index].object)) {
+                                    if ((race_mode == MODE_DEMO) && (vehicle_of_channel[1] == parts[node_index].object)) {
                                         GFX(RUN_LIST, detail_model->lists[0]);
                                     } else {
                                         GFX(RUN_LIST, detail_model->lists[detail_level]);
@@ -630,14 +630,14 @@ void draw_scene(s16 object) {
                                     }
                                     GFX(RUN_LIST, detail_model->lists[counter]);
                                 }
-                                if (object_flags & 4) {
+                                if (object_flags & OBJECT_AT_PARENT) {
                                     lambo_scene_spray((u16)row);
                                 }
                             } else {
                                 GFX(RUN_LIST, parts[node_index].mesh);
                             }
                         }
-                        if (fourth_index & 2) {
+                        if (part_flags & PART_POP) {
                             GFX(POP_MATRIX, 0);
                         }
                         node_index = parts[node_index].next_part;

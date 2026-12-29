@@ -17,7 +17,6 @@ enum { NTSC = 1, MPAL = 2 };
 #define VIDEO_MODE_NTSC 0x8008c540u
 #define VIDEO_MODE_MPAL 0x8008ce00u
 
-enum { STATE_TITLE = 3, STATE_MENU = 5, STATE_MENU_RUNNING = 6 };
 
 /* The fade of the whole screen, stepped by the state machine. */
 
@@ -140,7 +139,7 @@ ENTRY void draw_logo_screen(void) {
 /* Second screen: the logo and the license. */
 ENTRY void set_up_license_screen(void) {
     load_menu_data();
-    race_phase = -1;
+    race_phase = PHASE_MENUS;
     fade_level = 0;
     fade_step = 5;
     fade_delay = 30;
@@ -169,7 +168,7 @@ ENTRY void set_up_main_menu(void) {
         set_up_menu_screen();
         menu_screen_step = 32;
     } else if (game_state == STATE_MENU) {
-        game_state = STATE_MENU_RUNNING;
+        game_state = STATE_MENU + RUNNING;
         fade_level = 0;
         fade_step = 16;
         fade_delay = 15;

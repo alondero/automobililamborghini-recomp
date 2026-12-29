@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "pit_state.h"
 
 /* Recovered USA pit stop gauges, drawn over the pit scene. Game thread.
  *   draw_pit_gauges  runtime 0x80070BE0  the gauge of the current stage
@@ -6,20 +7,8 @@
  *   draw_pit_tire_gauge  runtime 0x8006E064  tire gauge, one bar for each tire
  * Evidence and contracts: docs/pit-scene-source.md. */
 
-/* State of the pit stop, owned by pit_stop.c. One entry for each player. */
 #define of_player(type, address, player) (*(type *)((address) + (player) * sizeof(type)))
-#define pit_stage_order(index) (*(const s8 *)(u32)(0x8020fbc0u + (u32)(index)))
-#define pit_stage_index(player) of_player(s8, 0x8020fbc8u, player)
-#define pit_turns(player) of_player(s32, 0x8020fba0u, player)
-#define pit_pressure(player) of_player(s32, 0x8020fc9cu, player)
-#define pit_pressure_limit(player) of_player(s32, 0x80229ca8u, player)
-#define pit_spill_ticks(player) of_player(s16, 0x80229cb0u, player)
-#define pit_fuel(player) of_player(s32, 0x8020fca4u, player)
-#define pit_tire_fitted(player, tire) U8_AT(0x8020fb38u + (player) * 4 + (tire))
-/* Empty pixels above each bar. pit_wheels.c starts them at 46. */
-#define pit_tire_bars(player) ((s8 *)(0x8020fb40u + (player) * 4))
 
-enum { STAGE_WAIT_FOR_FUEL = 1, STAGE_FUEL = 2, STAGE_TIRES = 3 };
 
 /* Places of the gauges with two players, in pixels. */
 #define fuel_gauge_y(player) of_player(s32, 0x8020fb18u, player)
@@ -128,12 +117,12 @@ void draw_pit_tire_gauge(s32 player_argument, s32 x_argument, s32 y_argument) {
     draw_picture(&tire_panel_label, x + 32, y + 10);
     draw_picture(&tire_panel_picture, x + 29, y + 23);
 
-    const s32 turned = (s32)((u32)pit_turns(player) * BAR_HEIGHT) / TURNS_PER_TIRE_SET;
+    const s32 turned = (s32)((u32)pit_turns[player] * BAR_HEIGHT) / TURNS_PER_TIRE_SET;
     const s32 target = clamp_to_bar(BAR_HEIGHT - turned);
-    s8 *const bars = pit_tire_bars(player);
+    s8 *const bars = pit_tire_bars[player];
     load_picture(&tire_bar);
     for (s32 i = 0; i < TIRES; ++i) {
-        move_tire_bar(&bars[i], pit_tire_fitted(player, i), target);
+        move_tire_bar(&bars[i], pit_tires_fitted[player][i], target);
         const s32 left = x + 9 + i * 5, top = y + 9;
         draw_loaded(left, top + bars[i], left + 2, top + BAR_HEIGHT, bars[i]);
     }
@@ -154,17 +143,17 @@ void draw_pit_fuel_gauge(s32 player_argument, s32 x_argument, s32 y_argument) {
 
     /* The scale slides with the highest safe pressure. */
     load_picture(&pressure_scale);
-    draw_loaded(x + 10, y + 12, x + 18, y + 12 + BAR_HEIGHT, pit_pressure_limit(player) - 20);
+    draw_loaded(x + 10, y + 12, x + 18, y + 12 + BAR_HEIGHT, pit_pressure_limit[player] - 20);
     /* The mark flickers during a spill. */
-    if (!(pit_spill_ticks(player) & 1)) draw_picture(&pressure_mark, x + 4, y - pit_pressure(player) + 54);
+    if (!(pit_spill_ticks[player] & 1)) draw_picture(&pressure_mark, x + 4, y - pit_pressure[player] + 54);
 
-    const s32 level = pit_fuel(player) >> FUEL_PER_PIXEL_BITS;
+    const s32 level = pit_fuel[player] >> FUEL_PER_PIXEL_BITS;
     load_picture(&fuel_bar);
     draw_loaded(x + 48, y + 58 - level, x + 54, y + 58, BAR_HEIGHT - level);
 }
 
 static s32 pit_stage(u32 player) {
-    return pit_stage_order(pit_stage_index(player));
+    return pit_stage_order[pit_stage_index[player]];
 }
 
 /* One player has both gauges at the bottom. With two, the player's side of the
@@ -174,12 +163,12 @@ void draw_pit_gauges(s32 player_argument) {
     const u32 player = (u8)player_argument;
     draw_command(RUN_LIST, 0x8020fb48u);
     scratch = (s16)pit_stage(player);
-    if (scratch == STAGE_WAIT_FOR_FUEL || scratch == STAGE_FUEL) {
+    if (scratch == PIT_WAIT_FOR_FUEL || scratch == PIT_FUEL) {
         if (player_count == 1) draw_pit_fuel_gauge((s32)player, 32, 150);
         else if (split_layout == 0) draw_pit_fuel_gauge((s32)player, 220, fuel_gauge_y(player));
         else draw_pit_fuel_gauge((s32)player, fuel_gauge_x(player), 160);
     }
-    if (pit_stage(player) == STAGE_TIRES) {
+    if (pit_stage(player) == PIT_TIRES) {
         if (player_count == 1) draw_pit_tire_gauge((s32)player, 220, 150);
         else if (split_layout == 0) draw_pit_tire_gauge((s32)player, 220, tire_gauge_y(player));
         else draw_pit_tire_gauge((s32)player, tire_gauge_x(player), 160);

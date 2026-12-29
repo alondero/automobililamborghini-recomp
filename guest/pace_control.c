@@ -6,7 +6,6 @@
  * its gap to the leader, and turns the pace into tire grip and gearing.
  * Evidence and contracts: docs/pace-control-source.md. */
 
-#define PHASE_RACING 3
 #define field_strength index_b                  /* raises the gap a car may keep */
 
 /* USA tables: nine gaps for ranks 0..8, and two rows of nine pace limits for

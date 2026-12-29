@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "pit_state.h"
 
 /* Recovered USA pit scene: places the scene, reads the pads and draws every
  * animated figure of the pit crew. Game thread.
@@ -19,8 +20,6 @@
 #define MATRIX_SIZE 64
 #define FRAME_BUFFERS 2
 #define MATRICES_PER_JOINT 3
-#define KEY_SIZE 24
-#define ACTOR_SIZE 24
 
 /* One animated figure or tool. The addresses are those of player 0. The other
  * player's matrices, poses, keys and actor follow them; the rest is shared. */
@@ -30,6 +29,16 @@ typedef struct {
     u8 joint_count, key_count;
     u8 saved_poses;
 } Figure;
+
+/* The matrices of both players' two frames come first, then the poses. */
+#define POSE(matrices, joints) ((matrices) + 2u * FRAME_BUFFERS * MATRICES_PER_JOINT * (joints) * MATRIX_SIZE)
+#define SAVED(pose, joints) ((pose) + 2u * (joints) * MATRIX_SIZE)
+#define FIGURE_AT(matrices, pose, saved, data, joints, keys, saved_poses, sides, side) \
+    {matrices, pose, saved, FIGURE_JOINTS(data, joints), FIGURE_KEYS(data, joints, keys, side), data, \
+     FIGURE_TURNS(data, joints), FIGURE_ACTORS(data, joints, keys, sides, side), joints, keys, saved_poses}
+#define FIGURE(matrices, data, joints, keys, saved_poses, sides, side) \
+    FIGURE_AT(matrices, POSE(matrices, joints), SAVED(POSE(matrices, joints), joints), data, joints, keys, \
+              saved_poses, sides, side)
 
 /* Moves a figure to its next frame and draws it; see pit_crew.c. */
 void draw_pit_figure(u32 matrices, u32 pose, u32 saved, u32 joints, u32 keys, u32 meshes, u32 turns,
@@ -41,56 +50,64 @@ static void draw_figure(const Figure *figure, s32 frame, u32 player) {
     draw_pit_figure(figure->matrices + player * FRAME_BUFFERS * frame_size + (u32)frame * frame_size,
                   figure->pose + player * pose_size,
                   figure->saved + player * figure->saved_poses * pose_size,
-                  figure->joints, figure->keys + player * figure->key_count * KEY_SIZE,
-                  figure->meshes, figure->turns, figure->actor + player * ACTOR_SIZE, (s32)player);
+                  figure->joints, figure->keys + player * figure->key_count * sizeof(Key),
+                  figure->meshes, figure->turns, figure->actor + player * sizeof(Actor), (s32)player);
 }
 
-/* Refuelling. pit_stop.c advances these two as animations b and a. */
-static const Figure fuel_hose = {
-    0x80226638u, 0x80228a38u, 0x80229038u, 0x801fbd54u, 0x801fd794u, 0x801fbd24u, 0x801fbe14u, 0x801fde24u, 12, 35, 2};
-static const Figure fuel_man = {
-    0x802101b0u, 0x80212eb0u, 0x80213630u, 0x801f9114u, 0x801fb5a4u, 0x801f90d8u, 0x801f9204u, 0x801fbcf4u, 15, 39, 2};
+/* Refuelling. pit_stop.c moves both on when the player fills up. */
+static const Figure fuel_hose = FIGURE(0x80226638u, FUEL_HOSE, FUEL_HOSE_JOINTS, FUEL_HOSE_KEYS, 2, 1, 0);
+static const Figure fuel_man = FIGURE(0x802101b0u, FUEL_MAN, FUEL_MAN_JOINTS, FUEL_MAN_KEYS, 2, 1, 0);
 
-/* A wheel's crew: one member and three objects, for each side of the car. */
+/* A wheel's crew: one member, the two loose wheels and one more object, for
+ * each side of the car. The same models play another script on each side. */
 #define CREW 4
+#define FRONT_OBJECT 0x80208050u
+#define REAR_CREW 0x801fde54u
+#define REAR_OBJECT 0x80202a18u
+#define FRONT_NEAR_WHEEL_1 0x80216130u          /* its matrices */
 static const Figure front_crew[2][CREW] = {
-    {
-        {0x80222a38u, 0x80225738u, 0x80225eb8u, 0x80203a08u, 0x80206948u, 0x802039ccu, 0x80203af8u, 0x80207158u, 15, 42, 1},
-        {0x80216130u, 0x80216430u, 0x802164b8u, 0x8020718cu, 0x8020760cu, 0x80207188u, 0x8020719cu, 0x8020799cu, 1, 18, 1},
-        {0x80215130u, 0x80215430u, 0x802154b0u, 0x802079d0u, 0x80207d50u, 0x802079ccu, 0x802079e0u, 0x80208020u, 1, 14, 1},
-        {0x80217238u, 0x80217538u, 0x802175b8u, 0x80208054u, 0x802087d4u, 0x80208050u, 0x80208064u, 0x80208da4u, 1, 30, 1},
-    }, {
-        {0x8021ee38u, 0x80221b38u, 0x802222b8u, 0x80203a08u, 0x80206168u, 0x802039ccu, 0x80203af8u, 0x80207128u, 15, 42, 1},
-        {0x80215d30u, 0x80216030u, 0x802160b0u, 0x8020718cu, 0x802072acu, 0x80207188u, 0x8020719cu, 0x8020796cu, 1, 18, 1},
-        {0x80214d30u, 0x80215030u, 0x802150b0u, 0x802079d0u, 0x80207ab0u, 0x802079ccu, 0x802079e0u, 0x80207ff0u, 1, 14, 1},
-        {0x80216e38u, 0x80217138u, 0x802171b8u, 0x80208054u, 0x80208234u, 0x80208050u, 0x80208064u, 0x80208d74u, 1, 30, 1},
+    [NEAR_SIDE] = {
+        FIGURE(0x80222a38u, FRONT_CREW, FRONT_CREW_JOINTS, FRONT_CREW_KEYS, 1, 2, NEAR_SIDE),
+        /* The saved pose of this one lies eight bytes further on. */
+        FIGURE_AT(FRONT_NEAR_WHEEL_1, POSE(FRONT_NEAR_WHEEL_1, 1), SAVED(POSE(FRONT_NEAR_WHEEL_1, 1), 1) + 8,
+                  FRONT_WHEEL_1, 1, FRONT_WHEEL_1_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE(0x80215130u, FRONT_WHEEL_2, 1, FRONT_WHEEL_2_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE(0x80217238u, FRONT_OBJECT, 1, 30, 1, 2, NEAR_SIDE),
+    },
+    [FAR_SIDE] = {
+        FIGURE(0x8021ee38u, FRONT_CREW, FRONT_CREW_JOINTS, FRONT_CREW_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(0x80215d30u, FRONT_WHEEL_1, 1, FRONT_WHEEL_1_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(0x80214d30u, FRONT_WHEEL_2, 1, FRONT_WHEEL_2_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(0x80216e38u, FRONT_OBJECT, 1, 30, 1, 2, FAR_SIDE),
     }};
 static const Figure rear_crew[2][CREW] = {
-    {
-        {0x8021b238u, 0x8021df38u, 0x8021e6b8u, 0x801fde90u, 0x80201010u, 0x801fde54u, 0x801fdf80u, 0x80201880u, 15, 44, 1},
-        {0x80215930u, 0x80215c30u, 0x80215cb0u, 0x802018b4u, 0x80201db4u, 0x802018b0u, 0x802018c4u, 0x802021a4u, 1, 20, 1},
-        {0x80214930u, 0x80214c30u, 0x80214cb0u, 0x802021d8u, 0x80202658u, 0x802021d4u, 0x802021e8u, 0x802029e8u, 1, 18, 1},
-        {0x80216a38u, 0x80216d38u, 0x80216db8u, 0x80202a1cu, 0x802032dcu, 0x80202a18u, 0x80202a2cu, 0x8020399cu, 1, 35, 1},
-    }, {
-        {0x80217638u, 0x8021a338u, 0x8021aab8u, 0x801fde90u, 0x802007d0u, 0x801fde54u, 0x801fdf80u, 0x80201850u, 15, 44, 1},
-        {0x80215530u, 0x80215830u, 0x802158b0u, 0x802018b4u, 0x802019f4u, 0x802018b0u, 0x802018c4u, 0x80202174u, 1, 20, 1},
-        {0x80214530u, 0x80214830u, 0x802148b0u, 0x802021d8u, 0x802022f8u, 0x802021d4u, 0x802021e8u, 0x802029b8u, 1, 18, 1},
-        {0x80216638u, 0x80216938u, 0x802169b8u, 0x80202a1cu, 0x80202c4cu, 0x80202a18u, 0x80202a2cu, 0x8020396cu, 1, 35, 1},
+    [NEAR_SIDE] = {
+        FIGURE(0x8021b238u, REAR_CREW, 15, 44, 1, 2, NEAR_SIDE),
+        FIGURE(0x80215930u, REAR_WHEEL_1, 1, REAR_WHEEL_1_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE(0x80214930u, REAR_WHEEL_2, 1, REAR_WHEEL_2_KEYS, 1, 2, NEAR_SIDE),
+        FIGURE(0x80216a38u, REAR_OBJECT, 1, 35, 1, 2, NEAR_SIDE),
+    },
+    [FAR_SIDE] = {
+        FIGURE(0x80217638u, REAR_CREW, 15, 44, 1, 2, FAR_SIDE),
+        FIGURE(0x80215530u, REAR_WHEEL_1, 1, REAR_WHEEL_1_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(0x80214530u, REAR_WHEEL_2, 1, REAR_WHEEL_2_KEYS, 1, 2, FAR_SIDE),
+        FIGURE(0x80216638u, REAR_OBJECT, 1, 35, 1, 2, FAR_SIDE),
     }};
 
 /* Two crew members of the single-player scene, each with one object. */
-static const Figure third_man = {
-    0x8022dcb8u, 0x802309b8u, 0x80231138u, 0x8020c2c4u, 0x8020e574u, 0x8020c288u, 0x8020c3b4u, 0x8020ec64u, 15, 37, 1};
-static const Figure third_object = {
-    0x8020fdb0u, 0x802100b0u, 0x80210130u, 0x80208dd8u, 0x80209028u, 0x80208dd4u, 0x80208de8u, 0x80209718u, 1, 37, 1};
-static const Figure fourth_man = {
-    0x8022a0b8u, 0x8022cdb8u, 0x8022d538u, 0x80209f78u, 0x8020bc88u, 0x80209f3cu, 0x8020a068u, 0x8020c258u, 15, 31, 1};
-static const Figure fourth_object = {
-    0x802318b8u, 0x8020fcb0u, 0x8020fd30u, 0x8020974cu, 0x8020993cu, 0x80209748u, 0x8020975cu, 0x80209f0cu, 1, 31, 1};
+#define FOURTH_OBJECT_POSE 0x8020fcb0u          /* not after its matrices */
+static const Figure third_man = FIGURE(0x8022dcb8u, 0x8020c288u, 15, 37, 1, 1, 0);
+static const Figure third_object = FIGURE(0x8020fdb0u, 0x80208dd4u, 1, 37, 1, 1, 0);
+static const Figure fourth_man = FIGURE(0x8022a0b8u, 0x80209f3cu, 15, 31, 1, 1, 0);
+static const Figure fourth_object =
+    FIGURE_AT(0x802318b8u, FOURTH_OBJECT_POSE, SAVED(FOURTH_OBJECT_POSE, 1), 0x80209748u, 1, 31, 1, 1, 0);
 
-/* Its script is the one whose height pit_crew.c keeps for each player. */
+/* pit_crew.c keeps the height of this one for each player. It has one turn more
+ * than the others, so its keys start later. */
+#define LIFT 0x8020ec94u
 static const Figure lift = {
-    0x80229cb8u, 0x80229fb8u, 0x8022a038u, 0x8020ec98u, 0x8020ef18u, 0x8020ec94u, 0x8020eca8u, 0x8020f668u, 1, 39, 1};
+    PIT_LIFT_MATRICES, POSE(PIT_LIFT_MATRICES, 1), SAVED(POSE(PIT_LIFT_MATRICES, 1), 1), FIGURE_JOINTS(LIFT, 1),
+    LIFT_SCRIPT, LIFT, FIGURE_TURNS(LIFT, 1), LIFT_SCRIPT + 2 * LIFT_KEYS * sizeof(Key), 1, LIFT_KEYS, 1};
 
 typedef struct {
     f32 x, y, z;
@@ -112,12 +129,15 @@ static void draw_figure_at(const Place *place, const Figure *figure, s32 frame, 
     pop_matrix();
 }
 
+/* A mesh that stands still beside the car. */
+#define STANDING_MESH 0x801f2d10u
+
 __attribute__((noinline, section(".recomp_patch")))
 void draw_pit_refuelling(s32 frame, s32 player) {
     draw_figure_at(fuel_hose_place, &fuel_hose, frame, (u8)player);
     draw_figure_at(fuel_man_place, &fuel_man, frame, (u8)player);
     push_translation(-318.0f, 41.0f, 8.0f);
-    draw_mesh(0x801f2d10u);
+    draw_mesh(STANDING_MESH);
     pop_matrix();
 }
 
@@ -133,12 +153,12 @@ static void draw_crew(const Figure *crew, s32 frame, u32 player) {
 
 __attribute__((noinline, section(".recomp_patch")))
 void draw_pit_front_crew(s32 frame, s32 far_side, s32 player) {
-    draw_crew(front_crew[far_side != 0], frame, (u8)player);
+    draw_crew(front_crew[far_side != 0 ? FAR_SIDE : NEAR_SIDE], frame, (u8)player);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
 void draw_pit_rear_crew(s32 frame, s32 far_side, s32 player) {
-    draw_crew(rear_crew[far_side != 0], frame, (u8)player);
+    draw_crew(rear_crew[far_side != 0 ? FAR_SIDE : NEAR_SIDE], frame, (u8)player);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
@@ -167,7 +187,6 @@ void draw_pit_car_lift(s32 frame, s32 player) {
 }
 
 #define previous_buttons(player) U16_AT(0x80229c9cu + (player) * 2)
-#define pit_restart(player) U8_AT(0x8020fbccu + (player))   /* pit_crew.c starts all scripts over */
 
 void handle_pit_stop(s32 stick_x, s32 stick_y, s32 buttons, s32 last_buttons, s32 player);
 void draw_pit_station_2(s32 frame, s32 player);      /* wheel stations; see pit_wheels.c */
@@ -193,7 +212,7 @@ void draw_pit_stop_frame(s32 frame, s32 player_argument) {
     draw_pit_station_4(frame, (s32)player);
     draw_pit_station_2(frame, (s32)player);
     draw_pit_station_1(frame, (s32)player);
-    pit_restart(player) = 0;
+    pit_restart[player] = 0;
 }
 
 /* The RSP's matrix: 16.16 numbers, all upper halves first. */

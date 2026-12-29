@@ -64,8 +64,8 @@ static void move_item(s32 direction) {
 
 static void update_typing(void) {
     menu_velocity_x = cursor_velocity(scaled_stick(menu_pads[menu_state.port].x), 48);
-    if (menu_velocity_x == 0 && (menu_pads[menu_state.port].buttons & 0x300))
-        menu_velocity_x = (menu_pads[menu_state.port].buttons & 0x200) ? -48 : 48;
+    if (menu_velocity_x == 0 && (menu_pads[menu_state.port].buttons & (PAD_LEFT | PAD_RIGHT)))
+        menu_velocity_x = (menu_pads[menu_state.port].buttons & PAD_LEFT) ? -48 : 48;
     menu_state.cursor_x += menu_velocity_x >> 3;
     if (menu_state.cursor_x > menu_state.right - 22)
         menu_state.cursor_x = menu_state.right - 22;
@@ -73,16 +73,16 @@ static void update_typing(void) {
         menu_state.cursor_x = menu_state.left + 22;
 
     menu_velocity_y = cursor_velocity(scaled_stick(menu_pads[menu_state.port].y), 32);
-    if (menu_velocity_y == 0 && (menu_pads[menu_state.port].buttons & 0xc00))
-        menu_velocity_y = (menu_pads[menu_state.port].buttons & 0x400) ? -32 : 32;
+    if (menu_velocity_y == 0 && (menu_pads[menu_state.port].buttons & (PAD_UP | PAD_DOWN)))
+        menu_velocity_y = (menu_pads[menu_state.port].buttons & PAD_DOWN) ? -32 : 32;
     menu_state.cursor_y -= menu_velocity_y >> 3;
     if (menu_state.cursor_y < menu_state.top + 76)
         menu_state.cursor_y = menu_state.top + 76;
     if (menu_state.cursor_y > menu_state.bottom - 52) {
         menu_state.typing = 0;
         menu_repeat(menu_state.port) = 1;
-        if (scaled_stick(menu_pads[menu_state.port].x) >= 51) consume(0x100);
-        if (scaled_stick(menu_pads[menu_state.port].x) < -50) consume(0x200);
+        if (scaled_stick(menu_pads[menu_state.port].x) >= 51) consume(PAD_RIGHT);
+        if (scaled_stick(menu_pads[menu_state.port].x) < -50) consume(PAD_LEFT);
         if (menu_state.cursor_x < 110) menu_state.next_item = 2;
         else if (menu_state.cursor_x >= 211) menu_state.next_item = 0;
         else menu_state.next_item = 1;
@@ -98,8 +98,8 @@ static void update_typing(void) {
         menu_state.next_item = 2;
         menu_repeat(menu_state.port) = 1;
     }
-    if (pressed_buttons(menu_state.port) & 0x8000) {
-        consume(0x8000);
+    if (pressed_buttons(menu_state.port) & BUTTON_A) {
+        consume(BUTTON_A);
         sound(0x38, 0.5f, 0x3e80);
         menu_names[selecting_player * 13 + menu_state.name_length] = (u8)menu_state.character;
         ++menu_state.name_length;
@@ -122,10 +122,10 @@ void handle_menu_input(void) {
      * observable guest write, not a local button snapshot. */
     scratch = pressed_buttons(menu_state.port);
     if (menu_state.transition >= 201 && menu_state.screen == menu_state.next_screen) {
-        if ((scratch & 0x4000) && menu_state.screen == menu_state.next_screen &&
+        if ((scratch & BUTTON_B) && menu_state.screen == menu_state.next_screen &&
             (native_options_screen(menu_state.screen) || menu_back_enabled[menu_state.screen] != 0)) {
             /* Back consumes before deciding whether there is history. */
-            consume(0x4000);
+            consume(BUTTON_B);
             if (menu_state.history_depth != 0) {
                 menu_state.history_depth = (s16)(menu_state.history_depth - 1);
                 menu_state.next_screen = menu_state.history[menu_state.history_depth];
@@ -137,20 +137,20 @@ void handle_menu_input(void) {
                 return;
             }
         }
-        if (scratch & 0x9000) {
-            scratch &= 0x9000;
+        if (scratch & BUTTONS_CONFIRM) {
+            scratch &= BUTTONS_CONFIRM;
             consume((u16)scratch);
             sound(0x38, 0.5f, 0x3e80);
             if (menu_state.screen == menu_state.next_screen)
                 menu_state.items[menu_state.item].activate();
-        } else if (scratch & 0x800) {
-            consume(0x800); move_item(0);
-        } else if (scratch & 0x400) {
-            consume(0x400); move_item(1);
-        } else if (scratch & 0x200) {
-            consume(0x200); move_item(2);
-        } else if (scratch & 0x100) {
-            consume(0x100); move_item(3);
+        } else if (scratch & PAD_UP) {
+            consume(PAD_UP); move_item(0);
+        } else if (scratch & PAD_DOWN) {
+            consume(PAD_DOWN); move_item(1);
+        } else if (scratch & PAD_LEFT) {
+            consume(PAD_LEFT); move_item(2);
+        } else if (scratch & PAD_RIGHT) {
+            consume(PAD_RIGHT); move_item(3);
         }
     } else if (menu_state.screen != menu_state.next_screen && menu_state.transition == 0) {
         if (menu_state.next_screen >= 0) {

@@ -57,7 +57,6 @@
 /* Car models shown by the car and victory screens. */
 #define FULL_TURN (360 * 64)
 
-#define PAD_START 0x1000
 #define circuit_angle F32_AT(0x800985d4u)
 
 /* Display lists. */
@@ -163,7 +162,7 @@ static void start_demo(void) {
     race_round = 0;
     race_mode = MODE_DEMO;
     if (++demo_scene >= 20) demo_scene = 0;
-    game_state = 7;
+    game_state = STATE_RACE;
     demo_timer = 1500;
     demo_shot_ticks = 270;
 }
@@ -173,9 +172,9 @@ static void start_demo(void) {
 static void read_title_input(void) {
     if (fade_level != 255 || !(connected_ports & 1)) return;
     for (counter = 0; counter < 4; ++counter) {
-        if (!(connected_ports & (1 << counter)) || !(pressed_buttons(counter) & PAD_START)) continue;
-        consumed_buttons(counter) |= PAD_START;
-        pressed_buttons(counter) &= (u16)~PAD_START;
+        if (!(connected_ports & (1 << counter)) || !(pressed_buttons(counter) & BUTTON_START)) continue;
+        consumed_buttons(counter) |= BUTTON_START;
+        pressed_buttons(counter) &= (u16)~BUTTON_START;
         if (menu_port < 0) {
             menu_state.port = counter;
             menu_port = menu_state.port;

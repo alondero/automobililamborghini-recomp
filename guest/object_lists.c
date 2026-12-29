@@ -133,7 +133,7 @@ s32 spawn_car(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_mo
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading) {
     last_object = (s16)spawn_object(model, (s16)flags, 0, (s16)category, texture, (s16)parent,
                                   x, y, z, rotation_x, rotation_y, rotation_z);
-    spawn_object(reflection_model, 0x26, 0, (s16)category, REFLECTION_TEXTURE, last_object,
+    spawn_object(reflection_model, OBJECT_MOVING | OBJECT_AT_PARENT | OBJECT_REFLECTION, 0, (s16)category, REFLECTION_TEXTURE, last_object,
                   x, y, z, rotation_x, rotation_y, rotation_z);
     spawn_object(0, OBJECT_MATRICES | OBJECT_MOVING, 0, (s16)category, SHADOW_TEXTURE, last_object,
                   0.0f, 0.0f, 0.0f, rotation_x, rotation_y, rotation_z);
@@ -142,7 +142,7 @@ s32 spawn_car(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_mo
     vehicles[last_object].facing_x = sine_of(heading);
     vehicles[last_object].facing_z = cosine_of(heading);
     Vehicle *car = &vehicles[last_object];
-    car->turns = 0x10;
+    car->turns = PAIR_FACING;
     for (s32 wheel = 0; wheel < WHEELS; ++wheel) {
         car->suspension_travel[wheel] = 0;
         car->suspension_rate[wheel] = 0.0f;

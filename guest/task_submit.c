@@ -1,4 +1,5 @@
 #include "message_queues.h"
+#include "pit_state.h"
 #include "task_slot.h"
 
 /* Recovered USA graphics task submit, submit_graphics_task, runtime 0x80005418..
@@ -17,7 +18,6 @@
 #define YIELD_BUFFER 0x8011a7d0u
 #define SCENE_MATRICES 0x800a6738u
 #define SCENE_LIGHTS 0x800a2fc0u
-#define AFTER_VARIABLES 0x80229cb8u             /* where the loaded pit models start */
 #define WAIT 1
 
 void write_back_data_cache(u32 address, s32 size);      /* write back the data cache */
@@ -30,7 +30,7 @@ void submit_graphics_task(void) {
      * buffers, and the last size is negative, which does nothing. */
     write_back_data_cache(SCENE_MATRICES + ((u32)(s32)task_index << 25), 0x8000);
     write_back_data_cache(SCENE_LIGHTS + (u32)((s32)task_index * 0x14000), 0x500);
-    write_back_data_cache(AFTER_VARIABLES, -0x80);
+    write_back_data_cache(PIT_LIFT_MATRICES, -0x80);
 
     TaskSlot *const slot = this_slot;
     TaskMessage *const message = &slot->message;

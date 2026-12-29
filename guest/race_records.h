@@ -1,6 +1,7 @@
 #ifndef LAMBO_GUEST_RACE_RECORDS_H
 #define LAMBO_GUEST_RACE_RECORDS_H
 
+#include "game_constants.h"
 #include "types.h"
 
 /* The race records every subsystem shares. A field named unknown_XX has a
@@ -11,13 +12,13 @@
 
 /* Vehicle (scene object) record, stride 0x10C. */
 typedef struct {
-    u16 flags;
+    u16 flags;              /* OBJECT_... */
     u16 first_part;         /* first of four linked wheel parts */
     s16 next_object, previous_object;   /* object list; free records use previous */
     u32 model;              /* display list, detail model or track segments */
     s16 matrix_block;       /* index, for reflection objects */
     s16 channel;            /* 1..4 human, 5 and above computer cars */
-    s16 turns;              /* which of the turns below apply: 8, 0x10, 0x20 */
+    s16 turns;              /* PAIR_...: which of the turns below apply */
     u16 category;           /* engine table row, docs/CAR_DIFFERENCES.md; the track
                              * segment of a trigger or scenery object */
     f32 position_x, position_y, position_z;
@@ -100,13 +101,9 @@ _Static_assert(__builtin_offsetof(Vehicle, tire_grip) == 0xd0, "tire grip");
 _Static_assert(__builtin_offsetof(Vehicle, suspension_travel) == 0xe8, "suspension");
 
 /* Racer record, stride 0x84, indexed by channel (1-based). */
-#define RACER_RUNNING 0
-#define RACER_FINISHED 1
-#define RACER_TIMED_OUT 2
-#define RACER_ENTERING_PIT 3
 typedef struct {
     s16 active;
-    s16 status;
+    s16 status;             /* RACER_... */
     s16 rank;               /* live rank */
     s16 place;              /* rank frozen when the racer finished */
     s16 lap;
@@ -175,7 +172,7 @@ typedef struct {
     s16 next_part;
     s16 list_next, list_previous;   /* part list; free records use previous */
     u32 mesh;
-    s16 flags;              /* 0x40 hides the part */
+    s16 flags;              /* PART_... */
     s16 unknown_0e, unknown_10, unknown_12;    /* copied, never read */
     s16 tilt_angle;         /* degrees about the x axis */
     s16 steer_angle;

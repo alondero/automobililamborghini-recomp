@@ -6,8 +6,6 @@
 /* The scene's object, part and matrix-block pools. Each free list is linked
  * through "previous". Shared by guest/object_spawn.c and guest/object_lists.c.
  * Evidence and contracts: docs/race-helpers-source.md. */
-#define OBJECT_MOVING 0x02      /* selects the second object list */
-#define OBJECT_MATRICES 0x40    /* owns a block of 32 matrix rows */
 #define NONE (-1)
 
 /* The port's expanded race storage (docs/race-fields.md). The original pools

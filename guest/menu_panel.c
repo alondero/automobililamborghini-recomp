@@ -13,7 +13,6 @@
 #define menu_titles ((const s32 *)0x801ea0d0u)      /* by screen */
 #define PANEL_STEP 8                        /* pixels per frame */
 #define SETTLED_OPACITY 200                 /* of 255; buttons react from here */
-#define PAD_PRESS 0x9000                    /* A or START */
 
 void draw_plate_text(s32 text, s32 x, s32 y, s32 centered);               /* plate font */
 
@@ -187,7 +186,7 @@ static void end_dimmed(void) {
 }
 
 static s32 is_pressed(s32 index) {
-    return index == menu_state.next_item && (menu_pads[menu_state.port].buttons & PAD_PRESS)
+    return index == menu_state.next_item && (menu_pads[menu_state.port].buttons & BUTTONS_CONFIRM)
         && menu_state.transition >= SETTLED_OPACITY;
 }
 

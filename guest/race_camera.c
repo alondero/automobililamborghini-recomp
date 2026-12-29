@@ -35,8 +35,8 @@ _Static_assert(sizeof(DemoShot) == 0x14, "DemoShot stride");
 
 #define pit_box scratch_vehicle
 #define ground_sector triangle_address          /* set by find_ground_height */
+#define BUTTONS_LOOK_BACK (BUTTON_C_UP | BUTTON_C_LEFT)
 #define held_buttons(channel) controller_pads[(channel) - 1].buttons
-#define BUTTONS_LOOK_BACK 0x000a
 
 /* View matrix of the graphics task being built. */
 #define view_matrix (task_matrices + (u32)(task_view * 64 + 0xc0))
@@ -146,7 +146,7 @@ static void circle_car(const Vehicle *vehicle) {
         camera_ceiling[c] = (s16)(s32)((f32)view_height[camera_view[c]] + vehicle->position_y);
         camera_x[c] = camera_target_x[c] - lambo_race_camera_distance(INTRO_DISTANCE);
         camera_z[c] = camera_target_z[c];
-        race_phase = 2;
+        race_phase = PHASE_COUNTDOWN;
         play_sound(22, 0.5f, FULL_PITCH, CENTER_PAN, 0);
     }
     if (camera_y[c] < vehicle->position_y + 200.0f) camera_y[c] = vehicle->position_y + 200.0f;
@@ -288,7 +288,7 @@ static void settle_distance(const Racer *racer) {
     wanted_distance = default_distance(camera_view[now_channel], wanted_distance);
     shown_distance = (s16)camera_distance[now_channel];
     eye_height = view_height[camera_view[now_channel]];
-    if (shown_distance != wanted_distance && pause_menu == 0 && race_phase != 0 &&
+    if (shown_distance != wanted_distance && pause_menu == 0 && race_phase != PHASE_INTRO &&
         racer->status != RACER_FINISHED) {
         if (wanted_distance < shown_distance) {
             shown_distance -= 80;
@@ -330,7 +330,7 @@ static s32 is_looking_back(void) {
 /* The player's own camera movement. Looking back is a fixed view, and pause
  * menu 2 moves the camera itself and reads its position back. */
 static f32 orbit(s32 part) {
-    if (race_mode == MODE_DEMO || pause_menu == 2 || is_looking_back()) return 0.0f;
+    if (race_mode == MODE_DEMO || pause_menu == PAUSE_VIEW || is_looking_back()) return 0.0f;
     return lambo_race_camera_orbit(now_channel, part);
 }
 
@@ -465,8 +465,8 @@ static void run_chase_camera(const Vehicle *vehicle, Racer *racer) {
 
     follow_course(vehicle);
     rise = place_chase_camera(vehicle, racer);
-    if (push_from_wall(racer, CHASE_SIDE_CLEARANCE) && pause_menu == 2) adopt_position(vehicle);
-    if (push_from_wall(racer, -CHASE_SIDE_CLEARANCE) && pause_menu == 2) adopt_position(vehicle);
+    if (push_from_wall(racer, CHASE_SIDE_CLEARANCE) && pause_menu == PAUSE_VIEW) adopt_position(vehicle);
+    if (push_from_wall(racer, -CHASE_SIDE_CLEARANCE) && pause_menu == PAUSE_VIEW) adopt_position(vehicle);
     raise_camera(vehicle, rise);
 
     local_x = look_x;
@@ -555,7 +555,7 @@ void update_race_camera(void) {
     const Vehicle *vehicle = &vehicles[viewport_vehicle];
     Racer *racer = &racers[now_channel];
 
-    if (race_phase == 0) {
+    if (race_phase == PHASE_INTRO) {
         run_intro_camera(vehicle, racer);
     } else if (racer->pit_view != 0) {
         run_pit_camera(vehicle, racer);

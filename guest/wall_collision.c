@@ -159,7 +159,7 @@ static void turn_to_track(Vehicle *vehicle, const Racer *racer, u32 radians) {
     angle = (f32)((f64)stuck_turn_degrees[race_difficulty] * F64_AT(radians) *
                   (f64)((f32)scratch_word / 1024.0f));
     scratch = (s16)(vehicle->channel - 1);
-    if (scratch < 4 && control_scheme(scratch) == 2) angle = (f32)((f64)angle * 0.5);
+    if (scratch < 4 && control_scheme(scratch) == SCHEME_WHEEL) angle = (f32)((f64)angle * 0.5);
     sine = sine_of(angle);
     cosine = cosine_of(angle);
     if (0.0f <= arm_x * tangent_z - arm_z * tangent_x) {

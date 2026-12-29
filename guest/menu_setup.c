@@ -119,7 +119,7 @@ static void show_car(f32 x, f32 y, f32 z, s32 rotation_y) {
     const s16 players = player_count;
     player_count = 1;
     const CarModel *const model = &car_models[scratch_vehicle];
-    spawn_car((u32)model->body, 1, model->category, model->texture, (u32)model->reflection, NONE,
+    spawn_car((u32)model->body, OBJECT_FIXED, model->category, model->texture, (u32)model->reflection, NONE,
                   x, y, z, 15, rotation_y, 0, 0.0f);
     vehicles[last_object].turns = 0;
     player_count = players;

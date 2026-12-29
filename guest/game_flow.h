@@ -11,8 +11,6 @@
  * address as its name. Layouts, widths and evidence: docs/game-flow-source.md. */
 
 /* The pause owner's port is kept in menu_port. Stick samples are s8 pairs at +2 and +3 of 6-byte pad records. */
-#define BUTTON_START 0x1000
-#define BUTTONS_CONFIRM 0x9000
 
 /* ROM constants. */
 #define NEAREST_RESET F32_AT(0x8008d690u)

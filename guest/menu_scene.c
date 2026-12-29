@@ -26,7 +26,7 @@ void set_up_menu_scene(void) {
     load(&menu_strings);
     load(&menu_models);
     menu_port = -1;
-    race_phase = -1;
+    race_phase = PHASE_MENUS;
     task_view = 0;
     reset_scene_pools();
     fade_level = 0;

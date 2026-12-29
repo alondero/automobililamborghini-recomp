@@ -181,7 +181,7 @@ static void reset_controllers(void) {
 }
 
 static void start_phase(void) {
-    race_phase = 2;
+    race_phase = PHASE_COUNTDOWN;
     if (race_mode != MODE_DEMO) {
         phase_timer = 0;
         D_800CE7C4 = 0;
@@ -261,7 +261,7 @@ static void set_environment(void) {
 
 /* The track itself is object channel 0. */
 static void add_track(void) {
-    const s16 object = (s16)spawn_object(0, 0x601, 0, 0, (u32)track_header->segment_list, -1,
+    const s16 object = (s16)spawn_object(0, OBJECT_FIXED | OBJECT_TRACK | OBJECT_ALWAYS_DRAWN, 0, 0, (u32)track_header->segment_list, -1,
                                           0.0f, 1000.0f, 0.0f, 0, 0, 0);
 
     track_object = object;
@@ -321,7 +321,7 @@ static void add_car(s16 model) {
     const CarModel *descriptor = &car_models[model];
 
     vehicle_of_channel[now_channel] = (s16)spawn_car(
-        (u32)descriptor->body, 9, descriptor->category, descriptor->texture, (u32)descriptor->reflection, -1,
+        (u32)descriptor->body, OBJECT_FIXED | CAR_IN_RACE, descriptor->category, descriptor->texture, (u32)descriptor->reflection, -1,
         near_x, near_y, near_z, 0, 0, 0, angle);
 }
 
@@ -426,7 +426,7 @@ static void fill_grid(void) {
 }
 
 static void add_trigger(const TriggerRecord *trigger) {
-    last_object = (s16)spawn_object(0, 0xc01, 13, trigger->segment, 0, -1,
+    last_object = (s16)spawn_object(0, OBJECT_FIXED | OBJECT_ALWAYS_DRAWN | OBJECT_BANNER, 13, trigger->segment, 0, -1,
                                      trigger->x, trigger->y, trigger->z, 0, trigger->heading, 0);
     vehicles[last_object].speed = trigger->event;
 }
@@ -443,7 +443,7 @@ static void add_triggers(void) {
 }
 
 static void add_scenery_object(u32 model, s32 variant, u32 texture, u32 place) {
-    spawn_object(model, 0x412, 14, variant, texture, -1, SCENERY_PLACE(place, 0), SCENERY_PLACE(place, 1),
+    spawn_object(model, OBJECT_MOVING | OBJECT_TEXTURE_WINDOW | OBJECT_ALWAYS_DRAWN, 14, variant, texture, -1, SCENERY_PLACE(place, 0), SCENERY_PLACE(place, 1),
                   SCENERY_PLACE(place, 2), 0, 0, 0);
 }
 

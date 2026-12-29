@@ -32,7 +32,6 @@ _Static_assert(VEHICLE_TABLE + VEHICLE_SLOTS * sizeof(Vehicle) <= PART_TABLE, "v
 _Static_assert(PART_TABLE + PART_SLOTS * sizeof(Part) <= MATRIX_BLOCK_TABLE, "parts end before the matrix blocks");
 _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks end inside the storage");
 #define vehicles ((Vehicle *)VEHICLE_TABLE)
-#define CAR_IN_RACE 0x08                /* in Vehicle.flags */
 #define racers ((Racer *)RACER_TABLE)
 #define parts ((Part *)PART_TABLE)
 #define vehicle_of_channel S16S(CHANNEL_VEHICLES)
@@ -45,8 +44,8 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define viewport_vehicle S16_AT(0x800ce6a8u)
 #define now_channel S16_AT(0x800ce6aau)         /* channel of the car being updated */
 #define now_vehicle S16_AT(0x80098398u)         /* and its vehicle record */
-#define game_state S16_AT(0x800ce6acu)          /* docs/game-states-source.md */
-#define race_phase S16_AT(0x800ce6b0u)
+#define game_state S16_AT(0x800ce6acu)          /* STATE_...; docs/game-states-source.md */
+#define race_phase S16_AT(0x800ce6b0u)          /* PHASE_... */
 #define phase_timer S16_AT(0x800ce6b2u)
 #define race_mode S16_AT(0x800ce6b4u)           /* MODE_... */
 #define championship_rounds S16_AT(0x800ce6b6u)
@@ -87,7 +86,8 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define game_tick S32_AT(0x800a2d00u)           /* retraces since the start */
 #define fade_step S16_AT(0x800a2d04u)
 #define fade_delay S16_AT(0x800a2d06u)
-#define fade_level S16_AT(0x800a2d08u)          /* 0 is black, 255 is clear */
+#define fade_level S16_AT(0x800a2d08u)          /* 0 is black */
+#define FADE_CLEAR 255
 #define task_index S16_AT(0x8008c184u)          /* which of the two frame buffers and task slots is being built */
 #define matrix_index S16_AT(0x800986b8u)        /* next free matrix of the frame */
 #define asset_segment U32_AT(0x800a39c8u)

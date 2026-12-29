@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "pit_state.h"
 
 /* Recovered USA pit scene helpers. Game thread.
  *   draw_pit_station_2, draw_pit_station_1  runtime 0x8006CAC0, 0x8006CCA4
@@ -7,8 +8,8 @@
  *   start_pit_display  runtime 0x80070248  start a channel's pit display
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-#define NEAR_SIDE 0.01f     /* degrees */
-#define FAR_SIDE 180.0f
+#define NEAR_SIDE_TURN 0.01f    /* degrees */
+#define FAR_SIDE_TURN 180.0f
 
 void draw_pit_front_crew(s32 value, s32 far_side, s32 port);
 void draw_pit_rear_crew(s32 value, s32 far_side, s32 port);
@@ -30,28 +31,28 @@ static void pop_station(void) {
 
 __attribute__((section(".recomp_patch")))
 void draw_pit_station_2(s32 value, s32 port) {
-    push_station(port, 1, NEAR_SIDE);
+    push_station(port, 1, NEAR_SIDE_TURN);
     draw_pit_front_crew(value, 0, (u8)port);
     pop_station();
 }
 
 __attribute__((section(".recomp_patch")))
 void draw_pit_station_1(s32 value, s32 port) {
-    push_station(port, 0, FAR_SIDE);
+    push_station(port, 0, FAR_SIDE_TURN);
     draw_pit_front_crew(value, 1, (u8)port);
     pop_station();
 }
 
 __attribute__((section(".recomp_patch")))
 void draw_pit_station_3(s32 value, s32 port) {
-    push_station(port, 2, NEAR_SIDE);
+    push_station(port, 2, NEAR_SIDE_TURN);
     draw_pit_rear_crew(value, 0, (u8)port);
     pop_station();
 }
 
 __attribute__((section(".recomp_patch")))
 void draw_pit_station_4(s32 value, s32 port) {
-    push_station(port, 3, FAR_SIDE);
+    push_station(port, 3, FAR_SIDE_TURN);
     draw_pit_rear_crew(value, 1, (u8)port);
     pop_station();
 }
@@ -59,7 +60,7 @@ void draw_pit_station_4(s32 value, s32 port) {
 #define DISPLAY_RATE F64_AT(0x8008eb50u)
 #define FUEL_SCALE F64_AT(0x8008eb58u)
 #define frame_rate pit_table_word
-#define per_channel(type, address, index) (*(type *)((address) + (u32)(index) * sizeof(type)))
+#define EMPTY_BAR 46
 
 static f32 unsigned_to_float(u32 value) {
     f32 result = (f32)(s32)value;
@@ -70,21 +71,21 @@ static f32 unsigned_to_float(u32 value) {
 __attribute__((section(".recomp_patch")))
 void start_pit_display(s32 channel_argument) {
     const u32 channel = (u8)channel_argument;
-    S32_AT(0x80229c84u) = 0;
-    F32_AT(0x80229c8cu) = 0.5f;
-    F32_AT(0x80229c94u) = (f32)(DISPLAY_RATE / (f64)unsigned_to_float(frame_rate));
-    per_channel(s32, 0x8020fba0u, channel) = 0;
-    per_channel(s32, 0x8020fba8u, channel) = 0;
+    pit_engine_ticks = 0;
+    pit_engine_pitch = 0.5f;
+    pit_engine_pitch_step = (f32)(DISPLAY_RATE / (f64)unsigned_to_float(frame_rate));
+    pit_turns[channel] = 0;
+    pit_previous_turns[channel] = 0;
     for (u32 i = 0; i < 4; ++i) {
-        U8_AT(0x8020fb38u + channel * 4 + i) = 0;
-        U8_AT(0x8020fb40u + channel * 4 + i) = '.';
+        pit_tires_fitted[channel][i] = 0;
+        pit_tire_bars[channel][i] = EMPTY_BAR;
     }
-    for (u32 i = 0; i < 16; ++i) U8_AT(U32_AT(0x8020fc1cu + channel * 64 + i * 4) + 9) = 0;
-    U8_AT(0x8020fbc8u + channel) = 0;
-    U8_AT(0x8020fbd8u + channel) = 0;
-    per_channel(s32, 0x8020fca4u, channel) = (s32)((f64)racers[now_channel].fuel * FUEL_SCALE);
-    per_channel(s32, 0x8020fc9cu, channel) = 0;
-    per_channel(s16, 0x80229cb0u, channel) = 0;
-    per_channel(s32, 0x8008c340u, channel) = 0;
-    per_channel(s32, 0x8008c348u, channel) = 0;
+    for (u32 i = 0; i < 16; ++i) pit_tire_loops[channel][i]->repeated = 0;
+    pit_stage_index[channel] = 0;
+    pit_signals[channel] = 0;
+    pit_fuel[channel] = (s32)((f64)racers[now_channel].fuel * FUEL_SCALE);
+    pit_pressure[channel] = 0;
+    pit_spill_ticks[channel] = 0;
+    pit_camera_key[channel] = 0;
+    pit_camera_ticks[channel] = 0;
 }

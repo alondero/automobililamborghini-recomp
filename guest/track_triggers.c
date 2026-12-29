@@ -44,7 +44,7 @@ static s32 is_player(void) {
 }
 
 static void end_race(s16 updates) {
-    race_phase = 5;
+    race_phase = PHASE_FINISHED;
     phase_timer = updates;
 }
 

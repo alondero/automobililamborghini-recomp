@@ -18,13 +18,7 @@
 #define ATTRACT_VOLUME F64_AT(0x8008d688u)          /* 0.6 */
 #define SONG_BANK 0x34cc60u
 #define SONG_BANK_END 0x34f980u
-#define ATTRACT_MODE 4
 #define ROUNDS 8
-
-enum {
-    LOGO = 1, TITLE = 3, MENU = 5, RACE = 7, RACE_RESULT = 9, SEASON_RESULT = 11, RACE_MENU = 13, ENDING = 15,
-    RUNNING = 1
-};
 
 void stop_race_effects(void);                                   /* stops the sound effects */
 void stop_used_race_sounds(void);
@@ -54,73 +48,73 @@ static void play_song_at_volume(f64 scale) {
 }
 
 static __attribute__((noinline)) void step_state(void) {
-    if (game_state != RACE + RUNNING) stop_used_race_sounds();
+    if (game_state != STATE_RACE + RUNNING) stop_used_race_sounds();
     switch (game_state) {
-    case LOGO:
+    case STATE_LOGO:
         stop_music();
         set_up_logo_screen();
-        game_state = LOGO + RUNNING;
+        game_state = STATE_LOGO + RUNNING;
         /* fallthrough */
-    case LOGO + RUNNING:
+    case STATE_LOGO + RUNNING:
         draw_logo_screen();
         break;
-    case TITLE:
+    case STATE_TITLE:
         stop_music();
         set_up_license_screen();
         race_circuit = 0;
-        game_state = TITLE + RUNNING;
+        game_state = STATE_TITLE + RUNNING;
         /* fallthrough */
-    case TITLE + RUNNING:
+    case STATE_TITLE + RUNNING:
         draw_license_screen();
         break;
-    case MENU:
+    case STATE_MENU:
         set_up_main_menu();
-        game_state = MENU + RUNNING;
+        game_state = STATE_MENU + RUNNING;
         if (song != 0) {
             song = 0;
             play_song_at_volume(VOLUME_SCALE_5);
         }
         draw_menu_screens();
         break;
-    case RACE:
+    case STATE_RACE:
         set_up_race();
-        game_state = RACE + RUNNING;
+        game_state = STATE_RACE + RUNNING;
         /* fallthrough */
-    case RACE + RUNNING:
+    case STATE_RACE + RUNNING:
         run_race_frame();
         break;
-    case RACE_RESULT:
+    case STATE_RACE_RESULTS:
         set_up_race_results();
-        game_state = RACE_RESULT + RUNNING;
+        game_state = STATE_RACE_RESULTS + RUNNING;
         song = 1;
         play_song_at_volume(VOLUME_SCALE_9);
         draw_menu_screens();
         break;
-    case SEASON_RESULT:
+    case STATE_CHAMPIONSHIP_RESULTS:
         set_up_championship_statistics();
-        game_state = SEASON_RESULT + RUNNING;
+        game_state = STATE_CHAMPIONSHIP_RESULTS + RUNNING;
         song = 1;
         play_song_at_volume(VOLUME_SCALE_11);
         draw_menu_screens();
         break;
-    case RACE_MENU:
+    case STATE_PAK:
         stop_music();
         set_up_pak_screens();
-        game_state = RACE_MENU + RUNNING;
+        game_state = STATE_PAK + RUNNING;
         draw_menu_screens();
         break;
-    case ENDING:
+    case STATE_SPLIT_RESULTS:
         set_up_split_results();
-        game_state = ENDING + RUNNING;
+        game_state = STATE_SPLIT_RESULTS + RUNNING;
         song = 1;
         play_song_at_volume(VOLUME_SCALE_15);
         draw_menu_screens();
         break;
-    case MENU + RUNNING:
-    case RACE_RESULT + RUNNING:
-    case SEASON_RESULT + RUNNING:
-    case RACE_MENU + RUNNING:
-    case ENDING + RUNNING:
+    case STATE_MENU + RUNNING:
+    case STATE_RACE_RESULTS + RUNNING:
+    case STATE_CHAMPIONSHIP_RESULTS + RUNNING:
+    case STATE_PAK + RUNNING:
+    case STATE_SPLIT_RESULTS + RUNNING:
         draw_menu_screens();
         break;
     }
@@ -129,7 +123,7 @@ static __attribute__((noinline)) void step_state(void) {
 /* The music fades with the screen, from the player's volume. The attract race
  * has a fixed volume. */
 static void fade_music(void) {
-    if (race_mode == ATTRACT_MODE)
+    if (race_mode == MODE_DEMO)
         work = (f32)((f64)(f32)track_volume[song] * ((f64)fade_level * ATTRACT_FADE_SCALE) * ATTRACT_VOLUME);
     else
         work = (f32)((f64)(f32)track_volume[song] * ((f64)fade_level * FADE_SCALE) *
@@ -187,7 +181,7 @@ static __attribute__((noinline)) void launch_race(void) {
     stop_race_effects();
     const s32 model = lambo_launch_option(LAUNCH_MODEL);
     for (s32 player = 0; player < player_count; ++player) chosen_models[player] = (s16)model;
-    game_state = RACE;
+    game_state = STATE_RACE;
 }
 
 /* The race state replaces the menu's assets while up to two of its frames may
@@ -198,7 +192,7 @@ static s32 must_wait_for_menu_frames(void) {
 #ifdef LAMBO_GUEST_VANILLA
     return 0;
 #else
-    return game_state == RACE && tasks_in_flight > 0;
+    return game_state == STATE_RACE && tasks_in_flight > 0;
 #endif
 }
 

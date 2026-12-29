@@ -180,7 +180,7 @@ static void hud_time_trial_row(void) {
 }
 
 static void hud_one_player(void) {
-    if (racers[1].status == 1) {
+    if (racers[1].status == RACER_FINISHED) {
         hud_place_sequence();
         return;
     }
@@ -190,7 +190,7 @@ static void hud_one_player(void) {
         hud_speedometer(0, 0xdc, 0x98, 1);
     }
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
-    if (race_mode != 0) {
+    if (race_mode != MODE_TIME_TRIAL) {
         lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
         draw_place_readout(racers[1].rank, 0x118, 0x13);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
@@ -201,12 +201,12 @@ static void hud_one_player(void) {
         hud_time_trial_row();
     }
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
-    if (race_mode != 1) {
+    if (race_mode != MODE_ARCADE) {
         hud_gfx(RUN_LIST, LIST_SMALL_FONT);
         draw_small_text(small_string(0x08), 0xa0, 0x14, 1);
         hud_time(&lap_clock[0]);
         draw_small_text(HUD_TEXT, 0x81, 0x1f, 0);
-        if (notice_blocked[0] != 0 && race_mode != 0) {
+        if (notice_blocked[0] != 0 && race_mode != MODE_TIME_TRIAL) {
             hud_time(&last_lap[0]);
             draw_small_text(small_string(0x0c), 0x30, 0x48, 1);
             draw_small_text(HUD_TEXT, 0x30, 0x52, 1);
@@ -220,7 +220,7 @@ static void hud_one_player(void) {
         draw_chrome_text(HUD_TEXT, 0xa0, 0x22, 1);
     }
     hud_message(0, 0xa0, 0x32, 1.0f);
-    if (racers[1].status != 1) {
+    if (racers[1].status != RACER_FINISHED) {
         if (turn_sign_ticks[1] != 0) {
             turn_sign_ticks[1] -= 1;
             draw_curve_arrow(turn_sign[1], 0xa0, 0x70, 1.0f);
@@ -245,7 +245,7 @@ static void hud_one_player(void) {
 /* One half of the stacked two-player layout. */
 static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 notice_y, f32 map_y) {
     s32 racer = player + 1;
-    if (racers[racer].status == 1) {
+    if (racers[racer].status == RACER_FINISHED) {
         draw_finish_banner(player, 0, 0.75f, 0xa0, top + 4);
         return;
     }
@@ -262,7 +262,7 @@ static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 
         lambo_hud_anchor(HUD_ANCHOR_PIN_LEFT);
         draw_chrome_lap_counter(racers[racer].lap, 0x28, top);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
-        if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != 1) {
+        if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != RACER_FINISHED) {
             turn_sign_ticks[player + 1] -= 1;
             draw_curve_arrow(turn_sign[player + 1], 0xa0, notice_y, 0.75f);
         }
@@ -285,20 +285,20 @@ static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 
 static void hud_side_half(s32 player) {
     s32 racer = player + 1;
     s32 centre = player ? 0xf0 : 0x50;
-    if (racers[racer].status == 1) {
+    if (racers[racer].status == RACER_FINISHED) {
         draw_finish_banner(player, 1, 0.7f, centre, 0x3c);
         return;
     }
     if (racers[racer].pit_view == 0) {
         hud_speedometer(player, player ? 0xe0 : 0x10, 0xa0, racer);
         draw_place_readout(racers[racer].rank, player ? 0x118 : 0x28, 0x13);
-        if (race_mode != 1) {
+        if (race_mode != MODE_ARCADE) {
             draw_chrome_lap_counter(racers[racer].lap, player ? 0xc7 : 0x78, 0x13);
         } else {
             hud_gfx(RUN_LIST, LIST_SMALL_FONT);
             draw_small_lap_counter(racers[racer].lap, player ? 0xb0 : 0x60, 0xdc);
         }
-        if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != 1) {
+        if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != RACER_FINISHED) {
             turn_sign_ticks[player + 1] -= 1;
             draw_curve_arrow(turn_sign[player + 1], centre, 0x70, 0.8f);
         }
@@ -313,7 +313,7 @@ static void hud_side_half(s32 player) {
 
 static void hud_two_player(void) {
     if (split_layout == 0) {
-        if (race_mode == 1) {
+        if (race_mode == MODE_ARCADE) {
             draw_chrome_text(small_string(0x04), 0x88, 0x70, 1);
             write_number(arcade_time, 3, 1);
             draw_chrome_text(HUD_TEXT, 0xbc, 0x70, 1);
@@ -322,9 +322,9 @@ static void hud_two_player(void) {
         hud_stacked_half(1, 0x80, 0xdc, 0xd2, 0xb6, 204.0f);
         return;
     }
-    if (racers[1].status != 1 || racers[2].status != 1) {
+    if (racers[1].status != RACER_FINISHED || racers[2].status != RACER_FINISHED) {
         hud_blue_strip();
-        if (race_mode == 1) {
+        if (race_mode == MODE_ARCADE) {
             draw_chrome_text(small_string(0x04), 0xa0, 0x13, 1);
             write_number(arcade_time, 3, 1);
             draw_chrome_text(HUD_TEXT, 0xa0, 0x22, 1);
@@ -531,7 +531,7 @@ static void hud_menu(void) {
     enabled = D_801797D0(6);
     D_801797D0(3) = enabled;
     D_801797D0(0) = enabled;
-    if (race_mode == 3) {
+    if (race_mode == MODE_CHAMPIONSHIP) {
         D_801797D0(2) = 1;
         D_801797D0(1) = D_801797D0(2);
         counter += 2;
@@ -609,13 +609,13 @@ static void hud_counter_sequence(void) {
     if (D_800CE7C4 == 0x14) play_sound(0x16, 0.5f, 0x7fff, 0x40, 0);
     if (D_800CE7C4 == 0xfa) {
         play_sound(0x1d, 0.94f, 0x5dc0, 0x40, 0);
-        race_phase = 3;
+        race_phase = PHASE_RACING;
     }
     if (D_800CE7C4 == 0xf0) {
         counter = 1;
         if (player_count > 0) {
             do {
-                value = (s16)(pressed_buttons(counter - 1) & 0xa000u);
+                value = (s16)(pressed_buttons(counter - 1) & BUTTONS_THROTTLE);
                 scratch = value;
                 if (value != 0) {
                     pressed_buttons(counter - 1) &= ~scratch;
@@ -636,9 +636,9 @@ static void hud_counter_sequence(void) {
         counter = 0;
         if (player_count > 0) {
             do {
-                value = (s16)(pressed_buttons(counter) & 0xa000u);
+                value = (s16)(pressed_buttons(counter) & BUTTONS_THROTTLE);
                 scratch = value;
-                if (value != 0 || race_mode == 4) {
+                if (value != 0 || race_mode == MODE_DEMO) {
                     pressed_buttons(counter) &= ~scratch;
                     consumed_buttons(counter) |= scratch;
                     vehicles[vehicle_of_channel[counter]].engine_speed = 0xdac;
@@ -682,12 +682,12 @@ void draw_race_hud(void) {
     lambo_hud_anchor(HUD_ANCHOR_SPLIT_WIDE_END);
     hud_gfx(RUN_LIST, LIST_VIEW_FULL);
     hud_gfx(LOAD_PROJECTION, rsp_address(SCREEN_MATRIX));
-    if (race_mode == 4) {
+    if (race_mode == MODE_DEMO) {
         if (control_scheme(0) == 0) {
             hud_gfx(RUN_LIST, LIST_SMALL_FONT);
             draw_small_text(small_string(0x8c), 0xa0, 0xbe, 1);
             draw_small_text(small_string(0x90), 0xa0, 0xc8, 1);
-        } else if (D_800CE7C4 >= 0x123 && (game_tick & 0x40) != 0 && fade_level == 0xff) {
+        } else if (D_800CE7C4 >= 0x123 && (game_tick & 0x40) != 0 && fade_level == FADE_CLEAR) {
             draw_large_text(large_string(0x4c), 0xa0, 0x1e, 1.0f, 0xdc);
         }
     } else {
@@ -700,5 +700,5 @@ void draw_race_hud(void) {
         draw_tire_display();
         if (pause_menu == 1) hud_menu();
     }
-    if (race_phase >= 2 && pause_menu == 0 && D_800CE7C4 < 0x12a) hud_counter_sequence();
+    if (race_phase >= PHASE_COUNTDOWN && pause_menu == 0 && D_800CE7C4 < 0x12a) hud_counter_sequence();
 }

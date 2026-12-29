@@ -19,7 +19,7 @@ static void apply_throttle(s16 previous, s32 captured) {
     if (sample & INPUT_ANALOG) {
         Vehicle* vehicle = &vehicles[now_vehicle];
         s32 pressed = selected_pad == &controller_pads[port] &&
-            (selected_pad->buttons & 0xa000) != 0;
+            (selected_pad->buttons & BUTTONS_THROTTLE) != 0;
         if (!pressed) {
             s16 limit = racers[now_channel].pace_whole;
             s32 target = limit <= 0 ? 0 :
@@ -55,7 +55,7 @@ static void brake_with_pedal(u32 sample) {
 
 static s32 player_one_steering(void) {
     return now_channel == 1 && selected_pad == &controller_pads[0] &&
-        control_scheme(0) != 2 && now_vehicle >= 0;
+        control_scheme(0) != SCHEME_WHEEL && now_vehicle >= 0;
 }
 
 static s32 steering_shape_query(s8 raw, s32 direct, s32 advance) {
@@ -197,13 +197,13 @@ void update_vehicles(s16 first_vehicle) {
                 now_channel = vehicles[now_vehicle].channel;
                 update_scratch_index = now_channel - 1;
                 selected_pad = &controller_pads[update_scratch_index];
-                if (race_mode == 4) {
+                if (race_mode == MODE_DEMO) {
                     update_waypoint_progress();
-                    if (race_phase >= 3) {
+                    if (race_phase >= PHASE_RACING) {
                         drive_computer_car();
                     }
                     update_engine();
-                } else if (racers[now_channel].status == 1) {
+                } else if (racers[now_channel].status == RACER_FINISHED) {
                     if (camera_heading[now_channel] != 0xB4) {
                         camera_heading[now_channel] += 4;
                         if (camera_heading[now_channel] >= 0xB5) {
@@ -229,7 +229,7 @@ void update_vehicles(s16 first_vehicle) {
                     update_waypoint_progress();
                     update_engine();
                 } else if (racers[now_channel].pit_view == 0) {
-                    if (control_scheme(now_channel - 1) == 2) {
+                    if (control_scheme(now_channel - 1) == SCHEME_WHEEL) {
                         if ((pressed_buttons(update_scratch_index) & 4) && (camera_view[now_channel] < 3)) {
                             consumed_buttons(update_scratch_index) |= 4;
                             pressed_buttons(update_scratch_index) &= ~4;
@@ -265,17 +265,17 @@ void update_vehicles(s16 first_vehicle) {
                         }
                     }
                     camera_heading[now_channel] = 0;
-                    if ((race_mode == 1) && (arcade_time == 0)) {
+                    if ((race_mode == MODE_ARCADE) && (arcade_time == 0)) {
                         vehicles[now_vehicle].throttle_demand = 0;
                         if (vehicles[now_vehicle].speed < 0xA) {
                             vehicles[now_vehicle].speed = 0;
                             if (player_count == 2) {
-                                if ((racers[1].status == 1) || (racers[2].status == 1)) {
-                                    if (racers[now_channel].status != 1) {
+                                if ((racers[1].status == RACER_FINISHED) || (racers[2].status == RACER_FINISHED)) {
+                                    if (racers[now_channel].status != RACER_FINISHED) {
                                         notice[now_channel] = 0xA;
                                         notice_ticks[now_channel] = 0x258;
-                                        if (race_phase != 5) {
-                                            race_phase = 5;
+                                        if (race_phase != PHASE_FINISHED) {
+                                            race_phase = PHASE_FINISHED;
                                             phase_timer = 0x96;
                                             racer_record_7 = &racers[now_channel];
                                             racer_record_7->place = racer_record_7->rank;
@@ -285,28 +285,28 @@ void update_vehicles(s16 first_vehicle) {
                                         }
                                     }
                                 } else if ((vehicles[vehicle_of_channel[1]].speed == 0) && (vehicles[vehicle_of_channel[2]].speed == 0)) {
-                                    if (race_phase != 4) {
-                                        race_phase = 4;
+                                    if (race_phase != PHASE_TIME_OUT) {
+                                        race_phase = PHASE_TIME_OUT;
                                         phase_timer = 0x96;
                                     }
                                     notice[now_channel] = 9;
                                     notice_ticks[now_channel] = 0x258;
                                 }
                             } else {
-                                if (race_phase != 4) {
-                                    race_phase = 4;
+                                if (race_phase != PHASE_TIME_OUT) {
+                                    race_phase = PHASE_TIME_OUT;
                                     phase_timer = 0x96;
                                 }
                                 notice[now_channel] = 9;
                                 notice_ticks[now_channel] = 0x258;
                             }
-                        } else if ((player_count == 2) && ((racers[1].status == 1) || (racers[2].status == 1)) && (racers[now_channel].status != 1)) {
+                        } else if ((player_count == 2) && ((racers[1].status == RACER_FINISHED) || (racers[2].status == RACER_FINISHED)) && (racers[now_channel].status != RACER_FINISHED)) {
                             notice[now_channel] = 0xA;
                             notice_ticks[now_channel] = 0x258;
-                            racers[now_channel].status = 2;
+                            racers[now_channel].status = RACER_TIMED_OUT;
                         }
-                    } else if (control_scheme(now_channel - 1) == 2) {
-                        if (race_phase >= 3) {
+                    } else if (control_scheme(now_channel - 1) == SCHEME_WHEEL) {
+                        if (race_phase >= PHASE_RACING) {
                             scratch = (s16) selected_pad->stick_y;
                             if (scratch > 0) {
                                 signed_value_18 = scratch - 7;
@@ -336,7 +336,7 @@ void update_vehicles(s16 first_vehicle) {
                     } else if ((throttle_previous = vehicles[now_vehicle].throttle_demand,
                         throttle_captured = (lambo_vehicle_input(now_channel - 1, 0) &
                             (INPUT_ANALOG | INPUT_PROBE)) != 0,
-                        selected_pad->buttons & 0xA000)) {
+                        selected_pad->buttons & BUTTONS_THROTTLE)) {
                         vehicle_record_17 = &vehicles[now_vehicle];
                         signed_value_2 = vehicle_record_17->throttle_demand + 0xA;
                         vehicle_record_17->throttle_demand = signed_value_2;
@@ -351,7 +351,7 @@ void update_vehicles(s16 first_vehicle) {
                     }
                     apply_throttle(throttle_previous, throttle_captured);
                     if (vehicles[now_vehicle].manual_gearbox != 0) {
-                        if (control_scheme(now_channel - 1) == 2) {
+                        if (control_scheme(now_channel - 1) == SCHEME_WHEEL) {
                             signed_value_28 = pressed_buttons(update_scratch_index) & 0x810;
                             scratch = signed_value_28;
                             if (signed_value_28 != 0) {
@@ -389,7 +389,7 @@ void update_vehicles(s16 first_vehicle) {
                             }
                         }
                     }
-                    if (control_scheme(now_channel - 1) == 2) {
+                    if (control_scheme(now_channel - 1) == SCHEME_WHEEL) {
                         if (selected_pad->buttons & 0x2000) {
                             vehicles[now_vehicle].brake_latch |= 0x8000;
                         } else {
@@ -401,7 +401,7 @@ void update_vehicles(s16 first_vehicle) {
                         vehicles[now_vehicle].brake_latch &= 0x7FFF;
                     }
                     u32 brake_sample = lambo_vehicle_input(now_channel - 1, 1);
-                    if (control_scheme(now_channel - 1) == 2) {
+                    if (control_scheme(now_channel - 1) == SCHEME_WHEEL) {
                         if (selected_pad->stick_y < -7) {
                             show_pressed_brake_part();
                             signed_value_27 = -7 - selected_pad->stick_y;
@@ -411,13 +411,13 @@ void update_vehicles(s16 first_vehicle) {
                             }
                             work = (f32) ((f64) (f32) scratch * 0.015625);
                             vehicles[now_vehicle].brake_demand = (f32) (s16) (s32) ((f64) work * 16.0);
-                        } else if (racers[now_channel].status == 2) {
+                        } else if (racers[now_channel].status == RACER_TIMED_OUT) {
                             show_pressed_brake_part();
                             vehicles[now_vehicle].brake_demand = 16.0f;
                         } else {
                             brake_with_pedal(brake_sample);
                         }
-                    } else if ((selected_pad->buttons & 0x4000) || (racers[now_channel].status == 2)) {
+                    } else if ((selected_pad->buttons & 0x4000) || (racers[now_channel].status == RACER_TIMED_OUT)) {
                         if (!(vehicles[now_vehicle].brake_latch & 0x7FFF)) {
                             vehicles[now_vehicle].brake_demand = 1.0f;
                         }
@@ -431,19 +431,19 @@ void update_vehicles(s16 first_vehicle) {
                         brake_with_pedal(brake_sample);
                     }
                     if (brake_sample & INPUT_PROBE) lambo_vehicle_observe(1, 0, brake_sample);
-                    if (control_scheme(now_channel - 1) == 1) {
+                    if (control_scheme(now_channel - 1) == SCHEME_CONTROLLER) {
                         unsigned_value_2 = selected_pad->buttons;
-                        if ((unsigned_value_2 & 0xA000) && (unsigned_value_2 & 0x4000)) {
+                        if ((unsigned_value_2 & BUTTONS_THROTTLE) && (unsigned_value_2 & 0x4000)) {
                             vehicles[now_vehicle].clutch = 1;
                         } else {
                             vehicles[now_vehicle].clutch = 0;
                         }
-                        if (race_phase < 3) {
+                        if (race_phase < PHASE_RACING) {
                             vehicles[now_vehicle].clutch = 1;
                         }
                     }
                     steering_work = steering_raw(selected_pad->stick_x);
-                    if (control_scheme(now_channel - 1) != 2) {
+                    if (control_scheme(now_channel - 1) != SCHEME_WHEEL) {
                         if (pit_stops_enabled != 0) {
                             third_index = vehicles[now_vehicle].category;
                             vehicle_record_29 = &vehicles[now_vehicle];
@@ -684,34 +684,34 @@ void update_vehicles(s16 first_vehicle) {
                         part_index = vehicles[now_vehicle].first_part;
                         if (D_801126A1[now_channel] == 0) {
                             wheel_part_8 = &parts[part_index];
-                            wheel_part_8->flags &= ~0x40;
+                            wheel_part_8->flags &= ~PART_HIDDEN;
                         } else {
                             wheel_part_3 = &parts[part_index];
-                            wheel_part_3->flags |= 0x40;
+                            wheel_part_3->flags |= PART_HIDDEN;
                         }
                         part_index = parts[part_index].next_part;
                         if (D_8011269F[now_channel] == 0) {
                             wheel_part_6 = &parts[part_index];
-                            wheel_part_6->flags &= ~0x40;
+                            wheel_part_6->flags &= ~PART_HIDDEN;
                         } else {
                             wheel_part_12 = &parts[part_index];
-                            wheel_part_12->flags |= 0x40;
+                            wheel_part_12->flags |= PART_HIDDEN;
                         }
                         part_index = parts[part_index].next_part;
                         if (D_801126A5[now_channel] == 0) {
                             wheel_part_5 = &parts[part_index];
-                            wheel_part_5->flags &= ~0x40;
+                            wheel_part_5->flags &= ~PART_HIDDEN;
                         } else {
                             wheel_part_7 = &parts[part_index];
-                            wheel_part_7->flags |= 0x40;
+                            wheel_part_7->flags |= PART_HIDDEN;
                         }
                         part_index = parts[part_index].next_part;
                         if (D_801126A3[now_channel] == 0) {
                             wheel_part_9 = &parts[part_index];
-                            wheel_part_9->flags &= ~0x40;
+                            wheel_part_9->flags &= ~PART_HIDDEN;
                         } else {
                             wheel_part_4 = &parts[part_index];
-                            wheel_part_4->flags |= 0x40;
+                            wheel_part_4->flags |= PART_HIDDEN;
                         }
                         update_scratch_index = vehicles[vehicles[now_vehicle].linked_object].linked_object;
                         block_index = vehicles[update_scratch_index].matrix_block;
@@ -744,16 +744,16 @@ void update_vehicles(s16 first_vehicle) {
                         delta_z = vehicles[now_vehicle].position_z - pit_place(race_circuit, third_index)->z;
                         part_index = vehicles[now_vehicle].first_part;
                         wheel_part_1 = &parts[part_index];
-                        wheel_part_1->flags &= ~0x40;
+                        wheel_part_1->flags &= ~PART_HIDDEN;
                         part_index = parts[part_index].next_part;
                         wheel_part_10 = &parts[part_index];
-                        wheel_part_10->flags &= ~0x40;
+                        wheel_part_10->flags &= ~PART_HIDDEN;
                         part_index = parts[part_index].next_part;
                         wheel_part_11 = &parts[part_index];
-                        wheel_part_11->flags &= ~0x40;
+                        wheel_part_11->flags &= ~PART_HIDDEN;
                         part_index = parts[part_index].next_part;
                         wheel_part_2 = &parts[part_index];
-                        wheel_part_2->flags &= ~0x40;
+                        wheel_part_2->flags &= ~PART_HIDDEN;
                         reach = square_root((delta_x * delta_x) + (delta_z * delta_z));
                         if (reach > 1000.0f) {
                             racers[now_channel].pit_view = 0;
@@ -798,7 +798,7 @@ find_ai_visible_segment:
                 }
                 update_waypoint_progress();
                 if (racers[now_channel].pit_view == 0) {
-                    if (race_phase >= 3) {
+                    if (race_phase >= PHASE_RACING) {
                         drive_computer_car();
                     }
                     update_engine();
@@ -902,7 +902,7 @@ find_service_slot:
                             *float_field_1 = float_value_6;
                             racers[now_channel].pit_view += 1;
                             racers[now_channel].pit_wanted = 0;
-                            racers[now_channel].status = 0;
+                            racers[now_channel].status = RACER_RUNNING;
                             racer_record_6 = &racers[now_channel];
                             racer_record_6->mistake_delay = (racer_record_6->rank << 5) + mistake_interval[race_difficulty];
                         }

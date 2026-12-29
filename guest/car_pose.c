@@ -5,11 +5,6 @@
  *   pose_car_on_ground  runtime 0x80036FC0  pitch and roll from the ground normal
  * Evidence and contracts: docs/race-helpers-source.md. */
 
-/* Bits of turns: the sine and cosine pair to use instead of the angle. */
-#define PAIR_PITCH 0x08
-#define PAIR_FACING 0x10
-#define PAIR_ROLL 0x20
-
 /* Degrees times 64, less the fraction, to radians; one constant for each. */
 #define YAW_RADIANS F64_AT(0x8008dfd0u)     /* 0.017453292 */
 #define PITCH_RADIANS F64_AT(0x8008dfd8u)   /* 0.017453292 */

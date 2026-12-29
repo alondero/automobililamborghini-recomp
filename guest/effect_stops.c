@@ -6,8 +6,6 @@
  *   stop_used_race_sounds  runtime 0x80008408  stops the race sounds outside a race
  * Evidence and contracts: docs/track-geometry-source.md. */
 
-enum { STATE_RACE_LEFT = 5 };
-
 /* Each player has one sound of the first four groups. */
 enum {
     SOUND_ENGINE = 62, SOUND_NEAREST_CAR = 63, SOUND_PLAYER_B = 66, SOUND_PLAYER_C = 70,
@@ -27,7 +25,7 @@ void stop_race_effects(void);
 STOP void stop_effects_and_leave_race(void) {
     stop_music();
     stop_race_effects();
-    game_state = STATE_RACE_LEFT;
+    game_state = STATE_MENU;
 }
 
 STOP void stop_race_effects(void) {
