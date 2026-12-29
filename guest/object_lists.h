@@ -65,8 +65,8 @@ static inline void release_part(void) {
 }
 
 void remove_object(s32 index);  /* free an object and its parts */
-s32 insert_part(u32 mesh, s32 after, s32 object, s32 flags, s32 field_0e, s32 field_10,
-                  s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 offset_x,
+s32 insert_part(u32 mesh, s32 after, s32 object, s32 flags, s32 unknown_0e, s32 unknown_10,
+                  s32 unknown_12, s32 tilt_angle, s32 steer_angle, s32 roll_angle, s32 offset_x,
                   s32 height, s32 offset_z, s32 red, s32 green, s32 blue, s32 opacity);
 void remove_part(s32 after);  /* free the part linked after this one */
 

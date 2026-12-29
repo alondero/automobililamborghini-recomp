@@ -1,3 +1,4 @@
+#include "message_queues.h"
 #include "race_world.h"
 
 /* Recovered USA start-up threads and ROM reads.
@@ -20,19 +21,10 @@
  * that was found writes it. */
 #define main_thread_held S32_AT(0x80088db8u)
 
-#define ROM_QUEUE 0x80098748u
-#define ROM_MESSAGES 0x80098870u
+#define ROM_REQUEST_QUEUE 0x80098748u
+#define ROM_REQUESTS 0x80098870u
 #define ROM_REQUEST 0x80098e80u
-#define ROM_DONE 0x800987c8u
-#define SCHEDULER_MESSAGES 0x80098788u
-#define scheduler_messages_waiting S32_AT(SCHEDULER_MESSAGES + 8u)
-#define SERIAL_MESSAGES 0x80098278u
-#define SERIAL_BUFFER 0x80098290u
-#define PAD_MESSAGES 0x80098240u                /* a controller read ended */
-#define PAK_MESSAGES 0x80112658u                /* another serial transfer ended */
-#define PAD_READ_DONE 0x10e1
 
-enum { EVENT_SERIAL = 5 };
 enum { MESSAGE_TASK_DONE = 2, MESSAGE_PADS = 5 };
 enum { WAIT = 1 };
 
@@ -62,7 +54,7 @@ BOOT void BootMain(void) {
 
 BOOT void BootIdleThread(s32 argument) {
     (void)argument;
-    start_cartridge_thread(150, ROM_QUEUE, ROM_MESSAGES, 8);
+    start_cartridge_thread(150, ROM_REQUEST_QUEUE, ROM_REQUESTS, 8);
     osCreateThread_recomp(MAIN_THREAD, 3, MAIN_ENTRY, 0, MAIN_STACK + STACK_SIZE, 107);
     if (main_thread_held == 0) osStartThread_recomp(MAIN_THREAD);
     osSetThreadPri_recomp(0, 0);
@@ -71,8 +63,8 @@ BOOT void BootIdleThread(s32 argument) {
 
 BOOT void load_from_rom(u32 rom, u32 target, u32 size) {
     drop_data_cache(target, size);
-    osPiStartDma_recomp(ROM_REQUEST, 0, 0, rom, target, size, ROM_DONE);
-    osRecvMesg_recomp(ROM_DONE, 0, WAIT);
+    osPiStartDma_recomp(ROM_REQUEST, 0, 0, rom, target, size, ROM_MESSAGES);
+    osRecvMesg_recomp(ROM_MESSAGES, 0, WAIT);
     empty_scheduler_messages();
 }
 
@@ -80,8 +72,8 @@ BOOT void load_from_rom(u32 rom, u32 target, u32 size) {
  * the missed retraces are dropped. */
 BOOT void empty_scheduler_messages(void) {
     s16 *message = 0;
-    osSetEventMesg_recomp(EVENT_SERIAL, SERIAL_MESSAGES, PAD_READ_DONE);
-    while (scheduler_messages_waiting != 0) {
+    osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, PAD_READ_DONE);
+    while (((volatile const MessageQueue *)SCHEDULER_MESSAGES)->count != 0) {
         osRecvMesg_recomp(SCHEDULER_MESSAGES, &message, WAIT);
         switch (*message) {
         case MESSAGE_TASK_DONE:
@@ -100,8 +92,8 @@ BOOT void empty_scheduler_messages(void) {
 BOOT void controller_thread(s32 argument) {
     s32 message;
     (void)argument;
-    osCreateMesgQueue_recomp(SERIAL_MESSAGES, SERIAL_BUFFER, 10);
-    osSetEventMesg_recomp(EVENT_SERIAL, SERIAL_MESSAGES, PAD_READ_DONE);
+    osCreateMesgQueue_recomp(SERIAL_MESSAGES, SERIAL_MESSAGE_BUFFER, 10);
+    osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, PAD_READ_DONE);
     for (;;) {
         osRecvMesg_recomp(SERIAL_MESSAGES, &message, WAIT);
         osSendMesg_recomp(message == PAD_READ_DONE ? PAD_MESSAGES : PAK_MESSAGES, &message, 0);

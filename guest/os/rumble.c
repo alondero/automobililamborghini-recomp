@@ -3,7 +3,7 @@
  * functions (src/libultra_stubs.c). It records what the ROM does.
  * Evidence: docs/system-library-source.md. */
 
-#include "../types.h"
+#include "../message_queues.h"
 
 #define PORTS 4
 #define rumble_present ((s32 *)0x80110f08u)
@@ -19,10 +19,6 @@
 #define FULL_PULSE 256u
 #define NO_CONTACT 4                        /* the driver could not reach the pack */
 
-#define OS_EVENT_SI 5
-#define RUMBLE_QUEUE 0x80112658u
-#define PAD_QUEUE 0x80098278u
-#define PAD_MESSAGE 4321
 
 void osSetEventMesg(s32 event, u32 queue, s32 value);
 s32 open_rumble_pak(u32 queue, u32 rumble, s32 port);     /* opens a Rumble Pak */
@@ -67,8 +63,8 @@ static void drive_motor(s32 port) {
 /* Every update: the motor has one strength, so short pulses make the weaker
  * ones. A stronger request fills the pulse counter faster. */
 void pulse_rumble_motors(void) {
-    osSetEventMesg(OS_EVENT_SI, RUMBLE_QUEUE, (s32)U32_AT(0x80112670u));
+    osSetEventMesg(OS_EVENT_SI, PAK_MESSAGES, (s32)pak_event_message);
     for (s32 port = 0; port < PORTS; ++port)
         if (rumble_present[port] != 0 && strength[port] != 0) drive_motor(port);
-    osSetEventMesg(OS_EVENT_SI, PAD_QUEUE, PAD_MESSAGE);
+    osSetEventMesg(OS_EVENT_SI, SERIAL_MESSAGES, PAD_READ_DONE);
 }

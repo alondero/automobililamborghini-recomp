@@ -7,8 +7,6 @@
  * Evidence: docs/contact-math-source.md. */
 
 /* Body fields that car_bodies.h does not name yet. */
-#define body_mode(car) S32_AT(bodies[car].unknown_c4 + 4)   /* always 0 */
-#define body_spin(car) S32_AT(bodies[car].unknown_c4 + 8)   /* way the last hit turns it: -1, 0 or 1 */
 
 #define SLOWEST_TURN F64_AT(0x8008e728u)    /* 0.01 */
 #define NO_SIDE F32_AT(0x8008e730u)         /* -10000000000 */
@@ -40,7 +38,7 @@ static f32 sqrt_inline(f32 value) {
 __attribute__((noinline, section(".recomp_patch")))
 void start_hit_turn(s32 car, s32 contact, s32 turn, f32 z, f32 x) {
     if (SLOWEST_TURN < (f64)sqrt_inline(z * z + x * x) && turn != 0)
-        find_hit_spin(car, contacts[contact].point, z, x, &body_spin(car));
+        find_hit_spin(car, contacts[contact].point, z, x, &bodies[car].spin);
     bodies[car].yaw = 0.0f;
 }
 
@@ -82,7 +80,7 @@ Flat hit_side_direction(s32 second, s32 first, s32 striker, Flat apart) {
  * front or a short lever does not turn it. */
 __attribute__((noinline, section(".recomp_patch")))
 void find_hit_spin(s32 car, Flat point, f32 z, f32 x, s32 *spin) {
-    if (body_mode(car) != 0) return;
+    if (bodies[car].mode != 0) return;
     Flat lever = vector_difference(bodies[car].position, point);
     Flat direction;
     store_vector(bodies[car].velocity, &direction);

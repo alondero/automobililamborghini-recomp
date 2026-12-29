@@ -1,3 +1,4 @@
+#include "message_queues.h"
 #include "race_world.h"
 
 /* Recovered USA Controller Pak menus, runtime 0x8004E098..0x8004FC60. The
@@ -73,8 +74,6 @@ _Static_assert(__builtin_offsetof(Note, company) == 0x30, "note company");
 
 #define notice_line(line) S16_AT(0x800986b0u + (u32)((line) * 2))   /* messages of the logo screen */
 
-#define OS_EVENT_SI 5
-#define PAK_MESSAGES 0x80098278u
 void osSetEventMesg_recomp(s32 event, u32 queue, s32 value);
 void empty_scheduler_messages(void);                   /* gives the ports back to the controllers */
 s32 scan_paks(s32 mode);
@@ -91,7 +90,7 @@ void save_records_and_leave(void);
 s32 save_file_checksum(u16 *file);
 s32 check_loaded_save_file(void);
 
-static void take_ports(void) { osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, S32_AT(0x80112670u)); }
+static void take_ports(void) { osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, (s32)pak_event_message); }
 
 static void reach_save_port(void) {
     take_ports();

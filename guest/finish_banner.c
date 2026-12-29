@@ -110,7 +110,7 @@ static void times(const Banner *banner) {
     draw_large_text(word_place, (s32)((f32)x + (banner->side_by_side ? 40.0f : 50.0f) * scale),
                   (s32)((f32)y + 10.0f * scale), scale, OPAQUE);
 
-    draw_command(0x06000000u, LIST_SMALL_FONT);
+    draw_command(RUN_LIST, LIST_SMALL_FONT);
     write_time(&race_times[banner->player]);
     if (!banner->side_by_side) {
         draw_small_text(word_total_time, x - 44, y + 70, 1);

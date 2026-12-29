@@ -29,7 +29,7 @@ _Static_assert(__builtin_offsetof(PathPoint, direction_x) == 0x14, "direction");
 #define steer_ahead(difficulty, circuit) S16_AT(CIRCUIT_ENTRY(0x80089364u, 2, difficulty, circuit))
 #define lane_limit(difficulty, circuit) F32_AT(CIRCUIT_ENTRY(0x8008937cu, 4, difficulty, circuit))
 #define circuit_lane_scale F32S(0x800893acu)
-#define lane_wander F32S(0x800893c4u)           /* 16 entries, by Racer field_34 */
+#define lane_wander F32S(0x800893c4u)           /* 16 entries, by Racer wander_step */
 #define mistake_step S16S(0x80089404u)
 #define mistake_length S16S(0x80089408u)
 #define aim_lead(difficulty, circuit) F32_AT(CIRCUIT_ENTRY(0x80089410u, 4, difficulty, circuit))

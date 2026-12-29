@@ -31,7 +31,7 @@ enum {
 
 /* Takes a free puff, or the oldest one, and returns its index. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 start_puff(s32 list_argument, s32 script, s32 field_14, s32 image, u32 palette,
+s32 start_puff(s32 list_argument, s32 script, s32 unknown_14, s32 image, u32 palette,
                   s32 x, s32 y, s32 z, f32 scale_x, f32 scale_y, f32 scale_z) {
     const s16 list = (s16)list_argument;
     Puff *const all = puffs(list);
@@ -56,7 +56,7 @@ s32 start_puff(s32 list_argument, s32 script, s32 field_14, s32 image, u32 palet
     }
     Puff *const puff = &all[puff_index];
     puff->script = (s16)script;
-    puff->field_14 = field_14;
+    puff->unknown_14 = unknown_14;
     puff->image = (s16)image;
     puff->palette = palette;
     puff->x = x;

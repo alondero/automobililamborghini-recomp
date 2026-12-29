@@ -1,5 +1,6 @@
 #include "display_list.h"
 #include "extended_gbi.h"
+#include "task_slot.h"
 
 /* Recovered USA lens flare, draw_lens_flare, runtime 0x80035C54..0x80036B80
  * (ROM 0x36854..0x37780). Drawn after the world in a one-player race: a row of
@@ -41,7 +42,7 @@
 #define SCREEN_WIDTH 320
 #define SKY_BOTTOM 120
 #define BRIGHT 216
-#define picture ((const u8 *)U32_AT(0x800c6c20u + (u32)((s32)task_index * 0x7a50)))   /* 32 bits a pixel */
+#define picture ((const u8 *)this_slot->picture)   /* 32 bits a pixel */
 
 static void place_on_line(f32 distance, f64 middle_y, f32 pitch) {
     ghost_y = distance;
@@ -85,25 +86,25 @@ static s32 cut_off(f32 position) {
 }
 
 static void draw_ghost(f32 pitch) {
-    draw_command(0xfd180000u, ghost_texture[counter]);
-    draw_command(0xf5180000u, 0x07054150u);
+    draw_command(SET_PICTURE | PIXELS_COLOR_32, ghost_texture[counter]);
+    draw_command(SET_TILE | PIXELS_COLOR_32, 0x07054150u);
     load_sync();
-    draw_command(0xf3000000u, 0x073ff080u);
+    draw_command(LOAD_BLOCK, 0x073ff080u);
     pipe_sync();
-    draw_command(0xf5181000u, 0x00054150u);
-    draw_command(0xf2000000u, 0x0007c07cu);
+    draw_command(SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00054150u);
+    draw_command(SET_TILE_SIZE, 0x0007c07cu);
     const u8 *const color = ghost_color[counter];
     const u32 opacity = (u8)(s32)((f32)color[3] * flare_strength);
-    draw_command(0xfa000000u, (u32)color[0] << 24 | (u32)color[1] << 16 | (u32)color[2] << 8 | opacity);
+    draw_command(SET_PRIMITIVE_COLOR, (u32)color[0] << 24 | (u32)color[1] << 16 | (u32)color[2] << 8 | opacity);
     place_on_line(ghost_distance[counter], GHOST_MIDDLE_Y, pitch);
     radius = (f32)ghost_radius[counter];
     texture_step = 32768.0f / radius;
-    draw_command(0xe4000000u | screen_edge(ghost_x + radius) << 12 | screen_edge(ghost_y + radius),
+    draw_command(TEXTURED_RECTANGLE | screen_edge(ghost_x + radius) << 12 | screen_edge(ghost_y + radius),
                  screen_edge(ghost_x - radius) << 12 | screen_edge(ghost_y - radius));
-    draw_command(0xb4000000u, (u32)-cut_off(ghost_x - radius) << 16 |
+    draw_command(RECTANGLE_TEXEL, (u32)-cut_off(ghost_x - radius) << 16 |
                               ((u32)(1024 - cut_off(ghost_y - radius)) & 0xffff));
     const u32 step = (u32)(s32)texture_step & 0xffff;
-    draw_command(0xb3000000u, step << 16 | step);
+    draw_command(RECTANGLE_STEP, step << 16 | step);
 }
 
 __attribute__((section(".recomp_patch")))
@@ -123,13 +124,13 @@ void draw_lens_flare(void) {
     if (1.0f < flare_strength) flare_strength = 1.0f;
     place_on_line(ghost_distance[1], SAMPLE_MIDDLE_Y, pitch);
     if (!sun_is_clear()) return;
-    draw_command(0xbb000001u, 0xffffffffu);
+    draw_command(TEXTURE_ON, 0xffffffffu);
     pipe_sync();
     clear_geometry(0x00033205u);
-    draw_command(0xba001301u, 0);               /* no perspective */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);               /* no perspective */
     set_palette_mode(0);
     set_render_mode(0x00504340u);
-    draw_command(0xfc1197ffu, 0xfffffe38u);
+    draw_command(SET_COMBINE | 0x1197ff, 0xfffffe38u);
     set_rect_aspect(RECT_ASPECT_STRETCH);       /* the ghosts follow the sun across a wide screen */
     counter = 0;
     do {
@@ -138,5 +139,5 @@ void draw_lens_flare(void) {
     } while (counter < GHOSTS);
     set_rect_aspect(RECT_ASPECT_AUTO);
     pipe_sync();
-    draw_command(0xba001301u, 0x00080000u);     /* perspective */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_ON);     /* perspective */
 }

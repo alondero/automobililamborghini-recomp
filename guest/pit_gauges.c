@@ -65,21 +65,21 @@ static inline void load_picture(const Picture *picture) {
     /* Texture memory splits a 32-bit pixel in two halves. */
     const u32 line = width * 16 / 64;
     const u32 wrap = size_bits(height) << 14 | size_bits(width) << 4 | (u32)picture->mirrored << 8;
-    draw_command(0xfd000000u | format, picture->address);
-    draw_command(0xf5000000u | format, 0x07000000u | wrap);
+    draw_command(SET_PICTURE | format, picture->address);
+    draw_command(SET_TILE | format, 0x07000000u | wrap);
     load_sync();
-    draw_command(0xf3000000u, 0x07000000u | (width * height - 1) << 12 | 2048 / row_words);
+    draw_command(LOAD_BLOCK, 0x07000000u | (width * height - 1) << 12 | 2048 / row_words);
     pipe_sync();
-    draw_command(0xf5000000u | format | line << 9, wrap);
-    draw_command(0xf2000000u, (width - 1) << 14 | (height - 1) << 2);
+    draw_command(SET_TILE | format | line << 9, wrap);
+    draw_command(SET_TILE_SIZE, (width - 1) << 14 | (height - 1) << 2);
 }
 
 /* Draws the loaded picture from one of its rows down, one texel to a pixel. */
 static void draw_loaded(s32 left, s32 top, s32 right, s32 bottom, s32 first_row) {
-    draw_command(0xe4000000u | (((u32)right << 2) & 0xfff) << 12 | (((u32)bottom << 2) & 0xfff),
+    draw_command(TEXTURED_RECTANGLE | (((u32)right << 2) & 0xfff) << 12 | (((u32)bottom << 2) & 0xfff),
                  (((u32)left << 2) & 0xfff) << 12 | (((u32)top << 2) & 0xfff));
-    draw_command(0xb4000000u, ((u32)first_row << 5) & 0xffff);
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(RECTANGLE_TEXEL, ((u32)first_row << 5) & 0xffff);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 static void draw_picture(const Picture *picture, s32 left, s32 top) {
@@ -91,8 +91,8 @@ static void draw_picture(const Picture *picture, s32 left, s32 top) {
 static void draw_panel(s32 x, s32 y, u32 color) {
     pipe_sync();
     set_combine(0xfffdf6fbu);
-    draw_command(0xfa000000u, color);
-    draw_command(0xf6000000u | ((u32)(x + PANEL_SIZE) & 0x3ff) << 14 | ((u32)(y + PANEL_SIZE) & 0x3ff) << 2,
+    draw_command(SET_PRIMITIVE_COLOR, color);
+    draw_command(FILL_RECTANGLE | ((u32)(x + PANEL_SIZE) & 0x3ff) << 14 | ((u32)(y + PANEL_SIZE) & 0x3ff) << 2,
                  ((u32)x & 0x3ff) << 14 | ((u32)y & 0x3ff) << 2);
     pipe_sync();
     set_combine(0xfffcf279u);
@@ -172,7 +172,7 @@ static s32 pit_stage(u32 player) {
 __attribute__((noinline, section(".recomp_patch")))
 void draw_pit_gauges(s32 player_argument) {
     const u32 player = (u8)player_argument;
-    draw_command(0x06000000u, 0x8020fb48u);
+    draw_command(RUN_LIST, 0x8020fb48u);
     scratch = (s16)pit_stage(player);
     if (scratch == STAGE_WAIT_FOR_FUEL || scratch == STAGE_FUEL) {
         if (player_count == 1) draw_pit_fuel_gauge((s32)player, 32, 150);

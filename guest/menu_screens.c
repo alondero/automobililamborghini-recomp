@@ -1,3 +1,4 @@
+#include "display_commands.h"
 #include "menu_input.h"
 #include "native_options.h"
 #include "records.h"
@@ -61,7 +62,6 @@
 
 /* Display lists. */
 #define LIST_FILL_BLACK 0x801f90e0u
-#define LIST_MODEL 0x8011f2a0u
 
 /* The original keeps two limits of 360 for every screen that turns a circuit. */
 #define TURN_CIRCUIT 0x8008e188u
@@ -75,7 +75,7 @@
 extern const u8 menu_options_logo[];
 void begin_flat_screen(void);           /* menu lighting for the save screens */
 void draw_menu_background(void);           /* 3D view setup */
-void draw_picture_in_pieces(const void *image, s32 x, s32 y, s32 unknown_3, s32 unknown_4, s32 width, s32 height,
+void draw_picture_in_pieces(const void *image, s32 x, s32 y, s32 piece_width, s32 piece_height, s32 width, s32 height,
                    s32 alpha);
 void draw_menu_panel(void);           /* panel frame and title */
 void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom);   /* plain area of the panel */
@@ -94,7 +94,7 @@ static void emit(u32 w0, u32 w1) {
     command->w0 = w0;
     command->w1 = w1;
 }
-static void draw_list(u32 list) { emit(0x06000000u, list); }
+static void draw_list(u32 list) { emit(RUN_LIST, list); }
 
 static void draw_logo(s32 alpha) { draw_picture_in_pieces(menu_options_logo, 36, 20, 64, 16, 256, 48, alpha); }
 static void draw_time(const RaceTime *time) {
@@ -284,10 +284,10 @@ static void show_car(void) {
 /* Clears the panel's upper area for a 3D model. */
 static void begin_model(s32 bottom) {
     draw_list(LIST_FILL_BLACK);
-    emit(0xf6000000u | ((u32)(menu_state.shown_right - 11) & 0x3ff) << 14
+    emit(FILL_RECTANGLE | ((u32)(menu_state.shown_right - 11) & 0x3ff) << 14
              | ((u32)(menu_state.shown_bottom - bottom) & 0x3ff) << 2,
          ((u32)(menu_state.shown_left + 9) & 0x3ff) << 14 | ((u32)(menu_state.shown_top + 32) & 0x3ff) << 2);
-    draw_list(LIST_MODEL);
+    draw_list(LIST_SCENE_MODES);
     now_channel = 1;
 }
 
@@ -303,10 +303,10 @@ static void car_screen(void) {
             const ModelPart *source = &car_models[row].body[counter];
             Part *part = &parts[part_index];
             part->mesh = source->mesh;
-            part->field_0e = source->field_08;
-            part->field_10 = source->field_0a;
-            part->field_12 = source->field_0c;
-            part->field_14 = source->field_0e;
+            part->unknown_0e = source->unknown_08;
+            part->unknown_10 = source->unknown_0a;
+            part->unknown_12 = source->unknown_0c;
+            part->tilt_angle = source->tilt_angle;
             part->steer_angle = source->steer_angle;
             part->roll_angle = source->roll_angle;
             part->offset_x = source->offset_x;

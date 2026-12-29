@@ -46,9 +46,9 @@ void turn_point_with_car(s32 index) {
 __attribute__((section(".recomp_patch")))
 void pose_car_on_ground(s32 index) {
     Vehicle *car = &vehicles[(s16)index];
-    near_x = car->field_20;
-    near_y = car->field_24;
-    near_z = car->field_28;
+    near_x = car->ground_normal_neg_x;
+    near_y = car->ground_normal_y;
+    near_z = car->ground_normal_z;
     car->turns |= PAIR_PITCH | PAIR_ROLL;
     upright = square_root(near_z * near_z + near_y * near_y);
     work = upright;

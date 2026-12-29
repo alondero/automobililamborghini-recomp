@@ -1,6 +1,7 @@
 #ifndef LAMBO_GUEST_HUD_DISPATCH_H
 #define LAMBO_GUEST_HUD_DISPATCH_H
 
+#include "display_commands.h"
 #include "hud_anchor.h"
 #include "race_world.h"
 

@@ -25,7 +25,7 @@ _Static_assert(sizeof(Image) == 0x20, "Image stride");
 #define images ((const Image *)0x8013aeb0u)
 #define FORMAT_PALETTE 2
 #define LONGEST_LOAD 2047
-#define SQUARE_VERTICES 0x8011f750u
+#define SMOKE_VERTICES 0x8011f750u
 
 typedef union {
     s16 whole[16];
@@ -59,15 +59,15 @@ static void load_image(const Image *image, u32 palette) {
         set_palette_mode(0);
     }
     const u32 load_format = (u32)(image->format & 7) << 21 | (u32)(image->load_size & 3) << 19;
-    draw_command(0xfd000000u | load_format, image->address);
-    draw_command(0xf5000000u | load_format, 0x07000000u | tile_options(image));
+    draw_command(SET_PICTURE | load_format, image->address);
+    draw_command(SET_TILE | load_format, 0x07000000u | tile_options(image));
     load_sync();
     const s32 last = image->texels < LONGEST_LOAD ? image->texels : LONGEST_LOAD;
-    draw_command(0xf3000000u, 0x07000000u | (u32)(last & 0xfff) << 12 | (u32)(image->step & 0xfff));
+    draw_command(LOAD_BLOCK, 0x07000000u | (u32)(last & 0xfff) << 12 | (u32)(image->step & 0xfff));
     pipe_sync();
-    draw_command(0xf5000000u | (u32)(image->format & 7) << 21 | (u32)(image->size & 3) << 19 |
+    draw_command(SET_TILE | (u32)(image->format & 7) << 21 | (u32)(image->size & 3) << 19 |
                  (u32)(image->line & 0x1ff) << 9, tile_options(image));
-    draw_command(0xf2000000u, ((u32)((image->width - 1) * 4) & 0xfff) << 12 |
+    draw_command(SET_TILE_SIZE, ((u32)((image->width - 1) * 4) & 0xfff) << 12 |
                               ((u32)((image->height - 1) * 4) & 0xfff));
 }
 
@@ -95,7 +95,7 @@ static void draw_puff(const Puff *puff, s16 *loaded) {
         *loaded = row;
         load_image(&images[row], puff->palette);
     }
-    draw_command(LOAD_FOUR_VERTICES, SQUARE_VERTICES);
+    draw_command(LOAD_FOUR_VERTICES, SMOKE_VERTICES);
     draw_square();
 }
 
@@ -113,7 +113,7 @@ static void draw_list(s32 list) {
     set_geometry(0x00010005u);
     set_render_mode(0xc8104b50u);
     set_combine(0xfffcf238u);
-    draw_command(0xbb000001u, 0xffffffffu);
+    draw_command(TEXTURE_ON, 0xffffffffu);
     while (puff_index != NONE) {
         const Puff *const puff = &puffs(list)[puff_index];
         if (puff->ticks == -1) return;

@@ -193,7 +193,7 @@ static void solve_held_group(s32 index) {
     fill_held_group_values_x(matrix, values, &count, held);
     solve_equations(matrix, values, count, x);
     --count;
-    for (s32 i = 0; i < count; ++i) bodies[group[i]].field_bc = 0;
+    for (s32 i = 0; i < count; ++i) bodies[group[i]].visited = 0;
     if (count >= 3) keep_velocity_of_unparted_cars(count, contact_count, group, z, x, held);
     for (s32 i = 0; i < count; ++i) set_car_exit_velocity(group[i], z[i], x[i]);
     for (s32 i = 0; i < count; ++i) {
@@ -218,7 +218,7 @@ static void solve_group(s32 index) {
     solve_equations(matrix, values, count, z);
     fill_group_values_x(matrix, values, count);
     solve_equations(matrix, values, count, x);
-    for (s32 i = 0; i < count; ++i) bodies[group[i]].field_bc = 0;
+    for (s32 i = 0; i < count; ++i) bodies[group[i]].visited = 0;
     keep_velocity_of_unparted_cars(count, contact_count, group, z, x, -1);
     for (s32 i = 0; i < count; ++i) set_car_exit_velocity(group[i], z[i], x[i]);
 
@@ -248,7 +248,7 @@ static void solve_group(s32 index) {
 __attribute__((section(".recomp_patch")))
 void solve_car_contacts(void) {
     for (s32 i = 0; i < field_size; ++i) {
-        bodies[i].field_bc = 0;
+        bodies[i].visited = 0;
         if (bodies[i].turned == 0) build_vector(0.0f, 0.0f, 0.0f, &bodies[i].shift);
     }
     for (s32 i = 0; i < contact_count; ++i) {

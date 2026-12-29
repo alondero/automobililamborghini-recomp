@@ -1,4 +1,5 @@
 #include "records.h"
+#include "rom_ranges.h"
 
 /* Recovered USA race setup, runtime 0x80005A24..0x80008208 (ROM
  * 0x6624..0x8E08). The state dispatcher calls it on the game thread once when
@@ -25,7 +26,7 @@
  * finish line, which also places the menu's cameras. */
 typedef struct {
     s16 event;
-    s16 field_02;
+    s16 segment;
     s16 heading;            /* degrees */
     u8 unknown_06[2];
     f32 x, y, z;
@@ -143,8 +144,8 @@ static void find_time_to_beat(void) {
 }
 
 static void load_circuit(void) {
-    load_from_rom(0xd8fc0, 0x80179860, 0x149610 - 0xd8fc0);
-    load_from_rom(0x159180, 0x801e9eb0, 0x17ef80 - 0x159180);
+    load_from_rom(STRINGS_ROM, STRINGS, MENU_DATA_ROM - STRINGS_ROM);
+    load_from_rom(RACE_DATA_ROM, MENU_OR_RACE_DATA, RACE_DATA_ROM_END - RACE_DATA_ROM);
     unpack_asset(track_rom(race_circuit), (u32)TRACK_DATA, 0);
     unpack_asset(texture_rom(race_circuit), TRACK_TEXTURES, 0);
     track_header = TRACK_DATA;
@@ -298,11 +299,11 @@ static void reset_racers(void) {
         racer->pace_whole = race_mode != MODE_DEMO ? 65 : 100;
         racer->pace_grip = 0.0f;
         racer->pace_ratio = 1.0f;
-        racer->field_30 = 0;
-        racer->field_2e = (s16)((12 - counter) * 128 + 5800);
-        racer->field_32 = (s16)(random_number() % 300);
-        racer->field_34 = (s16)(random_number() & 15);
-        racer->field_80 = 200;
+        racer->mistake_ticks = 0;
+        racer->mistake_delay = (s16)((12 - counter) * 128 + 5800);
+        racer->wander_ticks = (s16)(random_number() % 300);
+        racer->wander_step = (s16)(random_number() & 15);
+        racer->pass_sound_delay = 200;
         racer->wrong_way_delay = 0;
         racer->pit_wanted = 0;
         racer->fuel = 100.0f;
@@ -425,7 +426,7 @@ static void fill_grid(void) {
 }
 
 static void add_trigger(const TriggerRecord *trigger) {
-    last_object = (s16)spawn_object(0, 0xc01, 13, trigger->field_02, 0, -1,
+    last_object = (s16)spawn_object(0, 0xc01, 13, trigger->segment, 0, -1,
                                      trigger->x, trigger->y, trigger->z, 0, trigger->heading, 0);
     vehicles[last_object].speed = trigger->event;
 }

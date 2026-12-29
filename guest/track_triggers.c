@@ -62,7 +62,7 @@ static void take_place(void) {
 }
 
 static void clear_signs(void) {
-    racers[now_channel].field_2e = 2000;
+    racers[now_channel].mistake_delay = 2000;
     D_80098716[now_channel] = 0;
     D_80098726[now_channel] = 0;
 }
@@ -216,7 +216,7 @@ static void stop_in_pit(s32 reversed) {
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL) {
         if ((f64)waypoints[from_waypoint].width * 0.5 < (f64)work) return;
         start_pit_stop(now_channel - 1);
-        racer->field_2e = 20;
+        racer->mistake_delay = 20;
         counter = reversed ? (s16)(2 - now_channel) : now_channel;
     } else {
         racer->status = RACER_RUNNING;
@@ -267,9 +267,9 @@ static void consider_pit_entry(s32 reversed) {
 
     if (is_player()) return;
     if (racer->pit_wanted == 0) {
-        racer->field_30 = 0;
-        if (racer->field_2e > 0) racer->field_2e += 500;
-        else racer->field_2e = 500;
+        racer->mistake_ticks = 0;
+        if (racer->mistake_delay > 0) racer->mistake_delay += 500;
+        else racer->mistake_delay = 500;
         return;
     }
     if (racer->lap == lap_count) return;
@@ -280,8 +280,8 @@ static void consider_pit_entry(s32 reversed) {
     part_index = racer->route;
     follow_pit_route(racer, reversed);
     racer->waypoint = racer->next_waypoint;
-    racer->field_30 = 0;
-    racer->field_2e += 500;
+    racer->mistake_ticks = 0;
+    racer->mistake_delay += 500;
     racer->status = RACER_ENTERING_PIT;
 }
 

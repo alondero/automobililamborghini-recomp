@@ -117,15 +117,15 @@ static void turn_body(Vehicle *vehicle) {
     WheelPoint *up = &wheels[UP_VECTOR];
     cosine = vehicle->tilt_cos;
     if ((f64)vehicle->tilt_cos == 1.0) {
-        up->x = vehicle->field_20 * 64.0f;
-        up->y = vehicle->field_24 * 64.0f;
-        up->z = vehicle->field_28 * 64.0f;
+        up->x = vehicle->ground_normal_neg_x * 64.0f;
+        up->y = vehicle->ground_normal_y * 64.0f;
+        up->z = vehicle->ground_normal_z * 64.0f;
         return;
     }
     sine = vehicle->tilt_sin;
-    normal_x = vehicle->field_20;
-    normal_y = vehicle->field_24;
-    normal_z = vehicle->field_28;
+    normal_x = vehicle->ground_normal_neg_x;
+    normal_y = vehicle->ground_normal_y;
+    normal_z = vehicle->ground_normal_z;
     edge_x = vehicle->tilt_x;
     edge_y = vehicle->tilt_y;
     edge_z = vehicle->tilt_z;
@@ -140,9 +140,9 @@ static void turn_body(Vehicle *vehicle) {
     near_y = sine * side_y + cosine * normal_y;
     near_z = sine * side_z + cosine * normal_z;
     if ((f64)near_y <= UPRIGHT_LIMIT) {
-        near_x = vehicle->field_20;
-        near_y = vehicle->field_24;
-        near_z = vehicle->field_28;
+        near_x = vehicle->ground_normal_neg_x;
+        near_y = vehicle->ground_normal_y;
+        near_z = vehicle->ground_normal_z;
     }
     up->x = 64.0f * near_x;
     up->y = 64.0f * near_y;
@@ -315,9 +315,9 @@ static void four_wheels_down(Vehicle *vehicle) {
 
 static void fly(Vehicle *vehicle) {
     if ((f64)vehicle->tilt_cos != 1.0) {
-        vehicle->field_20 = near_x;
-        vehicle->field_24 = near_y;
-        vehicle->field_28 = near_z;
+        vehicle->ground_normal_neg_x = near_x;
+        vehicle->ground_normal_y = near_y;
+        vehicle->ground_normal_z = near_z;
     }
     vehicle->velocity_y = vehicle->position_y - old_height;
     vehicle->fall_speed = vehicle->velocity_y;
@@ -351,12 +351,12 @@ static void set_tilt(Vehicle *vehicle) {
     normal_x = -normal_x * work;
     normal_y = normal_y * work;
     normal_z = normal_z * work;
-    near_x = vehicle->field_20;
-    near_y = vehicle->field_24;
-    near_z = vehicle->field_28;
-    vehicle->field_20 = normal_x;
-    vehicle->field_24 = normal_y;
-    vehicle->field_28 = normal_z;
+    near_x = vehicle->ground_normal_neg_x;
+    near_y = vehicle->ground_normal_y;
+    near_z = vehicle->ground_normal_z;
+    vehicle->ground_normal_neg_x = normal_x;
+    vehicle->ground_normal_y = normal_y;
+    vehicle->ground_normal_z = normal_z;
     cosine = normal_x * near_x + normal_y * near_y + normal_z * near_z;
     cosine = (f32)((f64)cosine + (f64)(1.0f - cosine * cosine) * NORMAL_SMOOTHING);
     if ((f64)cosine < SMALL_TURN) cosine = SMALL_TURN_COS;

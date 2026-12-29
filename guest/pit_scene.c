@@ -13,9 +13,8 @@
  *   multiply_fixed_matrices  runtime 0x800722F8  product of two fixed-point matrices
  * Evidence and contracts: docs/pit-scene-source.md. */
 
-#define IDENTITY_MATRIX 0x800a2c00u
-#define pop_matrix() draw_command(0xbd000000u, 0)
-#define draw_mesh(address) draw_command(0x06000000u, address)
+#define pop_matrix() draw_command(POP_MATRIX, 0)
+#define draw_mesh(address) draw_command(RUN_LIST, address)
 
 #define MATRIX_SIZE 64
 #define FRAME_BUFFERS 2

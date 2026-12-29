@@ -1,3 +1,4 @@
+#include "message_queues.h"
 #include "race_world.h"
 
 /* Recovered USA Controller Pak file access, runtime 0x80068B10..0x80069BA0:
@@ -15,8 +16,6 @@ enum {
 
 #define PORTS 4
 #define scan_ready S32_AT(0x8008c1d0u)
-#define pad_queue 0x80112658u
-#define pad_queue_messages 0x80112678u
 #define pad_status 0x80110d50u
 #define pak_queue U32_AT(0x80110d60u)
 #define connected_ports_address 0x800a39d8u
@@ -67,7 +66,6 @@ _Static_assert(__builtin_offsetof(Note, extension) == 0x27, "note extension");
 #define CODE_SPACE 15
 #define FIRST_CODE 16
 
-#define OS_EVENT_SI 5
 void osCreateMesgQueue_recomp(u32 queue, u32 messages, s32 count);
 void osSetEventMesg_recomp(s32 event, u32 queue, s32 value);
 
@@ -95,10 +93,10 @@ enum { PAK_READY = 0, PAK_MISSING = -1, PAK_UNREADABLE = -2 };
 static void start_scanner(void) {
     if (scan_ready != 0) return;
     scan_ready = 1;
-    osCreateMesgQueue_recomp(pad_queue, pad_queue_messages, 10);
-    osSetEventMesg_recomp(OS_EVENT_SI, 0x80098278u, S32_AT(0x80112670u));
-    start_serial_ports(pad_queue, connected_ports_address, pad_status);
-    pak_queue = pad_queue;
+    osCreateMesgQueue_recomp(PAK_MESSAGES, PAK_MESSAGE_BUFFER, 10);
+    osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, (s32)pak_event_message);
+    start_serial_ports(PAK_MESSAGES, connected_ports_address, pad_status);
+    pak_queue = PAK_MESSAGES;
 }
 
 /* Finds the ports with a Rumble Pak: an accessory without a Pak's file system

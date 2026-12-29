@@ -93,8 +93,6 @@ _Static_assert(MATRIX_BLOCK_TABLE + 32 * 0x200 <= RACE_FIELD_END, "matrix blocks
 #define asset_segment U32_AT(0x800a39c8u)
 #define display_list_cursor U32_AT(0x800a39ccu)
 #define track_header (*(TrackHeader **)0x80098238u)
-#define LIST_SMALL_FONT 0x80166ff0u             /* display list that selects the small font */
-#define WORLD_SCALE_MATRIX 0x800a2cc0u
 
 /* Input. */
 #define connected_ports U8_AT(0x800a39d8u)      /* one bit for each port */

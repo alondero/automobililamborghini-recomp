@@ -143,7 +143,7 @@ static void draw_piece(const Mark *piece, u8 opacity) {
     ++matrix_index;
     draw_command(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
     pipe_sync();
-    draw_command(0xfa000100u, 0x01010100u | opacity);
+    draw_command(SET_PRIMITIVE_COLOR | 0x100, 0x01010100u | opacity);
     draw_command(LOAD_FOUR_VERTICES, (u32)next_vertex);
     draw_square();
     add_vertex(0.0f, piece->start[0].y, 0.0f);
@@ -186,7 +186,7 @@ void draw_skid_marks(void) {
     set_combine(0xfffe7638u);
     clear_geometry(0x000e3000u);
     set_geometry(0x00010205u);
-    draw_command(0xbb000000u, 0xffffffffu);
+    draw_command(TEXTURE_OFF, 0xffffffffu);
     for (trail = 0; trail < TRAILS; ++trail)
         if (!draw_marks(eye_x, eye_z)) break;
     lambo_emitter_end(EMITTER);

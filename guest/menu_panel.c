@@ -30,14 +30,14 @@ void draw_plate_text(s32 text, s32 x, s32 y, s32 centered);               /* pla
 #define LIST_ARROW_PLATE 0x801f8f48u
 #define LIST_ARROW_PLATE_PRESSED 0x801f8fd0u
 #define LIST_ARROW_RING 0x801f9058u
-#define draw_list(list) draw_command(0x06000000u, list)
+#define draw_list(list) draw_command(RUN_LIST, list)
 
 #define RENDER_OPAQUE 0x0f0a7008u
 #define COMBINE_PICTURE 0xfffcf238u
 
 /* Rectangles in pixels. The far corner is outside. */
-#define RECTANGLE 0xe4000000u
-#define RECTANGLE_TURNED 0xe5000000u        /* picture columns run down the screen */
+#define RECTANGLE TEXTURED_RECTANGLE
+#define RECTANGLE_TURNED TEXTURED_RECTANGLE_TURNED        /* picture columns run down the screen */
 #define STEP_FORWARD 0x0400u                /* one texel per pixel */
 #define STEP_BACK 0xfc00u
 #define STEPS(across, down) (STEP_##across << 16 | STEP_##down)
@@ -49,19 +49,19 @@ static u32 corner(s32 x, s32 y) {
 /* Draws the loaded picture from the texel (column, line). */
 static void draw_picture(u32 command, s32 left, s32 top, s32 right, s32 bottom, s32 column, s32 line, u32 steps) {
     draw_command(command | corner(right, bottom), corner(left, top));
-    draw_command(0xb4000000u, (u32)(column * 32) << 16 | ((u32)(line * 32) & 0xffff));
-    draw_command(0xb3000000u, steps);
+    draw_command(RECTANGLE_TEXEL, (u32)(column * 32) << 16 | ((u32)(line * 32) & 0xffff));
+    draw_command(RECTANGLE_STEP, steps);
 }
 
 /* Loads a picture of 16 colours. */
 static void load_picture(u32 address, u32 palette, u32 layout, u32 load_size, u32 size) {
-    draw_command(0xfd500000u, address);
-    draw_command(0xf5500000u, 0x07000000u | layout);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_16, address);
+    draw_command(SET_TILE | PIXELS_PALETTE_16, 0x07000000u | layout);
     load_sync();
-    draw_command(0xf3000000u, load_size);
+    draw_command(LOAD_BLOCK, load_size);
     pipe_sync();
-    draw_command(0xf5400200u, palette << 20 | layout);
-    draw_command(0xf2000000u, size);
+    draw_command(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(1), palette << 20 | layout);
+    draw_command(SET_TILE_SIZE, size);
 }
 
 /* A border from one picture of an edge: it is turned and mirrored so that the
@@ -97,7 +97,7 @@ s32 draw_menu_panel(void) {
     const s32 left = menu_state.shown_left, top = menu_state.shown_top;
     const s32 right = menu_state.shown_right, bottom = menu_state.shown_bottom;
     draw_list(LIST_PANEL_FILL);
-    draw_command(0xf6000000u | ((u32)(right - 1) & 0x3ff) << 14 | ((u32)(bottom - 1) & 0x3ff) << 2,
+    draw_command(FILL_RECTANGLE | ((u32)(right - 1) & 0x3ff) << 14 | ((u32)(bottom - 1) & 0x3ff) << 2,
                  ((u32)left & 0x3ff) << 14 | ((u32)top & 0x3ff) << 2);
     pipe_sync();
     set_render_mode(RENDER_OPAQUE);
@@ -172,7 +172,7 @@ void draw_sunken_area(s32 left, s32 top, s32 right, s32 bottom) {
 }
 
 /* Opacity of what follows; the colour stays dark grey. */
-static void set_opacity(s32 opacity) { draw_command(0xfa000000u, 0x18181800u | ((u32)opacity & 0xff)); }
+static void set_opacity(s32 opacity) { draw_command(SET_PRIMITIVE_COLOR, 0x18181800u | ((u32)opacity & 0xff)); }
 
 /* An item that cannot be chosen is drawn at half the opacity. Doubling it
  * again drops the lowest bit, as the original does. */

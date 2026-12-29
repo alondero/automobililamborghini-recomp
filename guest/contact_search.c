@@ -8,10 +8,6 @@
  * Evidence: docs/contact-math-source.md. */
 
 /* Body fields that car_bodies.h does not name yet. */
-#define contact_timer(car) F32_AT(bodies[car].unknown_ac)   /* updates until a hit car may turn */
-#define body_mode(car) S32_AT(bodies[car].unknown_c4 + 4)   /* always 0 */
-#define body_spin(car) S32_AT(bodies[car].unknown_c4 + 8)   /* way the last hit turns it: -1, 0 or 1 */
-#define visited field_bc
 
 #define group_size S32_AT(0x800cf630u)      /* cars in `group` so far */
 #define CONTACTS 24
@@ -60,12 +56,12 @@ void solve_contacts(void) {
     for (s32 i = 0; i < BODIES; ++i) build_vector(0.0f, 0.0f, 0.0f, &bodies[i].push);
     find_overlapping_cars();
     for (s32 i = 0; i < field_size; ++i) {
-        if (!(0.0 < (f64)contact_timer(i))) continue;
-        contact_timer(i) = (f32)((f64)contact_timer(i) - 1.0);
-        if (!((f64)contact_timer(i) <= 0.0) || bodies[i].turned == 0) continue;
+        if (!(0.0 < (f64)bodies[i].contact_timer)) continue;
+        bodies[i].contact_timer = (f32)((f64)bodies[i].contact_timer - 1.0);
+        if (!((f64)bodies[i].contact_timer <= 0.0) || bodies[i].turned == 0) continue;
         turn_car_to_course(i, bodies[i].velocity.z, bodies[i].velocity.x);
         if ((f64)absolute_value(bodies[i].yaw) < TURN_DONE) bodies[i].turned = 0;
-        contact_timer(i) = 0.0f;
+        bodies[i].contact_timer = 0.0f;
     }
     solve_car_contacts();
 }
@@ -91,7 +87,7 @@ static f32 turn_to_course(s32 car, f32 z, f32 x) {
     if (!(from_left <= course_left && from_right <= course_right))
         course -= copy_sign(BACKWARDS, course);
     const f32 turn = course - heading;
-    if (body_spin(car) != 0 && (s32)copy_sign(1.0f, turn) != body_spin(car))
+    if (bodies[car].spin != 0 && (s32)copy_sign(1.0f, turn) != bodies[car].spin)
         return turn - copy_sign(OTHER_WAY, turn);
     return turn;
 }
@@ -100,7 +96,7 @@ static f32 turn_to_course(s32 car, f32 z, f32 x) {
 __attribute__((noinline, section(".recomp_patch")))
 void turn_car_to_course(s32 car, f32 z, f32 x) {
     bodies[car].yaw = turn_to_course(car, z, x);
-    body_spin(car) = 0;
+    bodies[car].spin = 0;
 }
 
 /* Heading of the end that leads: turned round for a car that rolls back. */
@@ -173,9 +169,9 @@ static s32 cars_near(s32 first, s32 second) {
 }
 
 static void mark_hit(s32 car) {
-    contact_timer(car) = TURN_DELAY;
+    bodies[car].contact_timer = TURN_DELAY;
     bodies[car].turned = TURNED_BY_CAR;
-    body_spin(car) = 0;
+    bodies[car].spin = 0;
 }
 
 /* Kind of a new contact by what else a car touches. */
@@ -265,10 +261,10 @@ s32 cars_overlap(const Flat *first_corner, const Flat *second_corner, Flat *poin
 __attribute__((noinline, section(".recomp_patch")))
 void clear_contacts(void) {
     for (s32 i = 0; i < BODIES; ++i) {
-        contact_timer(i) = 0.0f;
+        bodies[i].contact_timer = 0.0f;
         bodies[i].visited = 0;
         bodies[i].turned = 0;
-        body_spin(i) = 0;
-        body_mode(i) = 0;
+        bodies[i].spin = 0;
+        bodies[i].mode = 0;
     }
 }

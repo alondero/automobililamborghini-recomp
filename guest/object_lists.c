@@ -79,7 +79,7 @@ void remove_object(s32 index_argument) {
         part_index = parts[part_index].next_part;
     }
     if (scratch & OBJECT_MATRICES) {
-        block_index = object->field_0c;
+        block_index = object->matrix_block;
         next_block(block_index) = free_block;
         previous_block(free_block) = block_index;
         previous_block(block_index) = NONE;
@@ -90,8 +90,8 @@ void remove_object(s32 index_argument) {
 
 /* Returns 0, or -1 when no part is free. */
 __attribute__((section(".recomp_patch")))
-s32 insert_part(u32 mesh, s32 after_argument, s32 object, s32 flags, s32 field_0e, s32 field_10,
-                  s32 field_12, s32 field_14, s32 steer_angle, s32 roll_angle, s32 offset_x,
+s32 insert_part(u32 mesh, s32 after_argument, s32 object, s32 flags, s32 unknown_0e, s32 unknown_10,
+                  s32 unknown_12, s32 tilt_angle, s32 steer_angle, s32 roll_angle, s32 offset_x,
                   s32 height, s32 offset_z, s32 red, s32 green, s32 blue, s32 opacity) {
     const s16 after = (s16)after_argument;
     if (free_parts == 0) return NONE;
@@ -102,10 +102,10 @@ s32 insert_part(u32 mesh, s32 after_argument, s32 object, s32 flags, s32 field_0
     part->object = (s16)object;
     part->mesh = mesh;
     part->flags = (s16)flags;
-    part->field_0e = (s16)field_0e;
-    part->field_10 = (s16)field_10;
-    part->field_12 = (s16)field_12;
-    part->field_14 = (s16)field_14;
+    part->unknown_0e = (s16)unknown_0e;
+    part->unknown_10 = (s16)unknown_10;
+    part->unknown_12 = (s16)unknown_12;
+    part->tilt_angle = (s16)tilt_angle;
     part->steer_angle = (s16)steer_angle;
     part->roll_angle = (s16)roll_angle;
     part->offset_x = (s16)offset_x;
@@ -149,7 +149,7 @@ s32 spawn_car(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_mo
         car->wheel_load[wheel] = 0x2000;
         car->wheel_rate[wheel] = 0;
     }
-    car->field_e0 = 0;
+    car->unknown_e0 = 0;
     car->engine_speed = 0;
     car->steering_demand = 0;
     car->clutch = 0;

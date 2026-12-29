@@ -1,5 +1,6 @@
 #include "menu_input.h"
 #include "display_list.h"
+#include "rom_ranges.h"
 
 /* Recovered USA Controller Pak screens, runtime 0x8004D0C0..0x8004D1E8 and
  * 0x8004D1E8..0x8004E098 (ROM 0x4DCC0..0x4EC98). They list the notes of a
@@ -14,7 +15,7 @@ enum {
     TEXT_FULL_AGAIN = 21, TEXT_CREATE_FILE = 22, TEXT_LOAD = 23, TEXT_BAD_DATA = 25, TEXT_NOT_LOADED = 26,
     TEXT_SAVE = 28, TEXT_USE_RUMBLE = 31, TEXT_INSERT_NOW = 32,
 };
-#define pak_text(message) S32_AT(0x801e9eb0u + (u32)(message) * 4u)
+#define pak_text(message) ((s32)menu_text[message])
 #define TEXT_NO_SIZE ((s32)0x8008e370u)         /* "." */
 #define TEXT_BUFFER ((s32)0x801797e0u)
 
@@ -56,7 +57,7 @@ void load_from_rom(u32 rom, u32 target, u32 size);
 __attribute__((noinline, section(".recomp_patch")))
 void set_up_pak_screens(void) {
     set_menu_picture_format();
-    load_from_rom(0x00149610u, 0x801e9eb0u, 0xfb70u);
+    load_from_rom(MENU_DATA_ROM, MENU_OR_RACE_DATA, RACE_DATA_ROM - MENU_DATA_ROM);
     fade_level = 0;
     fade_step = 16;
     fade_delay = 15;
@@ -76,30 +77,30 @@ void set_up_pak_screens(void) {
 static void write_centered(s32 text, s32 y) { draw_small_text(text, MIDDLE, y, 1); }
 static void write_at(s32 text, s32 x, s32 y) { draw_small_text(text, x, y, 0); }
 
-static void begin_text(void) { draw_command(0x06000000u, 0x80167090u); }     /* loads the small font */
+static void begin_text(void) { draw_command(RUN_LIST, LIST_PAK_FONT); }
 
 /* The two marks beside the selected note. */
 static void draw_note_marks(void) {
     pipe_sync();
-    draw_command(0xba001301u, 0);               /* no perspective */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);               /* no perspective */
     set_render_mode(0x0c193048u);
     set_combine(0xfffcf238u);
     set_palette_mode(0x8000u);
     load_palette(0, 0x801f5918u);
-    draw_command(0xfd500000u, 0x801f5890u);     /* 32 by 8, 16 colours */
-    draw_command(0xf5500000u, 0x0700c050u);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_16, 0x801f5890u);     /* 32 by 8, 16 colours */
+    draw_command(SET_TILE | PIXELS_PALETTE_16, 0x0700c050u);
     load_sync();
-    draw_command(0xf3000000u, 0x0703f400u);
+    draw_command(LOAD_BLOCK, 0x0703f400u);
     pipe_sync();
-    draw_command(0xf5400400u, 0x0000c050u);
-    draw_command(0xf2000000u, 0x0007c01cu);
-    draw_command(0xbb000001u, 0xffffffffu);
-    draw_command(0xe40ac160u, 0x00084140u);     /* 33,80 to 43,88 */
-    draw_command(0xb4000000u, 0);
-    draw_command(0xb3000000u, 0x04000400u);
-    draw_command(0xe4478160u, 0x00450140u);     /* 276,80 to 286,88 from column 10 */
-    draw_command(0xb4000000u, 0x01400000u);
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(2), 0x0000c050u);
+    draw_command(SET_TILE_SIZE, 0x0007c01cu);
+    draw_command(TEXTURE_ON, 0xffffffffu);
+    draw_command(TEXTURED_RECTANGLE | 0x0ac160, 0x00084140u);     /* 33,80 to 43,88 */
+    draw_command(RECTANGLE_TEXEL, 0);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
+    draw_command(TEXTURED_RECTANGLE | 0x478160, 0x00450140u);     /* 276,80 to 286,88 from column 10 */
+    draw_command(RECTANGLE_TEXEL, 0x01400000u);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 static void draw_note(void) {

@@ -51,27 +51,27 @@ void draw_gear_readout(s32 channel_argument, s32 x_argument, s32 y_argument) {
     }
     draw_small_text((u32)text_buffer_signed, x, y, 1);
 
-    /* Load the palette at 0x801651B0 and the gate texture at 0x80165028. */
-    draw_command(0xe7000000u, 0);
-    draw_command(0xfd100000u, 0x801651b0u);
-    draw_command(0xe8000000u, 0);
-    draw_command(0xf5000100u, 0x07000000u);
-    draw_command(0xe6000000u, 0);
-    draw_command(0xf0000000u, 0x0703c000u);
-    draw_command(0xe7000000u, 0);
-    draw_command(0xfd500000u, 0x80165028u);
-    draw_command(0xf5500000u, 0x07050170u);
-    draw_command(0xe6000000u, 0);
-    draw_command(0xf3000000u, 0x070bf156u);
-    draw_command(0xe7000000u, 0);
-    draw_command(0xf5400c00u, 0x00050170u);
-    draw_command(0xf2000000u, 0x0017c01cu);
+    /* Load the shift gates and their palette. */
+    draw_command(PIPE_SYNC, 0);
+    draw_command(SET_PICTURE | PIXELS_COLOR_16, GEAR_GATE_PALETTE);
+    draw_command(TILE_SYNC, 0);
+    draw_command(SET_TILE | TILE_PALETTES, 0x07000000u);
+    draw_command(LOAD_SYNC, 0);
+    draw_command(LOAD_PALETTE, 0x0703c000u);
+    draw_command(PIPE_SYNC, 0);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_16, GEAR_GATE);
+    draw_command(SET_TILE | PIXELS_PALETTE_16, 0x07050170u);
+    draw_command(LOAD_SYNC, 0);
+    draw_command(LOAD_BLOCK, 0x070bf156u);
+    draw_command(PIPE_SYNC, 0);
+    draw_command(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(6), 0x00050170u);
+    draw_command(SET_TILE_SIZE, 0x0017c01cu);
 
     scratch = vehicles[vehicle_of_channel[channel]].gear;
     if (scratch == 0) return;
     scratch -= 1;
     if (scratch >= 4) scratch = 3;
-    draw_command(0xe4000000u | CORNER(x + 25, y + 7), CORNER(x + 5, y - 1));
-    draw_command(0xb4000000u, (u32)(scratch * 0x300) << 16);  /* eight texture rows a gear */
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(TEXTURED_RECTANGLE | CORNER(x + 25, y + 7), CORNER(x + 5, y - 1));
+    draw_command(RECTANGLE_TEXEL, (u32)(scratch * 0x300) << 16);  /* eight texture rows a gear */
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }

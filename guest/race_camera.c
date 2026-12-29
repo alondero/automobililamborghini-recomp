@@ -229,9 +229,9 @@ static void find_roll(void) {
 static void find_lean(const Vehicle *vehicle, u32 radians) {
     find_forward();
     find_sky_pitch();
-    tangent_x = vehicle->field_20;
-    tangent_z = vehicle->field_28;
-    cosine = vehicle->field_24;
+    tangent_x = vehicle->ground_normal_neg_x;
+    tangent_z = vehicle->ground_normal_z;
+    cosine = vehicle->ground_normal_y;
     find_roll();
     if (180.0f <= sky_roll) sky_roll = (f32)((f64)sky_roll + (f64)(360.0f - sky_roll) * 0.5);
     else sky_roll = (f32)((f64)sky_roll * 0.5);
@@ -534,9 +534,9 @@ static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
     local_y = camera_target_y[c] = scaled(local_y, SCALE(COCKPIT_SCALES, 1));
     local_z = camera_target_z[c] = scaled(camera_target_z[c], SCALE(COCKPIT_SCALES, 2));
     scale_eye(COCKPIT_SCALES);
-    tangent_x = vehicle->field_20;
-    tangent_y = vehicle->field_24;
-    tangent_z = vehicle->field_28;
+    tangent_x = vehicle->ground_normal_neg_x;
+    tangent_y = vehicle->ground_normal_y;
+    tangent_z = vehicle->ground_normal_z;
     make_view_matrix(view_matrix, near_x, near_y, near_z, local_x, local_y, local_z,
                   -tangent_x, tangent_y, tangent_z);
     find_forward();

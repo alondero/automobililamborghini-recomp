@@ -34,17 +34,17 @@ void next_circuit_button(void) {
 __attribute__((section(".recomp_patch")))
 void draw_circuit_map(s32 circuit, s32 x, s32 y, f32 scale, f32 degrees) {
     lambo_wdc_draw_name(circuit);
-    draw_command(0x06000000u, 0x80167130u);
-    draw_command(0xb9000002u, 1);
-    draw_command(0xf9000000u, 0x20u);
-    draw_command(0xfd700000u, circuit_map((s16)circuit));
-    draw_command(0xf5700000u, 0x0705c170u);
+    draw_command(RUN_LIST, LIST_MAP_MODES);
+    draw_command(SET_ALPHA_COMPARE, 1);
+    draw_command(SET_BLEND_COLOR, 0x20u);
+    draw_command(SET_PICTURE | PIXELS_GRAY_ALPHA_16, circuit_map((s16)circuit));
+    draw_command(SET_TILE | PIXELS_GRAY_ALPHA_16, 0x0705c170u);
     load_sync();
-    draw_command(0xf3000000u, 0x0763f19au);
+    draw_command(LOAD_BLOCK, 0x0763f19au);
     pipe_sync();
-    draw_command(0xf5600a00u, 0x0005c170u);
-    draw_command(0xf2000000u, 0x0013c13cu);
-    draw_command(PUSH_LOAD_MATRIX, rsp_address(0x800a2cc0u));
+    draw_command(SET_TILE | PIXELS_GRAY_ALPHA_4 | TILE_LINE(5), 0x0005c170u);
+    draw_command(SET_TILE_SIZE, 0x0013c13cu);
+    draw_command(PUSH_LOAD_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
 
     make_move_matrix(matrix_at(matrix_index), (f32)((s16)x * 5 - 800), (f32)((s16)y * -5 + 600), -1000.0f);
     add_matrix(MULTIPLY_MATRIX);
@@ -56,10 +56,10 @@ void draw_circuit_map(s32 circuit, s32 x, s32 y, f32 scale, f32 degrees) {
     add_matrix(MULTIPLY_MATRIX);
 
     pipe_sync();
-    draw_command(0xfa000000u, 0xc4c4ff00u | (map_alpha < 128 ? (u32)map_alpha & 0xff : 128));
-    draw_command(LOAD_FOUR_VERTICES, 0x80166fb0u);
+    draw_command(SET_PRIMITIVE_COLOR, 0xc4c4ff00u | (map_alpha < 128 ? (u32)map_alpha & 0xff : 128));
+    draw_command(LOAD_FOUR_VERTICES, SQUARE_VERTICES);
     draw_square();
     pipe_sync();
-    draw_command(0xba001301u, 0);
-    draw_command(0xb9000002u, 0);
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);
+    draw_command(SET_ALPHA_COMPARE, 0);
 }

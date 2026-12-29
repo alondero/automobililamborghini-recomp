@@ -1,4 +1,6 @@
 #include "game_flow.h"
+#include "message_queues.h"
+#include "rom_ranges.h"
 
 /* Recovered USA main game thread, BootLoadInitialAssets, runtime 0x80000564..
  * 0x80001CD0 (ROM 0x1164..0x28D0). It starts the scheduler and the controller
@@ -13,14 +15,10 @@ enum { NTSC = 1, MPAL = 2 };
 #define SCHEDULER 0x80098f08u
 #define SCHEDULER_STACK 0x80099198u
 #define SCHEDULER_CLIENT 0x8009b1a0u
-#define MESSAGES 0x80098788u                    /* from the scheduler */
-#define PAD_MESSAGES 0x80098240u                /* one read has completed */
-#define PAK_MESSAGES 0x80098278u
 #define PAD_THREAD 0x80096030u
 #define PAD_THREAD_STACK 0x800961e0u
 #define PAD_THREAD_ENTRY 0x800099fcu
 #define THREAD_STACK_SIZE 0x2000u
-#define OS_EVENT_SI 5
 
 #define stick_presses(port) UHALF(0x800a3a08u, port)    /* the stick acts as buttons */
 #define BUTTON_START 0x1000
@@ -41,11 +39,8 @@ enum { NTSC = 1, MPAL = 2 };
 #define pak_notice(field) HALF(0x800986b0u, field)
 
 #define frame_retraces(task) HALF(0x800981e0u, task)    /* retraces a task took */
-#define frame_buffer(task) U32_AT(TASK_SLOTS + 0x7a48u + (u32)((task) * TASK_STRIDE))
-#define frame_ready(task) S16_AT(TASK_SLOTS + 0x7a28u + (u32)((task) * TASK_STRIDE))
 #define FRAME_BUFFERS 0x8036a000u
 #define FRAME_BUFFER_SIZE 0x4b000u
-#define DEPTH_BUFFER 0x80344800u
 
 #define countdown arcade_time           /* seconds left, arcade race */
 #define countdown_ticks S16_AT(0x800ce772u)
@@ -58,13 +53,8 @@ enum { STATE_LOGO = 1, STATE_TITLE = 3, STATE_PAK = 13 };
 enum { MESSAGE_RETRACE = 1, MESSAGE_TASK_DONE = 2, MESSAGE_RESET = 4 };
 #define NO_MESSAGE (-1)
 
-#define MATRIX_SCALE 0x800a2cc0u
-#define MATRIX_IDENTITY 0x800a2c00u
-#define MATRIX_PERSPECTIVE 0x800a2c80u
-#define MATRIX_SCREEN 0x800a2c40u
 #define PERSPECTIVE_SCALE 0x800a2dbcu
 #define FAR_PLANE F32_AT(0x8008d60cu)           /* 550.0 */
-#define physical(address) ((u32)(address) + 0x80000000u)
 
 void osCreateMesgQueue_recomp(u32 queue, u32 messages, s32 count);
 void osCreateThread_recomp(u32 thread, s32 id, u32 entry, u32 argument, u32 stack, s32 priority);
@@ -79,7 +69,6 @@ s32 scan_paks(s32 port);
 void start_reading_controllers(u32 queue);                                  /* starts a controller read */
 void unpack_controller_replies(u32 pads);                                   /* takes its result */
 void write_translation_entry(s32 index, u32 mask, u32 address, u32 even, s32 odd, s32 space);
-void load_from_rom(u32 source, u32 target, u32 size);
 void load_effect_bank(u32 bank, u32 samples);
 void set_default_championship(void);
 void empty_scheduler_messages(void);
@@ -100,21 +89,21 @@ static void draw_command(u32 first, u32 second) {
 }
 
 static void start_system(void) {
-    osCreateMesgQueue_recomp(MESSAGES, 0x800988b8u, 8);
+    osCreateMesgQueue_recomp(SCHEDULER_MESSAGES, SCHEDULER_MESSAGE_BUFFER, 8);
     if (television_type == NTSC)
         start_scheduler(SCHEDULER, SCHEDULER_STACK + THREAD_STACK_SIZE, 127, 4, 1);
     else if (television_type == MPAL)
         start_scheduler(SCHEDULER, SCHEDULER_STACK + THREAD_STACK_SIZE, 127, 32, 1);
     scheduler_queue = scheduler_task_queue(SCHEDULER);
-    add_scheduler_client(SCHEDULER, SCHEDULER_CLIENT, MESSAGES);
+    add_scheduler_client(SCHEDULER, SCHEDULER_CLIENT, SCHEDULER_MESSAGES);
     start_audio(SCHEDULER, scheduler_queue, 117, 1);
-    osCreateMesgQueue_recomp(PAD_MESSAGES, 0x80098258u, 1);
+    osCreateMesgQueue_recomp(PAD_MESSAGES, PAD_MESSAGE_BUFFER, 1);
     osCreateThread_recomp(PAD_THREAD, 6, PAD_THREAD_ENTRY, 0, PAD_THREAD_STACK + THREAD_STACK_SIZE, 126);
     osStartThread_recomp(PAD_THREAD);
-    osCreateMesgQueue_recomp(0x800987c8u, 0x800988e0u, 1);
+    osCreateMesgQueue_recomp(ROM_MESSAGES, ROM_MESSAGE_BUFFER, 1);
     pak_state = scan_paks(0);
     save_port = (s16)pak_flags;
-    osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, 4321);
+    osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, PAD_READ_DONE);
     start_reading_controllers(PAD_MESSAGES);
 
     port_index = 0;
@@ -126,18 +115,18 @@ static void start_system(void) {
     } while (port_index < 4);
 
     write_translation_entry(0, 0x7fe000u, 0x01000000u, 0x80100000u, -1, -1);
-    load_from_rom(0x908d0u, 0x8011eee0u, 0xd8fc0u - 0x908d0u);
-    load_effect_bank(0x2fa130u, 0x2fca70u);
+    load_from_rom(SHARED_ASSETS_ROM, SHARED_ASSETS, STRINGS_ROM - SHARED_ASSETS_ROM);
+    load_effect_bank(EFFECT_BANK_ROM, EFFECT_SAMPLES_ROM);
 }
 
 static void set_defaults(void) {
     u32 word;
     task_index = 0;
     tasks_in_flight = 0;
-    frame_ready(0) = 2;
-    frame_buffer(0) = FRAME_BUFFERS;
-    frame_ready(1) = 2;
-    frame_buffer(1) = FRAME_BUFFERS + FRAME_BUFFER_SIZE;
+    task_slots[0].done_message = MESSAGE_TASK_DONE;
+    task_slots[0].picture = FRAME_BUFFERS;
+    task_slots[1].done_message = MESSAGE_TASK_DONE;
+    task_slots[1].picture = FRAME_BUFFERS + FRAME_BUFFER_SIZE;
     music_track = -1;       /* no song */
     music_volume = 80;       /* music volume */
     effects_volume = 100;      /* sound volume */
@@ -169,7 +158,7 @@ static void show_pak_screen(s32 screen) {
 }
 
 static void check_pak(void) {
-    osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, S32_AT(0x80112670u));
+    osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, (s32)pak_event_message);
     pak_flags = (u32)(s32)save_port;
     pak_result = find_pak_note(U32_AT(0x80088db0u), U32_AT(0x80088db4u), COMPANY_CODE, GAME_CODE, 1);
     switch (pak_result) {
@@ -266,26 +255,26 @@ static void choose_first_screen(void) {
 
 /* Sets up the shared matrices and submits a frame that clears both buffers. */
 static void submit_first_frame(void) {
-    make_scale_matrix(MATRIX_SCALE, 0.01f, 0.01f, 0.01f);
-    make_move_matrix(MATRIX_IDENTITY, 0.0f, 0.0f, 0.0f);
-    make_perspective_matrix(MATRIX_PERSPECTIVE, PERSPECTIVE_SCALE, 43.0f, 4.0f / 3.0f, 1.0f, FAR_PLANE, 20.0f);
-    make_parallel_view_matrix(MATRIX_SCREEN, -1600.0f, 1600.0f, -1200.0f, 1200.0f, 10.0f, 1000.0f, 100.0f);
-    task_matrices = TASK_SLOTS + (u32)(task_index * TASK_STRIDE) + 0x68;
-    display_list_cursor = task_matrices + 0x1c0;
+    make_scale_matrix(WORLD_SCALE_MATRIX, 0.01f, 0.01f, 0.01f);
+    make_move_matrix(IDENTITY_MATRIX, 0.0f, 0.0f, 0.0f);
+    make_perspective_matrix(FIRST_FRAME_MATRIX, PERSPECTIVE_SCALE, 43.0f, 4.0f / 3.0f, 1.0f, FAR_PLANE, 20.0f);
+    make_parallel_view_matrix(SCREEN_MATRIX, -1600.0f, 1600.0f, -1200.0f, 1200.0f, 10.0f, 1000.0f, 100.0f);
+    task_matrices = (u32)this_slot->matrices;
+    display_list_cursor = task_matrices + sizeof this_slot->matrices;
     lambo_flow_seam(FLOW_SEAM_TASK_BEGIN);
-    draw_command(0xbc000006u, 0);
-    draw_command(0xbc000406u, physical(asset_segment));
-    draw_command(0xbc000c06u, physical(DEPTH_BUFFER));
-    draw_command(0x06000000u, 0x8011efd8u);
-    draw_command(0x06000000u, 0x8011ef98u);
-    draw_command(0x06000000u, 0x8011f208u);
-    draw_command(0xf7000000u, 0xff);
-    draw_command(0xbc000806u, physical(frame_buffer(0)));
-    draw_command(0x06000000u, 0x8011f100u);
-    draw_command(0xbc000806u, physical(frame_buffer(1)));
-    draw_command(0x06000000u, 0x8011f100u);
-    draw_command(0xe9000000u, 0);
-    draw_command(0xb8000000u, 0);
+    draw_command(SET_SEGMENT(SEGMENT_NONE), 0);
+    draw_command(SET_SEGMENT(SEGMENT_ASSETS), rsp_address(asset_segment));
+    draw_command(SET_SEGMENT(SEGMENT_DEPTH), rsp_address(DEPTH_BUFFER));
+    draw_command(RUN_LIST, LIST_VIEW_FULL);
+    draw_command(RUN_LIST, LIST_PLAIN_MODES);
+    draw_command(RUN_LIST, LIST_CLEAR_DEPTH);
+    draw_command(SET_FILL_COLOR, 0xff);
+    draw_command(SET_SEGMENT(SEGMENT_PICTURE), rsp_address(task_slots[0].picture));
+    draw_command(RUN_LIST, LIST_FILL_SCREEN);
+    draw_command(SET_SEGMENT(SEGMENT_PICTURE), rsp_address(task_slots[1].picture));
+    draw_command(RUN_LIST, LIST_FILL_SCREEN);
+    draw_command(FULL_SYNC, 0);
+    draw_command(END_LIST, 0);
     submit_graphics_task();
     menu_port = 0;
 }
@@ -391,7 +380,7 @@ static void update_buttons(void) {
 
 static __attribute__((noinline)) s32 receive_message(void) {
     s16 *message = 0;
-    if (osRecvMesg_recomp(MESSAGES, &message, 0) == NO_MESSAGE) return 0;
+    if (osRecvMesg_recomp(SCHEDULER_MESSAGES, &message, 0) == NO_MESSAGE) return 0;
     switch (*message) {
     case MESSAGE_RETRACE: return on_retrace();
     case MESSAGE_TASK_DONE: on_task_done(); break;

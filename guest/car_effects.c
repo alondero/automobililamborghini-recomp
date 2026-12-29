@@ -58,7 +58,7 @@ void update_car_shadows(void) {
         if (!is_car(now_vehicle)) continue;
         now_channel = scratch < FIRST_COMPUTER_CHANNEL ? scratch : (s16)(scratch - 4);
         row = vehicles[vehicles[now_vehicle].linked_object].linked_object;
-        block_index = vehicles[row].field_0c;
+        block_index = vehicles[row].matrix_block;
         fit_shadow_to_ground(now_vehicle, block_index);
     }
 }

@@ -10,9 +10,6 @@
  * preserved. Port behavior enters only through the lambo_flow_* calls.
  * Evidence, layouts and seam contracts: docs/game-flow-source.md. */
 
-#define G_DL 0x06000000u
-#define G_MTX_PROJECTION_LOAD 0x01030040u
-#define G_MTX_PROJECTION_MULTIPLY 0x01010040u
 
 /* The cursor moves before the command words are evaluated, as in the
  * original statement order. */
@@ -55,8 +52,8 @@ static void consume_buttons(void) {
 }
 
 static void begin_task(void) {
-    task_matrices = TASK_SLOTS + (u32)(task_index * TASK_STRIDE) + 0x68;
-    display_list_cursor = task_matrices + 0x1c0;
+    task_matrices = (u32)this_slot->matrices;
+    display_list_cursor = task_matrices + sizeof this_slot->matrices;
     lambo_flow_seam(FLOW_SEAM_TASK_BEGIN);
     matrix_index = (s16)(task_index << 9);
     skid_vertex_count = 0;
@@ -448,24 +445,24 @@ static u32 variant_light(void) {
 }
 
 static void emit_environment(void) {
-    GFX(0xbc000006u, 0);
-    GFX(0xbc000406u, PHYSICAL(asset_segment));
-    GFX(0xbc000806u, PHYSICAL(U32_AT(D_800C6C20 + (u32)(task_index * TASK_STRIDE))));
-    GFX(0xbc000c06u, PHYSICAL(D_80344800));
-    GFX(0xbc00000eu, perspective_scale);
+    GFX(SET_SEGMENT(SEGMENT_NONE), 0);
+    GFX(SET_SEGMENT(SEGMENT_ASSETS), rsp_address(asset_segment));
+    GFX(SET_SEGMENT(SEGMENT_PICTURE), rsp_address(this_slot->picture));
+    GFX(SET_SEGMENT(SEGMENT_DEPTH), rsp_address(DEPTH_BUFFER));
+    GFX(SET_PERSPECTIVE_SCALE, perspective_scale);
     lambo_flow_seam(FLOW_SEAM_SPLIT_WIDE_BEGIN);
-    GFX(G_DL, DL_VIEW_FULL);
-    GFX(G_DL, DL_8011EF98);
+    GFX(RUN_LIST, LIST_VIEW_FULL);
+    GFX(RUN_LIST, LIST_PLAIN_MODES);
     if (player_count >= 3) {
-        GFX(0xf7000000u, ((u32)fog_red << 24) | ((u32)fog_green << 16) | ((u32)fog_blue << 8) | 0xff);
-        GFX(G_DL, DL_8011F100);
+        GFX(SET_FILL_COLOR, ((u32)fog_red << 24) | ((u32)fog_green << 16) | ((u32)fog_blue << 8) | 0xff);
+        GFX(RUN_LIST, LIST_FILL_SCREEN);
     }
     if (player_count == 2) {
-        if (racers[1].pit_view != 0) GFX(G_DL, DL_8011F130);
-        if (racers[2].pit_view != 0) GFX(G_DL, DL_8011F178);
+        if (racers[1].pit_view != 0) GFX(RUN_LIST, LIST_BLACKEN_TOP);
+        if (racers[2].pit_view != 0) GFX(RUN_LIST, LIST_BLACKEN_BOTTOM);
     }
-    GFX(G_DL, DL_8011F208);
-    GFX(G_DL, DL_8011F2A0);
+    GFX(RUN_LIST, LIST_CLEAR_DEPTH);
+    GFX(RUN_LIST, LIST_SCENE_MODES);
     {
         u32 *command = (u32 *)display_list_cursor;
         s32 range;
@@ -477,19 +474,19 @@ static void emit_environment(void) {
         command[1] = ((u32)(0x1f400 / range) << 16) |
                      ((u32)((0x1f400 - fog_near * 0x100) / range) & 0xffff);
     }
-    GFX(0xf8000000u, ((u32)fog_red << 24) | ((u32)fog_green << 16) | ((u32)fog_blue << 8) | 0xff);
+    GFX(SET_FOG_COLOR, ((u32)fog_red << 24) | ((u32)fog_green << 16) | ((u32)fog_blue << 8) | 0xff);
     cached_light_scale = 1.0f;
     if (player_count < 3) {
         cached_light = 0;
-        GFX(0xbc000002u, 0x80000060u);
-        GFX(0x03860010u, variant_light() + 8);
-        GFX(0x03880010u, variant_light() + 0x18);
-        GFX(0x038a0010u, variant_light());
+        GFX(SET_LIGHT_COUNT, TWO_LIGHTS);
+        GFX(LOAD_LIGHT_1, variant_light() + 8);
+        GFX(LOAD_LIGHT_2, variant_light() + 0x18);
+        GFX(LOAD_LIGHT_3, variant_light());
     } else {
         cached_light = 2;
-        GFX(0xbc000002u, 0x80000040u);
-        GFX(0x03860010u, variant_light() + 8);
-        GFX(0x03880010u, variant_light());
+        GFX(SET_LIGHT_COUNT, ONE_LIGHT);
+        GFX(LOAD_LIGHT_1, variant_light() + 8);
+        GFX(LOAD_LIGHT_2, variant_light());
     }
 }
 
@@ -497,20 +494,20 @@ static void emit_viewport(void) {
     switch ((u16)player_count) {
     case 0:
     case 1:
-        GFX(G_DL, DL_VIEW_FULL);
+        GFX(RUN_LIST, LIST_VIEW_FULL);
         break;
     case 2:
         if (split_layout != 0) {
-            GFX(G_DL, viewport == 1 ? DL_VIEW_LEFT : DL_VIEW_RIGHT);
+            GFX(RUN_LIST, viewport == 1 ? LIST_VIEW_LEFT : LIST_VIEW_RIGHT);
         } else if (racers[viewport].pit_view == 0) {
-            GFX(G_DL, viewport == 1 ? DL_VIEW_TOP : DL_VIEW_BOTTOM);
+            GFX(RUN_LIST, viewport == 1 ? LIST_VIEW_TOP : LIST_VIEW_BOTTOM);
         } else {
-            GFX(G_DL, viewport == 1 ? DL_VIEW_TOP_PIT : DL_VIEW_BOTTOM_PIT);
+            GFX(RUN_LIST, viewport == 1 ? LIST_VIEW_TOP_PIT : LIST_VIEW_BOTTOM_PIT);
         }
         break;
     case 3:
     case 4:
-        GFX(G_DL, U32_AT(QUAD_VIEWS + (u32)(viewport * 4)));
+        GFX(RUN_LIST, quarter_view_lists[viewport]);
         break;
     default:
         break;
@@ -519,8 +516,8 @@ static void emit_viewport(void) {
 
 /* The view matrix of this frame's viewport, then the world geometry list. */
 static void emit_view_matrix(void) {
-    GFX(G_MTX_PROJECTION_MULTIPLY, PHYSICAL(task_matrices + (u32)(task_view << 6) + 0xc0));
-    GFX(G_DL, DL_8011F2A0);
+    GFX(MULTIPLY_PROJECTION, rsp_address(this_view_matrix));
+    GFX(RUN_LIST, LIST_SCENE_MODES);
 }
 
 /* A viewport in the pit view looks at its own pit box: record 1 or 2, or 1 or
@@ -545,12 +542,12 @@ static void draw_player_view(void) {
     now_channel = viewport;
     update_race_camera();
     emit_viewport();
-    GFX(G_DL, DL_8011EF98);
+    GFX(RUN_LIST, LIST_PLAIN_MODES);
     lambo_flow_seam(FLOW_SEAM_SKY_BEGIN);
     if (player_count != 2) {
-        GFX(G_MTX_PROJECTION_LOAD, PHYSICAL(task_matrices));
+        GFX(LOAD_PROJECTION, rsp_address(task_matrices));
     } else {
-        GFX(G_MTX_PROJECTION_LOAD, PHYSICAL(task_matrices + (u32)(viewport << 6) - 0x40));
+        GFX(LOAD_PROJECTION, rsp_address(split_projection(viewport)));
     }
     if (lambo_flow_sky_visible(player_count < 3)) draw_sky();
     lambo_flow_seam(FLOW_SEAM_SKY_END);
@@ -576,10 +573,10 @@ static void draw_views(void) {
         task_view += 1;
     }
     if (player_count == 3) {
-        GFX(G_DL, DL_VIEW_FULL);
-        GFX(G_DL, DL_8011EF98);
+        GFX(RUN_LIST, LIST_VIEW_FULL);
+        GFX(RUN_LIST, LIST_PLAIN_MODES);
         lambo_flow_seam(FLOW_SEAM_PANEL_BEGIN);
-        GFX(G_DL, DL_8011F1C0);
+        GFX(RUN_LIST, LIST_BLACKEN_LAST_QUARTER);
     }
     lambo_flow_seam(FLOW_SEAM_PANEL_END);
 }
@@ -591,10 +588,10 @@ static void draw_spectator_view(void) {
     viewport = 1;
     viewport_vehicle = vehicle_of_channel[viewport];
     update_race_camera();
-    GFX(G_DL, DL_VIEW_FULL);
-    GFX(G_DL, DL_8011EF98);
+    GFX(RUN_LIST, LIST_VIEW_FULL);
+    GFX(RUN_LIST, LIST_PLAIN_MODES);
     lambo_flow_seam(FLOW_SEAM_SKY_BEGIN);
-    GFX(G_MTX_PROJECTION_LOAD, PHYSICAL(task_matrices));
+    GFX(LOAD_PROJECTION, rsp_address(task_matrices));
     draw_sky();
     lambo_flow_seam(FLOW_SEAM_SKY_END);
     emit_view_matrix();

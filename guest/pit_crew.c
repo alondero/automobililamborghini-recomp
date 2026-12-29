@@ -204,7 +204,7 @@ void draw_pit_figure(Matrix *matrices, Matrix *pose, Matrix *saved, const Joint 
     for (s32 i = 0; i < actor->joints; ++i, matrices += 3) {
         const Joint *const joint = &joints[i];
         const Turn *const turn = &turns[i];
-        if (joint->flags & JOINT_POP) draw_command(0xbd000000u, 0);
+        if (joint->flags & JOINT_POP) draw_command(POP_MATRIX, 0);
         matrices[2] = pose[i];
         const f32 degrees = turn->degrees * progress;
         if (i == 0) make_move_matrix((u32)&matrices[0], joint->x + x, joint->y + y, joint->z + z);
@@ -215,6 +215,6 @@ void draw_pit_figure(Matrix *matrices, Matrix *pose, Matrix *saved, const Joint 
         draw_command(MULTIPLY_MATRIX, rsp_address(&matrices[2]));
         if (actor->tick == length && pit_held(player) == 0)
             multiply_fixed_matrices((u32)&matrices[1], (u32)&pose[i], (u32)&pose[i]);
-        if (!joint_hidden(keys, actor, i)) draw_command(0x06000000u, meshes[i]);
+        if (!joint_hidden(keys, actor, i)) draw_command(RUN_LIST, meshes[i]);
     }
 }

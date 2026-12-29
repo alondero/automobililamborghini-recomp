@@ -1,4 +1,6 @@
 #include "display_list.h"
+#include "rom_ranges.h"
+#include "task_slot.h"
 
 /* Recovered USA title screens and screen changes, runtime 0x80037510..
  * 0x80037DA4, 0x80037FD8..0x8003816C and 0x800448DC..0x80044FDC. The game state
@@ -10,9 +12,6 @@
 
 #define ENTRY __attribute__((noinline, section(".recomp_patch")))
 
-#define task_slot (0x800bf1d8u + (u32)((s32)task_index * 0x7a50))
-#define task_picture U32_AT(task_slot + 0x7a48u)
-#define physical(address) ((u32)(address) + 0x80000000u)
 
 enum { NTSC = 1, MPAL = 2 };
 #define VIDEO_MODE_NTSC 0x8008c540u
@@ -33,10 +32,6 @@ enum { SCREEN_RACE_RESULTS = 25, SCREEN_STATISTICS = 27, SCREEN_SPLIT_RESULTS = 
 /* Controller Pak notices for the first screen, as text numbers, or -1. */
 #define PAK_NOTICES 4
 #define pak_notice S16S(0x800986b0u)
-#define menu_text ((const u32 *)0x801e9eb0u)
-#define MENU_DATA_ROM 0x149610u
-#define MENU_DATA 0x801e9eb0u
-#define MENU_DATA_SIZE 0xfb70u
 
 #define LOGO_PICTURE 0x801ebbc0u
 #define OPAQUE 256
@@ -50,22 +45,22 @@ void set_video_mode(u32 video_mode);
 void draw_picture_in_pieces(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height, s32 width,
                    s32 height, s32 alpha);
 
-static void draw_list(u32 list) { draw_command(0x06000000u, list); }
+static void draw_list(u32 list) { draw_command(RUN_LIST, list); }
 
 /* Starts the display list of a flat screen: segments, clearing, and the modes
  * of the 2D drawing. */
 ENTRY void begin_flat_screen(void) {
-    task_matrices = task_slot + 0x68;
-    display_list_cursor = task_matrices + 0x1c0;
+    task_matrices = (u32)this_slot->matrices;
+    display_list_cursor = task_matrices + sizeof this_slot->matrices;
     matrix_index = (s16)(task_index << 9);
-    draw_command(0xbc000006u, 0);
-    draw_command(0xbc000406u, physical(asset_segment));
-    draw_command(0xbc000806u, physical(task_picture));
-    draw_list(0x8011efd8u);
-    draw_list(0x8011ef98u);
-    draw_command(0xf7000000u, 0x00071fffu);
-    draw_list(0x8011f100u);
-    draw_list(0x8011f2a0u);
+    draw_command(SET_SEGMENT(SEGMENT_NONE), 0);
+    draw_command(SET_SEGMENT(SEGMENT_ASSETS), rsp_address(asset_segment));
+    draw_command(SET_SEGMENT(SEGMENT_PICTURE), rsp_address(this_slot->picture));
+    draw_list(LIST_VIEW_FULL);
+    draw_list(LIST_PLAIN_MODES);
+    draw_command(SET_FILL_COLOR, 0x00071fffu);
+    draw_list(LIST_FILL_SCREEN);
+    draw_list(LIST_SCENE_MODES);
     clear_geometry(0x00033205u);
 }
 
@@ -106,7 +101,7 @@ ENTRY void set_menu_picture_format(void) {
 
 static void load_menu_data(void) {
     set_menu_picture_format();
-    load_from_rom(MENU_DATA_ROM, MENU_DATA, MENU_DATA_SIZE);
+    load_from_rom(MENU_DATA_ROM, MENU_OR_RACE_DATA, RACE_DATA_ROM - MENU_DATA_ROM);
 }
 
 static void draw_logo(void) {
@@ -201,16 +196,16 @@ ENTRY void set_up_split_results(void) { open_results(SCREEN_SPLIT_RESULTS); }
 static void draw_piece(u32 picture, s32 picture_width, s32 left, s32 width, s32 height, s32 x, s32 y) {
     const u32 line = ((u32)((width * 2 + 7) >> 3) & 0x1ffu) << 9;
     const u32 last = CORNER(left + width - 1, height - 1);
-    draw_command(0xfd100000u | ((u32)(picture_width - 1) & 0xfffu), picture);
-    draw_command(0xf5100000u | line, 0x07014060u);
+    draw_command(SET_PICTURE | PIXELS_COLOR_16 | ((u32)(picture_width - 1) & 0xfffu), picture);
+    draw_command(SET_TILE | PIXELS_COLOR_16 | line, 0x07014060u);
     load_sync();
-    draw_command(0xf4000000u | QUARTERS(left) << 12, 0x07000000u | last);
+    draw_command(LOAD_TILE | QUARTERS(left) << 12, 0x07000000u | last);
     pipe_sync();
-    draw_command(0xf5100000u | line, 0x00014060u);
-    draw_command(0xf2000000u | QUARTERS(left) << 12, last);
-    draw_command(0xe4000000u | CORNER(x + left + width, y + height), CORNER(x + left, y));
-    draw_command(0xb4000000u, 0);
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(SET_TILE | PIXELS_COLOR_16 | line, 0x00014060u);
+    draw_command(SET_TILE_SIZE | QUARTERS(left) << 12, last);
+    draw_command(TEXTURED_RECTANGLE | CORNER(x + left + width, y + height), CORNER(x + left, y));
+    draw_command(RECTANGLE_TEXEL, 0);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 /* Draws a picture of 16-bit pixels in pieces that fit the texture memory.
@@ -220,20 +215,20 @@ ENTRY void draw_picture_in_pieces(u32 picture, s32 x, s32 y, s32 piece_width, s3
     const s16 width = (s16)width_argument, height = (s16)height_argument;
     s16 piece_height = (s16)piece_height_argument;
     pipe_sync();
-    draw_command(0xba001402u, 0);
-    draw_command(0xba000c02u, 0);
+    draw_command(SET_CYCLES, ONE_CYCLE);
+    draw_command(SET_TEXTURE_FILTER, FILTER_NONE);
     set_palette_mode(0);
-    draw_command(0xba001301u, 0);
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);
     clear_geometry(0x00033205u);
     if ((s16)alpha < OPAQUE) {
         set_render_mode(0x005041c8u);
-        draw_command(0xfcff97ffu, 0xff2cfe7fu);
-        draw_command(0xfa000000u, (u8)alpha);
+        draw_command(SET_COMBINE | 0xff97ff, 0xff2cfe7fu);
+        draw_command(SET_PRIMITIVE_COLOR, (u8)alpha);
     } else {
         set_render_mode(0x00553048u);
         set_combine(0xfffcf279u);
     }
-    draw_command(0xbb000001u, 0xffffffffu);
+    draw_command(TEXTURE_ON, 0xffffffffu);
     for (s16 top = 0; top < height; top = (s16)(top + piece_height)) {
         /* The last row of pieces. The original keeps what does not fit
          * rather than what is left, so only whole rows come out right. */
@@ -243,6 +238,6 @@ ENTRY void draw_picture_in_pieces(u32 picture, s32 x, s32 y, s32 piece_width, s3
         picture += (u32)(piece_height * width * 2);
     }
     pipe_sync();
-    draw_command(0xba000c02u, 0x2000);
+    draw_command(SET_TEXTURE_FILTER, FILTER_SMOOTH);
     set_two_cycles();
 }

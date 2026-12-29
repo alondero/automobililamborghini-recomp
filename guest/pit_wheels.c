@@ -25,7 +25,7 @@ static void push_station(s32 port, s32 wheel, f32 degrees) {
 }
 
 static void pop_station(void) {
-    draw_command(0xbd000000u, 0);
+    draw_command(POP_MATRIX, 0);
 }
 
 __attribute__((section(".recomp_patch")))

@@ -58,13 +58,13 @@ static s16 measure(Line *line, f32 scale) {
 }
 
 static void load_glyph(u32 picture) {
-    draw_command(0xfd180000u, picture);
-    draw_command(0xf5180000u, 0x07094250u);
+    draw_command(SET_PICTURE | PIXELS_COLOR_32, picture);
+    draw_command(SET_TILE | PIXELS_COLOR_32, 0x07094250u);
     load_sync();
-    draw_command(0xf3000000u, 0x0723f0abu);
+    draw_command(LOAD_BLOCK, 0x0723f0abu);
     pipe_sync();
-    draw_command(0xf5180c00u, 0x00094250u);
-    draw_command(0xf2000000u, 0x0005c05cu);
+    draw_command(SET_TILE | PIXELS_COLOR_32 | TILE_LINE(6), 0x00094250u);
+    draw_command(SET_TILE_SIZE, 0x0005c05cu);
 }
 
 static u32 corner(s32 x, s32 y) {
@@ -73,10 +73,10 @@ static u32 corner(s32 x, s32 y) {
 
 static void draw_glyph(const Line *line, s32 left) {
     const u32 shade = glyph_shade & 0xff, step = (u16)line->step;
-    draw_command(0xfa000000u, shade << 24 | shade << 16 | shade << 8 | (u32)(line->opacity & 0xff));
-    draw_command(0xe4000000u | corner(left + line->size, line->top + line->size), corner(left, line->top));
-    draw_command(0xb4000000u, 0);
-    draw_command(0xb3000000u, step << 16 | step);
+    draw_command(SET_PRIMITIVE_COLOR, shade << 24 | shade << 16 | shade << 8 | (u32)(line->opacity & 0xff));
+    draw_command(TEXTURED_RECTANGLE | corner(left + line->size, line->top + line->size), corner(left, line->top));
+    draw_command(RECTANGLE_TEXEL, 0);
+    draw_command(RECTANGLE_STEP, step << 16 | step);
 }
 
 /* Draws the characters first to last. The line grows brighter to the right. */
@@ -106,12 +106,12 @@ void draw_large_text(u32 string, s32 x, s32 y, f32 scale, s32 opacity) {
     Line line = {.text = (const u8 *)string, .opacity = (s16)opacity};
     if (line.text[0] == 0) return;
     pipe_sync();
-    draw_command(0xba000c02u, 0x2000u);         /* smooth texture filter */
+    draw_command(SET_TEXTURE_FILTER, FILTER_SMOOTH);         /* smooth texture filter */
     set_palette_mode(0);
-    draw_command(0xba001301u, 0);               /* no perspective */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);               /* no perspective */
     set_render_mode(0x0c1841c8u);
-    draw_command(0xfc1197ffu, 0xfffffe38u);
-    draw_command(0xbb000001u, 0xffffffffu);
+    draw_command(SET_COMBINE | 0x1197ff, 0xfffffe38u);
+    draw_command(TEXTURE_ON, 0xffffffffu);
     const s16 left = (s16)((s16)x - (measure(&line, scale) >> 1));
     counter = 0;
     do {

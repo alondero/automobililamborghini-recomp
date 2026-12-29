@@ -71,10 +71,10 @@ _Static_assert(sizeof(VisibilityRow) == 0x14, "VisibilityRow stride");
 typedef struct {
     s32 x, y, z;
     s32 heading;            /* degrees */
-    s16 field_10;
+    s16 unknown_10;
     s16 sector;
     s32 route;
-    s16 field_18;
+    s16 unknown_18;
     s16 waypoint;
 } StartRecord;
 _Static_assert(sizeof(StartRecord) == 0x1c, "StartRecord stride");

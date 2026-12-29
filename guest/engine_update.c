@@ -260,7 +260,7 @@ void update_engine(void) {
     set_wheel_heights(vehicle);
     pose_car_on_ground(now_vehicle);
     row = vehicles[vehicle->linked_object].linked_object;
-    block_index = vehicles[row].field_0c;
+    block_index = vehicles[row].matrix_block;
     fit_shadow_to_ground(now_vehicle, block_index);
     turn_wheels(vehicle);
     scroll_reflection(vehicle);

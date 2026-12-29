@@ -110,14 +110,14 @@ static inline f32 choose_lane(void) {
     if (lane_limit(race_difficulty, race_circuit) < lane) lane = lane_limit(race_difficulty, race_circuit);
     if (lane < -lane_limit(race_difficulty, race_circuit)) lane = -lane_limit(race_difficulty, race_circuit);
 
-    SELF->field_32 += 1;
-    if (SELF->field_32 >= 601) {
-        SELF->field_32 = 0;
-        SELF->field_34 += 1;
-        if (SELF->field_34 >= 16) SELF->field_34 = 0;
+    SELF->wander_ticks += 1;
+    if (SELF->wander_ticks >= 601) {
+        SELF->wander_ticks = 0;
+        SELF->wander_step += 1;
+        if (SELF->wander_step >= 16) SELF->wander_step = 0;
     }
     work = path[2].turn + path[1].turn;
-    wander = lane_wander[SELF->field_34];
+    wander = lane_wander[SELF->wander_step];
     if (between(work, -2.5, 2.5)) lane += wander * (race_difficulty == 0 ? 10.0f : 5.0f);
     else lane += race_difficulty == 0 ? wander * 5.0f : wander;
 
@@ -127,7 +127,7 @@ static inline f32 choose_lane(void) {
         lane = -lane_limit(race_difficulty, race_circuit);
     if ((f64)path[4].turn < SHARP_LEFT && between(angle, -6.0, 6.0))
         lane = lane_limit(race_difficulty, race_circuit);
-    SELF->field_2c = (s16)(s32)lane;
+    SELF->chosen_lane = (s16)(s32)lane;
     return lane;
 }
 
@@ -178,15 +178,15 @@ static inline void play_passing_sound(void) {
         vehicles[vehicle_of_channel[viewport_port]].channel < FIRST_COMPUTER_CHANNEL) {
         choose_player_pan();
         if ((f64)work > 0.25 && (f64)work < 6.0) {
-            player->field_80 -= 1;
-            if (player->field_80 < 0) {
-                player->field_80 = PASS_SOUND_DELAY;
+            player->pass_sound_delay -= 1;
+            if (player->pass_sound_delay < 0) {
+                player->pass_sound_delay = PASS_SOUND_DELAY;
                 play_sound(SOUND_PASSED_CLOSE, 0.93f, FULL_PITCH, scratch, 0);
             }
         } else if ((f64)work < 10.0 || ((f64)reach > 4.0 && (f64)reach < 20.0)) {
-            player->field_80 -= 1;
-            if (player->field_80 < 0) {
-                player->field_80 = PASS_SOUND_DELAY;
+            player->pass_sound_delay -= 1;
+            if (player->pass_sound_delay < 0) {
+                player->pass_sound_delay = PASS_SOUND_DELAY;
                 play_sound(SOUND_PASSED, 0.5f, FULL_PITCH, scratch, 0);
             }
         }
@@ -194,10 +194,10 @@ static inline void play_passing_sound(void) {
     }
     if (vehicles[vehicle_of_channel[viewport_port]].channel < FIRST_COMPUTER_CHANNEL && work > 520.0f &&
         PASS_NEAREST < reach && reach < PASS_FARTHEST && SELF->waypoint != from_waypoint) {
-        player->field_80 -= 30;
-        if (player->field_80 < 10) {
+        player->pass_sound_delay -= 30;
+        if (player->pass_sound_delay < 10) {
             choose_player_pan();
-            player->field_80 = PASS_SOUND_DELAY;
+            player->pass_sound_delay = PASS_SOUND_DELAY;
             play_sound(SOUND_PASSED_FAST, 0.5f, FULL_PITCH, scratch, 0);
         }
     }
@@ -237,8 +237,8 @@ static inline void pass_car(f32 left, f32 right, f32 *lane, s16 *ahead) {
         *lane = (passes_right ? other + along_x : other - along_x) / half_width;
     }
     *ahead = steer_ahead(race_difficulty, race_circuit);
-    if (racers[viewport_port].pit_view == 0) racers[viewport_port].field_2e -= 1;
-    SELF->field_2e += 2;
+    if (racers[viewport_port].pit_view == 0) racers[viewport_port].mistake_delay -= 1;
+    SELF->mistake_delay += 2;
 }
 
 static inline s32 watched_waypoints(void) { return (CAR->speed >> 4) + 6; }
@@ -360,17 +360,17 @@ static inline void aim_ahead(f32 lane, f32 left, f32 right, s16 ahead) {
     normalize_delta();
 }
 
-/* field_2e runs down until the car makes a mistake, which then lasts field_30
+/* mistake_delay runs down until the car makes a mistake, which then lasts mistake_ticks
  * updates: the car aims to one side and does not brake for turns. */
 static inline void begin_mistake(void) {
-    if (SELF->field_30 != 0) return;
-    SELF->field_30 = mistake_length[race_difficulty];
-    SELF->field_2e = (s16)((SELF->rank * 16) + mistake_interval[race_difficulty]);
+    if (SELF->mistake_ticks != 0) return;
+    SELF->mistake_ticks = mistake_length[race_difficulty];
+    SELF->mistake_delay = (s16)((SELF->rank * 16) + mistake_interval[race_difficulty]);
 }
 
 static inline void aim_aside(void) {
     begin_mistake();
-    angle = (f32)((f64)lane_wander[SELF->field_34] * MISTAKE_ANGLE);
+    angle = (f32)((f64)lane_wander[SELF->wander_step] * MISTAKE_ANGLE);
     sine = sine_of(angle);
     cosine = cosine_of(angle);
     wall_x = delta_x;
@@ -461,7 +461,7 @@ static inline void drive_route(void) {
     work = (f32)((f64)turn_speed[race_difficulty] - ((f64)angle * 3.0));
     work = (f32)CAR->speed - work;
     if (BRAKE_ABOVE < (f64)work) {
-        if (SELF->field_2e < 0 || SELF->field_30 != 0) {
+        if (SELF->mistake_delay < 0 || SELF->mistake_ticks != 0) {
             begin_mistake();
             show_released_brake_part();
         } else {
@@ -481,8 +481,8 @@ void drive_computer_car(void) {
     s16 ahead;          /* waypoints between the car and its aim point */
     s16 rejoined;
 
-    if (SELF->field_30 != 0) SELF->field_30 -= 1;
-    SELF->field_2e -= mistake_step[race_difficulty];
+    if (SELF->mistake_ticks != 0) SELF->mistake_ticks -= 1;
+    SELF->mistake_delay -= mistake_step[race_difficulty];
     look_ahead();
     lane = choose_lane();
     ahead = steer_ahead(race_difficulty, race_circuit);
@@ -495,7 +495,7 @@ void drive_computer_car(void) {
     wall_z = CAR->facing_z;
     find_route(&ahead, &rejoined);
     aim_ahead(lane, left, right, ahead);
-    if (SELF->field_30 != 0 || (SELF->field_2e < 0 && (f64)path[2].turn > 12.0)) aim_aside();
+    if (SELF->mistake_ticks != 0 || (SELF->mistake_delay < 0 && (f64)path[2].turn > 12.0)) aim_aside();
 
     cosine = (wall_x * delta_x) + (wall_z * delta_z);
     if (rejoined == 0 && cosine < 0.0f) {

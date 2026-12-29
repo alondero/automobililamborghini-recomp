@@ -43,11 +43,11 @@ static u32 corner(s32 x, s32 y) { return ((u32)x & 0xfff) << 12 | ((u32)y & 0xff
 
 static void set_color(u32 color) {
     pipe_sync();
-    draw_command(0xfa000000u, color);
+    draw_command(SET_PRIMITIVE_COLOR, color);
 }
 
 static void fill(const Place *place, Box box) {
-    draw_command(0xf6000000u | corner(place->left + (box.right * place->scale >> 1),
+    draw_command(FILL_RECTANGLE | corner(place->left + (box.right * place->scale >> 1),
                                       place->top + (box.bottom * place->scale >> 1)),
                  corner(place->left + (box.left * place->scale >> 1),
                         place->top + (box.top * place->scale >> 1)));

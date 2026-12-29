@@ -1,5 +1,6 @@
-#include "race_world.h"
 #include "object_lists.h"
+#include "race_world.h"
+#include "rom_ranges.h"
 
 /* Recovered USA menu scene setup, runtime 0x80037DA4..0x80037FD8 (ROM
  * 0x389A4..0x38BD8). The four menu entry points call it on the game thread. It
@@ -9,11 +10,10 @@
 typedef struct {
     u32 rom_start, rom_end, target;
 } MenuData;
-static const MenuData menu_strings = {0x000d8fc0u, 0x00149610u, 0x80179860u};
-static const MenuData menu_models = {0x00149610u, 0x00159180u, 0x801e9eb0u};
+static const MenuData menu_strings = {STRINGS_ROM, MENU_DATA_ROM, STRINGS};
+static const MenuData menu_models = {MENU_DATA_ROM, RACE_DATA_ROM, MENU_OR_RACE_DATA};
 
 void set_menu_picture_format(void);
-void load_from_rom(u32 rom, u32 target, u32 size);
 void reset_scene_pools(void);
 
 static void load(const MenuData *data) {

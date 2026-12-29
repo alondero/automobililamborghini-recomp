@@ -649,7 +649,7 @@ void update_vehicles(s16 first_vehicle) {
                             vehicle_record_30 = &vehicles[now_vehicle];
                             vehicles[now_vehicle].velocity_z = 0.0f;
                             vehicle_record_30->velocity_x = vehicle_record_30->velocity_z;
-                            if ((D_DBL_8008D9F0 < (f64) vehicles[now_vehicle].field_24) || (racer_record_1 = &racers[now_channel], racer_record_1->field_2e -= 1, (racers[now_channel].field_2e <= 0))) {
+                            if ((D_DBL_8008D9F0 < (f64) vehicles[now_vehicle].ground_normal_y) || (racer_record_1 = &racers[now_channel], racer_record_1->mistake_delay -= 1, (racers[now_channel].mistake_delay <= 0))) {
                                 racers[now_channel].pit_view += 1;
                             }
                         } else if (reach < 1000.0f) {
@@ -667,10 +667,10 @@ void update_vehicles(s16 first_vehicle) {
                         break;
                     case 2:
                         show_released_brake_part();
-                        vehicles[now_vehicle].field_24 = 1.0f;
+                        vehicles[now_vehicle].ground_normal_y = 1.0f;
                         vehicle_record_20 = &vehicles[now_vehicle];
-                        vehicles[now_vehicle].field_28 = 0.0f;
-                        vehicle_record_20->field_20 = vehicle_record_20->field_28;
+                        vehicles[now_vehicle].ground_normal_z = 0.0f;
+                        vehicle_record_20->ground_normal_neg_x = vehicle_record_20->ground_normal_z;
                         pose_car_on_ground(now_vehicle);
                         if (race_reversed == 0) {
                             third_index = now_channel;
@@ -714,7 +714,7 @@ void update_vehicles(s16 first_vehicle) {
                             wheel_part_4->flags |= 0x40;
                         }
                         update_scratch_index = vehicles[vehicles[now_vehicle].linked_object].linked_object;
-                        block_index = vehicles[update_scratch_index].field_0c;
+                        block_index = vehicles[update_scratch_index].matrix_block;
                         fit_shadow_to_ground(now_vehicle, block_index);
                         if (D_8020FBDB[now_channel] != 0) {
                             racers[now_channel].pit_view += 1;
@@ -844,9 +844,9 @@ find_service_slot:
                             if (signed_value_11 >= 0xA) {
                                 D_80099194 = 0;
                             }
-                            racers[now_channel].field_2e = D_801E9EB8[D_80099194];
+                            racers[now_channel].mistake_delay = D_801E9EB8[D_80099194];
                             work = (f32) ((100.0 - (f64) racers[now_channel].fuel) * D_DBL_8008DA08);
-                            racers[now_channel].field_2e += (s16) (s32) work;
+                            racers[now_channel].mistake_delay += (s16) (s32) work;
                             racers[now_channel].pit_view += 1;
                         } else if (reach < 1000.0f) {
                             if (vehicles[now_vehicle].speed >= 0xB) {
@@ -870,18 +870,18 @@ find_service_slot:
                         break;
                     case 2:
                         show_released_brake_part();
-                        vehicles[now_vehicle].field_24 = 1.0f;
+                        vehicles[now_vehicle].ground_normal_y = 1.0f;
                         vehicle_record_2 = &vehicles[now_vehicle];
-                        vehicles[now_vehicle].field_28 = 0.0f;
-                        vehicle_record_2->field_20 = vehicle_record_2->field_28;
+                        vehicles[now_vehicle].ground_normal_z = 0.0f;
+                        vehicle_record_2->ground_normal_neg_x = vehicle_record_2->ground_normal_z;
                         pose_car_on_ground(now_vehicle);
                         vehicles[now_vehicle].position_x = pit_place(race_circuit, third_index)->x;
                         vehicles[now_vehicle].position_z = pit_place(race_circuit, third_index)->z;
                         vehicle_record_3 = &vehicles[now_vehicle];
                         vehicles[now_vehicle].velocity_z = 0.0f;
                         vehicle_record_3->velocity_x = vehicle_record_3->velocity_z;
-                        racers[now_channel].field_2e -= 1;
-                        if (racers[now_channel].field_2e <= 0) {
+                        racers[now_channel].mistake_delay -= 1;
+                        if (racers[now_channel].mistake_delay <= 0) {
                             racers[now_channel].fuel = 100.0f;
                             update_scratch_index = (s16) vehicles[now_vehicle].category;
                             if (race_difficulty == 0) {
@@ -904,7 +904,7 @@ find_service_slot:
                             racers[now_channel].pit_wanted = 0;
                             racers[now_channel].status = 0;
                             racer_record_6 = &racers[now_channel];
-                            racer_record_6->field_2e = (racer_record_6->rank << 5) + mistake_interval[race_difficulty];
+                            racer_record_6->mistake_delay = (racer_record_6->rank << 5) + mistake_interval[race_difficulty];
                         }
                         break;
                     case 3:

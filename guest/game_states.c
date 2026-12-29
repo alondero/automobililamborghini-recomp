@@ -141,11 +141,11 @@ static __attribute__((noinline)) void step_fade(void) {
     if (fade_step == 0) return;
     if (fade_level < 255) {
         pipe_sync();
-        draw_command(0xba001301u, 0);
+        draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);
         set_render_mode(0x0c1841c8u);
         set_combine(0xfffdf638u);
-        draw_command(0xfa000000u, (u32)(255 - fade_level) & 0xff);
-        draw_command(0xf65003c0u, 0);
+        draw_command(SET_PRIMITIVE_COLOR, (u32)(255 - fade_level) & 0xff);
+        draw_command(FILL_RECTANGLE | 0x5003c0, 0);
     }
     if (fade_delay != 0) {
         --fade_delay;
@@ -217,8 +217,8 @@ void run_game_state(void) {
     step_state();
     step_fade();
     lambo_car_card();
-    draw_command(0xe9000000u, 0);
-    draw_command(0xb8000000u, 0);
+    draw_command(FULL_SYNC, 0);
+    draw_command(END_LIST, 0);
     submit_graphics_task();
     lambo_frame_end();
 }

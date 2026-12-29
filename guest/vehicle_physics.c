@@ -29,9 +29,9 @@ static s32 is_player(const Vehicle *vehicle) {
 /* Front/rear and left/right weight shares from the leaning ground normal and
  * the previous update's velocity change. */
 static void distribute_load(Vehicle *vehicle) {
-    tangent_x = (f32)((f64)vehicle->field_78 + (f64)vehicle->field_20 * LEAN_X);
-    tangent_z = (f32)((f64)vehicle->field_80 + (f64)vehicle->field_28 * LEAN_Z);
-    tangent_y = (f32)((f64)vehicle->field_7c + (f64)vehicle->field_24 * LEAN_Y);
+    tangent_x = (f32)((f64)vehicle->velocity_change_x + (f64)vehicle->ground_normal_neg_x * LEAN_X);
+    tangent_z = (f32)((f64)vehicle->velocity_change_z + (f64)vehicle->ground_normal_z * LEAN_Z);
+    tangent_y = (f32)((f64)vehicle->velocity_change_y + (f64)vehicle->ground_normal_y * LEAN_Y);
     entry_facing_x = vehicle->facing_x;
     entry_facing_z = vehicle->facing_z;
     tangent_y = tangent_y * tangent_y;
@@ -117,9 +117,9 @@ static void update_suspension(Vehicle *vehicle) {
 /* Remove the part of the velocity along the ground normal and apply a small
  * drag to the rest. integrate_velocity adds the normal part back. */
 static void split_velocity(Vehicle *vehicle) {
-    normal_x = -vehicle->field_20;
-    normal_y = vehicle->field_24;
-    normal_z = vehicle->field_28;
+    normal_x = -vehicle->ground_normal_neg_x;
+    normal_y = vehicle->ground_normal_y;
+    normal_z = vehicle->ground_normal_z;
     plane_x = start_x = vehicle->velocity_x;
     plane_y = start_y = vehicle->velocity_y;
     plane_z = start_z = vehicle->velocity_z;
@@ -252,7 +252,7 @@ static void emit_smoke(const Vehicle *vehicle) {
 }
 
 /* Wear down to a difficulty-dependent share of the new value. Players get a
- * worn-tire notice and sound; computer cars get field_52. */
+ * worn-tire notice and sound; computer cars get pit_wanted. */
 static void wear_tire(Vehicle *vehicle, f32 loss, f32 fresh, f64 warning, f64 worn, s32 announce) {
     work_c = vehicle->tire_grip[wheel] - loss;
     work_b = fresh;
@@ -792,9 +792,9 @@ static void add_velocity_change(const Vehicle *vehicle) {
     const f32 turned_cosine = (old_facing_x * held_facing_x + old_facing_z * held_facing_z) / squared;
     const f32 x = tangent_x * turned_cosine - tangent_z * turned_sine;
     const f32 z = tangent_z * turned_cosine + tangent_x * turned_sine;
-    tangent_x = vehicle->field_78 + x;
-    tangent_y = vehicle->field_7c + tangent_y;
-    tangent_z = vehicle->field_80 + z;
+    tangent_x = vehicle->velocity_change_x + x;
+    tangent_y = vehicle->velocity_change_y + tangent_y;
+    tangent_z = vehicle->velocity_change_z + z;
 }
 
 /* The mean wheel velocity becomes the car's. Vertical velocity is computed
@@ -827,9 +827,9 @@ static void integrate_velocity(Vehicle *vehicle) {
     tangent_y = (f32)((f64)(start_y - plane_y) * CHANGE_Y);
     tangent_z = (f32)((f64)(start_z - plane_z) * CHANGE_Z);
     if (!is_first_step()) add_velocity_change(vehicle);
-    vehicle->field_78 = tangent_x;
-    vehicle->field_7c = tangent_y;
-    vehicle->field_80 = tangent_z;
+    vehicle->velocity_change_x = tangent_x;
+    vehicle->velocity_change_y = tangent_y;
+    vehicle->velocity_change_z = tangent_z;
     vehicle->velocity_x = plane_x;
     vehicle->velocity_z = plane_z;
     vehicle->driven_rate = (f32)((vehicle->wheel_rate[3] + vehicle->wheel_rate[2]) >> 1);

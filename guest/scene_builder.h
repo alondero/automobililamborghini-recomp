@@ -5,6 +5,7 @@
  * other sources use too is in guest_globals.h. Layouts, widths and evidence: docs/scene-builder-source.md. A field
  * named field_XX or unknown_XX has a recovered width and offset only. */
 
+#include "display_commands.h"
 #include "race_world.h"
 
 /* Distance-selected model: eight ascending thresholds, then eight lists. */
@@ -45,8 +46,6 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 
 #define scene_matrix(index) ((SceneMatrix *)(0x800a6738u + ((u32)(s32)(index) << 6)))
 #define scene_light(index) ((SceneLights *)(0x800a2fc0u + (u32)(s32)(index) * 0x28u))
-/* The RSP takes segment-zero addresses: KSEG0 with the top bit removed. */
-#define scene_physical(pointer) ((u32)(pointer) + 0x80000000u)
 
 #define car_vertices MATRIX_BLOCK_TABLE
 
@@ -83,14 +82,13 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define scratch_facing cosine
 #define light_lists_shared ((u32 *)0x80120990u)
 #define light_lists_split ((u32 *)0x80120a90u)
-#define D_801275D8 0x801275d8u
-#define D_80127DE0 0x80127de0u
-#define D_8015DC28 0x8015dc28u
-#define D_8015E830 0x8015e830u
-#define D_8015E858 0x8015e858u
-#define D_8015F460 0x8015f460u
-#define D_8015F488 0x8015f488u
-#define D_80160090 0x80160090u
+/* Finish-line banners: pictures of 128 by 48 texels, each with 16 colours. */
+#define START_BANNER 0x8015dc28u
+#define START_BANNER_PALETTE 0x8015e830u
+#define FINISH_BANNER 0x8015e858u
+#define FINISH_BANNER_PALETTE 0x8015f460u
+#define CHECK_BANNER 0x8015f488u
+#define CHECK_BANNER_PALETTE 0x80160090u
 
 /* Existing guest services. */
 void draw_waving_cloth(u32, u32, s32, s32, s32, s32, s32, s32, s32, s32, s32);

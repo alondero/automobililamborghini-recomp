@@ -7,8 +7,6 @@
  * Evidence and contracts: docs/race-helpers-source.md. */
 
 #define circuit_outline ((const u32 *)0x801265b0u)      /* texture, by circuit */
-#define OUTLINE_STATE_LIST 0x80167130u
-#define OUTLINE_VERTICES 0x80166fb0u
 #define NUMBER_PALETTE 0x801652e8u
 #define NUMBER_TEXTURE 0x801652d0u
 #define ARROW_PALETTE 0x80165350u
@@ -39,14 +37,14 @@ typedef struct {
 } Map;
 
 static void select_outline(void) {
-    draw_command(0x06000000u, OUTLINE_STATE_LIST);
-    draw_command(0xfd700000u, circuit_outline[race_circuit]);
-    draw_command(0xf5700000u, 0x0705c170u);
+    draw_command(RUN_LIST, LIST_MAP_MODES);
+    draw_command(SET_PICTURE | PIXELS_GRAY_ALPHA_16, circuit_outline[race_circuit]);
+    draw_command(SET_TILE | PIXELS_GRAY_ALPHA_16, 0x0705c170u);
     load_sync();
-    draw_command(0xf3000000u, 0x0763f19au);
+    draw_command(LOAD_BLOCK, 0x0763f19au);
     pipe_sync();
-    draw_command(0xf5600a00u, 0x0005c170u);
-    draw_command(0xf2000000u, 0x0013c13cu);
+    draw_command(SET_TILE | PIXELS_GRAY_ALPHA_4 | TILE_LINE(5), 0x0005c170u);
+    draw_command(SET_TILE_SIZE, 0x0013c13cu);
 }
 
 /* Ten matrix units make a pixel, from the middle of the screen. */
@@ -58,33 +56,33 @@ static void draw_outline(const Map *map, f32 left, f32 top, u32 color) {
     make_scale_matrix(matrix_at(matrix_index), map->zoom, map->zoom, 1.0f);
     add_matrix(MULTIPLY_MATRIX);
     pipe_sync();
-    draw_command(0xfa000000u, color);
-    draw_command(LOAD_FOUR_VERTICES, OUTLINE_VERTICES);
+    draw_command(SET_PRIMITIVE_COLOR, color);
+    draw_command(LOAD_FOUR_VERTICES, SQUARE_VERTICES);
     draw_square();
 }
 
 static void select_numbers(void) {
     pipe_sync();
     set_combine(PLAIN_COLOR);
-    draw_command(0xba000c02u, 0);       /* no texture filter */
-    draw_command(0xba001301u, 0);       /* no perspective */
+    draw_command(SET_TEXTURE_FILTER, FILTER_NONE);       /* no texture filter */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);       /* no perspective */
     set_palette_mode(0x8000u);
     load_palette(0, NUMBER_PALETTE);
-    draw_command(0xfd500000u, NUMBER_TEXTURE);
-    draw_command(0xf5500000u, 0x0700c040u);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_16, NUMBER_TEXTURE);
+    draw_command(SET_TILE | PIXELS_PALETTE_16, 0x0700c040u);
     load_sync();
-    draw_command(0xf3000000u, 0x07003800u);
+    draw_command(LOAD_BLOCK, 0x07003800u);
     pipe_sync();
-    draw_command(0xf5400200u, 0x0000c040u);
-    draw_command(0xf2000000u, 0x0001c004u);
+    draw_command(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(1), 0x0000c040u);
+    draw_command(SET_TILE_SIZE, 0x0001c004u);
     load_palette(1, ARROW_PALETTE);
-    draw_command(0xfd500000u, ARROW_TEXTURE);
-    draw_command(0xf5500010u, 0x0700c050u);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_16, ARROW_TEXTURE);
+    draw_command(SET_TILE | PIXELS_PALETTE_16 | 0x10, 0x0700c050u);
     load_sync();
-    draw_command(0xf3000000u, 0x07027400u);
+    draw_command(LOAD_BLOCK, 0x07027400u);
     pipe_sync();
-    draw_command(0xf5400410u, 0x0110c050u);
-    draw_command(0xf2000000u, 0x0107c010u);
+    draw_command(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(2) | 0x10, 0x0110c050u);
+    draw_command(SET_TILE_SIZE, 0x0107c010u);
 }
 
 static u32 corner(s32 x, s32 y) {
@@ -93,10 +91,10 @@ static u32 corner(s32 x, s32 y) {
 
 /* Offsets from the racer's pixel; texture_s is in the upper half. */
 static void draw_rectangle(s32 left, s32 top, s32 right, s32 bottom, u32 tile, u32 texture) {
-    draw_command(0xe4000000u | corner(square_x + right, square_y + bottom),
+    draw_command(TEXTURED_RECTANGLE | corner(square_x + right, square_y + bottom),
                  tile << 24 | corner(square_x + left, square_y + top));
-    draw_command(0xb4000000u, texture);
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(RECTANGLE_TEXEL, texture);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 /* The leader's square flashes white on every other frame. */
@@ -114,8 +112,8 @@ static void draw_racer(const Map *map, f64 course_scale) {
     square_x = (s16)(s32)(map->x - (near_x * map->turn_cosine - near_y * map->turn_sine));
     square_y = (s16)(s32)(map->y - (near_y * map->turn_cosine + near_x * map->turn_sine));
     pipe_sync();
-    draw_command(0xfc11ffffu, FLAT_COLOR);
-    draw_command(0xfa000000u, square_color());
+    draw_command(SET_COMBINE | 0x11ffff, FLAT_COLOR);
+    draw_command(SET_PRIMITIVE_COLOR, square_color());
     draw_rectangle(0, -1, 2, 1, 0, 0);
     const s16 channel = vehicles[vehicle_of_channel[counter + 1]].channel;
     if (channel >= FIRST_COMPUTER_CHANNEL) return;

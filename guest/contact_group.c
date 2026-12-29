@@ -13,9 +13,7 @@ typedef f32 Row[GROUP_LIMIT];
 
 /* A body field that car_bodies.h does not name yet: the direction of the wall a
  * car touches. Nothing sets it, because the wall test is not in the game. */
-#define wall_direction(car) (*(const Flat *)(bodies[car].unknown_ac + 4))
 #define TURNED_BY_WALL 1
-#define visited field_bc
 
 #define HELD_MASS F32_AT(0x8008e7d0u)       /* 100000 */
 #define HELD_BOUNCE_Z F64_AT(0x8008e7d8u)   /* 0.3, for each other car */
@@ -204,7 +202,7 @@ void find_holding_contact(s32 count, s32 *held_contact) {
     for (s32 i = 0; i < count; ++i) {
         const s32 found = wall_contact(group[i]);
         if (found < 0) continue;
-        const Flat side = cross_product(contacts[found].point, wall_direction(group[i]));
+        const Flat side = cross_product(contacts[found].point, bodies[group[i]].wall_direction);
         const f32 speed = dot_product(bodies[group[i]].velocity, side);
         if (speed < least) {
             least = speed;

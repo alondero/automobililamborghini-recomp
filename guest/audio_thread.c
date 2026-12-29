@@ -1,4 +1,6 @@
+#include "message_queues.h"
 #include "race_world.h"
+#include "task_slot.h"
 
 /* Recovered USA audio thread, runtime 0x80066B70..0x80067790. The game thread
  * starts it at boot. From then on it makes one buffer of samples for each
@@ -21,25 +23,6 @@ typedef struct {
     u32 frame_retraces;
     s32 command_limit;
 } AudioFrameSetup;
-
-/* Scheduler message with the RSP task from +0x10, as in guest/task_submit.c. */
-typedef struct {
-    u32 next;
-    u8 unknown_04[4];
-    s32 kind;
-    u8 unknown_0c[4];
-    u32 type, flags;
-    u32 boot_code, boot_size;
-    u32 code;
-    u8 unknown_24[4];
-    u32 data, data_size;
-    u32 stack, stack_size;
-    u32 output, output_end;
-    u32 list, list_size;
-    u32 yield, yield_size;
-    u32 reply_queue, reply;
-} TaskMessage;
-_Static_assert(sizeof(TaskMessage) == 0x58, "TaskMessage");
 
 /* A buffer of stereo samples and the task that fills it. The scheduler sends
  * the message at `done` when the task has ended. */
@@ -119,8 +102,6 @@ _Static_assert(sizeof(Page) == 0x14, "Page stride");
 #define WAIT 1
 
 #define AUDIO_TASK 2
-#define BOOT_CODE 0x80086a90u
-#define BOOT_CODE_END 0x80086b60u
 #define AUDIO_CODE 0x80087f90u
 #define AUDIO_DATA 0x8008fa10u
 
@@ -262,8 +243,8 @@ __attribute__((noinline)) ENTRY s32 send_audio_frame(AudioTask *task, const Audi
     message->list = command_list(current_list);
     message->list_size = (u32)((s32)(end - command_list(current_list)) >> 3 << 3);
     message->type = AUDIO_TASK;
-    message->boot_code = BOOT_CODE;
-    message->boot_size = BOOT_CODE_END - BOOT_CODE;
+    message->boot_code = RSP_BOOT_CODE;
+    message->boot_size = RSP_BOOT_CODE_END - RSP_BOOT_CODE;
     message->flags = 0;
     message->code = AUDIO_CODE;
     message->data = AUDIO_DATA;

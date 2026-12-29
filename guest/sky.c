@@ -38,24 +38,24 @@ static void place_sky(void) {
 }
 
 static void draw_tile(s32 tile, s32 column) {
-    draw_command(0xfd100000u, track_header->sky_textures[counter][tile]);
-    draw_command(0xf5100000u, 0x07094060u);
+    draw_command(SET_PICTURE | PIXELS_COLOR_16, track_header->sky_textures[counter][tile]);
+    draw_command(SET_TILE | PIXELS_COLOR_16, 0x07094060u);
     load_sync();
-    draw_command(0xf3000000u, 0x077ff080u);
+    draw_command(LOAD_BLOCK, 0x077ff080u);
     pipe_sync();
-    draw_command(0xf5102000u, 0x00094060u);
-    draw_command(0xf2000000u, 0x000fc07cu);
+    draw_command(SET_TILE | PIXELS_COLOR_16 | TILE_LINE(16), 0x00094060u);
+    draw_command(SET_TILE_SIZE, 0x000fc07cu);
     const u32 vertices = mirrored_tiles(counter) & (1u << tile) ? MIRRORED_VERTICES : TILE_VERTICES;
     draw_command(LOAD_FOUR_VERTICES + (u32)column * 0x00080000u,
                  vertices + (u32)((first_vertex + column * 4) * 16));
-    draw_command(0xb1000204u + (u32)column * 0x00080808u, 0x00040600u + (u32)column * 0x00080808u);
+    draw_command(TWO_TRIANGLES | 0x000204 + (u32)column * 0x00080808u, 0x00040600u + (u32)column * 0x00080808u);
 }
 
 __attribute__((section(".recomp_patch")))
 void draw_sky(void) {
     lambo_emitter_begin(EMITTER);
     place_sky();
-    draw_command(0x06000000u, SKY_STATE_LIST);
+    draw_command(RUN_LIST, SKY_STATE_LIST);
     lambo_race_seam(RACE_SEAM_SKY_BEGIN);
     middle_tile = (s16)(s32)((f64)sky_heading * (1.0 / 128.0));
     left_tile = (s16)(middle_tile - 1);

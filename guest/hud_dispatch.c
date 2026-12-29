@@ -12,7 +12,6 @@
  * blue-strip query, the expanded-field rank text below and the optional tire
  * display in guest/tire_display.c; see docs/hud-dispatch-source.md. */
 
-#define G_DL 0x06000000u
 #define BLUE_STRIP_DL 0x80167170u
 
 static void hud_gfx(u32 w0, u32 w1) {
@@ -31,7 +30,7 @@ static void hud_time(const RaceTime *time) {
 static void hud_blue_strip(void) {
     u32 *command = (u32 *)display_list_cursor;
     display_list_cursor = (u32)(command + 2);
-    command[0] = G_DL;
+    command[0] = RUN_LIST;
     command[1] = BLUE_STRIP_DL;
     if (lambo_hud_blue_bar_removed()) {
         command[0] = 0;
@@ -124,7 +123,7 @@ static void hud_place_sequence(void) {
         hud_place_suffix_position();
         draw_large_text(string_at(0x8013e70cu, scratch), second_index, 0x32, 1.0f, 0xff);
         draw_large_text(large_string(0x60), 0xd2, 0x46, 1.0f, 0xff);
-        hud_gfx(G_DL, LIST_SMALL_FONT);
+        hud_gfx(RUN_LIST, LIST_SMALL_FONT);
         hud_time(&race_times[now_channel - 1]);
         draw_small_text(small_string(0x58), 0x74, 0xbe, 1);
         draw_small_text(HUD_TEXT, 0xcc, 0xbe, 1);
@@ -138,7 +137,7 @@ static void hud_place_sequence(void) {
  * the right. */
 static void hud_time_trial_row(void) {
     s16 lap;
-    hud_gfx(G_DL, LIST_SMALL_FONT);
+    hud_gfx(RUN_LIST, LIST_SMALL_FONT);
     lambo_hud_anchor(HUD_ANCHOR_PIN_LEFT);
     draw_small_text(small_string(0x64), 0x3c, 0x14, 1);
     lap = racers[now_channel].lap;
@@ -203,7 +202,7 @@ static void hud_one_player(void) {
     }
     lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
     if (race_mode != 1) {
-        hud_gfx(G_DL, LIST_SMALL_FONT);
+        hud_gfx(RUN_LIST, LIST_SMALL_FONT);
         draw_small_text(small_string(0x08), 0xa0, 0x14, 1);
         hud_time(&lap_clock[0]);
         draw_small_text(HUD_TEXT, 0x81, 0x1f, 0);
@@ -252,7 +251,7 @@ static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 
     }
     if (racers[racer].pit_view == 0) {
         const Vehicle *vehicle;
-        hud_gfx(G_DL, LIST_SMALL_FONT);
+        hud_gfx(RUN_LIST, LIST_SMALL_FONT);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RIGHT);
         draw_speed_readout(racer, 0xeb, speed_y);
         draw_gear_readout(racer, 0x118, place_y);
@@ -277,7 +276,7 @@ static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 
         draw_pit_gauges(player);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
         hud_time(&pit_clocks[player]);
-        hud_gfx(G_DL, LIST_SMALL_FONT);
+        hud_gfx(RUN_LIST, LIST_SMALL_FONT);
         draw_small_text(HUD_TEXT, 0xdd, top + 0x10, 0);
     }
 }
@@ -296,7 +295,7 @@ static void hud_side_half(s32 player) {
         if (race_mode != 1) {
             draw_chrome_lap_counter(racers[racer].lap, player ? 0xc7 : 0x78, 0x13);
         } else {
-            hud_gfx(G_DL, LIST_SMALL_FONT);
+            hud_gfx(RUN_LIST, LIST_SMALL_FONT);
             draw_small_lap_counter(racers[racer].lap, player ? 0xb0 : 0x60, 0xdc);
         }
         if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != 1) {
@@ -307,7 +306,7 @@ static void hud_side_half(s32 player) {
     } else {
         draw_pit_gauges(player);
         hud_time(&pit_clocks[player]);
-        hud_gfx(G_DL, LIST_SMALL_FONT);
+        hud_gfx(RUN_LIST, LIST_SMALL_FONT);
         draw_small_text(HUD_TEXT, player ? 0xd1 : 0x31, 0x3c, 0);
     }
 }
@@ -362,8 +361,8 @@ static void hud_quad_a8_text(s32 racer) {
 
 static void hud_tag(u32 w0, u32 w1, s32 index) {
     hud_gfx(w0, w1);
-    hud_gfx(0xb4000000u, ((u32)(index * 0x300) & 0xffffu) << 16);
-    hud_gfx(0xb3000000u, 0x04000400u);
+    hud_gfx(RECTANGLE_TEXEL, ((u32)(index * 0x300) & 0xffffu) << 16);
+    hud_gfx(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 /* Two textured rectangles per quadrant: one indexed by rank, then one
@@ -408,7 +407,7 @@ static void hud_quad(void) {
         draw_chrome_text(HUD_TEXT, 0x110, 0x80, 1);
     }
     lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
-    hud_gfx(G_DL, LIST_SMALL_FONT);
+    hud_gfx(RUN_LIST, LIST_SMALL_FONT);
     if (show_mph != 0) {
         hud_quad_speed(1, 0, 0x8008e598u, HUD_ANCHOR_QUAD_LEFT, 0x14, 0x3e, 0x68);
         hud_quad_speed(2, 0, 0x8008e5a0u, HUD_ANCHOR_QUAD_RIGHT, 0xf2, 0x11d, 0x68);
@@ -446,32 +445,32 @@ static void hud_quad(void) {
         draw_small_lap_counter(racers[4].lap, 0xb4, 0xd8);
     }
     lambo_hud_anchor(HUD_ANCHOR_QUAD_LEFT);
-    hud_gfx(0xe7000000u, 0);
-    hud_gfx(0xba000e02u, 0x8000u);
-    hud_gfx(0xfd100000u, 0x801651b0u);
-    hud_gfx(0xe8000000u, 0);
-    hud_gfx(0xf5000100u, 0x07000000u);
-    hud_gfx(0xe6000000u, 0);
-    hud_gfx(0xf0000000u, 0x0703c000u);
-    hud_gfx(0xe7000000u, 0);
-    hud_gfx(0xfd500000u, 0x80165028u);
-    hud_gfx(0xf5500000u, 0x07050170u);
-    hud_gfx(0xe6000000u, 0);
-    hud_gfx(0xf3000000u, 0x070bf156u);
-    hud_gfx(0xe7000000u, 0);
-    hud_gfx(0xf5400c00u, 0x00050170u);
-    hud_gfx(0xf2000000u, 0x0017c01cu);
-    hud_quad_tags(1, 0xe40ec060u, 0x0009c040u, 0xe40b8194u, 0x00078174u);
+    hud_gfx(PIPE_SYNC, 0);
+    hud_gfx(SET_PALETTE_MODE, PALETTE_COLORS);
+    hud_gfx(SET_PICTURE | PIXELS_COLOR_16, GEAR_GATE_PALETTE);
+    hud_gfx(TILE_SYNC, 0);
+    hud_gfx(SET_TILE | TILE_PALETTES, 0x07000000u);
+    hud_gfx(LOAD_SYNC, 0);
+    hud_gfx(LOAD_PALETTE, 0x0703c000u);
+    hud_gfx(PIPE_SYNC, 0);
+    hud_gfx(SET_PICTURE | PIXELS_PALETTE_16, GEAR_GATE);
+    hud_gfx(SET_TILE | PIXELS_PALETTE_16, 0x07050170u);
+    hud_gfx(LOAD_SYNC, 0);
+    hud_gfx(LOAD_BLOCK, 0x070bf156u);
+    hud_gfx(PIPE_SYNC, 0);
+    hud_gfx(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(6), 0x00050170u);
+    hud_gfx(SET_TILE_SIZE, 0x0017c01cu);
+    hud_quad_tags(1, TEXTURED_RECTANGLE | 0x0ec060, 0x0009c040u, TEXTURED_RECTANGLE | 0x0b8194, 0x00078174u);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_RIGHT);
-    hud_quad_tags(2, 0xe44ac060u, 0x0045c040u, 0xe44b4194u, 0x00474174u);
+    hud_quad_tags(2, TEXTURED_RECTANGLE | 0x4ac060, 0x0045c040u, TEXTURED_RECTANGLE | 0x4b4194, 0x00474174u);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_LEFT);
-    hud_quad_tags(3, 0xe40ec220u, 0x0009c200u, 0xe40b8364u, 0x00078344u);
+    hud_quad_tags(3, TEXTURED_RECTANGLE | 0x0ec220, 0x0009c200u, TEXTURED_RECTANGLE | 0x0b8364, 0x00078344u);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_RIGHT);
     if (player_count == 4) {
-        hud_quad_tags(4, 0xe44ac220u, 0x0045c200u, 0xe44b4364u, 0x00474344u);
+        hud_quad_tags(4, TEXTURED_RECTANGLE | 0x4ac220, 0x0045c200u, TEXTURED_RECTANGLE | 0x4b4364, 0x00474344u);
     }
     lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
-    hud_gfx(G_DL, LIST_SMALL_FONT);
+    hud_gfx(RUN_LIST, LIST_SMALL_FONT);
     hud_quad_message(0, HUD_ANCHOR_QUAD_QUARTER_LEFT, 0x50, 0x20);
     lambo_hud_anchor(HUD_ANCHOR_QUAD_NONE);
     hud_quad_message(1, HUD_ANCHOR_QUAD_QUARTER_RIGHT, 0xf0, 0x20);
@@ -555,14 +554,14 @@ static void hud_menu(void) {
     hud_menu_cursor(0x800u, -1);
     hud_menu_cursor(0x400u, 1);
     scratch = (s16)(counter * 8 + 0xf);
-    hud_gfx(0xe7000000u, 0);
-    hud_gfx(0xb900031du, 0x0c184240u);
-    hud_gfx(0xfcffffffu, 0xfffdf638u);
-    hud_gfx(0xfa000000u, 0x18150fc4u);
-    hud_gfx((((u32)(scratch + 0x77) & 0x3ffu) << 2) | 0xf6354000u,
+    hud_gfx(PIPE_SYNC, 0);
+    hud_gfx(SET_RENDER_MODE, 0x0c184240u);
+    hud_gfx(SET_COMBINE | 0xffffff, 0xfffdf638u);
+    hud_gfx(SET_PRIMITIVE_COLOR, 0x18150fc4u);
+    hud_gfx((((u32)(scratch + 0x77) & 0x3ffu) << 2) | FILL_RECTANGLE | 0x354000,
         (((u32)(0x78 - scratch) & 0x3ffu) << 2) | 0x001a8000u);
     draw_chrome_text(small_string(0x20), 0xa0, 0x7e - scratch, 1);
-    hud_gfx(G_DL, LIST_SMALL_FONT);
+    hud_gfx(RUN_LIST, LIST_SMALL_FONT);
     scratch = (s16)(0x96 - scratch);
     part_index = 0;
     do {
@@ -681,11 +680,11 @@ static void hud_counter_sequence(void) {
 __attribute__((section(".recomp_patch")))
 void draw_race_hud(void) {
     lambo_hud_anchor(HUD_ANCHOR_SPLIT_WIDE_END);
-    hud_gfx(G_DL, 0x8011efd8u);
-    hud_gfx(0x01030040u, 0x000a2c40u);
+    hud_gfx(RUN_LIST, LIST_VIEW_FULL);
+    hud_gfx(LOAD_PROJECTION, rsp_address(SCREEN_MATRIX));
     if (race_mode == 4) {
         if (control_scheme(0) == 0) {
-            hud_gfx(G_DL, LIST_SMALL_FONT);
+            hud_gfx(RUN_LIST, LIST_SMALL_FONT);
             draw_small_text(small_string(0x8c), 0xa0, 0xbe, 1);
             draw_small_text(small_string(0x90), 0xa0, 0xc8, 1);
         } else if (D_800CE7C4 >= 0x123 && (game_tick & 0x40) != 0 && fade_level == 0xff) {

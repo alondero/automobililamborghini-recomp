@@ -20,11 +20,6 @@
         command_[1] = (u32)(word1); \
     } while (0)
 
-#define G_MTX_LOAD_PUSH 0x01020040u
-#define G_MTX_MULTIPLY 0x01000040u
-#define G_MTX_PUSH 0x01040040u
-#define G_DISPLAY_LIST 0x06000000u
-#define G_POP_MATRIX 0xbd000000u
 
 /* The original converts a scaled light byte through the compiler's
  * float-to-unsigned sequence: truncate toward zero, use the upper half-range
@@ -134,7 +129,7 @@ ALWAYS_INLINE void rotation_about_y(SceneMatrix *matrix) {
 }
 
 ALWAYS_INLINE void use_next_matrix(u32 command) {
-    GFX(command, scene_physical(scene_matrix(matrix_index)));
+    GFX(command, rsp_address(scene_matrix(matrix_index)));
     matrix_index += 1;
 }
 
@@ -201,19 +196,19 @@ ALWAYS_INLINE void load_lights(const SceneLights *source) {
 /* Load a 16x16 4-bit intensity-alpha block, then a 64x64 4-bit
  * colour-indexed tile. Each image operand is evaluated at its own command. */
 #define LOAD_TEXTURES(small, large) do { \
-        GFX(0xfd100000u, small); \
-        GFX(0xe8000000u, 0); \
-        GFX(0xf5000100u, 0x07000000u); \
-        GFX(0xe6000000u, 0); \
-        GFX(0xf0000000u, 0x0703c000u); \
-        GFX(0xe7000000u, 0); \
-        GFX(0xfd500000u, large); \
-        GFX(0xf5500000u, 0x07018060u); \
-        GFX(0xe6000000u, 0); \
-        GFX(0xf3000000u, 0x073ff200u); \
-        GFX(0xe7000000u, 0); \
-        GFX(0xf5400800u, 0x00018060u); \
-        GFX(0xf2000000u, 0x000fc0fcu); \
+        GFX(SET_PICTURE | PIXELS_COLOR_16, small); \
+        GFX(TILE_SYNC, 0); \
+        GFX(SET_TILE | TILE_PALETTES, 0x07000000u); \
+        GFX(LOAD_SYNC, 0); \
+        GFX(LOAD_PALETTE, 0x0703c000u); \
+        GFX(PIPE_SYNC, 0); \
+        GFX(SET_PICTURE | PIXELS_PALETTE_16, large); \
+        GFX(SET_TILE | PIXELS_PALETTE_16, 0x07018060u); \
+        GFX(LOAD_SYNC, 0); \
+        GFX(LOAD_BLOCK, 0x073ff200u); \
+        GFX(PIPE_SYNC, 0); \
+        GFX(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(4), 0x00018060u); \
+        GFX(SET_TILE_SIZE, 0x000fc0fcu); \
     } while (0)
 
 ALWAYS_INLINE void draw_segment(TrackSegment *segment) {
@@ -287,16 +282,16 @@ void draw_scene(s16 object) {
                         lights = (const SceneLights *)track_header->environments[cached_light].lights;
                         load_lights(lights);
                         if (player_count < 3) {
-                            GFX(G_DISPLAY_LIST, light_lists_shared[light_count]);
+                            GFX(RUN_LIST, light_lists_shared[light_count]);
                         } else {
-                            GFX(G_DISPLAY_LIST, light_lists_split[light_count]);
+                            GFX(RUN_LIST, light_lists_split[light_count]);
                         }
                         vehicles[object].light_slot = light_count;
                         light_count += 1;
                     } else if (player_count < 3) {
-                        GFX(G_DISPLAY_LIST, light_lists_shared[vehicles[root].light_slot]);
+                        GFX(RUN_LIST, light_lists_shared[vehicles[root].light_slot]);
                     } else {
-                        GFX(G_DISPLAY_LIST, light_lists_split[vehicles[root].light_slot]);
+                        GFX(RUN_LIST, light_lists_split[vehicles[root].light_slot]);
                     }
                 }
 
@@ -304,14 +299,14 @@ void draw_scene(s16 object) {
                  * matrices; otherwise build translation and three rotations. */
                 if (object_flags & 4) {
                     vehicles[object].matrix = row;
-                    GFX(G_MTX_LOAD_PUSH, scene_physical(scene_matrix(row)));
+                    GFX(PUSH_LOAD_MATRIX, rsp_address(scene_matrix(row)));
                     row += 1;
-                    GFX(G_MTX_MULTIPLY, scene_physical(WORLD_SCALE_MATRIX));
-                    GFX(G_MTX_MULTIPLY, scene_physical(scene_matrix(row)));
+                    GFX(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
+                    GFX(MULTIPLY_MATRIX, rsp_address(scene_matrix(row)));
                     row += 1;
-                    GFX(G_MTX_MULTIPLY, scene_physical(scene_matrix(row)));
+                    GFX(MULTIPLY_MATRIX, rsp_address(scene_matrix(row)));
                     row += 1;
-                    GFX(G_MTX_MULTIPLY, scene_physical(scene_matrix(row)));
+                    GFX(MULTIPLY_MATRIX, rsp_address(scene_matrix(row)));
                     row += 1;
                 } else {
                     vehicles[object].matrix = matrix_index;
@@ -329,35 +324,35 @@ void draw_scene(s16 object) {
                             (f32)((f64)self->position_y * object_scale[1]),
                             (f32)((f64)self->position_z * object_scale[2]));
                     }
-                    use_next_matrix(G_MTX_LOAD_PUSH);
-                    GFX(G_MTX_MULTIPLY, scene_physical(WORLD_SCALE_MATRIX));
+                    use_next_matrix(PUSH_LOAD_MATRIX);
+                    GFX(MULTIPLY_MATRIX, rsp_address(WORLD_SCALE_MATRIX));
                     if (vehicles[object].turns & 0x20) {
                         split_rotation(vehicles[object].roll_sin, vehicles[object].roll_cos);
                         rotation_about_z(scene_matrix(matrix_index));
                     } else {
                         make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_z >> 6), 0.0f, 0.0f, 1.0f);
                     }
-                    use_next_matrix(G_MTX_MULTIPLY);
+                    use_next_matrix(MULTIPLY_MATRIX);
                     if (vehicles[object].turns & 8) {
                         split_rotation(vehicles[object].pitch_sin, vehicles[object].pitch_cos);
                         rotation_about_x(scene_matrix(matrix_index));
                     } else {
                         make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_x >> 6), 1.0f, 0.0f, 0.0f);
                     }
-                    use_next_matrix(G_MTX_MULTIPLY);
+                    use_next_matrix(MULTIPLY_MATRIX);
                     if (vehicles[object].turns & 0x10) {
                         split_rotation(vehicles[object].facing_x, vehicles[object].facing_z);
                         rotation_about_y(scene_matrix(matrix_index));
                     } else {
                         make_turn_matrix(scene_matrix(matrix_index), (f32)(vehicles[object].rotation_y >> 6), 0.0f, 1.0f, 0.0f);
                     }
-                    use_next_matrix(G_MTX_MULTIPLY);
+                    use_next_matrix(MULTIPLY_MATRIX);
                 }
 
                 if (object_flags & 0x40) {
                     if (((race_phase == -1) || (player_count < 3) || (vehicles[object].parent_object == viewport_vehicle)) && (hidden == 0)) {
-                        GFX(0xb6000000u, 0x00020200u);
-                        GFX(0x04003cefu, (u32)(vehicles[object].field_0c << 9) + (u32)(task_index << 8) + car_vertices);
+                        GFX(CLEAR_GEOMETRY, 0x00020200u);
+                        GFX(0x04003cefu, (u32)(vehicles[object].matrix_block << 9) + (u32)(task_index << 8) + car_vertices);
                     } else {
                         vehicles[object].matrix = (s16)0xffff;
                         hidden += 1;
@@ -395,7 +390,7 @@ void draw_scene(s16 object) {
                         if (detail_level >= 8) {
                             detail_level = 7;
                         }
-                        GFX(G_DISPLAY_LIST, detail_model->lists[detail_level]);
+                        GFX(RUN_LIST, detail_model->lists[detail_level]);
                     } else {
                         vehicles[object].matrix = (s16)0xffff;
                         hidden += 1;
@@ -405,7 +400,7 @@ void draw_scene(s16 object) {
                     detail_level = -1;
                     if (((object_distance < 0x96) || (object_flags & 0x400)) && !(object_flags & 0x200) && (hidden == 0)) {
                         if (!(object_flags & 0x800)) {
-                            GFX(G_DISPLAY_LIST, vehicles[object].model);
+                            GFX(RUN_LIST, vehicles[object].model);
                         } else {
                             if (vehicles[object].speed != 0) {
                                 second_index = 2;
@@ -423,11 +418,11 @@ void draw_scene(s16 object) {
                                 second_index = 1;
                             }
                             if (second_index == 0) {
-                                draw_waving_cloth(D_8015DC28, D_8015E830, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
+                                draw_waving_cloth(START_BANNER, START_BANNER_PALETTE, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
                             } else if (second_index == 1) {
-                                draw_waving_cloth(D_8015E858, D_8015F460, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
+                                draw_waving_cloth(FINISH_BANNER, FINISH_BANNER_PALETTE, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
                             } else if (second_index == 2) {
-                                draw_waving_cloth(D_8015F488, D_80160090, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
+                                draw_waving_cloth(CHECK_BANNER, CHECK_BANNER_PALETTE, 9, 4, 0x100, 0x40, 0x80, 0x30, 0x10, 0x10, 1);
                             }
                         }
                     } else {
@@ -443,7 +438,7 @@ void draw_scene(s16 object) {
                         unsigned_index = (u16)(unsigned_index - 4);
                     }
                     if (race_phase < 0) {
-                        LOAD_TEXTURES(D_80127DE0, D_801275D8);
+                        LOAD_TEXTURES(CLOUD_PALETTE, CLOUD_PICTURE);
                     } else {
                         LOAD_TEXTURES(track_header->reflection_palettes[racers[unsigned_index].in_tunnel],
                             track_header->reflection_images[racers[unsigned_index].in_tunnel]);
@@ -454,7 +449,7 @@ void draw_scene(s16 object) {
                     tile_top = vehicles[object].texture_v;
                     tile_right = (s16)(vehicles[object].texture_width + tile_left);
                     tile_bottom = (s16)(vehicles[object].texture_height + tile_top);
-                    GFX((u32)((tile_left & 0xfff) << 12) | 0xf2000000u | (u32)(tile_top & 0xfff),
+                    GFX((u32)((tile_left & 0xfff) << 12) | SET_TILE_SIZE | (u32)(tile_top & 0xfff),
                         (u32)((tile_right & 0xfff) << 12) | (u32)(tile_bottom & 0xfff));
                 }
 
@@ -474,14 +469,14 @@ void draw_scene(s16 object) {
                     view_x = camera_x[viewport] - (camera_forward_x[viewport] * view_origin_back_x);
                     view_z = camera_z[viewport] - (camera_forward_z[viewport] * view_origin_back_z);
                     draw_segment(&track_segments[camera_segment]);
-                    use_next_matrix(G_MTX_PUSH);
-                    GFX(G_DISPLAY_LIST, track_segments[camera_segment].road);
+                    use_next_matrix(PUSH_MATRIX);
+                    GFX(RUN_LIST, track_segments[camera_segment].road);
                     lambo_scene_road((u32)&track_segments[camera_segment]);
-                    GFX(G_DISPLAY_LIST, track_segments[camera_segment].walls);
+                    GFX(RUN_LIST, track_segments[camera_segment].walls);
                     if ((track_segments[camera_segment].scenery != 0) && lambo_scene_scenery(player_count < 2)) {
-                        GFX(G_DISPLAY_LIST, track_segments[camera_segment].scenery);
+                        GFX(RUN_LIST, track_segments[camera_segment].scenery);
                     }
-                    GFX(G_POP_MATRIX, 0);
+                    GFX(POP_MATRIX, 0);
                     counter = 0;
                     do {
                         candidate_segment = (s16)lambo_scene_row_entry(
@@ -544,14 +539,14 @@ void draw_scene(s16 object) {
                             }
                             if ((fourth_index != 0) || lambo_scene_near_row()) {
                                 draw_segment(&track_segments[candidate_segment]);
-                                use_next_matrix(G_MTX_PUSH);
-                                GFX(G_DISPLAY_LIST, track_segments[candidate_segment].road);
+                                use_next_matrix(PUSH_MATRIX);
+                                GFX(RUN_LIST, track_segments[candidate_segment].road);
                                 lambo_scene_road((u32)&track_segments[candidate_segment]);
-                                GFX(G_DISPLAY_LIST, track_segments[candidate_segment].walls);
+                                GFX(RUN_LIST, track_segments[candidate_segment].walls);
                                 if ((track_segments[candidate_segment].scenery != 0) && lambo_scene_scenery(player_count < 2)) {
-                                    GFX(G_DISPLAY_LIST, track_segments[candidate_segment].scenery);
+                                    GFX(RUN_LIST, track_segments[candidate_segment].scenery);
                                 }
-                                GFX(G_POP_MATRIX, 0);
+                                GFX(POP_MATRIX, 0);
                                 drawn_segments[lambo_scene_drawn_slot((u32)(s32)drawn_count)] = candidate_segment;
                                 drawn_count += 1;
                             }
@@ -570,46 +565,46 @@ void draw_scene(s16 object) {
                         Part *node = &parts[node_index];
                         /* A car's fifth part is its brake lamp, which comes and goes. */
                         if (nodes++ == lamp_from) lambo_scene_lamp_begin((u16)object);
-                        GFX(0xfa000000u,
+                        GFX(SET_PRIMITIVE_COLOR,
                             (u32)node->color[3] | ((u32)node->color[0] << 24) | ((u32)node->color[1] << 16) | ((u32)node->color[2] << 8));
                         fourth_index = (s16)parts[node_index].flags;
                         if (fourth_index & 8) {
                             node = &parts[node_index];
                             make_move_matrix(scene_matrix(matrix_index), (f32)node->offset_x, (f32)node->height, (f32)node->offset_z);
                             if (fourth_index & 1) {
-                                use_next_matrix(G_MTX_PUSH);
+                                use_next_matrix(PUSH_MATRIX);
                             } else {
-                                use_next_matrix(G_MTX_MULTIPLY);
+                                use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
                         if (fourth_index & 8) {
-                            make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].field_14, 1.0f, 0.0f, 0.0f);
+                            make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].tilt_angle, 1.0f, 0.0f, 0.0f);
                             if (fourth_index & 8) {
-                                use_next_matrix(G_MTX_MULTIPLY);
+                                use_next_matrix(MULTIPLY_MATRIX);
                             } else if (fourth_index & 1) {
-                                use_next_matrix(G_MTX_PUSH);
+                                use_next_matrix(PUSH_MATRIX);
                             } else {
-                                use_next_matrix(G_MTX_MULTIPLY);
+                                use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
                         if (fourth_index & 0x10) {
                             make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].steer_angle, 0.0f, 1.0f, 0.0f);
                             if (fourth_index & 8) {
-                                use_next_matrix(G_MTX_MULTIPLY);
+                                use_next_matrix(MULTIPLY_MATRIX);
                             } else if (fourth_index & 1) {
-                                use_next_matrix(G_MTX_PUSH);
+                                use_next_matrix(PUSH_MATRIX);
                             } else {
-                                use_next_matrix(G_MTX_MULTIPLY);
+                                use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
                         if (fourth_index & 0x20) {
                             make_turn_matrix(scene_matrix(matrix_index), (f32)parts[node_index].roll_angle, 0.0f, 0.0f, 1.0f);
                             if (fourth_index & 0x18) {
-                                use_next_matrix(G_MTX_MULTIPLY);
+                                use_next_matrix(MULTIPLY_MATRIX);
                             } else if (fourth_index & 1) {
-                                use_next_matrix(G_MTX_PUSH);
+                                use_next_matrix(PUSH_MATRIX);
                             } else {
-                                use_next_matrix(G_MTX_MULTIPLY);
+                                use_next_matrix(MULTIPLY_MATRIX);
                             }
                         }
                         if (!(fourth_index & 0x40)) {
@@ -617,9 +612,9 @@ void draw_scene(s16 object) {
                                 detail_model = (DetailModel *)parts[node_index].mesh;
                                 if (detail_level != -1) {
                                     if ((race_mode == 4) && (vehicle_of_channel[1] == parts[node_index].object)) {
-                                        GFX(G_DISPLAY_LIST, detail_model->lists[0]);
+                                        GFX(RUN_LIST, detail_model->lists[0]);
                                     } else {
-                                        GFX(G_DISPLAY_LIST, detail_model->lists[detail_level]);
+                                        GFX(RUN_LIST, detail_model->lists[detail_level]);
                                     }
                                 } else if (object_distance < (s32)detail_model->thresholds[7]) {
                                     counter = 0;
@@ -633,17 +628,17 @@ void draw_scene(s16 object) {
                                     if (counter >= 8) {
                                         counter = 7;
                                     }
-                                    GFX(G_DISPLAY_LIST, detail_model->lists[counter]);
+                                    GFX(RUN_LIST, detail_model->lists[counter]);
                                 }
                                 if (object_flags & 4) {
                                     lambo_scene_spray((u16)row);
                                 }
                             } else {
-                                GFX(G_DISPLAY_LIST, parts[node_index].mesh);
+                                GFX(RUN_LIST, parts[node_index].mesh);
                             }
                         }
                         if (fourth_index & 2) {
-                            GFX(G_POP_MATRIX, 0);
+                            GFX(POP_MATRIX, 0);
                         }
                         node_index = parts[node_index].next_part;
                     }

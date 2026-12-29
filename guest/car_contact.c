@@ -64,9 +64,9 @@ static void enter_car(s32 object) {
         ++block_index;
     } while (block_index < WHEELS);
     body->mass = 1000.0f;
-    body->field_98 = 0.0f;
-    body->field_9c = 0.0f;
-    body->field_a0 = 0.0f;
+    body->unknown_98 = 0.0f;
+    body->unknown_9c = 0.0f;
+    body->unknown_a0 = 0.0f;
     body->radius = 300.0f;
 }
 
@@ -134,7 +134,7 @@ void resolve_car_contacts(void) {
 
     s16 object = static_tail;
     counter = 0;
-    for (s32 i = 0; i < BODIES; ++i) bodies[i].field_bc = 0;
+    for (s32 i = 0; i < BODIES; ++i) bodies[i].visited = 0;
     for (s32 i = 0; i < contact_count; ++i) {
         if (contacts[i].kind >= 3) {
             s32 unused;
