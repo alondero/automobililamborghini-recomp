@@ -97,3 +97,9 @@ These are named for what the code does with them. What they are for is not certa
 | `PAUSE_UNUSED` | A pause-menu entry that the game never shows. |
 | `SCENERY_A`, `SCENERY_B` in `race_setup.c` | The five moving objects of circuit 3. What they show has not been checked. |
 | The packed second words of display commands, such as `0x07018060u` | They are fields of the graphics chip's tile and rectangle commands. The name of the command says which. |
+
+## Bugs in the original game
+
+The source keeps the original's bugs.
+[Issue 569](https://github.com/alondero/automobililamborghini-recomp/issues/569) lists
+the ones found so far. Do not correct one while you rename or restructure code.
