@@ -199,23 +199,15 @@ without Python, a ROM, or a build tree. It contains no ROM bytes.
 
 Every guest source uses one set of types, records and names:
 
-| Header | Content |
-| --- | --- |
-| [types.h](../guest/types.h) | Base types and the accessors `S16_AT(address)`, `F32S(address)` and so on |
-| [race_records.h](../guest/race_records.h) | `Vehicle`, `Racer`, `Part`, `Engine`, `ModelPart` and `Pad`, with size and offset assertions |
-| [guest_globals.h](../guest/guest_globals.h) | Globals and services that more than one source uses, and the bounds of the [expanded race tables](race-fields.md) |
-| [race_world.h](../guest/race_world.h) | `TrackHeader` and the records it points to, car shapes and models, race times and race services |
-| [track_effects.h](../guest/track_effects.h) | Smoke puffs and tire marks |
-| [records.h](../guest/records.h) | Saved lap records and best races |
-| `host_settings.h`, `host_presentation.h`, `host_lifecycle.h` | [Every call to the port](guest-host-seams.md) |
+[Names in guest source](guest-naming.md) lists the headers, the naming rules and
+what is still unknown. `host_settings.h`, `host_presentation.h` and
+`host_lifecycle.h` hold [every call to the port](guest-host-seams.md).
 
 - **One name for each global.** An address that two sources use is bound in
   `guest_globals.h` only. A global that one source uses stays in that source.
   `guest/symbols.ld` binds only what the C needs as a real symbol.
-- **One layout for each record.** A race, track or effect table that two sources
-  use has one `struct` in these headers. Sources read it by field. The remaining
-  repeated addresses belong to the frame, menus, pit crew, Controller Pak and
-  sound. The test lists them, and that list may only shrink.
+- **One layout for each record.** A table that two sources use has one `struct` in a
+  shared header. Sources read it by field. Each address is written once.
 - **The host repeats few fields.** `src/lambo_vehicle.h`, `src/lambo_race_field.h`
   and `src/lambo_track.h` declare only what the port reads. The test compares each
   field and record size with the guest `struct`.
@@ -223,13 +215,14 @@ Every guest source uses one set of types, records and names:
   globals, and one halfword means something else in each function. `0x8009869C`
   is a vehicle, a pit box, a smoke puff or a track segment. A source can give
   such a slot a role with an alias, `#define trail scratch_vehicle`.
-- **Unknown stays unknown.** `D_XXXXXXXX`, `field_XX` and `unknown_XX` are names
-  that wait for evidence.
-- **Services keep their symbol.** `play_sound` is an alias of `func_80066F84`.
+- **Unknown stays unknown.** `unknown_XX` and `unused_XXXXXXXX` are names that wait
+  for evidence. [The list](guest-naming.md#exceptions) has a reason for each.
+- **Functions keep their symbol.** `play_sound` is a name for `func_80066F84`.
   The entry, the registry and the evidence use the recomp's symbol.
 
-`tests/test_guest_globals.py` checks these rules without a ROM. A test that reads
-guest C by symbol expands the aliases with `tests/guest_names.py`.
+`tests/test_guest_globals.py` and `tests/test_guest_readability.py` check these
+rules without a ROM. A test that reads guest C by symbol expands the names with
+`tests/guest_names.py`.
 
 ### Race state is not one record
 

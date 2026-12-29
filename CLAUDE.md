@@ -24,6 +24,8 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
   Mark an unverified claim instead of presenting it as fact.
 - Guest memory is emulated N64 RAM with fixed layouts and byte order. Preserve
   address, width, units, owner, timing, and failure behavior at every bridge.
+- In `guest/`, use names, not addresses, offsets or `func_` symbols. An unknown
+  stays unknown and is listed. See [docs/guest-naming.md](docs/guest-naming.md).
 - Keep game-specific behavior in the port. Keep reusable dependency or
   renderer behavior in a reviewable patch and compare it with upstream.
 - Player documentation uses short sentences and avoids internal terms unless

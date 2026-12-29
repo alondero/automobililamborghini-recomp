@@ -302,6 +302,7 @@ enum { NTSC = 1, MPAL = 2 };                    /* television_type */
 #define unsigned_index U16_AT(0x80098696u)
 #define index_a S16_AT(0x800986a4u)
 #define index_b S16_AT(0x80098732u)
+#define leader_lap index_b                      /* the lap that the banner is for */
 #define corner_a S16_AT(0x800987a0u)
 #define corner_b S16_AT(0x800987e0u)
 #define corner_c S16_AT(0x800987f0u)

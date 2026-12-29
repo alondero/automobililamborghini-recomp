@@ -17,6 +17,7 @@
         .section .text.func_8007E040, "ax"
         .globl  func_8007E040
 func_8007E040:
+clear_memory:
         slti    $at, $a1, 12                    # too short to be worth aligning
         bnez    $at, .Lclear_bytes
         negu    $v1, $a0
@@ -70,6 +71,7 @@ func_8007E040:
         .section .text.func_80086540, "ax"
         .globl  func_80086540
 func_80086540:
+copy_memory:
         beqz    $a2, .Lcopy_done
         move    $a3, $a1
         beq     $a0, $a1, .Lcopy_done

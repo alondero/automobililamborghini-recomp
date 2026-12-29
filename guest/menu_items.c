@@ -1,3 +1,4 @@
+#include "display_commands.h"
 #include "menu_input.h"
 #include "native_options.h"
 
@@ -58,8 +59,8 @@ void draw_menu_items(void) {
     menu_state.item = 0;
     MenuItem *items = native_options_items(menu_state.screen);
     menu_state.items = items ? items : menu_screen_items[menu_state.screen];
-    emit(0xba000e02, 0x8000);                                   /* G_MDSFT_TEXTLUT: RGBA16 */
-    emit(0xfa000000, 0x18181800 | (menu_state.transition & 0xff)); /* text alpha */
+    emit(SET_PALETTE_MODE, PALETTE_COLORS);
+    emit(SET_PRIMITIVE_COLOR, 0x18181800 | (menu_state.transition & 0xff)); /* text alpha */
 
     while (current()->kind >= 0) {
         switch (current()->kind) {

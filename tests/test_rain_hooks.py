@@ -52,16 +52,17 @@ class RainHookTests(unittest.TestCase):
                 self.assertEqual(word(load), (35 << 26) | (record << 21) | (target << 16) | 4)
                 self.assertEqual(word(store), (43 << 26) | (command << 21) | (target << 16) | 4)
                 self.assertRegex(sites[store + 4], rf"scene_reference_road\(rdram, \(uint32_t\)ctx->r{record}\)")
-        # Both guest calls sit between the road and wall commands and pass
-        # the segment record.
+        # One function draws every segment. Its call sits between the road and
+        # wall commands and passes the segment record. The walk uses it for the
+        # camera's segment and for each candidate.
+        record = r"track_segments\[segment\]"
+        self.assertRegex(SCENE_SOURCE, (
+            rf"GFX\(RUN_LIST, {record}\.road\);\s*"
+            rf"lambo_scene_road\(\(u32\)&{record}\);\s*"
+            rf"GFX\(RUN_LIST, {record}\.walls\);"))
+        self.assertEqual(SCENE_SOURCE.count("lambo_scene_road("), 1)
         for segment in ("camera_segment", "candidate_segment"):
-            with self.subTest(segment=segment):
-                record = rf"track_segments\[{segment}\]"
-                self.assertRegex(SCENE_SOURCE, (
-                    rf"GFX\(RUN_LIST, {record}\.road\);\s*"
-                    rf"lambo_scene_road\(\(u32\)&{record}\);\s*"
-                    rf"GFX\(RUN_LIST, {record}\.walls\);"))
-        self.assertEqual(SCENE_SOURCE.count("lambo_scene_road("), 2)
+            self.assertEqual(SCENE_SOURCE.count(f"draw_track_segment({segment});"), 1)
         self.assertRegex(SCENE_SEAMS, r"lambo_rain_road\(rdram, arg\(ctx->r4\)\);")
 
 

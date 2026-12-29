@@ -2,39 +2,20 @@
 #define LAMBO_GUEST_SCENE_BUILDER_H
 
 /* USA guest bindings for the race scene builder at 0x80009AC0. What
- * other sources use too is in guest_globals.h. Layouts, widths and evidence: docs/scene-builder-source.md. A field
- * named field_XX or unknown_XX has a recovered width and offset only. */
+ * other sources use too is in guest_globals.h.
+ * Layouts, widths and evidence: docs/scene-builder-source.md. */
 
 #include "display_commands.h"
+#include "object_lists.h"
 #include "race_world.h"
 
 /* Distance-selected model: eight ascending thresholds, then eight lists. */
+#define DETAIL_LEVELS 8
 typedef struct {
-    u16 thresholds[8];
-    u32 lists[8];
+    u16 thresholds[DETAIL_LEVELS];
+    u32 lists[DETAIL_LEVELS];
 } DetailModel;
 _Static_assert(sizeof(DetailModel) == 0x30, "detail model");
-
-/* F3DEX Lights2 with the colour bytes this function copies. */
-typedef struct {
-    u8 ambient[3];
-    u8 unknown_03;
-    u8 ambient_copy[3];
-    u8 unknown_07;
-    u8 first[3];
-    u8 unknown_0b;
-    u8 first_copy[3];
-    u8 unknown_0f;
-    u8 first_direction[3];
-    u8 unknown_13[5];
-    u8 second[3];
-    u8 unknown_1b;
-    u8 second_copy[3];
-    u8 unknown_1f;
-    u8 second_direction[3];
-    u8 unknown_23[5];
-} SceneLights;
-_Static_assert(sizeof(SceneLights) == 0x28, "lights stride");
 
 /* One N64 fixed-point matrix seen as words and as halfwords. */
 typedef union {
@@ -47,11 +28,10 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define scene_matrix(index) ((SceneMatrix *)(SCENE_MATRICES + ((u32)(s32)(index) << 6)))
 #define scene_light(index) ((SceneLights *)(SCENE_LIGHTS + (u32)(s32)(index) * 0x28u))
 
-#define car_vertices MATRIX_BLOCK_TABLE
-
 /* Native USA storage. */
 #define detail_bias_by_players ((s16 *)0x80089048u)
-#define visibility_radius ((f32 *)0x80088fd0u)
+#define visibility_radius(circuit, players) \
+    F32_AT(0x80088fd0u + (u32)((s32)(circuit) * 20 + (s32)(players) * 4))
 #define object_cull_distance (*(f32 *)0x8008d860u)
 #define object_cull_facing (*(f64 *)0x8008d868u)
 #define parent_scale ((f64 *)0x8008d870u)
@@ -62,7 +42,6 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define segment_cone (*(f64 *)0x8008d8c0u)
 #define point_cone (*(f64 *)0x8008d8c8u)
 #define candidate_segment scratch_vehicle
-#define node_index part_index
 #define point_index block_index
 #define detail_level (*(s16 *)0x80098710u)
 #define detail_bias (*(s16 *)0x80098714u)
@@ -73,6 +52,9 @@ _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 #define tile_bottom corner_d
 #define object_flags scratch
 #define part_flags fourth_index
+#define in_view fourth_index                    /* tests that the segment passed */
+#define banner second_index
+#define reflection_channel unsigned_index
 #define scratch_x local_x
 #define scratch_z local_z
 #define display_list (*(u32 **)&display_list_cursor)

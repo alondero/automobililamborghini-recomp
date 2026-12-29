@@ -151,8 +151,10 @@ void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom) {
 
 /* The border of a sunken area, or of a window for a model. Each side has its
  * own picture, 8 wide and 16 long, which repeats along the side. */
+#define SIDE_PICTURES 0x801f7740u
+#define SIDE_PICTURE_SIZE 0x70u         /* 8 by 16 texels of 4 bits fill the first 0x40 */
 #define load_side(side, layout) \
-    load_picture(0x801f7740u + (side) * 0x70u, side, layout, 0x0701f800u, 0x0003c01cu)
+    load_picture(SIDE_PICTURES + (side) * SIDE_PICTURE_SIZE, side, layout, 0x0701f800u, 0x0003c01cu)
 
 __attribute__((noinline, section(".recomp_patch")))
 void draw_sunken_area(s32 left, s32 top, s32 right, s32 bottom) {

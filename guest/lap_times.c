@@ -10,7 +10,6 @@
 #define LAP_TIME_TICKS 180
 #define NOTICE_UPDATES 60
 #define SOUND_LAP_RECORD 21
-#define leader_lap index_b
 
 #define racer (&racers[now_channel])
 

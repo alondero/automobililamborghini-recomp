@@ -440,8 +440,11 @@ static void build_projections(void) {
     }
 }
 
-static u32 variant_light(void) {
-    return track_header->environments[cached_light].lights;
+/* Fog is computed in 256ths: 500 of them make the whole range of depth. */
+#define FOG_ONE 0x1f400
+
+static const SceneLights *variant_light(void) {
+    return (const SceneLights *)track_header->environments[cached_light].lights;
 }
 
 static void emit_environment(void) {
@@ -467,25 +470,25 @@ static void emit_environment(void) {
         u32 *command = (u32 *)display_list_cursor;
         s32 range;
         display_list_cursor = (u32)(command + 2);
-        command[0] = 0xbc000008u;
+        command[0] = SET_FOG_RANGE;
         range = fog_far - fog_near;
         /* The original stops on its divide guard; so does this build. */
         if (range == 0) __builtin_trap();
-        command[1] = ((u32)(0x1f400 / range) << 16) |
-                     ((u32)((0x1f400 - fog_near * 0x100) / range) & 0xffff);
+        command[1] = ((u32)(FOG_ONE / range) << 16) |
+                     ((u32)((FOG_ONE - fog_near * 256) / range) & 0xffff);
     }
     GFX(SET_FOG_COLOR, ((u32)fog_red << 24) | ((u32)fog_green << 16) | ((u32)fog_blue << 8) | 0xff);
     cached_light_scale = 1.0f;
     if (player_count < 3) {
         cached_light = 0;
         GFX(SET_LIGHT_COUNT, TWO_LIGHTS);
-        GFX(LOAD_LIGHT_1, variant_light() + 8);
-        GFX(LOAD_LIGHT_2, variant_light() + 0x18);
+        GFX(LOAD_LIGHT_1, variant_light()->first);
+        GFX(LOAD_LIGHT_2, variant_light()->second);
         GFX(LOAD_LIGHT_3, variant_light());
     } else {
         cached_light = 2;
         GFX(SET_LIGHT_COUNT, ONE_LIGHT);
-        GFX(LOAD_LIGHT_1, variant_light() + 8);
+        GFX(LOAD_LIGHT_1, variant_light()->first);
         GFX(LOAD_LIGHT_2, variant_light());
     }
 }

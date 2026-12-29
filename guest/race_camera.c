@@ -39,7 +39,9 @@ _Static_assert(sizeof(DemoShot) == 0x14, "DemoShot stride");
 #define held_buttons(channel) controller_pads[(channel) - 1].buttons
 
 /* View matrix of the graphics task being built. */
-#define view_matrix (task_matrices + (u32)(task_view * 64 + 0xc0))
+/* The first three matrices of a task are the same for every view. */
+#define FIRST_VIEW_MATRIX 3
+#define view_matrix (task_matrices + (u32)(task_view * 64 + FIRST_VIEW_MATRIX * 64))
 
 #define INTRO_DISTANCE 900.0f
 #define PIT_SIDE_CLEARANCE 200.0f

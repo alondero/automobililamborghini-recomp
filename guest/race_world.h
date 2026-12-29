@@ -45,6 +45,9 @@ typedef struct {
 } Route;
 _Static_assert(sizeof(Route) == 0x10, "Route stride");
 #define routes ((Route *)0x80121750u)
+#define SEGMENT_POINTS 16
+#define VISIBLE_SEGMENTS 10
+#define NO_SEGMENT (-1)
 /* A stretch of track. The three display lists are road, walls and far scenery. */
 typedef struct {
     u8 unknown_00[4];
@@ -54,7 +57,7 @@ typedef struct {
     s16 origin_x;
     s16 origin_z;
     s16 material[6];        /* Vehicle.wheel_surface, by Sector.surface */
-    s16 points[16];         /* its outline, in track_vertices */
+    s16 points[SEGMENT_POINTS];         /* its outline, in track_vertices */
 } TrackSegment;
 _Static_assert(sizeof(TrackSegment) == 0x40, "segment stride");
 _Static_assert(__builtin_offsetof(TrackSegment, origin_x) == 0x10, "segment origin");
@@ -63,7 +66,7 @@ _Static_assert(__builtin_offsetof(TrackSegment, points) == 0x20, "segment points
 #define track_segments (*(TrackSegment **)0x800bf1d0u)
 /* The segments that may be seen from one segment; negative entries are empty. */
 typedef struct {
-    s16 segment[10];
+    s16 segment[VISIBLE_SEGMENTS];
 } VisibilityRow;
 _Static_assert(sizeof(VisibilityRow) == 0x14, "VisibilityRow stride");
 #define visibility_rows (*(VisibilityRow **)0x800ce678u)
@@ -79,10 +82,31 @@ typedef struct {
     s16 waypoint;
 } StartRecord;
 _Static_assert(sizeof(StartRecord) == 0x1c, "StartRecord stride");
+/* An ambient light and two directional ones, as the RSP takes them. */
+typedef struct {
+    u8 ambient[3];
+    u8 unknown_03;
+    u8 ambient_copy[3];
+    u8 unknown_07;
+    u8 first[3];
+    u8 unknown_0b;
+    u8 first_copy[3];
+    u8 unknown_0f;
+    u8 first_direction[3];
+    u8 unknown_13[5];
+    u8 second[3];
+    u8 unknown_1b;
+    u8 second_copy[3];
+    u8 unknown_1f;
+    u8 second_direction[3];
+    u8 unknown_23[5];
+} SceneLights;
+_Static_assert(sizeof(SceneLights) == 0x28, "lights stride");
+
 /* Light, sun and fog. Vehicle.light picks a row: 1 in a tunnel, plus 2 with
  * three or four players. */
 typedef struct {
-    u32 lights;             /* SceneLights, guest/scene_builder.h */
+    u32 lights;             /* SceneLights */
     f32 sun_along_x, sun_along_z;
     s16 sun_x, sun_z;
     s16 sun_degrees;

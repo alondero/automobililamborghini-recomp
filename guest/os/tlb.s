@@ -1,7 +1,7 @@
 # Address translation entries, which map addresses outside the direct RAM windows.
-#   func_8007DCC0  runtime 0x8007D0C0  writes entry 31 at start-up
-#   func_80074F90  runtime 0x80074390  writes one entry
-#   func_80080890  runtime 0x8007FC90  finds the RAM address of a mapped address
+#   write_translation_entry_31  func_8007DCC0, runtime 0x8007D0C0  writes entry 31 at start-up
+#   write_translation_entry  func_80074F90, runtime 0x80074390  writes one entry
+#   translate_mapped_address  func_80080890, runtime 0x8007FC90  finds the RAM address of a mapped address
 # Evidence: docs/system-library-source.md. The host has no such unit, so the game
 # does not use this copy.
 #
@@ -33,6 +33,7 @@
         .section .text.func_8007DCC0, "ax"
         .globl  func_8007DCC0
 func_8007DCC0:
+write_translation_entry_31:
         mfc0    $t0, $10                # EntryHi
         addiu   $t1, $zero, 31
         mtc0    $t1, $0                 # Index
@@ -61,6 +62,7 @@ func_8007DCC0:
         .section .text.func_80074F90, "ax"
         .globl  func_80074F90
 func_80074F90:
+write_translation_entry:
         mfc0    $t0, $10                # EntryHi
         mtc0    $a0, $0                 # Index
         mtc0    $a1, $5                 # PageMask
@@ -120,6 +122,7 @@ func_80074F90:
         .section .text.func_80080890, "ax"
         .globl  func_80080890
 func_80080890:
+translate_mapped_address:
         mfc0    $t0, $10                # EntryHi
         andi    $t1, $t0, ADDRESS_SPACE_MASK
         addiu   $at, $zero, ~PAGE_BITS
