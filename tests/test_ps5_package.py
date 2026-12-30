@@ -63,12 +63,14 @@ class ToolchainTests(unittest.TestCase):
                 build_ps5.find_linker()
 
     def test_game_build_passes_its_guest_tools_to_cmake(self):
+        # build_game deletes the generated sources under ROOT, so keep it out of the real checkout.
         with tempfile.TemporaryDirectory() as folder, \
-                mock.patch.object(build_ps5, "WORK", Path(folder)), \
+                mock.patch.object(build_ps5, "ROOT", Path(folder)), \
+                mock.patch.object(build_ps5, "WORK", Path(folder, "build-ps5")), \
                 mock.patch.object(build_ps5, "run") as run:
             build_ps5.build_game({}, 2, "/usr/bin/clang-18", "/usr/bin/ld.lld-18")
         configure = next(call for call in run.call_args_list
-                         if call.args[:2] == ("cmake", "-S") and call.args[2] == build_ps5.ROOT)
+                         if call.args[:2] == ("cmake", "-S") and call.args[2] == Path(folder))
         self.assertIn("-DLAMBO_GUEST_CLANG=/usr/bin/clang-18", configure.args)
         self.assertIn("-DLAMBO_GUEST_LINKER=/usr/bin/ld.lld-18", configure.args)
 
