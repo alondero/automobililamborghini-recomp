@@ -37,6 +37,11 @@ picture. Smoke, rain and the HUD are drawn later and cover it. It writes no dept
 coverage. A surface without vertex normals uses its flat faces. Fog fades the light like
 the car itself. `post_ms` in the [render cost log](ANDROID.md) includes the pass.
 
+A coarse model shows whole panels edge-on, where a real clear coat becomes a mirror. That
+mirror showed the dark road and drew a black border around the car. So the angle stops at
+a third of a full mirror, and paint gives up only as much as the mirrored light replaces:
+a reflection never makes paint darker.
+
 `rt64_surface_reflection.h` has the light model: Schlick's Fresnel term and a GGX
 highlight.
 

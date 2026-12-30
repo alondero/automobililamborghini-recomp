@@ -8,16 +8,24 @@ and adds sparks and flames. It changes live.
 | --- | --- | --- |
 | Exhaust flames | A gear change above 6,500 rpm, or the throttle drops from over 60 to under 30 percent there | Two pipes, five updates long. They glow. |
 | Wall sparks | A corner of any car touches a wall | Up to 16 streaks for each corner and update. They fall, bounce and glow. |
-| Tire smoke | A player's tire slips or spins on asphalt | Soft white puffs. A third as much on a wet road, darker at night and in tunnels. |
-| Dust | A player drives on loose ground faster than 25 km/h | Soft brown puffs |
-| Tire marks | A player's tire slips or spins on asphalt | The last 2,048 pieces stay until the race ends. |
+| Tire smoke | A tire slides or spins hard on asphalt | Soft white puffs. A third as much on a wet road, darker at night and in tunnels. |
+| Dust | A car drives on loose ground faster than 25 km/h | Soft brown puffs |
+| Tire marks | A tire is near its limit on asphalt, or beyond it | Faint first, then dark. The last 2,048 pieces stay until the race ends. |
+
+All cars have all effects. A computer car further than 60 metres from every player has
+only sparks, so that it does not use up the limits below.
+
+Every tire slips in a fast corner. In three recorded drives on Circuits 1 and 3 the player's slip was
+above 0.12 for 18 to 25 percent of the time, above 0.8 for 5 to 8 percent and almost never above
+0.96, where the original starts. Marks start at 0.75 and smoke at 0.82, or at a wheelspin
+of 1 and 2. Both start from nothing.
 
 ## Parts
 
 - [lambo_vfx.cpp](../src/lambo_vfx.cpp) is the simulation and the geometry. It has no
   clock and no random source: the same race gives the same picture.
 - [lambo_vfx_runtime.cpp](../src/lambo_vfx_runtime.cpp) reads the
-  [telemetry](physics-telemetry.md), the car records and the camera, and writes one
+  [telemetry](physics-telemetry.md) of the players, the same values of the computer cars, the car records and the camera, and writes one
   display list for each view. [The rain code](rain.md) puts that list into the frame.
 - Two [guest calls](guest-host-seams.md) help. `lambo_original_effects` asks whether
   the game draws its own smoke and marks. `lambo_wall_touch` reports a corner at a wall.
@@ -42,7 +50,7 @@ place comes from the size of the car's model.
 
 ## What is missing
 
-- Computer cars make sparks, but no flames, smoke or marks: the game has no slip for them.
+- At most eight cars have a flame in one view.
 - Smoke has no light from lamps, and smoke, sparks and marks move once an update, not
   once a displayed frame.
 - The place of the exhaust pipes was looked at on one car. On other cars it follows the
@@ -53,6 +61,7 @@ place comes from the size of the car's model.
 ~~~text
 ctest --test-dir build -R "lambo_(modern_vfx|game_flow_seams|smoke|skid)" --output-on-failure
 python tools/show_feature.py scenarios/modern-vfx.json
+python tools/show_feature.py scenarios/rival-trails.json
 ~~~
 
 The test runs 3,600 updates with full pools, then six races through emulated memory. It

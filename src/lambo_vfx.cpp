@@ -57,8 +57,9 @@ void add_disc(Mesh& mesh, Point middle, Point right, Point up, float turn, Color
 
 float tire_stress(const Wheel& wheel) {
     if (!wheel.grounded) return 0.0f;
-    const float work = std::max(wheel.slip, wheel.spin * 0.25f);
-    return std::clamp((work - 0.12f) / 0.6f, 0.0f, 1.0f);
+    // Tires slip in every fast corner: over an ordinary lap a quarter of the time by more than 0.12, and a tenth by
+    // more than 0.75. The original draws only above 0.96, or a spin of 1.65. docs/modern-effects.md.
+    return std::clamp(std::max((wheel.slip - 0.75f) / 0.2f, (wheel.spin - 1.0f) / 3.0f), 0.0f, 1.0f);
 }
 
 bool same_corner(const Touch& a, const Touch& b) {
@@ -82,10 +83,10 @@ void Effects::reset() {
     seed_ = 1;
 }
 
-void Effects::burn(int player, const Car& car) {
-    Flame& flame = flames_[std::size_t(player)];
+void Effects::burn(int number, const Car& car) {
+    Flame& flame = flames_[std::size_t(number)];
     if (flame.left > 0) --flame.left;
-    const Car& last = last_[std::size_t(player)];
+    const Car& last = last_[std::size_t(number)];
     if (!last.present) return;
     const int fastest = std::max(car.engine_speed, last.engine_speed);
     if (fastest <= kFlameEngineSpeed) return;
@@ -103,17 +104,20 @@ void Effects::smoke(const Car& car, int index, bool wet) {
     if (!wheel.grounded) return;
     const bool road = wheel.surface == 0;
     // Loose ground is thrown up by speed alone.
-    float amount = tire_stress(wheel);
+    // A tire leaves a faint mark before it smokes.
+    float amount = std::max(tire_stress(wheel) - 0.35f, 0.0f) / 0.65f;
     if (!road) amount = std::max(amount, std::clamp((car.speed - 25.0f) / 120.0f, 0.0f, 0.8f));
     if (wet) amount *= 0.35f;
     if (amount <= 0.02f || random() > 0.35f + amount) return;
     Puff puff;
     const auto spread = [&](float size) { return (random() - 0.5f) * 2.0f * size; };
-    puff.at = wheel.ground + Point{spread(12), 14, spread(12)};
+    // A fast car moves far in one update. Wider and thinner puffs along its way make a trail, not a row of balls.
+    const float wide = std::min(length(car.velocity) * 0.4f, 110.0f);
+    puff.at = wheel.ground - car.velocity * random() + Point{spread(12), 14, spread(12)};
     puff.velocity = car.velocity * (road ? 0.12f : 0.2f) + Point{spread(1.6f), 1.4f + random() * 1.4f, spread(1.6f)};
-    puff.radius = 26.0f + random() * 14.0f;
+    puff.radius = 26.0f + random() * 14.0f + wide;
     puff.growth = (road ? 3.4f : 2.8f) + random() * 1.6f;
-    puff.opacity = (road ? 0.42f : 0.5f) * (0.35f + 0.65f * amount);
+    puff.opacity = (road ? 0.42f : 0.5f) * (0.35f + 0.65f * amount) * (1.0f - wide / 220.0f);
     puff.life = int((road ? 30.0f : 22.0f) + random() * 16.0f);
     const float shade = (0.9f + random() * 0.1f) * (car.dark ? 0.55f : 1.0f);
     puff.color = road ? pack(0.86f * shade, 0.87f * shade, 0.9f * shade, 0) : pack(0.62f * shade, 0.52f * shade, 0.38f * shade, 0);
@@ -122,10 +126,10 @@ void Effects::smoke(const Car& car, int index, bool wet) {
     ++counters_.smoke_puffs;
 }
 
-void Effects::mark(int player, const Car& car, int index, bool wet) {
+void Effects::mark(int number, const Car& car, int index, bool wet) {
     constexpr float kHalfWidth = 14.0f, kShortest = 24.0f, kLongest = 400.0f;
     const Wheel& wheel = car.wheels[std::size_t(index)];
-    Trail& trail = trails_[std::size_t(player)][std::size_t(index)];
+    Trail& trail = trails_[std::size_t(number)][std::size_t(index)];
     const float stress = wheel.surface == 0 ? tire_stress(wheel) : 0.0f;
     if (stress <= 0.0f) { trail.open = false; return; }
     if (!trail.open) {
@@ -139,7 +143,7 @@ void Effects::mark(int player, const Car& car, int index, bool wet) {
     if (reach > kLongest) { trail.open = false; return; } // the car was put somewhere else
     const Point side{along.z / reach * kHalfWidth, 0, -along.x / reach * kHalfWidth};
     if (trail.left.x == trail.at.x && trail.left.z == trail.at.z) { trail.left = trail.at + side; trail.right = trail.at - side; }
-    const Mark mark{{trail.left, trail.right, wheel.ground + side, wheel.ground - side}, (0.25f + 0.45f * stress) * (wet ? 0.4f : 1.0f)};
+    const Mark mark{{trail.left, trail.right, wheel.ground + side, wheel.ground - side}, (0.08f + 0.57f * stress) * (wet ? 0.4f : 1.0f)};
     if (marks_.size() < kMarks) marks_.push_back(mark);
     else marks_[next_mark_] = mark;
     next_mark_ = (next_mark_ + 1) % kMarks;
@@ -163,7 +167,7 @@ void Effects::spark(const Touch& touch) {
     }
 }
 
-void Effects::step(const std::array<Car, kPlayers>& cars, const std::vector<Touch>& touches, bool wet) {
+void Effects::step(const std::array<Car, kCars>& cars, const std::vector<Touch>& touches, bool wet) {
     std::erase_if(puffs_, [](const Puff& puff) { return puff.age + 1 >= puff.life; });
     for (Puff& puff : puffs_) {
         ++puff.age;
@@ -182,19 +186,19 @@ void Effects::step(const std::array<Car, kPlayers>& cars, const std::vector<Touc
             spark.velocity = {spark.velocity.x * 0.7f, spark.velocity.y * -0.45f, spark.velocity.z * 0.7f};
         }
     }
-    for (int player = 0; player < kPlayers; ++player) {
-        const Car& car = cars[std::size_t(player)];
+    for (int number = 0; number < kCars; ++number) {
+        const Car& car = cars[std::size_t(number)];
         if (!car.present) {
-            flames_[std::size_t(player)] = {};
-            trails_[std::size_t(player)] = {};
+            flames_[std::size_t(number)] = {};
+            trails_[std::size_t(number)] = {};
         } else {
-            burn(player, car);
+            burn(number, car);
             for (int wheel = 0; wheel < 4; ++wheel) {
-                mark(player, car, wheel, wet);
+                mark(number, car, wheel, wet);
                 smoke(car, wheel, wet);
             }
         }
-        last_[std::size_t(player)] = car;
+        last_[std::size_t(number)] = car;
     }
     for (const Touch& touch : touches) spark(touch);
 }

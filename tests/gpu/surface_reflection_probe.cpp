@@ -216,6 +216,10 @@ static void run(VulkanDevice &device) {
         CHECK(brighter == inside); // a value that is not a number would be black
 
         // The top mirrors what is above and the bottom what is below. -X is on the left.
+        // A dark road mirrored in the edges of the paint draws no dark line around it.
+        const Image road = probe.frame({}, black, samples);
+        for (int y = 0; y < int(kSize); y++) for (int x = 0; x < int(kSize); x++) CHECK(road.light(x, y) >= original.light(x, y) - 1);
+
         const Image outside = probe.frame({}, sky, samples), left = probe.frame({}, side, samples);
         CHECK(outside.light(128, 40) > outside.light(128, 215) + 20);
         CHECK(outside.light(128, 215) <= original.light(128, 215));
@@ -236,8 +240,7 @@ static void run(VulkanDevice &device) {
             for (int x = 0; x < int(kSize); x++) CHECK(pair.light(x, y) == (x < int(kSize) / 2 ? outside : other).light(x, y));
 
         // Places without a direction: the viewer on the surface, the sun straight behind it, a look straight up. The
-        // surface mirrors all of a white or a black world. Mesa's software
-        // driver passes without the shader's guards too: there the length of nothing gives no NaN.
+        // surface shows some of a white world and none of a black one. Mesa's software driver passes without the shader's guards too: there the length of nothing gives no NaN.
         Settings nowhere;
         nowhere.collapsed = true;
         nowhere.normals = false;
@@ -247,8 +250,10 @@ static void run(VulkanDevice &device) {
             nowhere.camera = camera;
             nowhere.sunDirection = sun;
             const Image picture = probe.frame(nowhere, white, samples), night = probe.frame(nowhere, black, samples);
-            CHECK(night.light(128, 60) <= 15 && night.light(60, 148) <= 15);
-            CHECK(picture.at(128, 60, 0) >= 250 && picture.at(128, 60, 1) >= 250 && picture.at(60, 128 + 20, 2) >= 250);
+            for (const auto& [x, y] : { std::pair{128, 60}, std::pair{60, 148} }) {
+                CHECK(night.light(x, y) >= original.light(x, y) - 1); // the sun can add to it
+                CHECK(picture.light(x, y) > night.light(x, y) + 10 || night.light(x, y) >= 740);
+            }
         }
 
         // The highlight is brightest where the normal halves the angle between viewer and sun.

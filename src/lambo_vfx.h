@@ -12,6 +12,7 @@ namespace lambo::vfx {
 
 using Point = lambo::rain::Point; // world units: 100 are one metre
 inline constexpr int kPlayers = 4;
+inline constexpr int kCars = 24; // by channel, less one: the players, then the computer cars
 
 struct Wheel {
     Point ground;          // where the tire meets the road
@@ -53,7 +54,7 @@ struct Counters { std::uint64_t flames = 0, sparks = 0, smoke_puffs = 0, skid_qu
 class Effects {
 public:
     // One update of the race. A paused race makes no updates.
-    void step(const std::array<Car, kPlayers>& cars, const std::vector<Touch>& touches, bool wet);
+    void step(const std::array<Car, kCars>& cars, const std::vector<Touch>& touches, bool wet);
     void reset(); // the race ended, or starts again
 
     const std::vector<Puff>& puffs() const { return puffs_; }
@@ -61,14 +62,14 @@ public:
     const std::vector<Mark>& marks() const { return marks_; }
     // The newest mark is the one before this place in the ring.
     std::size_t next_mark() const { return next_mark_; }
-    const Flame& flame(int player) const { return flames_[std::size_t(player)]; }
+    const Flame& flame(int car) const { return flames_[std::size_t(car)]; }
     const Counters& counters() const { return counters_; } // of the whole session
 
 private:
     float random(); // 0 to 1
-    void burn(int player, const Car& car);
+    void burn(int number, const Car& car);
     void smoke(const Car& car, int wheel, bool wet);
-    void mark(int player, const Car& car, int wheel, bool wet);
+    void mark(int number, const Car& car, int wheel, bool wet);
     void spark(const Touch& touch);
 
     struct Trail { bool open = false; Point at, left, right; };
@@ -76,9 +77,9 @@ private:
     std::vector<Spark> sparks_;
     std::vector<Mark> marks_;
     std::size_t next_mark_ = 0;
-    std::array<Flame, kPlayers> flames_{};
-    std::array<Car, kPlayers> last_{};
-    std::array<std::array<Trail, 4>, kPlayers> trails_{};
+    std::array<Flame, kCars> flames_{};
+    std::array<Car, kCars> last_{};
+    std::array<std::array<Trail, 4>, kCars> trails_{};
     std::uint32_t seed_ = 1;
     Counters counters_;
 };

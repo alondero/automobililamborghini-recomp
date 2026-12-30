@@ -29,6 +29,8 @@ constexpr std::uint32_t kWorldScale = 0x800A2CC0u;   // matrix of one hundredth
 constexpr std::uint32_t kSceneMatrices = 0x800A6738u;
 constexpr int kSceneMatrixCount = 1024;              // up to 0x800B6738, docs/sky-panorama.md
 constexpr int kVehicleMatrix = 0x56;                 // index of the first of the car's four matrices in this view, or -1
+constexpr float kRivalReach = 6000;                  // world units
+static_assert(kCars == lambo::physics::kLastChannel);
 constexpr std::uint32_t kFirstDetail = 0x10;         // of the car's model: its most detailed display list
 
 std::int32_t& word(std::uint8_t* rdram, std::uint32_t a) { return MEM_W(0, static_cast<gpr>(static_cast<std::int32_t>(a))); }
@@ -44,10 +46,10 @@ void store(std::uint8_t* rdram, std::uint32_t target, const std::uint32_t* words
 
 Effects effects;
 std::vector<Touch> touches;
-std::array<std::uint32_t, kPlayers> last_update{};
+std::array<std::uint32_t, kCars> last_update{};
 bool active_race = false;
-std::array<Exhaust, kPlayers> exhausts;
-std::array<std::uint32_t, kPlayers> exhaust_model{};
+std::array<Exhaust, kCars> exhausts;
+std::array<std::uint32_t, kCars> exhaust_model{};
 
 // Off in the title screen's demo, which stays the original game.
 bool enabled(std::uint8_t* rdram) {
@@ -64,8 +66,9 @@ std::uint32_t car_of(std::uint8_t* rdram, int channel) {
 }
 Point point(std::uint8_t* rdram, std::uint32_t a) { return {real(rdram, a), real(rdram, a + 4), real(rdram, a + 8)}; }
 
-Car read_car(std::uint8_t* rdram, int player, const LamboVehicleTelemetry& sample) {
-    const std::uint32_t record = car_of(rdram, player + 1);
+// `ground` gives the place of each tire.
+template <class Ground>
+Car read_car(std::uint8_t* rdram, std::uint32_t record, const LamboVehicleTelemetry& sample, Ground ground) {
     Car car;
     if (!record) return car;
     car.present = true;
@@ -79,16 +82,16 @@ Car read_car(std::uint8_t* rdram, int player, const LamboVehicleTelemetry& sampl
     car.dark = half(rdram, record + offsetof(LamboVehicleRecord, light)) & 1;
     for (int i = 0; i < 4; ++i) {
         const LamboWheelTelemetry& from = sample.wheel[i];
-        car.wheels[std::size_t(i)] = {point(rdram, kTirePoints + std::uint32_t(player * 4 + i) * 12),
+        car.wheels[std::size_t(i)] = {ground(i),
             from.grounded != 0, from.surface, from.slip, from.spin};
     }
     return car;
 }
 
 // The pipes sit near the middle of the tail, just above its lower edge. The model gives its size.
-const Exhaust& exhaust_of(std::uint8_t* rdram, int player, std::uint32_t record) {
+const Exhaust& exhaust_of(std::uint8_t* rdram, int number, std::uint32_t record) {
     const std::uint32_t model = std::uint32_t(word(rdram, record + offsetof(LamboVehicleRecord, model)));
-    const auto at = std::size_t(player);
+    const auto at = std::size_t(number);
     if (model == exhaust_model[at]) return exhausts[at];
     exhaust_model[at] = model;
     exhausts[at] = {};
@@ -105,20 +108,38 @@ const Exhaust& exhaust_of(std::uint8_t* rdram, int player, std::uint32_t record)
         if (width > 100 && width < 400 && length > 250 && length < 800)
             exhausts[at] = {width * 0.15f, low.y + 20, low.z + 4};
     }
-    LAMBO_LOG("vfx", "player %d exhaust x=%.0f y=%.0f z=%.0f, %zu triangles\n", player + 1, exhausts[at].x, exhausts[at].y, exhausts[at].z, body.size());
+    LAMBO_LOG("vfx", "car %d exhaust x=%.0f y=%.0f z=%.0f, %zu triangles\n", number + 1, exhausts[at].x, exhausts[at].y, exhausts[at].z, body.size());
     return exhausts[at];
 }
 
 // One update for each new physics sample. A paused race makes none.
 void update(std::uint8_t* rdram) {
-    std::array<Car, kPlayers> cars{};
+    std::array<Car, kCars> cars{};
+    std::array<Point, kPlayers> places;
+    int players = 0;
     bool moved = false;
     for (int player = 0; player < kPlayers; ++player) {
         const auto sample = lambo::physics::latest_sample(player + 1);
         if (!sample) continue;
         const auto at = std::size_t(player);
         if (sample->update != last_update[at]) { last_update[at] = sample->update; moved = true; }
-        cars[at] = read_car(rdram, player, *sample);
+        const std::uint32_t record = car_of(rdram, player + 1);
+        cars[at] = read_car(rdram, record, *sample, [&](int i) { return point(rdram, kTirePoints + std::uint32_t(player * 4 + i) * 12); });
+        if (record) places[std::size_t(players++)] = point(rdram, record + offsetof(LamboVehicleRecord, position));
+    }
+    // Computer cars far from every player would only use up the limits.
+    for (int channel = lambo::physics::kFirstComputerChannel; channel <= kCars; ++channel) {
+        const auto rival = lambo::physics::computer_car(channel);
+        const std::uint32_t record = rival ? car_of(rdram, channel) : 0;
+        if (!record) continue;
+        const Point at = point(rdram, record + offsetof(LamboVehicleRecord, position));
+        const bool near = std::any_of(places.begin(), places.begin() + players, [&](Point place) {
+            const Point apart = at - place;
+            return apart.x * apart.x + apart.z * apart.z < kRivalReach * kRivalReach;
+        });
+        if (near) cars[std::size_t(channel - 1)] = read_car(rdram, record, rival->sample, [&](int i) {
+            return Point{rival->ground[i][0], rival->ground[i][1], rival->ground[i][2]};
+        });
     }
     if (!moved || half(rdram, kPauseMenu) != 0) return;
     effects.step(cars, touches, (lambo_rain_settings(rdram) & 3) != 0);
@@ -135,7 +156,8 @@ struct Buffer { std::uint32_t address = 0, capacity = 0; };
 std::array<std::array<Buffer, kPlayers>, 2> buffers;
 
 constexpr std::uint32_t kFirstSlot = 32, kSlots = 63; // RT64's extended vertex slots
-constexpr std::size_t kMostFlameShapes = kFlameShapes * kPlayers;
+constexpr std::size_t kMostFlames = 8;                // cars with a flame in one view; players come first
+constexpr std::size_t kMostFlameShapes = kFlameShapes * kMostFlames;
 
 constexpr std::uint32_t kMatrixBytes = 64;
 // A disc has 13 vertices, 18 triangles; the others 4 and 2. Each shape may start a load.
@@ -233,21 +255,23 @@ void draw(std::uint8_t* rdram, int view, int players) {
     View from{{real(rdram, kCameraX + at), real(rdram, kCameraY + at), real(rdram, kCameraZ + at)},
         real(rdram, kForwardX + at), real(rdram, kForwardZ + at), lambo_night_active(rdram) ? 0.38f : 1.0f};
     static Mesh marks, puffs, sparks;
-    static std::array<Mesh, kPlayers> flames;
-    std::array<std::uint32_t, kPlayers> matrices{};
+    static std::array<Mesh, kCars> flames;
+    std::array<std::uint32_t, kCars> matrices{};
+    std::size_t burning = 0;
     const Limits most = limits(players);
     mark_mesh(effects, from, most.marks, marks);
     puff_mesh(effects, from, most.puffs, puffs);
     spark_mesh(effects, from, most.sparks, sparks);
     bool any = !marks.shapes.empty() || !puffs.shapes.empty() || !sparks.shapes.empty();
-    for (int player = 0; player < kPlayers; ++player) {
-        const auto i = std::size_t(player);
+    for (int number = 0; number < kCars; ++number) {
+        const auto i = std::size_t(number);
         flames[i].clear();
-        if (effects.flame(player).left <= 0) continue;
-        const std::uint32_t record = car_of(rdram, player + 1);
+        if (effects.flame(number).left <= 0 || burning == kMostFlames) continue;
+        const std::uint32_t record = car_of(rdram, number + 1);
         const int matrix = record ? half(rdram, record + kVehicleMatrix) : -1;
         if (matrix < 0 || matrix + 4 > kSceneMatrixCount) continue; // this view does not show the car
-        flame_mesh(effects.flame(player), exhaust_of(rdram, player, record), flames[i]);
+        flame_mesh(effects.flame(number), exhaust_of(rdram, number, record), flames[i]);
+        ++burning;
         matrices[i] = kSceneMatrices + std::uint32_t(matrix) * 64;
         any |= !flames[i].shapes.empty();
     }
@@ -307,7 +331,7 @@ void draw(std::uint8_t* rdram, int view, int players) {
         list.shapes(sparks, origin, false);
         list.end_group();
     }
-    for (std::uint32_t i = 0; i < kPlayers; ++i) {
+    for (std::uint32_t i = 0; i < kCars; ++i) {
         if (flames[i].shapes.empty()) continue;
         list.group(place | lambo::scene::kEmissiveGroup | (0xFF10u + i), true); // moves with the car between two updates
         // Like the car's own: its place, the scale and three turns.

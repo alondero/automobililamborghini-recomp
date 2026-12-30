@@ -23,6 +23,8 @@ using namespace lambo::vfx;
 namespace {
 int style = 1;
 std::array<std::optional<LamboVehicleTelemetry>, 4> samples;
+constexpr int kRival = 6; // the channel of a computer car
+std::optional<lambo::physics::ComputerCar> rival;
 std::map<std::uint32_t, std::size_t> blocks; // guest heap, by address
 std::size_t heap_used = 0x1000000;
 int frees = 0;
@@ -38,6 +40,7 @@ volatile int g_log_threshold = LAMBO_LEVEL_WARN;
 void lambo_log_write(LamboLogLevel level, const char*, const char* text, ...) { if (level >= LAMBO_LEVEL_WARN) require(false, text); }
 int lambo::config::choice(Choice) { return style; }
 std::optional<LamboVehicleTelemetry> lambo::physics::latest_sample(int player) { return samples[std::size_t(player - 1)]; }
+std::optional<lambo::physics::ComputerCar> lambo::physics::computer_car(int channel) { return channel == kRival ? rival : std::nullopt; }
 namespace lambo::wdc { void billboard_viewport(uint8_t*, bool) {} void draw_actors(uint8_t*, uint32_t) {} }
 extern "C" float lambo_sky_target_aspect() { return 16.0f / 9; }
 namespace recomp {
@@ -54,8 +57,8 @@ void free(uint8_t*, void*) { ++frees; }
 namespace {
 
 // Three players shift, slide and scrape; the fourth drives on grass.
-std::array<Car, kPlayers> busy_cars(int update) {
-    std::array<Car, kPlayers> cars{};
+std::array<Car, kCars> busy_cars(int update) {
+    std::array<Car, kCars> cars{};
     for (int player = 0; player < kPlayers; ++player) {
         Car& car = cars[std::size_t(player)];
         car.present = true;
@@ -157,7 +160,7 @@ void corners() {
 }
 
 void triggers() {
-    std::array<Car, kPlayers> cars{};
+    std::array<Car, kCars> cars{};
     Car& car = cars[0];
     car.present = true; car.speed = 100; car.gear = 2; car.throttle = 1; car.engine_speed = 6000;
     for (Wheel& wheel : car.wheels) wheel.grounded = true;
@@ -186,7 +189,7 @@ void triggers() {
         }
         return effects.counters();
     };
-    const Counters grip = drive(0, 0.05f, true, false), slide = drive(0, 0.8f, true, false), grass = drive(2, 0, true, false);
+    const Counters grip = drive(0, 0.7f, true, false), slide = drive(0, 0.95f, true, false), grass = drive(2, 0, true, false);
     // Wheelspin alone, as on a start, smokes too.
     Effects start;
     for (int i = 0; i < 100; ++i) {
@@ -194,8 +197,10 @@ void triggers() {
         start.step(cars, {}, false);
     }
     require(start.counters().smoke_puffs > 50, "a spinning wheel smokes");
-    const Counters jump = drive(0, 0.8f, false, false), rain = drive(0, 0.8f, true, true);
-    require(!grip.smoke_puffs && !grip.skid_quads, "a tire that holds leaves nothing");
+    const Counters jump = drive(0, 0.95f, false, false), rain = drive(0, 0.95f, true, true);
+    require(!grip.smoke_puffs && !grip.skid_quads, "a tire in an ordinary fast corner leaves nothing");
+    const Counters edge = drive(0, 0.8f, true, false);
+    require(edge.skid_quads > 600 && !edge.smoke_puffs, "a tire near its limit leaves a faint mark before it smokes");
     require(slide.smoke_puffs > 200 && slide.skid_quads > 600, "a slide leaves smoke and marks");
     require(grass.smoke_puffs > 100 && !grass.skid_quads, "grass gives dust and no marks");
     require(!jump.smoke_puffs && !jump.skid_quads, "a wheel in the air leaves nothing");
@@ -203,7 +208,7 @@ void triggers() {
     // A car that was put back on the track draws no line across it.
     Effects moved;
     for (int i = 0; i < 4; ++i) {
-        for (std::size_t k = 0; k < 4; ++k) car.wheels[k] = {{0, 0, i * 5000.0f}, true, 0, 0.8f, 0};
+        for (std::size_t k = 0; k < 4; ++k) car.wheels[k] = {{0, 0, i * 5000.0f}, true, 0, 0.95f, 0};
         moved.step(cars, {}, false);
     }
     require(moved.counters().skid_quads == 0, "no mark between two distant places");
@@ -316,6 +321,7 @@ void display_lists() {
     guest.h(LAMBO_GUEST_GAME_STATE_ADDR) = 8;
     guest.h(LAMBO_GUEST_RACE_MODE_ADDR) = kModeRace;
     std::uint32_t update = 0;
+    bool quiet = false; // the players only drive
     const auto frame = [&](int players, bool paused) {
         guest.begin();
         guest.h(LAMBO_GUEST_PLAYER_COUNT_ADDR) = std::int16_t(players);
@@ -333,15 +339,15 @@ void display_lists() {
             guest.f(car + offsetof(LamboVehicleRecord, facing_z), 1);
             guest.h(car + 0x56) = 4;
             LamboVehicleTelemetry sample{};
-            sample.update = update; sample.speed = 100; sample.engine_speed = 7000; sample.gear = 1 + int(update / 10 % 2); sample.throttle = 1;
+            sample.update = update; sample.speed = 100; sample.engine_speed = 7000; sample.gear = quiet ? 1 : 1 + int(update / 10 % 2); sample.throttle = 1;
             for (int i = 0; i < 4; ++i) {
                 sample.wheel[i].grounded = 1;
-                sample.wheel[i].slip = 0.9f;
+                sample.wheel[i].slip = quiet ? 0.0f : 0.95f;
                 const std::uint32_t at = 0x800BF0E0u + std::uint32_t(player * 4 + i) * 12;
                 guest.f(at, float(player * 500 + i * 60)); guest.f(at + 4, 0); guest.f(at + 8, z);
             }
             samples[std::size_t(player)] = sample;
-            if (!paused) touch_wall(guest, player + 1, float(player) * 500 - 100, z + 200);
+            if (!paused && !quiet) touch_wall(guest, player + 1, float(player) * 500 - 100, z + 200);
         }
         for (int view = 1; view <= players; ++view) {
             guest.h(0x800CE6A6) = std::int16_t(view);
@@ -380,6 +386,38 @@ void display_lists() {
     bool glow = false, plain = false;
     for (std::uint32_t id : guest.group_ids) ((id & lambo::scene::kEmissiveGroupMask) == lambo::scene::kEmissiveGroup ? glow : plain) = true;
     require(glow && plain, "fire glows and smoke does not");
+
+    // A computer car that slides near the player leaves smoke and marks; one far away leaves nothing.
+    guest.h(LAMBO_GUEST_RACE_MODE_ADDR) = kModeRace;
+    const auto slide_rival = [&](float distance) {
+        lambo_vfx_restart();
+        const std::uint32_t car = LAMBO_VEHICLE_BASE + 9 * std::uint32_t(sizeof(LamboVehicleRecord));
+        guest.h(car) = 8;
+        guest.h(car + offsetof(LamboVehicleRecord, channel)) = kRival;
+        guest.h(car + 0x56) = -1;
+        int triangles = 0;
+        for (int i = 0; i < 60; ++i) {
+            const float z = distance + float(i) * 60;
+            guest.f(car + offsetof(LamboVehicleRecord, position) + 8, z);
+            rival.emplace();
+            rival->sample.update = std::uint32_t(i + 1);
+            for (int k = 0; k < 4; ++k) {
+                rival->sample.wheel[k].grounded = 1;
+                rival->sample.wheel[k].slip = 0.95f;
+                rival->ground[k][0] = float(k) * 60; rival->ground[k][2] = z;
+            }
+            quiet = true;
+            const auto lists = frame(1, false);
+            quiet = false;
+            triangles = lists.empty() ? 0 : guest.check(lists[0]);
+        }
+        rival.reset();
+        guest.h(car) = 0;
+        return triangles;
+    };
+    require(slide_rival(500) > 100, "a computer car that slides leaves smoke and marks");
+    require(slide_rival(50000) == 0, "a computer car far from every player leaves nothing");
+    lambo_vfx_restart();
 
     style = 0;
     require(frame(1, false).empty() && original(), "Original draws nothing and leaves the game alone");

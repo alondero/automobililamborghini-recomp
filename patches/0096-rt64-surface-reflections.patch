@@ -727,7 +727,7 @@ diff --git a/src/shaders/SurfaceReflectionPS.hlsl b/src/shaders/SurfaceReflectio
 new file mode 100644
 --- /dev/null
 +++ b/src/shaders/SurfaceReflectionPS.hlsl
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,69 @@
 +//
 +// RT64
 +//
@@ -778,16 +778,23 @@ new file mode 100644
 +        share *= 1.0f - smoothstep(0.62f, 0.70f, radius);
 +    }
 +
++    // The smooth normal of a panel at the outline of a coarse model can point away from the viewer. It turns to the side.
++    normal = Direction(normal - view * min(dot(normal, view), 0.0f), view);
 +    const float normalView = saturate(dot(normal, view));
-+    const float fresnel = saturate(reflectFresnel(reflectF0(surface), normalView) * share);
++    // Coarse panels are seen edge-on as a whole. A full mirror there would replace the paint of the panel.
++    const float fresnel = saturate(reflectFresnel(reflectF0(surface), max(normalView, 0.2f)) * share);
 +    const float3 sun = float3(gConstants.sunX, gConstants.sunY, gConstants.sunZ);
 +    const float3 halfway = Direction(sun + view, normal);
 +    const float highlight = reflectHighlight(saturate(dot(normal, halfway)), dot(normal, sun), normalView, reflectRoughness(surface)) *
 +        reflectFresnel(reflectF0(surface), dot(view, halfway));
-+    const float3 light = Environment(reflect(-view, normal)) * (gConstants.environmentLight * fresnel) +
++    const float3 mirrored = Environment(reflect(-view, normal)) * (gConstants.environmentLight * fresnel);
++    const float3 light = mirrored +
 +        min(highlight * gConstants.sunLight, 1.0f) * share * float3(1.0f, 0.96f, 0.88f);
 +    // Glass shows little of what the game painted on it: windows are dark, and clear only by what they mirror.
-+    const float hidden = (surface == SURFACE_REFLECTION_GLASS) ? max(fresnel, saturate(0.65f * share)) : fresnel;
++    // Paint and rims give up only as much as the mirrored light replaces. Hiding more would draw a black line around the
++    // car, where its edges mirror the dark road.
++    const float hidden = (surface == SURFACE_REFLECTION_GLASS) ? max(fresnel, saturate(0.65f * share)) :
++        min(fresnel, max(mirrored.r, max(mirrored.g, mirrored.b)));
 +    return float4(min(light, 1.0f), hidden) * world.w;
 +}
 diff --git a/src/shaders/SurfaceReflectionVS.hlsl b/src/shaders/SurfaceReflectionVS.hlsl

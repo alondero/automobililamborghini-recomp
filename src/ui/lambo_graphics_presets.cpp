@@ -71,6 +71,13 @@ Changes camera(double speed_view, bool weight, double shake) {
             later(kEnhancements, "Camera shake", shake > 0 ? "50%" : "0%", [shake] { port::set_camera_shake_strength(shake); })};
 }
 
+// Shares of the original distance and height, and degrees added to the view.
+Changes camera_place(double distance, double height, double view, const char* distance_text, const char* height_text, const char* view_text) {
+    return {later(kEnhancements, "Camera distance", distance_text, [distance] { port::set_camera_distance_scale(distance); }),
+            later(kEnhancements, "Camera height", height_text, [height] { port::set_camera_height_scale(height); }),
+            later(kEnhancements, "Field of view", view_text, [view] { port::set_camera_fov_add(view); })};
+}
+
 struct Effects { int reflections, glow, colours; double blur; const char* blur_text; bool corners; };
 Changes effects(const Effects& e) {
     return {staged("car_reflections", port::Choice::CarReflections, e.reflections, "Car reflections"),
@@ -98,11 +105,7 @@ Changes authentic() {
     all.push_back(later(kEnhancements, "Fog", "100%", [] { port::set_global_fog_scale(1.0); }));
     all.push_back(vfx(0));
     add(all, clear_split_screen(false));
-    all.push_back(later(kEnhancements, "Camera distance, height and view", "Original", [] {
-        port::set_camera_distance_scale(1.0);
-        port::set_camera_height_scale(1.0);
-        port::set_camera_fov_add(0);
-    }));
+    add(all, camera_place(1.0, 1.0, 0, "100%", "100%", "0"));
     add(all, camera(0, false, 0));
     all.push_back(later(kEnhancements, "Hood and bumper views", "Off", [] { port::set_camera_extra_views(false); }));
     all.push_back(later(kEnhancements, "Car details on car select", "Off", [] { port::set_car_select_info(false); }));
@@ -146,6 +149,8 @@ Changes modern(bool ultra) {
     add(all, track(TrackDetail::Enhanced, "Enhanced", 1, "Far"));
     all.push_back(vfx(1));
     add(all, clear_split_screen(true));
+    // Low and close behind the car, with a wide view.
+    add(all, camera_place(0.5, 0.7, 25, "50%", "70%", "25"));
     add(all, camera(12, true, 0.5));
     all.push_back(later(kEnhancements, "Engine sound", "Detailed (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 0); }));
     // Off where the graphics card cannot run them, so no message appears later.

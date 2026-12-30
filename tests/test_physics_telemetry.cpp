@@ -103,9 +103,17 @@ int main() {
     sample = lambo::physics::telemetry(2);
     assert(sample->update == 2 && sample->wall_corners == 0 && sample->wheel[3].slip == 0 && near(sample->brake, 0.5f));
 
-    // A computer car and a bad index publish nothing.
+    // A computer car is for the effects of the port only: no player sample and no mod export. A bad index publishes nothing.
     half(car + 0x0e, 5);
+    real(car + 0x14, 1000.0f); real(car + 0x1c, -500.0f);
+    real(0x80098478u + 3 * 0x2c, 85.0f); real(0x80098478u + 3 * 0x2c + 8, -130.0f);
+    call(lambo_physics_wheel, 3, bits(0.8f), bits(0.0f));
+    assert(!lambo::physics::computer_car(5));
     call(lambo_physics_publish, 9);
+    const auto rival = lambo::physics::computer_car(5);
+    assert(rival && rival->sample.update == 1 && near(rival->sample.wheel[3].slip, 0.8f));
+    assert(near(rival->ground[3][0], 1085) && near(rival->ground[3][2], -630));
+    for (int channel : {0, 1, 4, 6, 24, 25}) assert(!lambo::physics::computer_car(channel));
     call(lambo_physics_publish, LAMBO_VEHICLE_CAPACITY);
     assert(lambo::physics::telemetry(2)->update == 2);
 
@@ -130,6 +138,6 @@ int main() {
     assert(call(get_telemetry, 2, out, size) == int32_t(size));
     half(LAMBO_GUEST_GAME_STATE_ADDR, 6);
     lambo_physics_frame(rdram);
-    assert(call(get_telemetry, 2, out, size) == 0);
+    assert(call(get_telemetry, 2, out, size) == 0 && !lambo::physics::computer_car(5));
     std::cout << "PASS physics telemetry\n";
 }
