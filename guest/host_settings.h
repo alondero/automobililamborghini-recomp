@@ -33,6 +33,10 @@ HOST_ANSWER(s32 lambo_option_value(s32 option), 0)
 HOST_ANSWER(s32 lambo_option_available(s32 option), 0)
 HOST_EVENT(void lambo_option_step(s32 option, s32 direction))
 
+/* 1 when the port manages the Controller Pak itself: records load and save
+ * without questions, and the Rumble Pak insertion notice is skipped. */
+HOST_ANSWER(s32 lambo_is_pak_automatic(void), 0)
+
 /* The start grid. */
 HOST_ANSWER(s32 lambo_race_grid_slot(s32 entrant, s32 authored), authored)
 

@@ -107,6 +107,7 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f00016c, lambo_wall_touch},
         {0x8f000170, lambo_arcade_checkpoint_bonus},
         {0x8f000174, lambo_skip_copyright_screen},
+        {0x8f000178, lambo_is_pak_automatic},
         {0x8f00014c, lambo_physics_publish},
         {0x8f000150, lambo_get_tire_display},
         {0x8f000154, lambo_race_camera_view},

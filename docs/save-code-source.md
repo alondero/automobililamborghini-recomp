@@ -80,6 +80,27 @@ The running port was also driven through the menus with scripted input. "Save" o
 file, and it was still there after a restart. A file with ten changed bytes and a correct checksum was offered at boot.
 "Yes" copied it to the live records exactly, and no answer left them alone. A build without this source lost the file.
 
+### Port behavior
+
+The port keeps a Controller Pak for every controller, so it answers
+`lambo_is_pak_automatic()` with 1; the vanilla build returns the original 0.
+With that answer on:
+
+- START at the title loads a found save file without the load question.
+- A load, save or create question is answered as Yes when menu setup would
+  open the question screen. `answer_automatic_prompt()` in `guest/pak_menu.c`
+  runs from `guest/menu_setup.c`, so a Pak scan only queues the question and
+  never performs nested I/O inside its callers. A successful save goes straight
+  to the main menu without the saved confirmation message.
+- A failed load or save still shows its error message.
+- Entering a player name skips the Rumble Pak insertion notice, because there
+  is no Rumble Pak to install.
+
+`guest/menu_screens.c` calls `load_save_records()` in `guest/pak_menu.c` for the
+title path. The parity tests of the menu screens, screen setup, Controller Pak
+menus and name entry check both the original answer and the port's automatic
+one, including exactly one save or load for recovery flows.
+
 ## Controller Pak files
 
 [guest/pak_files.c](../guest/pak_files.c) holds nine functions, runtime `0x80068B10..0x80069BA0`. One scans the

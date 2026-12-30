@@ -30,9 +30,10 @@ void finish_name_entry_button(void) {
         change_screen(viewport + SCREEN_NAME);
         return;
     }
+    const s32 automatic = lambo_is_pak_automatic();
     counter = 0;
     do {
-        if ((connected_ports & (1 << counter)) != 0 && rumble_pak[counter] == 0) {
+        if (!automatic && (connected_ports & (1 << counter)) != 0 && rumble_pak[counter] == 0) {
             pak_message = SCREEN_SAVE;
             pak_search = 3;
             change_screen(SCREEN_SAVE);

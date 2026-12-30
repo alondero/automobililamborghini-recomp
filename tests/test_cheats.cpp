@@ -13,6 +13,7 @@ extern "C" void func_80011710(uint8_t*, recomp_context*) {}
 extern "C" void func_80013328(uint8_t*, recomp_context*) {}
 extern "C" void func_80054BCC(uint8_t*, recomp_context*) {}
 extern "C" void lambo_name_seed(uint8_t*, recomp_context*) {}
+extern "C" void answer_automatic_prompt(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 extern "C" void func_8003F40C(uint8_t*, recomp_context*);
 extern "C" void func_8003F56C(uint8_t*, recomp_context*);
 

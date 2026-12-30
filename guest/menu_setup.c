@@ -1,4 +1,5 @@
 #include "menu_input.h"
+#include "pak_state.h"
 #include "race_world.h"
 /* Camera tables in race_world.h; fields of MenuState here. */
 #undef target_x
@@ -252,6 +253,14 @@ void set_up_menu_screen(void) {
     menu_state.next_item = 0;
     menu_state.screen_delta = 32;
     reset_scene_pools();
+    if (menu_state.screen == 30 && answer_automatic_prompt() && menu_state.next_screen >= 0) {
+        menu_state.screen = menu_state.next_screen;
+        menu_state.highlight_delta = 0;
+        menu_state.highlight = 0;
+        menu_state.next_item = 0;
+        menu_state.screen_delta = 32;
+        reset_scene_pools();
+    }
     switch (menu_state.screen) {
     case 1: player_screen(); break;
     case 2: mode_screen(); break;

@@ -7,6 +7,9 @@ extern "C" void func_80038D6C_reference(uint8_t*, recomp_context*);
 
 constexpr uint32_t kState = 0x80098560u, kText = 0x801797e0u;
 
+static int pak_automatic;
+static unsigned load_save_calls;
+
 static void write_text(uint8_t* rdram, const char* text) {
     uint32_t i = 0;
     do byte(rdram, kText + i, text[i]);
@@ -19,6 +22,12 @@ extern "C" void lambo_field_rank_text(uint8_t* rdram, int rank, int) {
     char text[16];
     std::snprintf(text, sizeof(text), "%d", rank);
     write_text(rdram, text);
+}
+extern "C" void lambo_is_pak_automatic(uint8_t*, recomp_context* ctx) { ctx->r2 = pak_automatic; }
+extern "C" void load_save_records(uint8_t* rdram, recomp_context*) {
+    ++load_save_calls;
+    half(rdram, 0x800985f2u, 0);
+    half(rdram, kState + 2, 1);
 }
 extern "C" void lambo_field_standings(uint8_t* rdram, recomp_context* ctx, int column) {
     const int count = get_half(rdram, 0x800ce7ac);
@@ -215,6 +224,42 @@ static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned 
     return {};
 }
 
+#ifndef LAMBO_GUEST_VANILLA
+// START at the title loads a found save file directly in the port's automatic
+// Pak flow instead of opening the load question.
+static bool title_loads_automatically(const std::vector<uint8_t>& base) {
+    for (int automatic = 0; automatic < 2; ++automatic) {
+        std::vector<uint8_t> memory = base;
+        uint8_t* rdram = memory.data();
+        Random random{0x51f15e5u};
+        configure(rdram, random, 0);
+        half(rdram, kState, 0);
+        half(rdram, kState + 2, 0);
+        half(rdram, kState + 0x4c, 2);
+        half(rdram, 0x800a2d08, 255);
+        byte(rdram, 0x800a39d8, 1);
+        half(rdram, 0x800a39da, -1);
+        for (uint32_t port = 0; port < 4; ++port) {
+            half(rdram, 0x800a39f8u + port * 2, 0);
+            half(rdram, 0x800a3a00u + port * 2, port == 0 ? 0x1000 : 0);
+        }
+        word(rdram, 0x800a2d00u, 0x222);
+        pak_automatic = automatic;
+        load_save_calls = 0;
+        run(func_80038D6C, memory, {}, kNoResult);
+        const int next = get_half(rdram, kState + 2);
+        if (automatic ? load_save_calls != 1 || next != 1 : load_save_calls != 0 || next != 30) {
+            std::cerr << "title START automatic=" << automatic << " load calls=" << load_save_calls
+                      << " next screen=" << next << '\n';
+            pak_automatic = 0;
+            return false;
+        }
+    }
+    pak_automatic = 0;
+    return true;
+}
+#endif
+
 // Every row of a sixteen-car table stays inside the native panel, with a full
 // player name beside three-digit points.
 static bool tables_fit(const std::vector<uint8_t>& base) {
@@ -259,6 +304,9 @@ static bool tables_fit(const std::vector<uint8_t>& base) {
 
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
+#ifndef LAMBO_GUEST_VANILLA
+    if (!title_loads_automatically(base)) return 1;
+#endif
     if (!tables_fit(base)) return 1;
     return compare("menu screens", func_80038D6C, func_80038D6C_reference, base, 14700, configure,
                    // The car screen is reached only with ids 13 to 17, and a table row only with a

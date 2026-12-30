@@ -144,3 +144,6 @@ lambo_arcade_checkpoint_bonus = 0x8F000170;
 
 /* Skip the copyright screen; docs/game-states-source.md. */
 lambo_skip_copyright_screen = 0x8F000174;
+
+/* Automatic Controller Pak record flow; docs/save-code-source.md. */
+lambo_is_pak_automatic = 0x8F000178;

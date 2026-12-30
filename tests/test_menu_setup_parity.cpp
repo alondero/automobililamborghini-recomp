@@ -4,11 +4,20 @@ using namespace parity;
 
 PARITY_BODY(func_8003CD84);
 
+static int automatic_prompt_answer;
+
 extern "C" {
 // The reverse-track cheat. The guest asks only while the tracks are not earned,
 // so the question itself is not part of the ordered record.
 int reverse_tracks_open;
 void lambo_get_reverse_tracks(uint8_t*, recomp_context* ctx) { ctx->r2 = reverse_tracks_open; }
+void answer_automatic_prompt(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = automatic_prompt_answer;
+    if (automatic_prompt_answer) {
+        half(rdram, 0x80098562u, 1);
+        half(rdram, 0x800985f2u, 0);
+    }
+}
 
 void func_80011710(uint8_t* rdram, recomp_context*) { record("empty pools", rdram, {}); }
 void func_80013328(uint8_t* rdram, recomp_context* ctx) {
@@ -87,6 +96,27 @@ static bool port_arcade_panel(const std::vector<uint8_t>& initial) {
     return get_half(rdram, 0x8009859c) == 24 && get_half(rdram, 0x8009859e) == 40 &&
            get_half(rdram, 0x800985a0) == 296 && get_half(rdram, 0x800985a2) == 230;
 }
+
+// An automatic prompt is answered while setting up the menu screen, and the
+// resulting screen is set up instead of the question.
+static bool automatic_prompt_resolves(const std::vector<uint8_t>& initial) {
+    std::vector<uint8_t> memory = initial;
+    uint8_t* rdram = memory.data();
+    Random random{0x51f15e5u};
+    screen(rdram, random, 0);
+    half(rdram, 0x80098560, 31);
+    half(rdram, 0x80098562, 30);
+    half(rdram, 0x800985f2, 5);
+    automatic_prompt_answer = 1;
+    run(func_8003CD84, memory, {}, kNoResult);
+    automatic_prompt_answer = 0;
+    const bool ok = get_half(rdram, 0x80098560) == 1 && get_half(rdram, 0x80098562) == 1 &&
+                    get_half(rdram, 0x8009859c) == 52 && get_half(rdram, 0x8009859e) == 96 &&
+                    get_half(rdram, 0x800985a0) == 268 && get_half(rdram, 0x800985a2) == 224;
+    if (!ok)
+        std::cerr << "automatic prompt did not set up the answer's screen\n";
+    return ok;
+}
 #endif
 
 int main(int argc, char** argv) {
@@ -96,6 +126,7 @@ int main(int argc, char** argv) {
         std::cerr << "Arcade series screen did not make room for the time bonus row\n";
         return 1;
     }
+    if (!automatic_prompt_resolves(base)) return 1;
 #endif
     return COMPARE_BODY(func_8003CD84, base, 6800, screen, {
         // An empty field, tested again inside a loop over the same field.

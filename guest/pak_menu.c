@@ -179,6 +179,13 @@ static void load_records(void) {
     empty_scheduler_messages();
 }
 
+/* Loads the save file without the load question; docs/save-code-source.md. */
+void load_save_records(void) {
+    save_prompt = ASK_NOTHING;
+    menu_next_item = 0;
+    load_records();
+}
+
 /* The chosen note is no longer there: is it still the same Pak? */
 static void explain_missing_note(void) {
     pak_search = SEARCH_REPORT;
@@ -268,6 +275,15 @@ PAK void pak_question_yes_button(void) {
     save_prompt = ASK_NOTHING;
 }
 
+/* Answers a queued load, save or create question for the port's automatic
+ * flow when menu setup would open the question screen. */
+s32 answer_automatic_prompt(void) {
+    if (!lambo_is_pak_automatic()) return 0;
+    if (save_prompt != ASK_LOAD && save_prompt != ASK_SAVE && save_prompt != ASK_CREATE) return 0;
+    pak_question_yes_button();
+    return 1;
+}
+
 /* The answer No. */
 static void refuse(void) {
     switch (save_prompt) {
@@ -310,7 +326,12 @@ static void leave_message(void) {
     if (menu_screen < FIRST_MENU_MESSAGE) {
         change_screen(SCREEN_NOTES);
     } else if (records_settled == 0) {
-        offer_records(ASK_LOAD);
+        if (lambo_is_pak_automatic()) {
+            pak_search = SEARCH_NONE;
+            change_screen(SCREEN_PLAYERS);
+        } else {
+            offer_records(ASK_LOAD);
+        }
     } else if (save_needed == 0) {
         change_screen(SCREEN_PLAYERS);
     } else {
@@ -521,8 +542,14 @@ static void write_records(void) {
         save_file_exists = 1;
         records_settled = 1;
         save_needed = 0;
-        set_message(RECORDS_SAVED, SEARCH_NONE);
-        change_screen(SCREEN_MESSAGE);
+        if (lambo_is_pak_automatic()) {
+            save_prompt = ASK_NOTHING;
+            set_message(NO_MESSAGE, SEARCH_NONE);
+            change_screen(SCREEN_PLAYERS);
+        } else {
+            set_message(RECORDS_SAVED, SEARCH_NONE);
+            change_screen(SCREEN_MESSAGE);
+        }
         break;
     case -1: case -3:
         save_file_exists = 0;
@@ -546,6 +573,7 @@ static void write_records(void) {
         change_screen(SCREEN_MESSAGE);
         break;
     }
+    if (lambo_is_pak_automatic()) save_prompt = ASK_NOTHING;
     empty_scheduler_messages();
 }
 
@@ -569,7 +597,11 @@ PAK void save_records_and_leave(void) {
         save_needed = 1;
         return;
     }
-    if (find_save_port()) write_records();
+    const s32 found = find_save_port();
+    if (lambo_is_pak_automatic() &&
+        (save_prompt == ASK_LOAD || save_prompt == ASK_SAVE || save_prompt == ASK_CREATE))
+        save_prompt = ASK_NOTHING;
+    if (found) write_records();
 }
 
 /* The checksum of a save file, with its own two fields at their empty values. */

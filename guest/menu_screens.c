@@ -70,6 +70,7 @@ void draw_player_results(s32 player, s32 x, s32 y);                   /* one pla
 void draw_victory_code(s32 minutes, s32 seconds, s32 fraction, s32 x, s32 y);   /* victory code */
 void draw_pak_screens(void);           /* save device screens */
 void find_save_file(void);           /* look for a save device */
+void load_save_records(void);         /* load the save file without asking */
 void draw_scene(s16 object);
 
 static void emit(u32 w0, u32 w1) {
@@ -166,8 +167,12 @@ static void read_title_input(void) {
         }
         find_save_file();
         if (save_possible != 0 && save_file_exists != 0 && records_settled == 0) {
-            save_prompt = 5;
-            menu_state.next_screen = 30;
+            if (lambo_is_pak_automatic()) {
+                load_save_records();
+            } else {
+                save_prompt = 5;
+                menu_state.next_screen = 30;
+            }
         } else {
             menu_state.next_screen = 1;
         }

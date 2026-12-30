@@ -21,6 +21,7 @@ int lambo_field_car(uint8_t*, int);
 }
 extern "C" void lambo_name_seed(uint8_t*, recomp_context*) {}
 extern "C" void lambo_get_reverse_tracks(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+extern "C" void answer_automatic_prompt(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 extern "C" uint32_t lambo_field_digit_texture(uint8_t*, int, uint32_t);
 extern "C" void lambo_get_map_percent(uint8_t*, recomp_context* ctx) { ctx->r2 = 100; }
 extern "C" void lambo_get_digit_texture(uint8_t* rdram, recomp_context* ctx) {
