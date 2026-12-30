@@ -14,6 +14,7 @@
 #include "lambo_graphics_presets.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
+#include "lambo_name_keyboard.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_frontend_input.h"
 #include "lambo_settings_prompts.h"
@@ -353,6 +354,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     percent(general, "menu_stick_sensitivity", "Menu stick sensitivity",
         "Raise this if the stick needs too much movement to change a selection in the game's menus. Steering is not affected. 100% is the original game.",
         port::menu_stick_sensitivity(), 100, 250, port::set_menu_stick_sensitivity);
+    settings::set_text_entry("general", "name", open_name_keyboard);
     settings::set_tab_layout("general", {"Player, controller and startup options.<br/><br/>Choose Apply to save your changes.", {
         {"Player", {{"name"}}},
         {"Controller", {{"rumble_strength", "Rumble strength"}, {"slip_rumble"},

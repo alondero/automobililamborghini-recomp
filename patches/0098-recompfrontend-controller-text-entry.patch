@@ -1,0 +1,142 @@
+diff --git a/recompui/include/recompui/config.h b/recompui/include/recompui/config.h
+--- a/recompui/include/recompui/config.h	2026-12-30 18:18:02.223466189 +0000
++++ b/recompui/include/recompui/config.h	2026-12-30 18:31:14.894898982 +0000
+@@ -129,6 +129,13 @@
+         // Returns an empty layout when none was set.
+         const TabLayout &get_tab_layout(const std::string &id);
+ 
++        // Lets the host take text entry for one string option when a controller confirms its field. `commit`
++        // types the result into the field. Call it with the config context open.
++        using TextEntryRequest = std::function<void(const std::string &current, std::function<void(const std::string &)> commit)>;
++        void set_text_entry(const std::string &tab_id, const std::string &option_id, TextEntryRequest request);
++        // Returns an empty function when none was set.
++        TextEntryRequest get_text_entry(const std::string &tab_id, const std::string &option_id);
++
+         /**
+          * @brief Adds a new tab to the config modal. This is for manually rendering your own tab's UI.
+          * 
+diff --git a/recompui/src/config/ui_config.cpp b/recompui/src/config/ui_config.cpp
+--- a/recompui/src/config/ui_config.cpp	2026-12-30 18:18:02.228005903 +0000
++++ b/recompui/src/config/ui_config.cpp	2026-12-30 18:31:14.896845076 +0000
+@@ -19,6 +19,7 @@
+ };
+ static std::vector<PendingTab> pending_tabs;
+ static std::unordered_map<std::string, recompui::config::TabLayout> tab_layouts;
++static std::unordered_map<std::string, recompui::config::TextEntryRequest> text_entries;
+ static bool loaded_configs = false;
+ 
+ namespace recompui {
+@@ -128,6 +129,15 @@
+         tab_layouts[id] = std::move(layout);
+     }
+ 
++    void config::set_text_entry(const std::string &tab_id, const std::string &option_id, TextEntryRequest request) {
++        text_entries[tab_id + "/" + option_id] = std::move(request);
++    }
++
++    config::TextEntryRequest config::get_text_entry(const std::string &tab_id, const std::string &option_id) {
++        auto it = text_entries.find(tab_id + "/" + option_id);
++        return it == text_entries.end() ? TextEntryRequest{} : it->second;
++    }
++
+     const config::TabLayout &config::get_tab_layout(const std::string &id) {
+         static const TabLayout empty;
+         auto it = tab_layouts.find(id);
+diff --git a/recompui/src/config/ui_config_option.cpp b/recompui/src/config/ui_config_option.cpp
+--- a/recompui/src/config/ui_config_option.cpp	2026-12-30 18:18:02.232565640 +0000
++++ b/recompui/src/config/ui_config_option.cpp	2026-12-30 18:31:14.899077706 +0000
+@@ -1,4 +1,5 @@
+ #include "ui_config_option.h"
++#include "recompui/config.h"
+ 
+ namespace recompui {
+ 
+@@ -264,6 +265,15 @@
+             this->on_hover(this->option_id);
+         }
+     });
++    if (auto request = recompui::config::get_text_entry(config->id, this->option_id)) {
++        text_input->set_controller_entry([this, request] {
++            request(text_input->get_text(), [this](const std::string &text) {
++                this->text_input->set_text(text);
++                this->set_option_value(this->option_id, text);
++                this->text_input->focus();
++            });
++        });
++    }
+ };
+ 
+ void ConfigOptionString::update_value() {
+diff --git a/recompui/src/elements/ui_text_input.h b/recompui/src/elements/ui_text_input.h
+--- a/recompui/src/elements/ui_text_input.h	2026-12-30 18:18:02.237012015 +0000
++++ b/recompui/src/elements/ui_text_input.h	2026-12-30 18:31:14.900800231 +0000
+@@ -12,8 +12,11 @@
+         Style focus_style;
+     protected:
+         virtual void process_event(const Event &e) override;
++        std::function<void()> controller_entry = nullptr;
+         std::string_view get_type_name() override { return "TextInput"; }
+     public:
++        // Runs when a controller presses Accept on the field.
++        void set_controller_entry(std::function<void()> callback);
+         TextInput(ResourceId rid, Element *parent, bool text_visible = true);
+         void set_text(std::string_view text) override;
+         const std::string &get_text();
+diff --git a/recompui/src/elements/ui_text_input.cpp b/recompui/src/elements/ui_text_input.cpp
+--- a/recompui/src/elements/ui_text_input.cpp	2026-12-30 18:18:02.241235992 +0000
++++ b/recompui/src/elements/ui_text_input.cpp	2026-12-30 18:31:14.902994197 +0000
+@@ -2,6 +2,8 @@
+ 
+ #include <cassert>
+ 
++#include "recompui/recompui.h"
++
+ namespace recompui {
+ 
+     void TextInput::process_event(const Event &e) {
+@@ -24,12 +26,33 @@
+             set_style_enabled(focus_state, event.active);
+             break;
+         }
++        case EventType::MenuAction: {
++            // A keyboard's keys arrive here too, and they need no help.
++            if (!controller_entry || !get_cont_active()) {
++                break;
++            }
++            const MenuAction action = std::get<EventMenuAction>(e.variant).action;
++            if (action == MenuAction::Accept) {
++                controller_entry();
++                break;
++            }
++            // The field keeps every key, so send a controller's other menu actions on from its parent.
++            for (const auto &[key, mapping] : menu_action_mapping::rml_key_to_action) {
++                if (mapping.action == action) {
++                    Rml::Dictionary parameters;
++                    parameters["key_identifier"] = static_cast<int>(key);
++                    get_current_context().get_document()->GetElementById(get_id())->GetParentNode()->DispatchEvent(Rml::EventId::Keydown, parameters);
++                    break;
++                }
++            }
++            break;
++        }
+         default:
+             break;
+         }
+     }
+     
+-    TextInput::TextInput(ResourceId rid, Element *parent, bool text_visible) : Element(rid, parent, Events(EventType::Text, EventType::Focus), "input") {
++    TextInput::TextInput(ResourceId rid, Element *parent, bool text_visible) : Element(rid, parent, Events(EventType::Text, EventType::Focus, EventType::MenuAction), "input") {
+         if (!text_visible) {
+             set_attribute("type", "password");
+         }
+@@ -59,6 +82,10 @@
+         text_changed_callbacks.emplace_back(callback);
+     }
+ 
++    void TextInput::set_controller_entry(std::function<void()> callback) {
++        controller_entry = std::move(callback);
++    }
++
+     void TextInput::set_focus_callback(std::function<void(bool)> callback) {
+         focus_callback = callback;
+     }

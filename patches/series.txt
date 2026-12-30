@@ -106,6 +106,7 @@
 0087-recompfrontend-ps5-window.patch
 0093-recompfrontend-ps5-mods.patch
 0094-recompfrontend-player-controller.patch
+0098-recompfrontend-controller-text-entry.patch
 
 [lib/RecompFrontend/recompui/lib/RmlUi]
 0075-rmlui-sdl-f16-f17.patch

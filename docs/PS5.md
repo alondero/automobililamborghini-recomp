@@ -38,6 +38,10 @@ game closes.
 Cross accelerates, and the touch pad button opens the port's menu. You can
 change the driving controls there.
 
+To type your name, press the touch pad button and open **General**. Highlight
+**Player Name** and press Cross. A keyboard appears. Square deletes a letter.
+Choose **Done**, then press Triangle to save.
+
 The release includes the HD texture pack, turned off. To use it, press the touch
 pad button, open **Mods** and turn on **Automobili Lamborghini RT64 HD**. An
 update keeps your choice.

@@ -1172,6 +1172,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_perf_overlay.cpp
         src/ui/lambo_texture_pack_ui.cpp
         src/ui/lambo_frontend_settings.cpp
+        src/ui/lambo_name_keyboard.cpp
         src/ui/lambo_graphics_presets.cpp
         src/ui/lambo_settings_prompts.cpp
         src/ui/lambo_frontend_input.cpp
@@ -1422,7 +1423,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         # The test provides lambo_settings_prompts' implementation itself so it can
         # drive the modal callbacks without creating a visible frontend.
         add_executable(lambo_frontend_settings_tests
-            tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp src/ui/lambo_graphics_presets.cpp
+            tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp src/ui/lambo_name_keyboard.cpp src/ui/lambo_graphics_presets.cpp
             src/lambo_cheats.cpp
             src/ui/lambo_frontend_input.cpp src/controls/lambo_controls.cpp src/lambo_driving_assists.cpp src/lambo_steering.cpp
             src/lambo_camera_control.cpp src/lambo_camera_dynamics.cpp src/lambo_input_gate.cpp
