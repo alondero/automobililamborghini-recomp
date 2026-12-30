@@ -34,6 +34,8 @@ Developers need evidence, ownership, and exact boundaries.
   has been tested.
 - [Post-processing](post-processing.md) covers glow, colour grading, speed blur and
   darker corners in a race.
+- [Car reflections](car-reflections.md) covers which draws reflect, what they mirror
+  and the limits.
 - [HDR output](hdr.md) covers setup, limits, the presentation design and what has
   been tested.
 - [Track Lab](TRACK_LAB.md) describes experimental visibility corrections and

@@ -122,6 +122,7 @@ std::atomic<double> g_hdr_highlights{0.5};
 
 // Named choices (see lambo_config.h), in the order of enum Choice.
 constexpr const char* kToneMapNames[] = {"Original", "Filmic", "Vibrant"};
+constexpr const char* kCarReflectionNames[] = {"Off", "Subtle", "Modern"};
 constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
 struct NamedChoice {
     const char* key;
@@ -130,6 +131,7 @@ struct NamedChoice {
 constexpr NamedChoice kChoices[] = {
     {"post_tonemap", kToneMapNames},
     {"post_bloom", kBloomNames},
+    {"car_reflections", kCarReflectionNames},
 };
 static_assert(std::size(kChoices) == std::size_t(lambo::config::Choice::Count));
 std::array<std::atomic<int>, std::size(kChoices)> g_choices{};

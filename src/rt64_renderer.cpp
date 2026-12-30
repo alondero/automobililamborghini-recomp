@@ -514,9 +514,12 @@ public:
                 }
             }
         }
-        app->state->scenePost = scene_post(lambo::scene::take(task->t.data_ptr));
+        const lambo::scene::Frame frame = lambo::scene::take(task->t.data_ptr);
+        app->state->scenePost = scene_post(frame);
+        app->state->surfaceReflection = car_reflections(frame.paint);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
         app->state->scenePost = {};
+        app->state->surfaceReflection = {};
         lights = {};
         shadows.finish_task();
         if (RT64::GetRenderEvidenceObserver()) evidence.processed(next_workload, app->state->workloadId);
@@ -586,6 +589,35 @@ public:
         return settings;
     }
 
+    RT64::SurfaceReflectionSettings car_reflections(const std::shared_ptr<const lambo::paint::Scene>& scene) {
+        static constexpr float kStrength[] = {0.0f, 0.6f, 1.4f}; // Off, Subtle, Modern
+        RT64::SurfaceReflectionSettings settings;
+        if (scene == nullptr) return settings;
+        if (sky_source != scene->panorama) {
+            sky_source = scene->panorama;
+            auto picture = std::make_shared<RT64::SurfaceEnvironment>();
+            picture->width = lambo::paint::Panorama::kWidth;
+            picture->height = lambo::paint::Panorama::kHeight;
+            picture->pixels = sky_source->pixels;
+            sky_picture = std::move(picture);
+        }
+        settings.strength = kStrength[lambo::config::choice(lambo::config::Choice::CarReflections)];
+        settings.sunDirection = scene->sun;
+        settings.environment = sky_picture;
+        settings.classify = [scene](const RT64::SurfaceDraw& draw) {
+            RT64::SurfaceMaterial material;
+            material.surface = uint32_t(lambo::paint::classify({draw.matrixId, draw.matrixOrder, draw.faceCount,
+                draw.otherL, draw.combineL, draw.combineH, draw.geometryMode}));
+            const uint32_t object = draw.matrixId & 0xFFFFu;
+            if (object >= scene->outdoors.size()) return material;
+            material.environmentLight = scene->outdoors[object];
+            material.sunLight = scene->sun_light * scene->outdoors[object];
+            material.axis = {0.0f, 0.0f, 1.0f}; // wheels turn around Z in their own space
+            return material;
+        };
+        return settings;
+    }
+
     // RT64 owns the display query and falls back to the normal output by itself.
     // Render-evidence captures read the swap chain as 8-bit SDR, so they keep it.
     void update_hdr_output() {
@@ -647,6 +679,8 @@ public:
 
 private:
     bool ended = false;
+    std::shared_ptr<const lambo::paint::Panorama> sky_source;
+    std::shared_ptr<const RT64::SurfaceEnvironment> sky_picture; // of sky_source
     lambo::rt::RenderEvidence evidence; // Outlives Application and its queue threads.
     lambo::rt::SunShadowProduction shadows; // Likewise; registered until shutdown.
     std::unique_ptr<RT64::Application> app;

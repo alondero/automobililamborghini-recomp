@@ -136,6 +136,7 @@ The port adds these keys:
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |
 | rt_shadow_rays | 8 | Shadow quality on the Debug tab: 4, 8 or 16 rays per pixel. |
 | rt_shadow_softness | 0.5 | Shadow softness on the Debug tab, in degrees. 0 gives hard shadow edges; the maximum is 5. |
+| car_reflections | "Off" | Paint, windows and wheels reflect the sky and the sun in a race: "Off", "Subtle" or "Modern". See [car reflections](car-reflections.md). |
 | post_bloom | "Off" | Glow around lights in a race: "Off", "Low", "Medium" or "High". See [post-processing](post-processing.md). |
 | post_tonemap | "Original" | Colours of the race picture: "Original", "Filmic" or "Vibrant". |
 | post_motion_blur | 0 | Blur at the edges at speed, 0 to 1. Shown as a percentage. |

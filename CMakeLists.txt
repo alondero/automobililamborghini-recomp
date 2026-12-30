@@ -388,6 +388,13 @@ if(BUILD_TESTING)
         ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_scene_effects COMMAND lambo_scene_effects_tests)
 
+    add_executable(lambo_car_material_tests
+        tests/test_car_material_class.cpp src/lambo_car_paint.cpp)
+    target_include_directories(lambo_car_material_tests PRIVATE src include
+        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/librecomp/include
+        ${N64MR}/thirdparty)
+    add_test(NAME lambo_car_material_class COMMAND lambo_car_material_tests)
+
     add_executable(lambo_camera_dynamics_tests
         tests/test_camera_dynamics.cpp src/lambo_camera_dynamics.cpp)
     target_include_directories(lambo_camera_dynamics_tests PRIVATE src include)
@@ -1125,6 +1132,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_rain_runtime.cpp
         src/lambo_night.cpp
         src/lambo_scene_effects.cpp
+        src/lambo_car_paint.cpp # what reflects, and the light around the cars
         src/lambo_settings_steps.cpp
         src/lambo_input_gate.cpp # controller capture/neutral-release barrier
         src/lambo_window_resize.cpp # live window-size applies from the settings menu

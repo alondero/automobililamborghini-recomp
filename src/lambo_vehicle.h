@@ -36,7 +36,8 @@ typedef struct LamboVehicleRecord {
     uint8_t unknown_ae[4];
     int16_t steering_demand;
     int16_t steering_accumulator;
-    uint8_t unknown_b6[0x1A];
+    int16_t light; // the circuit's set of lights; odd in a tunnel
+    uint8_t unknown_b8[0x18];
     float physics_scratch[4];
     uint8_t unknown_e0[0x2C];
 } LamboVehicleRecord;
@@ -78,6 +79,7 @@ LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, throttle_demand) == 0xAA, "thro
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, brake_latch) == 0xAC, "latch offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, steering_demand) == 0xB2, "steering demand offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, steering_accumulator) == 0xB4, "steering offset");
+LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, light) == 0xB6, "light offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboVehicleRecord, physics_scratch) == 0xD0, "scratch offset");
 #undef LAMBO_LAYOUT_ASSERT
 #endif

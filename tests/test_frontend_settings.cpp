@@ -598,6 +598,7 @@ int main(int argc, char** argv) {
         graphics.set_option_value("post_tonemap", uint32_t(1));
         graphics.set_option_value("post_motion_blur", 60.0);
         graphics.set_option_value("post_vignette", true);
+        graphics.set_option_value("car_reflections", uint32_t(2));
         require(lambo::config::choice(lambo::config::Choice::Bloom) == 0, "unapplied glow escaped");
         graphics.set_option_value("hdr_highlights", 75.0);
         graphics.set_option_value("hdr_paper_white", 250.0);
@@ -608,7 +609,8 @@ int main(int argc, char** argv) {
         require(lambo::config::hdr() && lambo::config::hdr_highlights() == 0.75 &&
                 lambo::config::hdr_paper_white() == 250 && lambo::config::hdr_peak_brightness() == 1000, "HDR apply failed");
         require(lambo::config::choice(lambo::config::Choice::Bloom) == 2 && lambo::config::choice(lambo::config::Choice::ToneMap) == 1 &&
-                lambo::config::post_motion_blur() == 0.6 && lambo::config::post_vignette(), "post-processing apply failed");
+                lambo::config::post_motion_blur() == 0.6 && lambo::config::post_vignette() &&
+                lambo::config::choice(lambo::config::Choice::CarReflections) == 2, "post-processing apply failed");
         // Picking a preset stages the choice and resolves it at Apply.
         graphics.set_option_value("window_size", window_size_choice(graphics, "2560x1440"));
         graphics.set_option_value("texture_dump", std::string("applied-dump"));

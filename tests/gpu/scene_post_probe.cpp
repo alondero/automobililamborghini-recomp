@@ -1,42 +1,9 @@
 // ROM-free check of RT64's scene effects (rt64_scene_post_pass.cpp) on a real or software
 // Vulkan driver. It draws a dark frame with an emissive square, a plain white square and a
 // bright band for the 2D layer, runs the production pass, and reads the pixels back.
-#include "plume_vulkan.h"
-
-#include <atomic>
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <string>
-#include <vector>
+#include "vulkan_probe.h"
 
 #include "render/rt64_scene_post_pass.h"
-
-using namespace RT64;
-
-static int failures = 0;
-#define CHECK(c) do { if (!(c)) { printf("FAILED: %s (line %d)\n", #c, __LINE__); ++failures; } } while (0)
-
-static void require(bool condition, const char *message) {
-    if (!condition) { fprintf(stderr, "%s\n", message); std::exit(1); }
-}
-
-static std::atomic<unsigned> validationMessages{0};
-static VKAPI_ATTR VkBool32 VKAPI_CALL validation(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT,
-        const VkDebugUtilsMessengerCallbackDataEXT *data, void *) {
-    fprintf(stderr, "%s\n", data->pMessage);
-    ++validationMessages;
-    return VK_FALSE;
-}
-
-struct Image {
-    uint32_t width = 0, height = 0;
-    std::vector<uint8_t> bytes;
-    int at(int x, int y, int channel) const { return bytes[(size_t(y) * width + size_t(x)) * 4 + size_t(channel)]; }
-    int light(int x, int y) const { return at(x, y, 0) + at(x, y, 1) + at(x, y, 2); }
-    bool operator==(const Image &other) const { return width == other.width && bytes == other.bytes; }
-};
 
 // The scene, in pixels of a 256x144 view. A square is behind the other when its depth is larger.
 static const RenderRect kLamp(60, 60, 68, 68), kWhite(180, 60, 188, 68), kWall(100, 20, 130, 40);
@@ -61,14 +28,11 @@ struct Probe {
         const RenderFormat format = RenderFormat::R8G8B8A8_UNORM;
         auto color = device.createTexture(RenderTextureDesc::ColorTarget(width, height, format, multisampling));
         auto depth = device.createTexture(RenderTextureDesc::DepthTarget(width, height, RenderFormat::D32_FLOAT, multisampling));
-        auto single = device.createTexture(RenderTextureDesc::ColorTarget(width, height, format));
         const RenderTexture *attachment = color.get();
         auto writable = device.createFramebuffer(RenderFramebufferDesc(&attachment, 1, depth.get()));
         RenderFramebufferDesc readDesc(&attachment, 1, depth.get());
         readDesc.depthAttachmentReadOnly = true;
         auto readable = device.createFramebuffer(readDesc);
-        const uint32_t row = (width + 63) / 64 * 64;
-        auto readback = device.createBuffer(RenderBufferDesc::ReadbackBuffer(uint64_t(row) * height * 4));
 
         pass.beginFrame();
         list->begin();
@@ -104,38 +68,14 @@ struct Probe {
         const RenderRect band(0, int32_t(height) - 24, int32_t(width), int32_t(height));
         list->setFramebuffer(readable.get());
         if (hud) list->clearColor(0, RenderColor(1.0f, 1.0f, 1.0f, 1.0f), &band, 1);
-        const RenderTexture *source = color.get();
-        if (samples > 1) {
-            list->barriers(RenderBarrierStage::COPY, RenderTextureBarrier(color.get(), RenderTextureLayout::RESOLVE_SOURCE));
-            list->barriers(RenderBarrierStage::COPY, RenderTextureBarrier(single.get(), RenderTextureLayout::RESOLVE_DEST));
-            list->resolveTexture(single.get(), color.get());
-            source = single.get();
-        }
-
-        list->barriers(RenderBarrierStage::COPY, RenderTextureBarrier(const_cast<RenderTexture *>(source), RenderTextureLayout::COPY_SOURCE));
-        list->copyTextureRegion(RenderTextureCopyLocation::PlacedFootprint(readback.get(), format, width, height, 1, row, 0),
-            RenderTextureCopyLocation::Subresource(source));
-        list->end();
-        queue->executeCommandLists(list.get(), fence.get());
-        queue->waitForCommandFence(fence.get());
-
-        Image image{width, height, std::vector<uint8_t>(size_t(width) * height * 4)};
-        const auto *bytes = static_cast<const uint8_t *>(readback->map());
-        for (uint32_t y = 0; y < height; y++) memcpy(&image.bytes[size_t(y) * width * 4], bytes + size_t(y) * row * 4, size_t(width) * 4);
-        readback->unmap();
-        return image;
+        return read_back(device, *queue, *list, *fence, *color, samples, width, height, format);
     }
 };
 
 static void run(VulkanDevice &device) {
     Probe probe(device);
     for (uint32_t samples : {1u, 2u, 4u}) {
-        const auto supported = device.getSampleCountsSupported(RenderFormat::R8G8B8A8_UNORM) & device.getSampleCountsSupported(RenderFormat::D32_FLOAT);
-        if (!(supported & RenderSampleCounts(samples))) {
-            printf("UNVERIFIED: samples=%u, not supported by this device\n", samples);
-            continue;
-        }
-
+        if (!samples_supported(device, samples)) continue;
         const uint32_t w = 256, h = 144;
         const std::vector<RenderRect> whole{RenderRect(0, 0, int32_t(w), int32_t(h))};
         const Image original = probe.frame({}, samples, w, h, true, whole, false);
@@ -218,33 +158,5 @@ static void run(VulkanDevice &device) {
 }
 
 int main() {
-    setvbuf(stdout, nullptr, _IONBF, 0);
-    VulkanInterface renderInterface;
-    require(renderInterface.isValid(), "UNAVAILABLE: no Vulkan");
-    uint32_t count = 0;
-    vkEnumerateInstanceLayerProperties(&count, nullptr);
-    std::vector<VkLayerProperties> layers(count);
-    vkEnumerateInstanceLayerProperties(&count, layers.data());
-    bool validated = false;
-    for (const auto &layer : layers) validated = validated || !strcmp(layer.layerName, "VK_LAYER_KHRONOS_validation");
-    printf("Khronos validation: %s\n", validated ? "on" : "UNAVAILABLE");
-    VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
-    if (validated && vkCreateDebugUtilsMessengerEXT) {
-        VkDebugUtilsMessengerCreateInfoEXT info{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
-        info.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-        info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT;
-        info.pfnUserCallback = validation;
-        vkCreateDebugUtilsMessengerEXT(renderInterface.instance, &info, nullptr, &messenger);
-    }
-    require(!renderInterface.getDeviceNames().empty(), "UNAVAILABLE: no Vulkan device");
-    for (const auto &name : renderInterface.getDeviceNames()) {
-        auto base = renderInterface.createDevice(name);
-        require(bool(base), "Vulkan device unavailable");
-        printf("device=%s\n", name.c_str());
-        run(*static_cast<VulkanDevice *>(base.get()));
-    }
-    if (messenger) vkDestroyDebugUtilsMessengerEXT(renderInterface.instance, messenger, nullptr);
-    CHECK(validationMessages == 0);
-    puts(failures ? "FAIL" : "PASS");
-    return failures ? 1 : 0;
+    return run_probe(run);
 }

@@ -258,6 +258,9 @@ static void lamp_keeps_the_car_matched(const std::vector<uint8_t>& base) {
     race.run(kBrakeButton, 0, 1);
     const Groups next = race.draw();
     expect(next == lit, "the lamp's own group changed between frames");
+    size_t reflecting = 0;
+    for (const auto& group : lit) reflecting += (group.first & 0x80000u) != 0;
+    expect(reflecting == lit.size() - 1, "every group of the car but the lamp reflects");
     for (const auto& group : lit)
         expect((group.first & 0xfff0ffffu) == (0x10000000u | kCar), "RT shadows cannot tell which car the lamp belongs to");
     race.run(0, 0, 10);

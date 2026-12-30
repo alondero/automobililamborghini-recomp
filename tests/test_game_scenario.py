@@ -91,10 +91,11 @@ class ScenarioRunnerTests(unittest.TestCase):
                 run_game_scenario.check_log_values([malformed])
 
     def test_settings_steps_and_frame_comparisons_are_checked(self):
-        steps = [{"frame": 10, "set": {"post_bloom": "High"}}, {"frame": 20, "set": {"post_vignette": True}}]
+        steps = [{"frame": 10, "set": {"post_bloom": "High"}}, {"frame": 20, "set": {"post_vignette": True}, "orbit": "-30:8"}]
         pair = {"steps": [1, 2], "box": [0, 0, 1, 0.5], "changed_at_least": 0.1}
         run_game_scenario.check_steps(steps, [pair])
         for bad in ([{"frame": 20, "set": {}}, {"frame": 20, "set": {}}], [{"frame": 5}],
+                    [{"frame": 5, "set": {}, "orbit": "left"}],
                     [{"frame": 5, "set": {"unknown": 1}}], [{"frame": 5, "set": {"post_vignette": "yes"}}]):
             with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
                 run_game_scenario.check_steps(bad, [])

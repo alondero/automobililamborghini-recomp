@@ -243,7 +243,8 @@ runner still requires that at least one trace frame reached a game update.
 ## Changing settings during a run
 
 `settings_steps` changes player settings at fixed updates of the race, pause included.
-Settings that are left out keep their value. Nothing is saved.
+Settings that are left out keep their value. Nothing is saved. An optional `"orbit"`,
+such as `"35:8"`, also turns the camera like `LAMBO_CAMERA_ORBIT`.
 
 ~~~json
 "settings_steps": [

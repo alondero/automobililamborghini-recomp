@@ -136,6 +136,7 @@ void seed_graphics() {
     // is preserved verbatim by the save path, so an existing pack keeps loading.
     sync_value(page, "texture_dump", port::texture_dump_dir());
     sync_value(page, "post_tonemap", uint32_t(port::choice(port::Choice::ToneMap)));
+    sync_value(page, "car_reflections", uint32_t(port::choice(port::Choice::CarReflections)));
     sync_value(page, "post_bloom", uint32_t(port::choice(port::Choice::Bloom)));
     sync_value(page, "post_motion_blur", to_percent(port::post_motion_blur()));
     sync_value(page, "post_vignette", port::post_vignette());
@@ -457,6 +458,9 @@ void create_frontend_settings(void (*create_mods_tab)()) {
                 recompui::config::get_graphics_config().update_option_value("performance_preset", kKeepGraphicsChoices);
             });
     });
+    named_choice(graphics, "car_reflections", "Car reflections",
+        "How strongly paint, windows and wheels reflect the sky and the sun in a race. Off is the original game.",
+        port::Choice::CarReflections);
     named_choice(graphics, "post_bloom", "Glow",
         "Makes brake lights, sparks and very bright areas glow in a race. Off is the original game.", port::Choice::Bloom);
     named_choice(graphics, "post_tonemap", "Colours",
@@ -505,7 +509,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Display", {{"wm_option", "Window mode"}, {"window_size"}, {"ar_option", "Aspect ratio"},
                      {"hr_option", "HUD position"}}},
         {"Quality", {{"res_option"}, {"msaa_option", "Anti-aliasing"},
-                     {"rr_option", "Frame rate"}, {"rr_manual_value", "Frame rate limit"}}},
+                     {"rr_option", "Frame rate"}, {"rr_manual_value", "Frame rate limit"}, {"car_reflections"}}},
         {"Post-processing", {{"post_bloom"}, {"post_tonemap"}, {"post_motion_blur"}, {"post_vignette"}}},
 #if !defined(__ANDROID__)
         {"HDR", {{"hdr"}, {"hdr_highlights"}, {"hdr_paper_white"}, {"hdr_peak_brightness"}}},

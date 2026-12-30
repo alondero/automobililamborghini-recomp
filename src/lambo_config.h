@@ -330,6 +330,7 @@ void set_hdr_highlights(double strength);
 enum class Choice {
     ToneMap, // "post_tonemap"
     Bloom,   // "post_bloom"
+    CarReflections, // "car_reflections"
     Count
 };
 std::span<const char* const> choice_names(Choice setting);

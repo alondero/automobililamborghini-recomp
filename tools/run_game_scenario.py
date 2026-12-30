@@ -27,7 +27,7 @@ DEFAULT_MAX_VIS = 3600
 GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "camera_dynamic_fov": (int, float), "camera_chase_dynamics": (bool,),
     "camera_shake_strength": (int, float), "camera_extra_views": (bool,),
-    "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
+    "car_reflections": (str,), "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
 }
 # How a later picture may differ from an earlier one; tools/show_feature.py measures it.
 FRAME_CHECKS = ("identical", "changed_at_least", "changed_at_most", "detail_at_least", "detail_at_most",
@@ -87,11 +87,13 @@ def check_steps(steps: Any, comparisons: Any) -> None:
     for step in steps:
         step = _dict(step, "scenario.settings_steps entry")
         values = _dict(step.get("set"), "scenario.settings_steps set")
-        if set(step) != {"frame", "set"} or type(step["frame"]) is not int or step["frame"] <= last:
+        if not {"frame", "set"} <= set(step) <= {"frame", "set", "orbit"} or type(step["frame"]) is not int or step["frame"] <= last:
             raise ScenarioError("a settings step needs a rising frame number and set")
         if set(values) - set(GRAPHICS_VALUES):
             raise ScenarioError("unsupported setting in scenario.settings_steps")
         check_graphics_values(values, "scenario.settings_steps set")
+        if not re.fullmatch(r"-?\d+:-?\d+", step.get("orbit", "0:0")):
+            raise ScenarioError("a settings step's orbit needs yaw:pitch in whole degrees")
         last = step["frame"]
     for comparison in comparisons:
         comparison = _dict(comparison, "scenario.compare_frames entry")

@@ -60,6 +60,7 @@
 0086-rt64-ps5-platform.patch
 0092-rt64-external-build-targets.patch                          windows linux ps5
 0095-rt64-scene-post-processing.patch
+0096-rt64-surface-reflections.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows

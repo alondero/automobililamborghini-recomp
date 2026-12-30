@@ -14,6 +14,13 @@ namespace lambo::physics {
 std::optional<LamboVehicleTelemetry> latest_sample(int player) { return cars[player - 1]; }
 }
 
+// lambo_car_paint.cpp has its own test.
+static int captures = 0;
+std::shared_ptr<const lambo::paint::Scene> lambo::paint::capture(std::uint8_t*) {
+    ++captures;
+    return std::make_shared<Scene>();
+}
+
 static void require(bool value, const char* message) {
     if (value) return;
     std::fprintf(stderr, "FAIL: %s\n", message);
@@ -72,7 +79,8 @@ int main() {
     write_half(0x800CE6ACu, 5);
     publish(memory.data(), kRoots[0]);
     frame = take(kRoots[0]);
-    require(!frame.race && frame.blur[0] == 0.0f, "menus have no effects");
+    require(!frame.race && frame.blur[0] == 0.0f && !frame.paint, "menus have no effects");
+    require(captures > 0, "a race picture carries the light around the cars");
     publish(memory.data(), 0x80000000u);
     require(!take(0x80000000u).race, "an unknown task has no effects");
     std::puts("scene effects tests passed");

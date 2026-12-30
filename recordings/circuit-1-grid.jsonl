@@ -1,0 +1,3 @@
+{"clock":"game-dispatch","format":"lambo-input-trace","ports":1,"type":"header","version":1}
+{"brake":0,"brake_analog":true,"buttons":0,"frames":530,"stick_x":0,"stick_y":0,"throttle":0,"throttle_analog":true,"type":"run"}
+{"frames":530,"type":"end"}

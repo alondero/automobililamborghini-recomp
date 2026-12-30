@@ -19,6 +19,7 @@ VARIANTS = [
     ("ScenePostCapturePS", ()), ("ScenePostCapturePS", ("MULTISAMPLING",)),
     ("ScenePostBloomPS", ("PREFILTER",)), ("ScenePostBloomPS", ("DOWNSAMPLE",)),
     ("ScenePostBloomPS", ("UPSAMPLE",)), ("ScenePostPS", ()),
+    ("SurfaceReflectionPS", ()), ("SurfaceReflectionVS", ()),
 ]
 DXC = ROOT / "lib/rt64/src/contrib/dxc"
 
@@ -33,9 +34,10 @@ class PostProcessShaderTests(unittest.TestCase):
         cls.source = patched_rt64_shaders(cls.tree)
 
     def test_build_lists_every_variant(self):
-        patch = (ROOT / "patches/0095-rt64-scene-post-processing.patch").read_text(encoding="utf-8")
+        patch = "".join((ROOT / f"patches/{name}.patch").read_text(encoding="utf-8")
+                        for name in ("0095-rt64-scene-post-processing", "0096-rt64-surface-reflections"))
         for name, defines in VARIANTS:
-            line = next((line for line in patch.splitlines() if line.startswith("+build_pixel_shader(")
+            line = next((line for line in patch.splitlines() if line.startswith(("+build_pixel_shader(", "+build_vertex_shader("))
                          and f'/{name}.hlsl"' in line and all(f"-D {define}" in line for define in defines)
                          and (defines or "-D" not in line)), None)
             self.assertIsNotNone(line, f"{name} {defines} is not built")
@@ -49,11 +51,12 @@ class PostProcessShaderTests(unittest.TestCase):
         environment = dict(os.environ, LD_LIBRARY_PATH=str(DXC / "lib/x64"))
         output = self.tree / "shader.bin"
         for name, defines in VARIANTS:
+            stage = name[-2:]
             for target in (("-spirv",), ()):
                 with self.subTest(shader=name, defines=defines, spirv=bool(target)):
                     output.unlink(missing_ok=True)
                     run = subprocess.run(
-                        [str(compiler), *target, "-T", "ps_6_0", "-E", "PSMain", "-I", str(self.source),
+                        [str(compiler), *target, "-T", f"{stage.lower()}_6_0", "-E", f"{stage}Main", "-I", str(self.source),
                          *[f"-D{define}" for define in defines], "-Fo", str(output),
                          str(self.source / f"shaders/{name}.hlsl")],
                         env=environment, capture_output=True, text=True, timeout=60)

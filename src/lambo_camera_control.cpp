@@ -86,8 +86,8 @@ struct Overrides {
     std::optional<Angles> orbit;
     std::optional<View> view;
 };
-const Overrides& overrides() {
-    static const Overrides values{parse_orbit(std::getenv("LAMBO_CAMERA_ORBIT")),
+Overrides& overrides() {
+    static Overrides values{parse_orbit(std::getenv("LAMBO_CAMERA_ORBIT")),
                                   parse_view(std::getenv("LAMBO_CAMERA_VIEW"))};
     return values;
 }
@@ -106,6 +106,8 @@ void trace(int player, const LamboVehicleTelemetry* car, const Motion& motion) {
 }
 
 } // namespace
+
+void fix_orbit(const char* text) { overrides().orbit = parse_orbit(text); }
 
 View next_view(View current, int players, bool extra) {
     if (current.wide) return {kCockpitView, false, extra ? kHoodMount : kDriverMount};

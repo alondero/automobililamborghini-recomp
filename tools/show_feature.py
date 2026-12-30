@@ -125,7 +125,7 @@ def step_intervals(log):
     starts = [(datetime.strptime(match[1], "%Y-%m-%d %H:%M:%S").timestamp(), int(match[2]))
               for match in map(STEP_LINE.match, log.splitlines()) if match]
     ends = [when for when, _ in starts[1:]] + [float("inf")]
-    return {f"step {number}": (when + 1, end) for (when, number), end in zip(starts, ends, strict=True)}
+    return {f"step {number}": (when + 1, end) for (when, number), end in zip(starts, ends, strict=False)}
 
 
 def failed_comparisons(comparisons, frames):

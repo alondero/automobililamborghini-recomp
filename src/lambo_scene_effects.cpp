@@ -45,6 +45,7 @@ void publish(std::uint8_t* rdram, std::uint32_t root) {
     Frame frame;
     // Game state 8 is a race; 0x800CE6A4 holds the number of players.
     frame.race = half(rdram, 0x800CE6ACu) == 8;
+    if (frame.race) frame.paint = lambo::paint::capture(rdram);
     const int players = std::clamp(half(rdram, 0x800CE6A4u), 1, kViews);
     for (int view = 0; view < kViews; ++view) {
         float target = 0.0f;

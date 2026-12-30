@@ -20,6 +20,15 @@ void emit(uint8_t* rdram, const GfxCommand* commands, unsigned count) {
 // The renderer makes such a group glow; see kEmissiveGroup in lambo_scene_effects.h.
 constexpr uint32_t kLamp = 0x40000u;
 
+// A car or its windows; see kCarGroup in lambo_car_paint.h. Not on the lamp: it has its own light.
+constexpr uint32_t kCar = 0x80000u;
+
+bool is_car(uint8_t* rdram, int object) {
+    if (object < 0 || object >= LAMBO_VEHICLE_CAPACITY) return false;
+    const gpr record = static_cast<int32_t>(LAMBO_VEHICLE_BASE + uint32_t(object) * sizeof(LamboVehicleRecord));
+    return (MEM_HU(offsetof(LamboVehicleRecord, flags), record) & 8u) != 0;
+}
+
 void begin_group(uint8_t* rdram, uint32_t object, uint32_t kind) {
     GfxCommand enable{};
     gEXEnable(&enable);
@@ -29,7 +38,10 @@ void begin_group(uint8_t* rdram, uint32_t object, uint32_t kind) {
     // matching can swap even stationary wheels after a pan and sustain that swap.
     // Other scene records contain variable scenery draws and still need AUTO.
     const gpr record = static_cast<int32_t>(LAMBO_VEHICLE_BASE + object * sizeof(LamboVehicleRecord));
-    const bool car = (MEM_HU(offsetof(LamboVehicleRecord, flags), record) & 8u) != 0;
+    const uint32_t flags = MEM_HU(offsetof(LamboVehicleRecord, flags), record);
+    const bool car = (flags & 8u) != 0;
+    // A car's windows are an object of their own, at the place of the car.
+    if (kind == 0 && (car || ((flags & 4u) && is_car(rdram, MEM_H(offsetof(LamboVehicleRecord, parent_object), record))))) kind |= kCar;
     // The frame builder iterates viewports 1..4 at 0x800CE6A6 (0x80004AA8 /
     // 0x80005124). 0x80098732 is the race lap high-water mark: using it here
     // drops every car's interpolation history when a player crosses the line.

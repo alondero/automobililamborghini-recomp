@@ -56,6 +56,8 @@ struct Angles {
     float pitch{};
 };
 std::optional<Angles> parse_orbit(const char* text);
+// Developer aid, game thread: fixes the angles like LAMBO_CAMERA_ORBIT.
+void fix_orbit(const char* text);
 std::optional<View> parse_view(const char* text);
 
 // Degrees from the view's own direction. One step is one game update, 1/30 s.

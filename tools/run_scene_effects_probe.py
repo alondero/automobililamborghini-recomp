@@ -1,4 +1,4 @@
-"""Build and run the ROM-free GPU checks of RT64's scene effects (docs/post-processing.md).
+"""Build and run the ROM-free GPU checks of RT64's scene effects (docs/post-processing.md, docs/car-reflections.md).
 
     python tools/run_scene_effects_probe.py
 
@@ -29,6 +29,10 @@ PROBES = {
         ("ScenePostBloomPS", "PSMain", ("UPSAMPLE",), "ScenePostBloomUpPS"),
         ("ScenePostPS", "PSMain", (), "ScenePostPS"),
     ]),
+    "surface-reflection": ("surface_reflection_probe.cpp", ("rt64_surface_reflection_pass",), [
+        ("SurfaceReflectionVS", "VSMain", (), "SurfaceReflectionVS"),
+        ("SurfaceReflectionPS", "PSMain", (), "SurfaceReflectionPS"),
+    ]),
 }
 
 
@@ -36,7 +40,7 @@ def compile_shader(source, name, entry, defines, blob, output):
     dxc = ROOT / "lib/rt64/src/contrib/dxc"
     binary = output / f"{blob}.spv"
     subprocess.run([str(dxc / "bin/x64/dxc-linux"), "-spirv", "-T", f"{entry[:2].lower()}_6_0", "-E", entry,
-                    "-I", str(source), *[f"-D{define}" for define in defines], "-Fo", str(binary),
+                    *(["-fvk-invert-y"] if entry == "VSMain" else []), "-I", str(source), *[f"-D{define}" for define in defines], "-Fo", str(binary),
                     str(source / f"shaders/{name}.hlsl")],
                    check=True, env=dict(os.environ, LD_LIBRARY_PATH=str(dxc / "lib/x64")))
     data = ",".join(map(str, binary.read_bytes()))
