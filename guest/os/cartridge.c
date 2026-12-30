@@ -18,8 +18,6 @@
 #define PI_CARTRIDGE_ADDRESS REGISTER(0xa4600004u)
 #define PI_STORE_LENGTH REGISTER(0xa4600008u)   /* RAM to cartridge; the write starts it */
 #define PI_LOAD_LENGTH REGISTER(0xa460000cu)    /* cartridge to RAM */
-#define PI_STATUS REGISTER(0xa4600010u)
-enum { PI_BUSY = 3, PI_CLEAR_INTERRUPT = 2 };
 /* Bus timing, one set for each of the two address ranges. */
 #define PI_LATENCY(domain) REGISTER(0xa4600014u + (domain) * 0x10u)
 #define PI_PULSE(domain) REGISTER(0xa4600018u + (domain) * 0x10u)

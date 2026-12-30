@@ -1,4 +1,4 @@
-#include "thread.h"
+#include "device_io.h"
 
 /* Interrupts of the disk drive add-on during a transfer.
  *   handle_disk_interrupt  runtime 0x80084690  handles one interrupt
@@ -48,9 +48,6 @@ enum {
 enum { NOT_FOR_US = 0, HANDLED = 1 };
 
 #define disk_drive (*(DiskDrive **)0x8011ca44u)
-
-#define PI_STATUS (*(volatile u32 *)0xa4600010u)
-enum { PI_TRANSFER_BUSY = 1, PI_BUSY = 3, PI_CLEAR_INTERRUPT = 2 };
 
 #define DISK_STATUS (*(volatile u32 *)0xa5000508u)
 #define STATUS_DATA 0x40000000u                 /* a sector is ready, or wanted */

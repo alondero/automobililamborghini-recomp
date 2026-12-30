@@ -7,6 +7,10 @@
 #define UNCACHED(address) REGISTER((u32)(address) | 0xa0000000u)
 #define PHYSICAL_MASK 0x1fffffffu
 
+/* The cartridge bus. A read of the status gives the first two, a write takes the third. */
+#define PI_STATUS REGISTER(0xa4600010u)
+enum { PI_TRANSFER_BUSY = 1, PI_BUSY = 3, PI_CLEAR_INTERRUPT = 2 };
+
 enum { NO_WAIT = 0, WAIT = 1 };
 enum { DONE = 0, BUSY = -1 };
 

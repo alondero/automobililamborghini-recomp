@@ -26,7 +26,7 @@ typedef union {
 _Static_assert(sizeof(SceneMatrix) == 0x40, "matrix stride");
 
 #define scene_matrix(index) ((SceneMatrix *)(SCENE_MATRICES + ((u32)(s32)(index) << 6)))
-#define scene_light(index) ((SceneLights *)(SCENE_LIGHTS + (u32)(s32)(index) * 0x28u))
+#define scene_light(index) ((SceneLights *)(SCENE_LIGHTS + (u32)(s32)(index) * (u32)sizeof(SceneLights)))
 
 /* Native USA storage. */
 #define detail_bias_by_players ((s16 *)0x80089048u)

@@ -109,6 +109,25 @@ class GuestReadabilityTests(unittest.TestCase):
         for name in service_names():
             self.assertNotRegex(name, r"[0-9A-Fa-f]{8}|^(?:func|sub|unk|unknown)_")
 
+    def test_one_name_means_one_routine(self):
+        # The assembly sources do not include function_names.h, so the compiler
+        # cannot tell that a label there has the name of another function.
+        names = service_names()
+        for path in ASSEMBLY:
+            text = path.read_text(encoding="utf-8")
+            labels = re.findall(r"^(?:(func_\w+):\n)?(?!func_)([A-Za-z]\w*):", text, re.M)
+            self.assertTrue(labels)
+            for symbol, name in labels:
+                with self.subTest(source=path.name, name=name):
+                    self.assertIn(names.get(name), (symbol, None), "another function has this name")
+
+    def test_each_device_register_is_written_once(self):
+        found = [address.lower() for path in sorted(GUEST.glob("os/*.[ch]"))
+                 for address in re.findall(r"\b0x[aA](?!0{7})[0-9a-fA-F]{7}(?=[uU]?\b)",
+                                           code(path.read_text(encoding="utf-8")))]
+        self.assertEqual({address for address in found if found.count(address) > 1}, set(),
+                         "move the register to guest/os/device_io.h")
+
     def test_source_reads_without_symbols_addresses_or_offsets(self):
         for path in C_SOURCES:
             with self.subTest(source=path.relative_to(ROOT).as_posix()):

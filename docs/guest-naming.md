@@ -54,7 +54,7 @@ each function. Give it a role with a local alias, such as
 | The functions of [empty_functions.c](../guest/empty_functions.c) | They have no code and nothing calls them, so nothing shows what they were for. |
 | `func_8007D440`, `func_8007D4E0`, `func_8007D660` in [exceptions.s](../guest/os/exceptions.s) | The symbol table names these points, but they are not functions. They lie inside the exception handler, and no code or table refers to them. |
 
-The same file has `func_8007D874`. It is a routine of the handler, `post_event`, and
+The same file has `func_8007D874`. It is a routine of the handler, `post_exception_event`, and
 not a separate function, so `function_names.h` does not list it.
 
 ### Fields and globals

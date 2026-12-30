@@ -9,7 +9,7 @@
 #
 # The first exception entry is only the 16 bytes that start-up copies to the
 # processor's four exception addresses; they jump to the handler that follows.
-# The symbol table also names points inside the handler. Only post_event,
+# The symbol table also names points inside the handler. Only post_exception_event,
 # func_8007D874, is a routine. func_8007D440, func_8007D4E0 and func_8007D660 are not entries: no code
 # or table that was found refers to them, and they fall in the middle of a
 # constant, a register save and a delay slot.
@@ -332,7 +332,7 @@ func_8007D4E0:
 .Lline_timer:
         mfc0    $t1, $11                # Compare
         mtc0    $t1, $11                # Compare
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_TIMER
         lui     $at, NOT_LINE_TIMER >> 16
         ori     $at, $at, NOT_LINE_TIMER & 0xFFFF
@@ -360,7 +360,7 @@ func_8007D4E0:
         b       .Lreschedule
         nop
 .Lpost_cartridge:
-        jal     post_event
+        jal     post_exception_event
         nop
         b       .Lnext_line
         nop
@@ -388,7 +388,7 @@ func_8007D4E0:
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_SP
         beqz    $t4, .Lrsp_break
         sw      $t1, %lo(SP_STATUS)($at)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_RSP_DONE
         beqz    $s1, .Lrcp_done
         nop
@@ -397,7 +397,7 @@ func_8007D4E0:
 func_8007D660:
         nop
 .Lrsp_break:
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_RSP_BREAK
         beqz    $s1, .Lrcp_done
         nop
@@ -407,7 +407,7 @@ func_8007D660:
         lui     $at, %hi(VI_CURRENT)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_VI
         sw      $zero, %lo(VI_CURRENT)($at)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_VIDEO
         beqz    $s1, .Lrcp_done
         nop
@@ -419,7 +419,7 @@ func_8007D660:
         lui     $at, %hi(AI_STATUS)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_AI
         sw      $t1, %lo(AI_STATUS)($at)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_AUDIO
         beqz    $s1, .Lrcp_done
         nop
@@ -429,7 +429,7 @@ func_8007D660:
         lui     $at, %hi(SI_STATUS)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_SI
         sw      $zero, %lo(SI_STATUS)($at)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_SERIAL
         beqz    $s1, .Lrcp_done
         nop
@@ -441,7 +441,7 @@ func_8007D660:
         lui     $at, %hi(PI_STATUS)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_PI
         sw      $t1, %lo(PI_STATUS)($at)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_TRANSFER
         beqz    $s1, .Lrcp_done
         nop
@@ -453,7 +453,7 @@ func_8007D660:
         lui     $at, %hi(MI_MODE)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_DP
         sw      $t1, %lo(MI_MODE)($at)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_DISPLAY
 .Lrcp_done:
         addiu   $at, $zero, ~LINE_RCP
@@ -477,7 +477,7 @@ func_8007D660:
 .Lfirst_reset:
         addiu   $t2, $zero, 1
         sw      $t2, 0($t1)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_RESET
         lui     $t2, %hi(ready_threads)
         lw      $t2, %lo(ready_threads)($t2)
@@ -493,7 +493,7 @@ func_8007D660:
         addiu   $at, $zero, ~LINE_SOFTWARE_2
         and     $t0, $t0, $at
         mtc0    $t0, $13                # Cause
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_SOFTWARE_2
         addiu   $at, $zero, ~LINE_SOFTWARE_2
         b       .Lnext_line
@@ -502,7 +502,7 @@ func_8007D660:
         addiu   $at, $zero, ~LINE_SOFTWARE_1
         and     $t0, $t0, $at
         mtc0    $t0, $13                # Cause
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_SOFTWARE_1
         addiu   $at, $zero, ~LINE_SOFTWARE_1
         b       .Lnext_line
@@ -513,7 +513,7 @@ func_8007D660:
 .Lbreakpoint:
         addiu   $t1, $zero, FAULT_BREAK
         sh      $t1, THREAD_FAULTS($k0)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_BREAK
         b       .Lreschedule
         nop
@@ -554,16 +554,16 @@ func_8007D660:
         sh      $t1, THREAD_FAULTS($k0)
         mfc0    $t2, $8                 # BadVAddr
         sw      $t2, THREAD_BADVADDR($k0)
-        jal     post_event
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_FAULT
         j       run_first_ready_thread
         nop
 
-        # post_event(a0 = offset in the event table). The return address waits
+        # post_exception_event(a0 = offset in the event table). The return address waits
         # in s2, because there is no stack to save it on. A full queue loses the message. t2 holds the event.
         .globl  func_8007D874
 func_8007D874:
-post_event:
+post_exception_event:
         lui     $t2, %hi(events)
         addiu   $t2, $t2, %lo(events)
         addu    $t2, $t2, $a0

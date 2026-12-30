@@ -36,7 +36,7 @@
 #define SET_GEOMETRY 0xb7000000u
 #define TEXTURE_OFF 0xbb000000u
 #define TEXTURE_ON 0xbb000001u                  /* second word: scale across and down */
-#define SET_SEGMENT(segment) (0xbc000006u | (segment) << 10)
+#define SET_SEGMENT(segment) (0xbc000006u | (u32)(segment) << 10)
 #define SEGMENT_NONE 0                          /* plain addresses */
 #define SEGMENT_ASSETS 1
 #define SEGMENT_PICTURE 2                       /* the frame buffer */
