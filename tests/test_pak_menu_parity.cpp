@@ -103,6 +103,22 @@ static void save_file(uint8_t* rdram, Random& random, uint32_t file) {
 #ifndef LAMBO_GUEST_VANILLA
 extern "C" void answer_automatic_prompt(uint8_t*, recomp_context*);
 
+// A checksummed save file without the random corruption of the parity fixture.
+static void valid_save_file(uint8_t* rdram, uint32_t seed) {
+    Random random{seed};
+    for (uint32_t i = 0; i < kFile; i += 4) word(rdram, kLoaded + i, random.next());
+    for (uint32_t i = 0; i < 12; i += 4)
+        word(rdram, kLoaded + i, static_cast<uint32_t>(get_word(rdram, 0x80089b20u + i)));
+    uint32_t sum = 0x4321;
+    for (uint32_t i = 2; i < kFile / 2; ++i) {
+        const uint32_t value = i == 6 ? 0 : i == 7 ? 0xffff
+            : static_cast<uint32_t>(MEM_HU(0, address(kLoaded + i * 2)));
+        sum = (value + (sum ^ value)) & 0xffff;
+    }
+    half(rdram, kLoaded + 12, static_cast<int>(sum));
+    half(rdram, kLoaded + 14, static_cast<int>(sum ^ 0xffff));
+}
+
 static int count_service(const char* name) {
     int count = 0;
     for (const Call& call : calls)
@@ -179,8 +195,7 @@ static bool auto_load_skips_prompt(const std::vector<uint8_t>& base) {
     std::vector<uint8_t> memory = base;
     uint8_t* rdram = memory.data();
     port_menu(rdram);
-    Random random{0x51f15e5u};
-    save_file(rdram, random, kLoaded);
+    valid_save_file(rdram, 0x51f15e5u);
     for (uint32_t i = 0; i < kFile; ++i) byte(rdram, kRecords + i, 0);
     pak_automatic = 1;
     forced_scan_result = 0;
@@ -265,8 +280,7 @@ static bool changed_pak_recovery(const std::vector<uint8_t>& base, int needed) {
     std::vector<uint8_t> memory = base;
     uint8_t* rdram = memory.data();
     port_menu(rdram);
-    Random random{0x51f15e5u};
-    save_file(rdram, random, kLoaded);
+    valid_save_file(rdram, 0x51f15e5u);
     for (uint32_t i = 0; i < kFile; ++i) byte(rdram, kRecords + i, 0);
     half(rdram, 0x800985f2u, 0);
     half(rdram, 0x800985f4u, 16);

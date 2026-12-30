@@ -26,6 +26,7 @@ extern "C" void lambo_field_rank_text(uint8_t* rdram, int rank, int) {
 extern "C" void lambo_is_pak_automatic(uint8_t*, recomp_context* ctx) { ctx->r2 = pak_automatic; }
 extern "C" void load_save_records(uint8_t* rdram, recomp_context*) {
     ++load_save_calls;
+    half(rdram, 0x800985f2u, 0);
     half(rdram, kState + 2, 1);
 }
 extern "C" void lambo_field_standings(uint8_t* rdram, recomp_context* ctx, int column) {
@@ -242,7 +243,7 @@ static bool title_loads_automatically(const std::vector<uint8_t>& base) {
             half(rdram, 0x800a39f8u + port * 2, 0);
             half(rdram, 0x800a3a00u + port * 2, port == 0 ? 0x1000 : 0);
         }
-        word(rdram, 0x800a2d00u, 0x22);
+        word(rdram, 0x800a2d00u, 0x222);
         pak_automatic = automatic;
         load_save_calls = 0;
         run(func_80038D6C, memory, {}, kNoResult);
