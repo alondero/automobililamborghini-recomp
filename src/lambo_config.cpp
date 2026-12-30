@@ -72,6 +72,7 @@ std::atomic_int g_race_cars{6};
 std::atomic_int g_physics_rate{30};
 std::atomic<lambo::config::Handling> g_handling{lambo::config::Handling::Original};
 std::atomic_bool g_glancing_walls{false};
+std::atomic<lambo::config::ArcadeTimeBonus> g_arcade_time_bonus{lambo::config::ArcadeTimeBonus::Hard};
 std::atomic_bool g_automatic_pit_stops{false};
 std::atomic_bool g_remove_blue_hud_bar{false};
 std::atomic_bool g_car_select_info{false};
@@ -197,6 +198,21 @@ lambo::config::Handling parse_handling(const std::string& name) {
     return lambo::config::Handling::Original;
 }
 
+// In the order of enum ArcadeTimeBonus; the words saved in graphics.json.
+constexpr const char* kArcadeTimeBonusNames[] = {"hard", "moderate", "easy"};
+
+const char* arcade_time_bonus_name(lambo::config::ArcadeTimeBonus value) {
+    const auto index = static_cast<std::size_t>(value);
+    return kArcadeTimeBonusNames[index < std::size(kArcadeTimeBonusNames) ? index : 0];
+}
+
+lambo::config::ArcadeTimeBonus parse_arcade_time_bonus(const std::string& name) {
+    for (int i = 0; i < int(std::size(kArcadeTimeBonusNames)); ++i)
+        if (name == kArcadeTimeBonusNames[i]) return static_cast<lambo::config::ArcadeTimeBonus>(i);
+    LAMBO_LOG_WARN("config", "arcade_time_bonus: invalid value \"%s\" -- keeping default\n", name.c_str());
+    return lambo::config::ArcadeTimeBonus::Hard;
+}
+
 // Any positive peak keeps a real limit; only zero or less means automatic.
 int snap_hdr_peak(int nits) {
     if (nits <= 0) return 0;
@@ -320,6 +336,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"physics_rate", g_physics_rate.load()},
         {"handling", handling_name(g_handling.load())},
         {"glancing_walls", g_glancing_walls.load()},
+        {"arcade_time_bonus", arcade_time_bonus_name(g_arcade_time_bonus.load())},
         {"automatic_pit_stops", g_automatic_pit_stops.load()},
         {"remove_blue_hud_bar", g_remove_blue_hud_bar.load()},
         {"car_select_info", g_car_select_info.load()},
@@ -385,6 +402,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     int physics_rate = 30;
     std::string handling = kHandlingNames[0];
     bool glancing_walls = false;
+    std::string arcade_time_bonus = kArcadeTimeBonusNames[0];
     bool automatic_pit_stops = false;
     bool remove_blue_hud_bar = false;
     bool car_select_info = false;
@@ -418,6 +436,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "physics_rate", physics_rate);
     from_or_default(j, "handling", handling);
     from_or_default(j, "glancing_walls", glancing_walls);
+    from_or_default(j, "arcade_time_bonus", arcade_time_bonus);
     from_or_default(j, "automatic_pit_stops", automatic_pit_stops);
     from_or_default(j, "remove_blue_hud_bar", remove_blue_hud_bar);
     from_or_default(j, "car_select_info", car_select_info);
@@ -463,6 +482,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_physics_rate.store(snap_physics_rate(physics_rate));
     g_handling.store(parse_handling(handling));
     g_glancing_walls.store(glancing_walls);
+    g_arcade_time_bonus.store(parse_arcade_time_bonus(arcade_time_bonus));
     g_automatic_pit_stops.store(automatic_pit_stops);
     g_remove_blue_hud_bar.store(remove_blue_hud_bar);
     g_car_select_info.store(car_select_info);
@@ -886,6 +906,18 @@ void set_glancing_walls(bool enabled) {
     lambo::settings::changed();
     save_graphics_updates({{"glancing_walls", enabled}});
 }
+
+ArcadeTimeBonus arcade_time_bonus() { return g_arcade_time_bonus.load(); }
+
+void set_arcade_time_bonus(ArcadeTimeBonus value) {
+    const auto index = static_cast<std::size_t>(value);
+    if (index >= std::size(kArcadeTimeBonusNames)) value = ArcadeTimeBonus::Hard;
+    g_arcade_time_bonus.store(value);
+    lambo::settings::changed();
+    save_graphics_updates({{"arcade_time_bonus", arcade_time_bonus_name(value)}});
+}
+
+int arcade_checkpoint_bonus() { return int(g_arcade_time_bonus.load()) * 2; }
 
 bool automatic_pit_stops() {
     return g_automatic_pit_stops.load();

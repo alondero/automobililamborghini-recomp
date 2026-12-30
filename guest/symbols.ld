@@ -138,3 +138,6 @@ lambo_scene_lamp_begin = 0x8F000160;
 /* The host's own smoke, sparks and tire marks; docs/modern-effects.md. */
 lambo_original_effects = 0x8F000168;
 lambo_wall_touch = 0x8F00016C;
+
+/* Arcade checkpoint bonus; docs/native-options-menu.md. */
+lambo_arcade_checkpoint_bonus = 0x8F000170;

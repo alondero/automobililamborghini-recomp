@@ -876,6 +876,11 @@ int main(int argc, char** argv) {
         require(!lambo::config::automatic_pit_stops(), "pit assistance defaults off");
         enhancements.set_option_value("automatic_pit_stops", true);
         require(lambo::config::automatic_pit_stops(), "pit assistance live update");
+        require(lambo::config::arcade_time_bonus() == lambo::config::ArcadeTimeBonus::Hard &&
+                lambo::config::arcade_checkpoint_bonus() == 0, "Arcade time bonus defaults to Hard");
+        enhancements.set_option_value("arcade_time_bonus", uint32_t(lambo::config::ArcadeTimeBonus::Easy));
+        require(lambo::config::arcade_time_bonus() == lambo::config::ArcadeTimeBonus::Easy &&
+                lambo::config::arcade_checkpoint_bonus() == 4, "Arcade time bonus live update");
         require(lambo::config::physics_rate() == 30 && !lambo::config::glancing_walls() &&
                 lambo::config::handling() == lambo::config::Handling::Original, "physics is not original by default");
         enhancements.set_option_value("physics_rate", uint32_t(60));
@@ -903,6 +908,7 @@ int main(int argc, char** argv) {
         { std::ifstream file(path / "graphics.json"); file >> saved; }
         require(saved.at("future_option") == "preserve me", "unknown settings lost");
         require(saved.at("automatic_pit_stops") == true, "pit assistance persistence");
+        require(saved.at("arcade_time_bonus") == "easy", "Arcade time bonus persistence");
         require(saved.at("physics_rate") == 60 && saved.at("handling") == "grip" &&
                 saved.at("glancing_walls") == true, "physics persistence");
         require(saved.at("camera_dynamic_fov") == 12.0 && saved.at("camera_chase_dynamics") == true &&

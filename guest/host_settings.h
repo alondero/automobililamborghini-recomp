@@ -17,6 +17,8 @@ HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)
 HOST_ANSWER(s32 lambo_get_automatic_pit_stops(void), 0)
 /* One enum physics_option for this update. */
 HOST_ANSWER(s32 lambo_physics_option(s32 option), 0)
+/* Extra seconds added at each Arcade checkpoint: 0 on Hard, 2 on Moderate, 4 on Easy. */
+HOST_ANSWER(s32 lambo_arcade_checkpoint_bonus(void), 0)
 
 /* Cheats. */
 HOST_ANSWER(s32 lambo_get_extra_vehicles(void), 0)

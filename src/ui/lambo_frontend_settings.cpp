@@ -274,6 +274,7 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "physics_rate", uint32_t(port::physics_rate()));
     sync_value(enhancements, "handling", uint32_t(port::handling()));
     sync_value(enhancements, "glancing_walls", port::glancing_walls());
+    sync_value(enhancements, "arcade_time_bonus", uint32_t(port::arcade_time_bonus()));
     sync_value(enhancements, "remove_blue_hud_bar", port::remove_blue_hud_bar());
     sync_value(enhancements, "car_select_info", port::car_select_info());
     sync_value(enhancements, "tire_display", port::tire_display());
@@ -520,6 +521,14 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     boolean(enhancements, "automatic_pit_stops", "Automatic pit stops",
         "Refuel and change tyres for you. You still drive into the pits yourself.",
         port::automatic_pit_stops(), port::set_automatic_pit_stops);
+    choice(enhancements, "arcade_time_bonus", "Arcade time bonus",
+        "Extra time added at each Arcade checkpoint. Hard is the original game. "
+        "Moderate adds 2 seconds, Easy adds 4 seconds.",
+        {{uint32_t(port::ArcadeTimeBonus::Hard), "Hard"},
+         {uint32_t(port::ArcadeTimeBonus::Moderate), "Moderate (+2s)"},
+         {uint32_t(port::ArcadeTimeBonus::Easy), "Easy (+4s)"}},
+        uint32_t(port::arcade_time_bonus()),
+        [](uint32_t value) { port::set_arcade_time_bonus(port::ArcadeTimeBonus(value)); });
 
     // Physics
     std::vector<recomp::config::ConfigOptionEnumOption> physics_rates;
@@ -627,7 +636,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Draw the sky. The original game leaves it out here.",
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
-        {"Races", {{"race_cars"}, {"automatic_pit_stops"}}},
+        {"Races", {{"race_cars"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}}},

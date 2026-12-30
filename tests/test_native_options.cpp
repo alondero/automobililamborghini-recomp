@@ -65,6 +65,7 @@ int main() {
         {OPTION_TRACK_DETAIL, TRACK_DETAIL_CUSTOM}, {OPTION_DRAW_DISTANCE, DRAW_DISTANCE_CUSTOM},
         {OPTION_SPLIT_FOG, 2}, {OPTION_SPLIT_SKY, 2}, {OPTION_CAR_DETAILS, 2}, {OPTION_BLUE_HUD_BAR, 2},
         {OPTION_AUTO_PIT_STOPS, 2}, {OPTION_SLIP_RUMBLE, 2}, {OPTION_TIRE_DISPLAY, 2},
+        {OPTION_ARCADE_TIME_BONUS, ARCADE_TIME_BONUS_CHOICES},
 #if !defined(__ANDROID__)
         {OPTION_WINDOW_MODE, 2}, {OPTION_HDR, 2},
 #endif
@@ -95,6 +96,17 @@ int main() {
     const int kept = options::value(OPTION_WINDOW_SIZE);
     options::step(OPTION_WINDOW_SIZE, 1);
     require(options::value(OPTION_WINDOW_SIZE) == kept, "no size fits, so the window stays");
+
+    require(options::value(OPTION_ARCADE_TIME_BONUS) == 0, "Arcade time bonus starts on Hard");
+    options::step(OPTION_ARCADE_TIME_BONUS, 1);
+    require(options::value(OPTION_ARCADE_TIME_BONUS) == 1 && port::arcade_checkpoint_bonus() == 2,
+            "Arcade time bonus steps to Moderate");
+    options::step(OPTION_ARCADE_TIME_BONUS, 1);
+    require(options::value(OPTION_ARCADE_TIME_BONUS) == 2 && port::arcade_checkpoint_bonus() == 4,
+            "Arcade time bonus steps to Easy");
+    options::step(OPTION_ARCADE_TIME_BONUS, 1);
+    require(options::value(OPTION_ARCADE_TIME_BONUS) == 0 && port::arcade_checkpoint_bonus() == 0,
+            "Arcade time bonus wraps to Hard");
 
     // Numbers land on their step, stop at the limits and keep the saved scale.
     options::step(OPTION_CAMERA_DISTANCE, 1);
@@ -173,12 +185,17 @@ int main() {
     ctx.r5 = static_cast<int32_t>(-1);
     lambo_option_step(nullptr, &ctx);
     require(options::value(OPTION_FIELD_OF_VIEW) == -20, "guest step back");
+    ctx.r4 = OPTION_ARCADE_TIME_BONUS;
+    ctx.r5 = 1;
+    lambo_option_step(nullptr, &ctx);
+    lambo_option_step(nullptr, &ctx);
+    require(options::value(OPTION_ARCADE_TIME_BONUS) == 2, "guest Arcade time bonus step");
 
     port::flush_pending_graphics_updates();
     nlohmann::json saved;
     std::ifstream(path) >> saved;
     require(saved["camera_fov_add"] == -20.0 && saved["race_cars"] == 2 && saved["res_option"] == "Auto" &&
-            saved["no_lod"] == false, "changes were not saved");
+            saved["no_lod"] == false && saved["arcade_time_bonus"] == "easy", "changes were not saved");
     std::filesystem::remove_all(dir);
     std::cout << "PASS native option values\n";
 }

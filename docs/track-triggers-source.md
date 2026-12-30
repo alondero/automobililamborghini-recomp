@@ -30,7 +30,9 @@ With one or two players the race ends when all have finished. With more it ends
 after three.
 
 **Checkpoints.** The expected checkpoint adds time from a table by circuit,
-checkpoint, difficulty and direction.
+checkpoint, difficulty and direction, plus `lambo_arcade_checkpoint_bonus()`:
+zero on Hard, two seconds on Moderate and four on Easy. The finish line's own
+checkpoint award uses the same bonus.
 
 **Pit lane.** A computer car enters when it wants tires or fuel and a box is
 free. There are two boxes for computer cars in a one-player race and one

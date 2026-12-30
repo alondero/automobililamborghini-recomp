@@ -5,7 +5,10 @@
 #include <cstdlib>
 #include <iostream>
 
-namespace lambo::config { double menu_stick_sensitivity() { return 1.5; } }
+namespace lambo::config {
+double menu_stick_sensitivity() { return 1.5; }
+int arcade_checkpoint_bonus() { return 4; }
+}
 static uint32_t sample;
 static std::array<uint32_t, 3> observed;
 static unsigned maneuver_cap = 100;
@@ -28,6 +31,10 @@ int main() {
     }
     lambo_get_menu_stick_sensitivity(nullptr, &ctx);
     if (ctx.f0.d != 1.5) return EXIT_FAILURE;
+    ctx.r2 = -1;
+    ctx.r4 = 0x33;
+    lambo_arcade_checkpoint_bonus(nullptr, &ctx);
+    if (ctx.r2 != 4 || ctx.r4 != 0x33) return EXIT_FAILURE;
     ctx.r4 = 2; ctx.r5 = static_cast<int32_t>(-17); ctx.r6 = 0x80001234;
     lambo_vehicle_observe(nullptr, &ctx);
     if (observed != std::array<uint32_t, 3>{2, static_cast<uint32_t>(-17), 0x80001234})

@@ -78,7 +78,7 @@ static void cross_arcade_line(void) {
     if (checkpoint_index != 0 || racer->checkpoint_lap != checkpoint_lap_now) return;
     if (racer->lap <= lap_count) {
         fourth_index = (s16)(race_difficulty * 2 + race_reversed);
-        arcade_time += arcade_award(race_circuit, 0, fourth_index);
+        arcade_time += arcade_award(race_circuit, 0, fourth_index) + lambo_arcade_checkpoint_bonus();
         if (race_reversed == 0) checkpoint_index += 1;
         else checkpoint_index = 3;
         announce_checkpoint();
@@ -159,7 +159,7 @@ static void cross_checkpoint(s32 event) {
     if (race_mode != MODE_ARCADE || !is_player() || checkpoint_index != scratch ||
         racers[now_channel].checkpoint_lap != checkpoint_lap_now) return;
     fourth_index = (s16)(race_difficulty * 2 + race_reversed);
-    arcade_time += arcade_award(race_circuit, scratch, fourth_index);
+    arcade_time += arcade_award(race_circuit, scratch, fourth_index) + lambo_arcade_checkpoint_bonus();
     if (race_reversed == 0) {
         checkpoint_index += 1;
         if (checkpoint_index == checkpoint_count[race_circuit]) {

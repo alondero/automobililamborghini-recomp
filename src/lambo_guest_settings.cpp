@@ -1,6 +1,9 @@
 #include "lambo_guest_calls.h"
 
-namespace lambo::config { double menu_stick_sensitivity(); }
+namespace lambo::config {
+double menu_stick_sensitivity();
+int arcade_checkpoint_bonus();
+}
 extern "C" uint32_t lambo_vehicle_input_snapshot(uint32_t port, uint32_t kind);
 extern "C" void lambo_vehicle_observe_native(uint8_t*, uint32_t, int32_t, uint32_t);
 extern "C" unsigned lambo_ai_maneuver_cap(uint8_t* rdram);
@@ -8,6 +11,11 @@ extern "C" unsigned lambo_ai_maneuver_cap(uint8_t* rdram);
 // Called synchronously by guest menu code. No guest state crosses this seam.
 extern "C" void lambo_get_menu_stick_sensitivity(uint8_t*, recomp_context* ctx) {
     ctx->f0.d = lambo::config::menu_stick_sensitivity();
+}
+
+// Extra seconds added at each Arcade checkpoint. Word results are sign-extended.
+extern "C" void lambo_arcade_checkpoint_bonus(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo::config::arcade_checkpoint_bonus()));
 }
 
 extern "C" void lambo_vehicle_input(uint8_t*, recomp_context* ctx) {

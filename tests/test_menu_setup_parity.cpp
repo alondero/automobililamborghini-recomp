@@ -27,7 +27,14 @@ static std::vector<uint32_t> screen(uint8_t* rdram, Random& random, unsigned ind
     reverse_tracks_open = random.chance(30);
     // Every screen in turn; the last three have no case.
     const int screens[] = {0, -1, 32};
+#ifndef LAMBO_GUEST_VANILLA
+    // The port gives the Arcade series screen (11) a taller panel.
+    static const int port_opened[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+                                      22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33};
+    const int opened = port_opened[index % std::size(port_opened)];
+#else
     const int opened = static_cast<int>(index % 34);
+#endif
     half(rdram, 0x80098562, opened < 31 ? opened + 1 : screens[opened - 31]);
     half(rdram, 0x80098594, random.chance(50) ? 256 : 0);
     byte(rdram, 0x800a39d8, random.pick({0, 1, 3, 7, 15, 5, 14, 255}));
@@ -71,8 +78,25 @@ static std::vector<uint32_t> screen(uint8_t* rdram, Random& random, unsigned ind
     return {};
 }
 
+#ifndef LAMBO_GUEST_VANILLA
+static bool port_arcade_panel(const std::vector<uint8_t>& initial) {
+    std::vector<uint8_t> memory = initial;
+    uint8_t* rdram = memory.data();
+    half(rdram, 0x80098562, 11);
+    run(func_8003CD84, memory, {}, kNoResult);
+    return get_half(rdram, 0x8009859c) == 24 && get_half(rdram, 0x8009859e) == 40 &&
+           get_half(rdram, 0x800985a0) == 296 && get_half(rdram, 0x800985a2) == 230;
+}
+#endif
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
+#ifndef LAMBO_GUEST_VANILLA
+    if (!port_arcade_panel(base)) {
+        std::cerr << "Arcade series screen did not make room for the time bonus row\n";
+        return 1;
+    }
+#endif
     return COMPARE_BODY(func_8003CD84, base, 6800, screen, {
         // An empty field, tested again inside a loop over the same field.
         0x8003cf25, 0x8003d02d});

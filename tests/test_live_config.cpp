@@ -158,6 +158,29 @@ int main() {
     lambo::config::set_handling(Handling::Original);
     lambo::config::set_glancing_walls(false);
 
+    expect(lambo::config::arcade_time_bonus() == lambo::config::ArcadeTimeBonus::Hard &&
+           lambo::config::arcade_checkpoint_bonus() == 0, "Arcade time bonus defaults to Hard");
+    lambo::config::set_arcade_time_bonus(lambo::config::ArcadeTimeBonus::Moderate);
+    expect(lambo::config::arcade_checkpoint_bonus() == 2, "Moderate adds two seconds");
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("arcade_time_bonus") == "moderate", "Arcade time bonus persists");
+    lambo::config::set_arcade_time_bonus(lambo::config::ArcadeTimeBonus::Easy);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("arcade_time_bonus") == "easy" &&
+           lambo::config::arcade_checkpoint_bonus() == 4, "Easy adds four seconds and persists");
+    {
+        auto saved = read_json(path);
+        saved["arcade_time_bonus"] = "impossible";
+        std::ofstream file(path);
+        file << saved;
+    }
+    lambo::config::load_and_apply_graphics();
+    expect(lambo::config::arcade_time_bonus() == lambo::config::ArcadeTimeBonus::Hard,
+           "an unknown Arcade time bonus is Hard");
+    lambo::config::set_arcade_time_bonus(lambo::config::ArcadeTimeBonus::Hard);
+    lambo::config::flush_pending_graphics_updates();
+    lambo::config::load_and_apply_graphics();
+
     expect(lambo::config::menu_stick_sensitivity() == 1.0, "menu stick sensitivity defaults to stock");
     lambo::config::set_menu_stick_sensitivity(1.8);
     lambo::config::flush_pending_graphics_updates();
@@ -630,6 +653,8 @@ int main() {
     CHECK_BOOL(tire_display); CHECK_BOOL(car_select_info); CHECK_BOOL(no_lod); CHECK_BOOL(rt_shadows);
     CHECK_BOOL(hdr);
     CHECK_BOOL(glancing_walls);
+    CHECK_SET(arcade_time_bonus, port::arcade_time_bonus() == port::ArcadeTimeBonus::Hard ?
+        port::ArcadeTimeBonus::Moderate : port::ArcadeTimeBonus::Hard);
     CHECK_SET(physics_rate, port::physics_rate() == 30 ? 60 : 30);
     CHECK_SET(handling, port::handling() == port::Handling::Grip ? port::Handling::Loose : port::Handling::Grip);
     CHECK_SET(race_cars, port::race_cars() == 6 ? 8 : 6);
