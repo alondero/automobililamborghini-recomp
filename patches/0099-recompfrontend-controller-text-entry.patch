@@ -1,6 +1,6 @@
 diff --git a/recompui/include/recompui/config.h b/recompui/include/recompui/config.h
---- a/recompui/include/recompui/config.h	2026-12-30 18:18:02.223466189 +0000
-+++ b/recompui/include/recompui/config.h	2026-12-30 18:31:14.894898982 +0000
+--- a/recompui/include/recompui/config.h	2026-12-30 21:13:10.494723597 +0000
++++ b/recompui/include/recompui/config.h	2026-12-30 21:13:10.511657606 +0000
 @@ -129,6 +129,13 @@
          // Returns an empty layout when none was set.
          const TabLayout &get_tab_layout(const std::string &id);
@@ -16,8 +16,8 @@ diff --git a/recompui/include/recompui/config.h b/recompui/include/recompui/conf
           * @brief Adds a new tab to the config modal. This is for manually rendering your own tab's UI.
           * 
 diff --git a/recompui/src/config/ui_config.cpp b/recompui/src/config/ui_config.cpp
---- a/recompui/src/config/ui_config.cpp	2026-12-30 18:18:02.228005903 +0000
-+++ b/recompui/src/config/ui_config.cpp	2026-12-30 18:31:14.896845076 +0000
+--- a/recompui/src/config/ui_config.cpp	2026-12-30 21:13:10.494812392 +0000
++++ b/recompui/src/config/ui_config.cpp	2026-12-30 21:13:10.513013350 +0000
 @@ -19,6 +19,7 @@
  };
  static std::vector<PendingTab> pending_tabs;
@@ -43,8 +43,8 @@ diff --git a/recompui/src/config/ui_config.cpp b/recompui/src/config/ui_config.c
          static const TabLayout empty;
          auto it = tab_layouts.find(id);
 diff --git a/recompui/src/config/ui_config_option.cpp b/recompui/src/config/ui_config_option.cpp
---- a/recompui/src/config/ui_config_option.cpp	2026-12-30 18:18:02.232565640 +0000
-+++ b/recompui/src/config/ui_config_option.cpp	2026-12-30 18:31:14.899077706 +0000
+--- a/recompui/src/config/ui_config_option.cpp	2026-12-30 21:13:10.494881630 +0000
++++ b/recompui/src/config/ui_config_option.cpp	2026-12-30 21:13:10.514633056 +0000
 @@ -1,4 +1,5 @@
  #include "ui_config_option.h"
 +#include "recompui/config.h"
@@ -68,8 +68,8 @@ diff --git a/recompui/src/config/ui_config_option.cpp b/recompui/src/config/ui_c
  
  void ConfigOptionString::update_value() {
 diff --git a/recompui/src/elements/ui_text_input.h b/recompui/src/elements/ui_text_input.h
---- a/recompui/src/elements/ui_text_input.h	2026-12-30 18:18:02.237012015 +0000
-+++ b/recompui/src/elements/ui_text_input.h	2026-12-30 18:31:14.900800231 +0000
+--- a/recompui/src/elements/ui_text_input.h	2026-12-30 21:13:10.494942228 +0000
++++ b/recompui/src/elements/ui_text_input.h	2026-12-30 21:13:10.515927156 +0000
 @@ -12,8 +12,11 @@
          Style focus_style;
      protected:
@@ -83,8 +83,8 @@ diff --git a/recompui/src/elements/ui_text_input.h b/recompui/src/elements/ui_te
          void set_text(std::string_view text) override;
          const std::string &get_text();
 diff --git a/recompui/src/elements/ui_text_input.cpp b/recompui/src/elements/ui_text_input.cpp
---- a/recompui/src/elements/ui_text_input.cpp	2026-12-30 18:18:02.241235992 +0000
-+++ b/recompui/src/elements/ui_text_input.cpp	2026-12-30 18:31:14.902994197 +0000
+--- a/recompui/src/elements/ui_text_input.cpp	2026-12-30 21:13:10.495002647 +0000
++++ b/recompui/src/elements/ui_text_input.cpp	2026-12-30 21:13:10.517357465 +0000
 @@ -2,6 +2,8 @@
  
  #include <cassert>
@@ -94,7 +94,7 @@ diff --git a/recompui/src/elements/ui_text_input.cpp b/recompui/src/elements/ui_
  namespace recompui {
  
      void TextInput::process_event(const Event &e) {
-@@ -24,12 +26,33 @@
+@@ -24,12 +26,37 @@
              set_style_enabled(focus_state, event.active);
              break;
          }
@@ -113,7 +113,11 @@ diff --git a/recompui/src/elements/ui_text_input.cpp b/recompui/src/elements/ui_
 +                if (mapping.action == action) {
 +                    Rml::Dictionary parameters;
 +                    parameters["key_identifier"] = static_cast<int>(key);
-+                    get_current_context().get_document()->GetElementById(get_id())->GetParentNode()->DispatchEvent(Rml::EventId::Keydown, parameters);
++                    Rml::ElementDocument *document = get_current_context().get_document();
++                    Rml::Element *field = document ? document->GetElementById(get_id()) : nullptr;
++                    if (field && field->GetParentNode()) {
++                        field->GetParentNode()->DispatchEvent(Rml::EventId::Keydown, parameters);
++                    }
 +                    break;
 +                }
 +            }
@@ -129,7 +133,7 @@ diff --git a/recompui/src/elements/ui_text_input.cpp b/recompui/src/elements/ui_
          if (!text_visible) {
              set_attribute("type", "password");
          }
-@@ -59,6 +82,10 @@
+@@ -59,6 +86,10 @@
          text_changed_callbacks.emplace_back(callback);
      }
  

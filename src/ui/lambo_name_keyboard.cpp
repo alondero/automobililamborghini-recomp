@@ -15,6 +15,10 @@ using namespace recompui;
 
 constexpr size_t max_length = 12;  // The game's name buffer.
 constexpr int letters_per_row = 9;
+constexpr float key_width = 64.0f;
+constexpr float space_width = 104.0f;
+// The last row is the widest: eight letters, Space and their gaps, 680 in all.
+constexpr float panel_width = 732.0f;
 
 struct Keyboard {
     ContextId context = ContextId::null();
@@ -49,9 +53,9 @@ void close(bool accept) {
     hide_context(keyboard.context);
     if (!accept || !commit) return;
     ContextId previous = try_close_current_context();
-    keyboard.owner.open();
+    if (keyboard.owner != ContextId::null()) keyboard.owner.open();
     commit(keyboard.text);
-    keyboard.owner.close();
+    if (keyboard.owner != ContextId::null()) keyboard.owner.close();
     if (previous != ContextId::null()) previous.open();
 }
 
@@ -103,7 +107,7 @@ void build() {
 
     auto* panel = context.create_element<Container>(window, FlexDirection::Column, JustifyContent::FlexStart);
     panel->set_as_navigation_container(NavigationType::Vertical);
-    panel->set_width(700.0f);
+    panel->set_width(panel_width);
     panel->set_padding(24.0f);
     panel->set_gap(8.0f);
     panel->set_align_items(AlignItems::Center);
@@ -119,11 +123,11 @@ void build() {
     Container* row = nullptr;
     for (char letter = 'A'; letter <= 'Z'; ++letter) {
         if ((letter - 'A') % letters_per_row == 0) row = add_row(context, panel);
-        auto* key = add_key(context, row, std::string(1, letter), 64.0f);
+        auto* key = add_key(context, row, std::string(1, letter), key_width);
         key->add_pressed_callback([letter] { type(letter); });
         if (letter == 'A') keyboard.first_key = key;
     }
-    add_key(context, row, "Space", 64.0f * 1 + 40.0f)->add_pressed_callback([] { type(' '); });
+    add_key(context, row, "Space", space_width)->add_pressed_callback([] { type(' '); });
 
     row = add_row(context, panel);
     add_key(context, row, "Delete", 160.0f)->add_pressed_callback(erase);
