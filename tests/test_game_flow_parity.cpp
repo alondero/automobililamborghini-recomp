@@ -159,6 +159,10 @@ extern "C" {
 // Natives behind the production switch in src/lambo_game_flow.cpp.
 void lambo_rt_probe_task_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_TASK_BEGIN); }
 void lambo_rain_frame(uint8_t* rdram) { recomp_context none{}; service(42, 0, rdram, &none); }
+// The host's own effects write nothing to the frame that is built here.
+void lambo_vfx_frame(uint8_t*) {}
+void lambo_vfx_view(uint8_t*) {}
+void lambo_vfx_restart(void) {}
 void lambo_ws_split_wide_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_SPLIT_WIDE_BEGIN); }
 void lambo_sky_backdrop_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_SKY_BEGIN); }
 void lambo_sky_backdrop_end(uint8_t* rdram) { seam(rdram, FLOW_SEAM_SKY_END); }

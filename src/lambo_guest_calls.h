@@ -83,6 +83,8 @@ void func_800717E0(uint8_t*, recomp_context*);
 void lambo_flow_seam(uint8_t*, recomp_context*);
 void lambo_flow_view_fov(uint8_t*, recomp_context*);
 void lambo_flow_sky_visible(uint8_t*, recomp_context*);
+void lambo_original_effects(uint8_t*, recomp_context*);
+void lambo_wall_touch(uint8_t*, recomp_context*);
 void func_800030F8(uint8_t*, recomp_context*);
 void func_80008E90(uint8_t*, recomp_context*);
 void func_80008ECC(uint8_t*, recomp_context*);

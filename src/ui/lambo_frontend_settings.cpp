@@ -304,6 +304,7 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "fog_match", port::widescreen_fog_match());
     sync_value(enhancements, "sky_match", port::widescreen_sky_match());
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
+    sync_value(enhancements, "modern_vfx", uint32_t(port::choice(port::Choice::ModernVfx)));
     sync_value(enhancements, "wdc_scenery_brightness", to_percent(port::wdc_scenery_brightness()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
@@ -643,6 +644,10 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Hide the decorative blue strip shown during races.",
         port::remove_blue_hud_bar(), port::set_remove_blue_hud_bar);
 
+    named_choice(enhancements, "modern_vfx", "Smoke, sparks and flames",
+        "Modern: soft tyre smoke and dust, sparks when a car scrapes a wall, flames from the exhaust and tyre marks that stay. "
+        "Original: the smoke and tyre marks of the N64 game.",
+        port::Choice::ModernVfx);
     percent(enhancements, "wdc_scenery_brightness", "World Driver Championship brightness",
         "How bright the scenery is on imported World Driver Championship tracks. "
         "0% looks like that game. 100% looks like that game with its gamma option on. Cars and the HUD stay the same.",
@@ -660,7 +665,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}}},
-        {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"wdc_scenery_brightness"}}},
+        {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},
         {"On screen", {{"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});

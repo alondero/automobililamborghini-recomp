@@ -4,6 +4,7 @@
 // Request order and failure behavior: docs/game-flow-source.md.
 #include "lambo_guest_calls.h"
 #include "lambo_rain.h"
+#include "lambo_vfx.h"
 #include "../guest/flow_seam.h"
 
 extern "C" {
@@ -25,14 +26,21 @@ extern "C" void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
     case FLOW_SEAM_TASK_BEGIN:
         lambo_rt_probe_task_begin(rdram);
         lambo_rain_frame(rdram);
+        lambo_vfx_frame(rdram);
         break;
     case FLOW_SEAM_SPLIT_WIDE_BEGIN: lambo_ws_split_wide_begin(rdram); break;
     case FLOW_SEAM_SKY_BEGIN: lambo_sky_backdrop_begin(rdram); break;
     case FLOW_SEAM_SKY_END: lambo_sky_backdrop_end(rdram); break;
-    case FLOW_SEAM_CAMERA_OVERLAY: lambo_rain_camera(rdram); break;
+    case FLOW_SEAM_CAMERA_OVERLAY:
+        lambo_vfx_view(rdram);
+        lambo_rain_camera(rdram);
+        break;
     case FLOW_SEAM_PANEL_BEGIN: lambo_ws_quad_panel_bg_stretch(rdram); break;
     case FLOW_SEAM_PANEL_END: lambo_ws_quad_panel_bg_reset(rdram); break;
-    case FLOW_SEAM_RACE_RESTART: lambo_field_restart(rdram); break;
+    case FLOW_SEAM_RACE_RESTART:
+        lambo_field_restart(rdram);
+        lambo_vfx_restart();
+        break;
     default: break;
     }
 }

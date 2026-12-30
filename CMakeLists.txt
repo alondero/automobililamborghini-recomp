@@ -83,6 +83,12 @@ if(BUILD_TESTING)
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_rain_producers COMMAND lambo_rain_runtime_tests)
+    add_executable(lambo_vfx_tests tests/test_vfx.cpp src/lambo_vfx.cpp src/lambo_vfx_runtime.cpp
+        src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp)
+    target_include_directories(lambo_vfx_tests PRIVATE src include tests lib/rt64/include
+        ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
+        ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_modern_vfx COMMAND lambo_vfx_tests)
     add_executable(lambo_rain_benchmark EXCLUDE_FROM_ALL tests/benchmark_rain.cpp
         src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp)
     target_include_directories(lambo_rain_benchmark PRIVATE src tests lib/rt64/include
@@ -1130,6 +1136,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_mod_gameplay.cpp
         src/lambo_rain.cpp
         src/lambo_rain_runtime.cpp
+        src/lambo_vfx.cpp
+        src/lambo_vfx_runtime.cpp
         src/lambo_night.cpp
         src/lambo_scene_effects.cpp
         src/lambo_car_paint.cpp # what reflects, and the light around the cars

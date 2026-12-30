@@ -61,6 +61,7 @@ guest memory.
 | `lambo_scene_row_more` | `0x8F00003C` | `authored` |
 | `lambo_scene_drawn_slot` | `0x8F000048` | `count` |
 | `lambo_flow_sky_visible` | `0x8F000060` | `authored` |
+| `lambo_original_effects` | `0x8F000168` | `1` |
 | `lambo_is_sun_hidden` | `0x8F0000AC` | `0` |
 | `lambo_get_sun_line` | `0x8F00015C` | `authored` |
 | `lambo_scene_row_residual` | `0x8F000040` | `0` |
@@ -88,6 +89,7 @@ commands, or play a sound.
 | `lambo_scene_lamp_begin` | `0x8F000160` | nothing |
 | `lambo_scene_road` | `0x8F000030` | nothing |
 | `lambo_scene_spray` | `0x8F00004C` | nothing |
+| `lambo_wall_touch` | `0x8F00016C` | nothing |
 | `lambo_car_card` | `0x8F0000B4` | nothing |
 | `lambo_wdc_draw_name` | `0x8F0000F0` | nothing |
 | `lambo_engine_sound` | `0x8F0000E4` | `0` |

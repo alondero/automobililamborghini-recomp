@@ -246,6 +246,10 @@ runner still requires that at least one trace frame reached a game update.
 Settings that are left out keep their value. Nothing is saved. An optional `"orbit"`,
 such as `"35:8"`, also turns the camera like `LAMBO_CAMERA_ORBIT`.
 
+`"hold_ms"` stops the race before that update for up to 10,000 milliseconds, so that a
+short event can be photographed. Leave at least 2,000. When any step has it,
+show_feature.py captures only the held pictures.
+
 ~~~json
 "settings_steps": [
   {"frame": 460, "set": {"post_bloom": "Off"}},
@@ -260,7 +264,8 @@ such as `"35:8"`, also turns the camera like `LAMBO_CAMERA_ORBIT`.
 `compare_frames` measures two of them inside a box of left, top, right and bottom, as
 parts of the picture. The checks are `identical`, `changed_at_least` and
 `changed_at_most` (share of pixels), `detail_at_least` and `detail_at_most` (steepness of
-edges, as a ratio) and `brighter_at_least` (levels). A recording that pauses the race
+edges, as a ratio) `brighter_at_least` (levels) and `warmer_at_least` (share of bright
+orange and yellow pixels, more than in the first picture). A recording that pauses the race
 holds the scene still, so every difference comes from the settings. The headless runner
 applies the steps but captures no pictures for them.
 

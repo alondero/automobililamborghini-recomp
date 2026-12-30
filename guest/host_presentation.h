@@ -27,6 +27,9 @@ HOST_EVENT(void lambo_scene_lamp_begin(u32 object))
 HOST_EVENT(void lambo_scene_road(u32 segment))
 HOST_EVENT(void lambo_scene_spray(u32 object))
 
+/* A corner of a car, by its channel, touched a wall at this place. */
+HOST_EVENT(void lambo_wall_touch(s32 channel, f32 x, f32 z))
+
 /* Menu overlays. */
 HOST_EVENT(void lambo_car_card(void))
 HOST_EVENT(void lambo_wdc_draw_name(s32 circuit))

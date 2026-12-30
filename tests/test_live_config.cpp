@@ -282,7 +282,7 @@ int main() {
            lambo::config::post_motion_blur() == 0, "unknown effect values are the original game");
     lambo::config::set_choice(Choice::Bloom, 99);
     expect(lambo::config::choice(Choice::Bloom) == 0, "a choice outside the list is the first one");
-    expect(lambo::config::choice(Choice::CarReflections) == 0, "car reflections are off by default");
+    expect(lambo::config::choice(Choice::CarReflections) == 0 && lambo::config::choice(Choice::ModernVfx) == 0, "car reflections and new effects are off by default");
     lambo::config::merge_settings(R"({"post_bloom":"Low"})");
     expect(lambo::config::choice(Choice::Bloom) == 1 && lambo::config::choice(Choice::ToneMap) == 2, "merged settings keep the others");
     lambo::config::set_choice(Choice::ToneMap, 0);

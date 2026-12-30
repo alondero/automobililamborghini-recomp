@@ -103,6 +103,8 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f000140, lambo_physics_option},
         {0x8f000144, lambo_physics_wheel},
         {0x8f000148, lambo_physics_wall},
+        {0x8f000168, lambo_original_effects},
+        {0x8f00016c, lambo_wall_touch},
         {0x8f00014c, lambo_physics_publish},
         {0x8f000150, lambo_get_tire_display},
         {0x8f000154, lambo_race_camera_view},

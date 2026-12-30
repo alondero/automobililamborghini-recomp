@@ -120,10 +120,17 @@ def intervals(log, screens):
     return found
 
 
-def step_intervals(log):
-    """Find when each entry of the scenario's settings_steps was on screen."""
+def step_intervals(log, holds=()):
+    """Find when each entry of the scenario's settings_steps was on screen.
+
+    `holds` has the hold_ms of each entry. With any, only the held pictures count.
+    """
     starts = [(datetime.strptime(match[1], "%Y-%m-%d %H:%M:%S").timestamp(), int(match[2]))
               for match in map(STEP_LINE.match, log.splitlines()) if match]
+    if any(holds):
+        # A held picture is still; the log has whole seconds.
+        return {f"step {number}": (when + 1, when + holds[number - 1] / 1000 + 1)
+                for when, number in starts if holds[number - 1]}
     ends = [when for when, _ in starts[1:]] + [float("inf")]
     return {f"step {number}": (when + 1, end) for (when, number), end in zip(starts, ends, strict=False)}
 
@@ -153,13 +160,16 @@ def failed_comparisons(comparisons, frames):
         box = comparison.get("box", [0, 0, 1, 1])
         a, b = load(first, box), load(second, box)
         changed = float((numpy.abs(a - b).max(axis=2) > 2).mean())
-        measured = {"changed": changed, "detail": detail(b) / max(detail(a), 1e-6), "brighter": float((b - a).mean())}
+        warm = [float(((p[..., 0] > 200) & (p[..., 0] - p[..., 2] > 60) & (p[..., 1] > 90)).mean()) for p in (a, b)]
+        measured = {"changed": changed, "detail": detail(b) / max(detail(a), 1e-6), "brighter": float((b - a).mean()),
+                    "warmer": warm[1] - warm[0]}
         text = ", ".join(f"{name} {value:.4f}" for name, value in measured.items())
         print(f"Frames {first} -> {second} box {box}: {text}")
         checks = {"identical": lambda _: bool((a == b).all()),
                   "changed_at_least": lambda limit: changed >= limit, "changed_at_most": lambda limit: changed <= limit,
                   "detail_at_least": lambda limit: measured["detail"] >= limit,
                   "detail_at_most": lambda limit: measured["detail"] <= limit,
+                  "warmer_at_least": lambda limit: measured["warmer"] >= limit,
                   "brighter_at_least": lambda limit: measured["brighter"] >= limit}
         failures += [f"steps {first} -> {second} box {box}: {name} {comparison[name]} ({text})"
                      for name, check in checks.items() if name in comparison and not check(comparison[name])]
@@ -225,15 +235,16 @@ def show_rt64(scenario, command, output):
             return status or 1
         run = created[-1]
         log = (run / "stderr.log").read_text(encoding="utf-8")
-        spans = step_intervals(log) if document.get("settings_steps") else intervals(log, screens)
+        holds = [step.get("hold_ms", 0) for step in document.get("settings_steps", [])]
+        spans = step_intervals(log, holds) if document.get("settings_steps") else intervals(log, screens)
         frames = choose(sorted(shots_directory.glob("*.png")), spans)
         (run / "capture").mkdir(exist_ok=True)
         saved = [shutil.copy(shot, run / "capture" / f"{name}.png") for name, shot in frames]
     problems = [f"screen {screen} was not captured" for screen in screens
                 if f"screen {screen}" not in dict(frames)]
     problems += [f"{path.name} is blank" for path in saved if is_blank(path)]
-    problems += [f"step {number} was not captured" for number in range(1, len(document.get("settings_steps", [])) + 1)
-                 if f"step {number}" not in dict(frames)]
+    problems += [f"step {number} was not captured" for number in range(1, len(holds) + 1)
+                 if (holds[number - 1] or not any(holds)) and f"step {number}" not in dict(frames)]
     problems += failed_comparisons(document.get("compare_frames", []),
                                    {name: run / "capture" / f"{name}.png" for name, _ in frames})
     if not saved:

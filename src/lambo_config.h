@@ -331,6 +331,7 @@ enum class Choice {
     ToneMap, // "post_tonemap"
     Bloom,   // "post_bloom"
     CarReflections, // "car_reflections"
+    ModernVfx, // "modern_vfx"
     Count
 };
 std::span<const char* const> choice_names(Choice setting);

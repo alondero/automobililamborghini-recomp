@@ -14,6 +14,7 @@ inline void fill_matrix(uint8_t* rdram, uint32_t matrix) {
 }
 
 extern "C" {
+void lambo_original_effects(uint8_t*, recomp_context* ctx) { ctx->r2 = 1; }
 void lambo_rt_probe_emitter_begin(uint8_t* rdram, uint32_t entry) { parity::record("emitter begin", rdram, {entry}); }
 void lambo_rt_probe_emitter_end(uint8_t* rdram, uint32_t entry) { parity::record("emitter end", rdram, {entry}); }
 void lambo_emitter_begin(uint8_t* rdram, recomp_context* ctx) { lambo_rt_probe_emitter_begin(rdram, parity::low(ctx->r4)); }

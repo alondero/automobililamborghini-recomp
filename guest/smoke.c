@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "host_settings.h"
 #include "track_effects.h"
 
 /* Recovered USA smoke drawing, draw_smoke, runtime 0x8000E468..0x8000F6D8
@@ -128,6 +129,7 @@ static void draw_list(s32 list) {
 
 __attribute__((section(".recomp_patch")))
 void draw_smoke(s32 list) {
+    if (!lambo_original_effects()) return;
     lambo_emitter_begin(EMITTER);
     draw_list((s16)list);
     lambo_emitter_end(EMITTER);

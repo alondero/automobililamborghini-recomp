@@ -47,6 +47,7 @@ void lambo_physics_wall(uint8_t*, recomp_context* ctx) {
     std::memcpy(&away, &ctx->r5, 4);
     wall_away = std::min(wall_away, away);
 }
+void lambo_wall_touch(uint8_t*, recomp_context*) {}
 void lambo_physics_publish(uint8_t*, recomp_context* ctx) { expect(low(ctx->r4) == kCar, "published car"); ++publications; }
 
 void func_80075720(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::sqrt(ctx->f12.fl); }

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "54667610de512645be35f56937945bc245926b58134d890427d5419a7c0aea8a",
+  "input_sha256": "a94c9858c49603352c243a37a4b62887e2c1b5f40e0e2948ee65134b4a210adb",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -28,6 +28,7 @@
         "src/lambo_rt_shadows.cpp": 2,
         "src/lambo_sky_widescreen.cpp": 4,
         "src/lambo_track_patch.cpp": 1,
+        "src/lambo_vfx_runtime.cpp": 1,
         "src/lambo_vi.cpp": 3,
         "src/lambo_warp.c": 2,
         "src/lambo_wdc.cpp": 1,
@@ -900,6 +901,39 @@
       ]
     },
     {
+      "usa": "0x800A2CC0",
+      "uses": {
+        "src/lambo_vfx_runtime.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x80097050",
+          "witness_count": 7,
+          "witnesses": [
+            {
+              "function": "func_8004384C",
+              "usa_pc": "0x80043D24",
+              "japan_pc": "0x802071BC",
+              "indexed": false
+            },
+            {
+              "function": "func_8004384C",
+              "usa_pc": "0x80043FE8",
+              "japan_pc": "0x80207480",
+              "indexed": false
+            },
+            {
+              "function": "func_800448DC",
+              "usa_pc": "0x80043D24",
+              "japan_pc": "0x802071BC",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "usa": "0x800A2DBE",
       "uses": {
         "src/lambo_sky_widescreen.cpp": 1,
@@ -1171,7 +1205,8 @@
     {
       "usa": "0x800A6738",
       "uses": {
-        "src/lambo_sky_widescreen.cpp": 2
+        "src/lambo_sky_widescreen.cpp": 2,
+        "src/lambo_vfx_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1233,6 +1268,14 @@
           ]
         }
       ]
+    },
+    {
+      "usa": "0x800BF0E0",
+      "uses": {
+        "src/lambo_vfx_runtime.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
     },
     {
       "usa": "0x800BF1CC",
@@ -1379,7 +1422,8 @@
         "src/lambo_interpolation.cpp": 1,
         "src/lambo_player_name.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
-        "src/lambo_sky_widescreen.cpp": 1
+        "src/lambo_sky_widescreen.cpp": 1,
+        "src/lambo_vfx_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1794,7 +1838,8 @@
         "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
-        "src/lambo_slip_rumble_runtime.cpp": 1
+        "src/lambo_slip_rumble_runtime.cpp": 1,
+        "src/lambo_vfx_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -2447,6 +2492,7 @@
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 2,
         "src/lambo_track_patch.cpp": 1,
+        "src/lambo_vfx_runtime.cpp": 1,
         "src/lambo_vi.cpp": 1,
         "src/lambo_wdc_track.cpp": 1
       },
@@ -2466,6 +2512,46 @@
       "uses": {
         "src/lambo_guest_patches.cpp": 1,
         "src/lambo_race_field.h": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80900600",
+      "uses": {
+        "src/lambo_vfx_runtime.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80900700",
+      "uses": {
+        "src/lambo_vfx_runtime.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80900800",
+      "uses": {
+        "src/lambo_vfx_runtime.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80900C00",
+      "uses": {
+        "src/lambo_vfx_runtime.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80900D00",
+      "uses": {
+        "src/lambo_vfx_runtime.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
