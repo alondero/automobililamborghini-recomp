@@ -11,6 +11,7 @@
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
 #include "lambo_camera_control.h"
+#include "lambo_physics.h"
 #include "lambo_steering.h"
 #include "lambo_paths.h"
 #include "ui/lambo_ui.h"
@@ -48,6 +49,11 @@ void cancel_low_hardware_prompt() {
     low_hardware_cancel();
     low_hardware_prompts = 0;
 }
+}
+
+// No car drives in this test.
+namespace lambo::physics {
+std::optional<LamboVehicleTelemetry> latest_sample(int) { return std::nullopt; }
 }
 
 namespace lambo::ui {
@@ -588,6 +594,11 @@ int main(int argc, char** argv) {
         for (const char* key : {"hdr_highlights", "hdr_paper_white", "hdr_peak_brightness"})
             require(!graphics_hidden(key), "HDR tuning is hidden while HDR is on");
         require(!lambo::config::hdr(), "unapplied HDR switch escaped");
+        graphics.set_option_value("post_bloom", uint32_t(2));
+        graphics.set_option_value("post_tonemap", uint32_t(1));
+        graphics.set_option_value("post_motion_blur", 60.0);
+        graphics.set_option_value("post_vignette", true);
+        require(lambo::config::choice(lambo::config::Choice::Bloom) == 0, "unapplied glow escaped");
         graphics.set_option_value("hdr_highlights", 75.0);
         graphics.set_option_value("hdr_paper_white", 250.0);
         graphics.set_option_value("hdr_peak_brightness", uint32_t(1000));
@@ -596,6 +607,8 @@ int main(int argc, char** argv) {
         require(lambo::config::current_graphics().ds_option == 4, "apply failed");
         require(lambo::config::hdr() && lambo::config::hdr_highlights() == 0.75 &&
                 lambo::config::hdr_paper_white() == 250 && lambo::config::hdr_peak_brightness() == 1000, "HDR apply failed");
+        require(lambo::config::choice(lambo::config::Choice::Bloom) == 2 && lambo::config::choice(lambo::config::Choice::ToneMap) == 1 &&
+                lambo::config::post_motion_blur() == 0.6 && lambo::config::post_vignette(), "post-processing apply failed");
         // Picking a preset stages the choice and resolves it at Apply.
         graphics.set_option_value("window_size", window_size_choice(graphics, "2560x1440"));
         graphics.set_option_value("texture_dump", std::string("applied-dump"));
@@ -752,7 +765,7 @@ int main(int argc, char** argv) {
         general.set_option_value("slip_rumble", true);
         general.set_option_value("menu_stick_sensitivity", 180.0);
         require(general.save_config(), "controller options did not save");
-        for (const char* key : {"automatic_pit_stops", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov"})
+        for (const char* key : {"automatic_pit_stops", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "camera_dynamic_fov", "camera_chase_dynamics", "camera_shake_strength", "camera_extra_views"})
             require(enhancements.has_option(key), "missing enhancement");
         // One Track detail choice replaces the master switch and six circuit rows.
         // The fixture's circuit list matches no level, so it shows as Custom and
@@ -866,6 +879,16 @@ int main(int argc, char** argv) {
         require(lambo::config::physics_rate() == 60 && lambo::config::glancing_walls() &&
                 lambo::config::handling() == lambo::config::Handling::Grip, "physics live update");
         enhancements.set_option_value("camera_distance", 80.0);
+        require(lambo::config::camera_dynamic_fov() == 0 && !lambo::config::camera_chase_dynamics() &&
+                lambo::config::camera_shake_strength() == 0 && !lambo::config::camera_extra_views(),
+                "camera movement is off by default");
+        enhancements.set_option_value("camera_dynamic_fov", 12.0);
+        enhancements.set_option_value("camera_chase_dynamics", true);
+        enhancements.set_option_value("camera_shake_strength", 50.0);
+        enhancements.set_option_value("camera_extra_views", true);
+        require(lambo::config::camera_dynamic_fov() == 12 && lambo::config::camera_chase_dynamics() &&
+                lambo::config::camera_shake_strength() == .5 && lambo::config::camera_extra_views(),
+                "camera movement applies live");
         enhancements.set_option_value("track_detail", enum_value(enhancements, "track_detail", "Maximum"));
         require(lambo::config::camera_distance_scale() == .8, "camera update");
         require(lambo::config::no_lod_circuit(1), "track detail update");
@@ -877,6 +900,8 @@ int main(int argc, char** argv) {
         require(saved.at("automatic_pit_stops") == true, "pit assistance persistence");
         require(saved.at("physics_rate") == 60 && saved.at("handling") == "grip" &&
                 saved.at("glancing_walls") == true, "physics persistence");
+        require(saved.at("camera_dynamic_fov") == 12.0 && saved.at("camera_chase_dynamics") == true &&
+                saved.at("camera_shake_strength") == .5 && saved.at("camera_extra_views") == true, "camera movement persistence");
         require(saved.at("remove_blue_hud_bar") == true, "blue HUD bar removal persistence");
         require(saved.at("car_select_info") == true, "car select info persistence");
         require(saved.at("tire_display") == true, "tire display persistence");

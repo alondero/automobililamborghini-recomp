@@ -44,7 +44,7 @@ sample.
 
 ## Not connected yet
 
-Nothing in the port reads the telemetry. [Slip rumble](slip-rumble.md) and
+The [race camera](race-camera-source.md#movement-with-the-car) reads it. [Slip rumble](slip-rumble.md) and
 [engine audio](engine-audio.md) keep their own inputs. No wheel with force feedback
 was tested.
 

@@ -240,6 +240,44 @@ Scenario replay defaults to requiring EOF even when `exit_on_end` is false. Set
 `expect.replay_complete` to false explicitly for a deliberately partial run; the
 runner still requires that at least one trace frame reached a game update.
 
+## Changing settings during a run
+
+`settings_steps` changes player settings at fixed updates of the race, pause included.
+Settings that are left out keep their value. Nothing is saved.
+
+~~~json
+"settings_steps": [
+  {"frame": 460, "set": {"post_bloom": "Off"}},
+  {"frame": 510, "set": {"post_bloom": "High"}}
+],
+"compare_frames": [
+  {"steps": [1, 2], "box": [0.38, 0.62, 0.62, 0.72], "changed_at_least": 0.2}
+]
+~~~
+
+[show_feature.py](../tools/show_feature.py) captures one picture for each step.
+`compare_frames` measures two of them inside a box of left, top, right and bottom, as
+parts of the picture. The checks are `identical`, `changed_at_least` and
+`changed_at_most` (share of pixels), `detail_at_least` and `detail_at_most` (steepness of
+edges, as a ratio) and `brighter_at_least` (levels). A recording that pauses the race
+holds the scene still, so every difference comes from the settings. The headless runner
+applies the steps but captures no pictures for them.
+
+## Limits on logged numbers
+
+`expect.log_values` reads numbers from the log. Each entry has a `pattern`, a regular
+expression with one group around the number, and one or more limits:
+
+~~~json
+{"pattern": "fov_add=([-\\d.]+)", "max_at_least": 11.75, "min_at_least": 0}
+~~~
+
+The limits are `max_at_least`, `max_at_most`, `min_at_least`, `min_at_most`,
+`last_at_least` and `last_at_most`. No match, or a value that is not a number, fails.
+
+`graphics` can set the player settings listed in `GRAPHICS_VALUES` in
+[run_game_scenario.py](../tools/run_game_scenario.py).
+
 The windowed `scenarios/rt-sun-provenance.json` enables
 `diagnostics.rt_sun_probe: true` and requires `expect.sun_probe: true`. This is
 an explicit managed diagnostic: inherited LAMBO variables are still cleared.

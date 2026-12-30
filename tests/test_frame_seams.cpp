@@ -27,6 +27,7 @@ void lambo_car_trace_tick(uint8_t*, recomp_context*) { calls.push_back("car trac
 void lambo_camera_sequence_probe(uint8_t*) { calls.push_back("camera probe"); }
 void lambo_camera_control_tick(uint8_t*) { calls.push_back("camera control"); }
 void lambo_physics_frame(uint8_t*) { calls.push_back("physics"); }
+void lambo_settings_steps_tick(uint8_t*) { calls.push_back("settings steps"); }
 void lambo_mod_frame(uint8_t*, recomp_context*) { calls.push_back("mod frame"); }
 void lambo_car_card_draw(uint8_t*) { calls.push_back("car card"); }
 void lambo_main_loop_idle(uint8_t*) { calls.push_back("idle"); }
@@ -59,7 +60,7 @@ int main() {
     ctx.r4 = static_cast<gpr>(LAUNCH_LAPS);
     require(run(lambo_launch_option) == -LAUNCH_LAPS, "an option crosses in a0 and its value in v0");
     require(run(lambo_frame_run) == 55 &&
-            calls == Calls{"save state", "replay begin", "car trace", "camera probe", "camera control", "physics", "mod frame", "achievements"},
+            calls == Calls{"save state", "replay begin", "car trace", "camera probe", "camera control", "physics", "settings steps", "mod frame", "achievements"},
             "an update that runs calls every service in order");
 
     calls.clear();

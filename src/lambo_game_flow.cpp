@@ -7,7 +7,7 @@
 #include "../guest/flow_seam.h"
 
 extern "C" {
-unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_t* rdram);
+unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_t* rdram, int view);
 void lambo_field_restart(uint8_t* rdram);
 void lambo_rt_probe_task_begin(uint8_t* rdram);
 void lambo_sky_backdrop_begin(uint8_t* rdram);
@@ -37,9 +37,10 @@ extern "C" void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
     }
 }
 
-// Authored vertical field of view in degrees in f12, the value to use in f0.
-extern "C" void lambo_flow_fov(uint8_t* rdram, recomp_context* ctx) {
-    ctx->f0.u32l = lambo_camera_fov_bits(ctx->f12.u32l, rdram);
+// Authored vertical field of view in degrees in f12 and the view, 1 to 4 or 0 for
+// all of them, in a1; the value to use in f0.
+extern "C" void lambo_flow_view_fov(uint8_t* rdram, recomp_context* ctx) {
+    ctx->f0.u32l = lambo_camera_fov_bits(ctx->f12.u32l, rdram, static_cast<int32_t>(ctx->r5));
 }
 
 // Authored sky decision in a0, the decision to use in v0.

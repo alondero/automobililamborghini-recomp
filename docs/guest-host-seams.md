@@ -12,7 +12,8 @@ declares one.
 A call crosses with the console's calling convention. `guest/symbols.ld` gives it an
 address, and `src/lambo_guest_patches.cpp` binds that address to a host function. The
 addresses are call identities, not memory. They are never reused.
-`0x8F00002C` is retired: it was `lambo_scene_visibility_begin`.
+`0x8F00002C` is retired: it was `lambo_scene_visibility_begin`. So is `0x8F00005C`,
+`lambo_flow_fov`, which did not say which view asked.
 
 ## Add a call
 
@@ -47,7 +48,7 @@ guest memory.
 | `lambo_option_available` | `0x8F000068` | `0` |
 | `lambo_option_step` | `0x8F00006C` | nothing |
 | `lambo_race_grid_slot` | `0x8F00007C` | `authored` |
-| `lambo_flow_fov` | `0x8F00005C` | `authored` |
+| `lambo_flow_view_fov` | `0x8F000164` | `authored` |
 | `lambo_race_camera_distance` | `0x8F000074` | `authored` |
 | `lambo_race_camera_height` | `0x8F000078` | `authored` |
 | `lambo_race_camera_view` | `0x8F000154` | `authored` |

@@ -85,7 +85,7 @@ class ReplacementWiringTests(unittest.TestCase):
     def test_guest_build_and_manual_calls_are_registered(self):
         symbols, patches = text("guest/symbols.ld"), text("src/lambo_guest_patches.cpp")
         calls = text("src/lambo_guest_calls.h")
-        for name, address in (("lambo_flow_seam", 0x8F000058), ("lambo_flow_fov", 0x8F00005C),
+        for name, address in (("lambo_flow_seam", 0x8F000058), ("lambo_flow_view_fov", 0x8F000164),
                               ("lambo_flow_sky_visible", 0x8F000060)):
             self.assertIn(f"{name} = 0x{address:08X};", symbols)
             self.assertIn(f"{{0x{address:08x}, {name}}}", patches)
@@ -100,7 +100,7 @@ class ReplacementWiringTests(unittest.TestCase):
         declared = set(re.findall(r"^\w+ (func_[0-9A-F]{8})\(", header, re.M)) | set(service_names().values()) & called
         self.assertEqual(declared, set(CALL_EDGES))
         self.assertEqual(set(re.findall(r"\b(lambo_\w+)\(", source)),
-                         {"lambo_flow_seam", "lambo_flow_fov", "lambo_flow_sky_visible"})
+                         {"lambo_flow_seam", "lambo_flow_view_fov", "lambo_flow_sky_visible"})
 
     def test_seam_requests_agree_across_guest_host_and_oracle(self):
         enum = dict((name, int(value)) for name, value in re.findall(

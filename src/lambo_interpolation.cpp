@@ -17,6 +17,7 @@ void emit(uint8_t* rdram, const GfxCommand* commands, unsigned count) {
 }
 
 // Above the viewport and object numbers, so that RT shadows still read the car's number.
+// The renderer makes such a group glow; see kEmissiveGroup in lambo_scene_effects.h.
 constexpr uint32_t kLamp = 0x40000u;
 
 void begin_group(uint8_t* rdram, uint32_t object, uint32_t kind) {

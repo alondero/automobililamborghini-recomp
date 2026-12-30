@@ -126,6 +126,7 @@ significant single-space lines from `git diff --check`;
 | 0092 | RT64 | Lets the including project supply `file_to_c` and `nfd`. A cross-compile needs a host `file_to_c`, and PS5 has no file picker. Builds that supply neither are unchanged. Not applied on Android, where 0013 rewrites the same lines. |
 | 0093 | RecompFrontend | On PS5 the Mods buttons say that mods are unavailable, and `.prx` counts as native code. Pinned RecompFrontend stops the build there. Other platforms are unchanged. Not run on a console. |
 | 0094 | RecompFrontend | Adds `players::set_player_controller`, which gives one assigned player another controller or the keyboard. Pinned RecompFrontend can only replace every player at once. The port uses it when a controller connects or disconnects. Applied after 0093. |
+| 0095 | RT64 | Adds optional effects on the 3D scene: glow, tone curves, radial blur and a vignette. `ScenePostPass` works on the native color target between the last perspective draw and the first draw of the 2D layer, so the HUD never passes through it. Settings travel with the display list (`State::scenePost`). A host marks lights by matrix group ID. Nothing is created or recorded while the settings are off. Pinned RT64 has exposure and motion blur only in its unfinished ray tracing path (`PostProcessPS`) and no effects on raster frames. `tests.test_post_process_shaders` checks shaders and curves, `tools/run_scene_effects_probe.py` the pass. |
 
 ## Aligned TMEM loads
 

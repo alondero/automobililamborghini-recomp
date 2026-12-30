@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "0d266e24c3ac9d045c451e9a8cd307ba6ed6d2b539df5d4572768ad1ec8c5a93",
+  "input_sha256": "a1381580754a3d1f73bbcc6aaf6fa06a5a0a117e8126f17d43fc6de504226caf",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -1335,6 +1335,7 @@
         "src/lambo_race_field.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
+        "src/lambo_scene_effects.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 2,
         "src/lambo_vehicle.h": 1,
         "src/lambo_wdc_track.cpp": 1
@@ -1370,6 +1371,7 @@
     {
       "usa": "0x800CE6A6",
       "uses": {
+        "src/lambo_camera.cpp": 1,
         "src/lambo_car_card.cpp": 1,
         "src/lambo_interpolation.cpp": 1,
         "src/lambo_player_name.cpp": 1,
@@ -1451,6 +1453,8 @@
         "src/lambo_replay_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_savestate.c": 1,
+        "src/lambo_scene_effects.cpp": 1,
+        "src/lambo_settings_steps.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_vehicle.h": 1,
         "src/lambo_wdc_track.cpp": 1,

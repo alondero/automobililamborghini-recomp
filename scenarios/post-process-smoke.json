@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "name": "post-process-smoke",
+  "headless": true,
+  "warp": "1:1:0:1",
+  "warp_mode": 0,
+  "max_vis": 6000,
+  "input": {
+    "replay": "../recordings/circuit-1-brake-and-pause.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "settings_steps": [
+    {
+      "frame": 460,
+      "set": {
+        "post_bloom": "Off",
+        "post_tonemap": "Original",
+        "post_vignette": false,
+        "post_motion_blur": 0
+      }
+    },
+    {
+      "frame": 510,
+      "set": {
+        "post_bloom": "High",
+        "post_tonemap": "Original",
+        "post_vignette": false,
+        "post_motion_blur": 0
+      }
+    },
+    {
+      "frame": 560,
+      "set": {
+        "post_bloom": "Off",
+        "post_tonemap": "Filmic",
+        "post_vignette": false,
+        "post_motion_blur": 0
+      }
+    },
+    {
+      "frame": 610,
+      "set": {
+        "post_bloom": "Off",
+        "post_tonemap": "Vibrant",
+        "post_vignette": false,
+        "post_motion_blur": 0
+      }
+    },
+    {
+      "frame": 660,
+      "set": {
+        "post_bloom": "Off",
+        "post_tonemap": "Original",
+        "post_vignette": true,
+        "post_motion_blur": 0
+      }
+    },
+    {
+      "frame": 710,
+      "set": {
+        "post_bloom": "Medium",
+        "post_tonemap": "Filmic",
+        "post_vignette": true,
+        "post_motion_blur": 0
+      }
+    },
+    {
+      "frame": 760,
+      "set": {
+        "post_bloom": "Off",
+        "post_tonemap": "Original",
+        "post_vignette": false,
+        "post_motion_blur": 0
+      }
+    }
+  ],
+  "compare_frames": [
+    {
+      "steps": [
+        1,
+        7
+      ],
+      "box": [
+        0,
+        0,
+        1,
+        0.8
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        1,
+        2
+      ],
+      "box": [
+        0.38,
+        0.62,
+        0.62,
+        0.72
+      ],
+      "changed_at_least": 0.2,
+      "brighter_at_least": 2
+    },
+    {
+      "steps": [
+        1,
+        2
+      ],
+      "box": [
+        0.78,
+        0.66,
+        0.95,
+        0.93
+      ],
+      "changed_at_most": 0.001
+    },
+    {
+      "steps": [
+        1,
+        3
+      ],
+      "box": [
+        0,
+        0.35,
+        0.2,
+        0.6
+      ],
+      "changed_at_least": 0.7
+    },
+    {
+      "steps": [
+        1,
+        4
+      ],
+      "box": [
+        0,
+        0.35,
+        0.2,
+        0.6
+      ],
+      "changed_at_least": 0.5
+    },
+    {
+      "steps": [
+        1,
+        5
+      ],
+      "box": [
+        0,
+        0.9,
+        0.05,
+        1
+      ],
+      "changed_at_least": 0.5
+    },
+    {
+      "steps": [
+        1,
+        5
+      ],
+      "box": [
+        0.4,
+        0.7,
+        0.6,
+        0.8
+      ],
+      "changed_at_most": 0.05
+    }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "min_swaps": 60
+  }
+}

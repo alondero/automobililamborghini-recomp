@@ -1,0 +1,1137 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -44,6 +44,8 @@ function(native_material_dependencies INFILE OUTVAR)
+             "${PROJECT_SOURCE_DIR}/src/shaders/Depth.hlsli"
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_sun_shadow.h"
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_sun_shadow_receiver.h" PARENT_SCOPE)
++    elseif(shader_filename MATCHES "^ScenePost.*\\.hlsl$")
++        set(${OUTVAR} "${PROJECT_SOURCE_DIR}/src/shared/rt64_scene_post.h" PARENT_SCOPE)
+     else()
+         set(${OUTVAR} ${common_material_dependencies} PARENT_SCOPE)
+     endif()
+@@ -426,6 +428,7 @@ set (SOURCES
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_render_worker.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_sun_shadow_cache.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_sun_shadow_scene.cpp"
++    "${PROJECT_SOURCE_DIR}/src/render/rt64_scene_post_pass.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_sun_shadow_pass.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_native_alpha_evidence.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_rsp_processor.cpp"
+@@ -609,6 +612,12 @@ build_compute_shader(rt64 "src/shaders/RSPSmoothNormalCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/RSPVertexTestZCS.hlsl")
+ build_compute_shader(rt64 "src/shaders/RSPVertexTestZCS.hlsl" "src/shaders/RSPVertexTestZCSMS.hlsl" "-D MULTISAMPLING")
+ build_pixel_shader(  rt64 "src/shaders/HdrOutputPS.hlsl")
++build_pixel_shader(  rt64 "src/shaders/ScenePostCapturePS.hlsl")
++build_pixel_shader(  rt64 "src/shaders/ScenePostCapturePS.hlsl" "src/shaders/ScenePostCapturePSMS.hlsl" "-D MULTISAMPLING")
++build_pixel_shader(  rt64 "src/shaders/ScenePostBloomPS.hlsl" "src/shaders/ScenePostBloomPrefilterPS.hlsl" "-D PREFILTER")
++build_pixel_shader(  rt64 "src/shaders/ScenePostBloomPS.hlsl" "src/shaders/ScenePostBloomDownPS.hlsl" "-D DOWNSAMPLE")
++build_pixel_shader(  rt64 "src/shaders/ScenePostBloomPS.hlsl" "src/shaders/ScenePostBloomUpPS.hlsl" "-D UPSAMPLE")
++build_pixel_shader(  rt64 "src/shaders/ScenePostPS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth2XPS.hlsl" "-D SAMPLES_2X")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth4XPS.hlsl" "-D SAMPLES_4X")
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -2694,6 +2694,7 @@ namespace RT64 {
+ 
+     void State::advanceWorkload(Workload &workload, bool paused) {
+         workload.sceneLights = sceneLights;
++        workload.scenePost = scenePost;
+         workload.workloadId = ++workloadId;
+         // A paused re-submission repeats an old Workload; no new task owns it.
+         SunShadowProvider *shadowProvider = paused ? nullptr : GetSunShadowProvider();
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -117,6 +117,7 @@ namespace RT64 {
+         std::filesystem::path dumpingTexturesDirectory;
+         bool configurationSaveQueued = false;
+         interop::SceneSpotLights sceneLights{};
++        ScenePostSettings scenePost;
+         uint64_t workloadId = 0;
+         uint64_t presentId = 0;
+         uint32_t ditherRandomSeed = 0;
+diff --git a/src/hle/rt64_workload.h b/src/hle/rt64_workload.h
+--- a/src/hle/rt64_workload.h
++++ b/src/hle/rt64_workload.h
+@@ -5,6 +5,7 @@
+ #pragma once
+ 
+ #include "render/rt64_buffer_uploader.h"
++#include "render/rt64_scene_post_pass.h"
+ #include "shared/rt64_extra_params.h"
+ #include "shared/rt64_framebuffer_params.h"
+ #include "shared/rt64_gpu_tile.h"
+@@ -225,6 +226,7 @@ namespace RT64 {
+         std::vector<SpriteCommand> spriteCommands;
+         std::vector<interop::PointLight> pointLights;
+         interop::SceneSpotLights sceneLights{};
++        ScenePostSettings scenePost;
+         std::shared_ptr<const SunShadowWorkload> sunShadow;
+         uint32_t fbPairCount;
+         uint32_t fbPairSubmitted;
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -926,6 +926,7 @@ namespace RT64 {
+             const double gpuMs = double(frameTimestamps[1] - frameTimestamps[0]) / 1000000.0;
+             rendererGPUProfiler.log(gpuMs);
+             renderCost.gpuMs += gpuMs;
++            renderCost.postMs += framebufferRenderer->finishScenePost() / 1000.0;
+             renderCost.gpuMaxMs = std::max(renderCost.gpuMaxMs, gpuMs);
+             renderCost.gpuSamples++;
+ 
+@@ -970,11 +971,11 @@ namespace RT64 {
+             const double frames = std::max(renderCost.renderedFrames, 1U);
+             const double gpuSamples = std::max(renderCost.gpuSamples, 1U);
+             fprintf(stdout, "[render-cost] window_s=%.1f surface=%ux%u@%uHz vi=%ux%u@%uHz target_hz=%u internal=%.0fx%.0f scale=%.2fx%.2f msaa=%u "
+-                "game_fps=%.1f present_fps=%.1f frames=%u/%u frame_ms=%.1f/%.1f gpu_ms=%.1f/%.1f workload_ms=%.1f/%.1f setup_ms=%.1f match_ms=%.1f\n",
++                "game_fps=%.1f present_fps=%.1f frames=%u/%u frame_ms=%.1f/%.1f gpu_ms=%.1f/%.1f post_ms=%.2f workload_ms=%.1f/%.1f setup_ms=%.1f match_ms=%.1f\n",
+                 seconds, swapChainWidth, swapChainHeight, swapChainRate, viWidth, viHeight, viOriginalRate, workloadConfig.targetRate,
+                 viWidth * scaleX, viHeight * scaleY, scaleX, scaleY, samples,
+                 renderCost.workloads / seconds, (presented - renderCost.presentedAtStart) / seconds, renderCost.renderedFrames, renderCost.displayFrames,
+-                renderCost.frameMs / frames, renderCost.frameMaxMs, renderCost.gpuMs / gpuSamples, renderCost.gpuMaxMs,
++                renderCost.frameMs / frames, renderCost.frameMaxMs, renderCost.gpuMs / gpuSamples, renderCost.gpuMaxMs, renderCost.postMs / gpuSamples,
+                 renderCost.workloadMs / renderCost.workloads, renderCost.workloadMaxMs,
+                 renderCost.setupMs / renderCost.workloads, renderCost.matchMs / renderCost.workloads);
+             fflush(stdout);
+diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
+--- a/src/hle/rt64_workload_queue.h
++++ b/src/hle/rt64_workload_queue.h
+@@ -71,6 +71,7 @@ namespace RT64 {
+             double frameMaxMs = 0.0;
+             double gpuMs = 0.0;
+             double gpuMaxMs = 0.0;
++            double postMs = 0.0;
+             uint32_t gpuSamples = 0;
+             double workloadMs = 0.0;
+             double workloadMaxMs = 0.0;
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -177,6 +177,9 @@ namespace RT64 {
+         frameParams.viewUbershaders = ubershadersVisible;
+         frameParams.ditherNoiseStrength = ditherNoiseStrength;
+         framebufferCount = 0;
++        if (scenePostPass != nullptr) {
++            scenePostPass->beginFrame();
++        }
+ 
+         // Create dummy color target if it hasn't been created yet.
+         if (dummyColorTarget == nullptr) {
+@@ -569,11 +572,25 @@ namespace RT64 {
+             worker->commandList->setFramebuffer(depthState ? fbStorage->colorWriteDepthRead.get() : fbStorage->colorDepthWrite.get());
+         };
+ 
++        // The scene effects belong between the last 3D draw and the first draw of the 2D layer.
++        const bool scenePostActive = (framebuffer.scenePostPosition != SIZE_MAX) && (framebuffer.renderTargetDrawCall.fbStorage == fbStorage);
++        auto recordScenePostPass = [&]() {
++            switchToDepthRead();
++            if (recordScenePost(worker, framebuffer, fbStorage)) {
++                switchToGraphicsPipeline();
++                worker->commandList->setFramebuffer(fbStorage->colorWriteDepthRead.get());
++            }
++        };
++
+         for (size_t position = 0; position < rasterScene.instanceIndices.size(); position++) {
+             if (sunShadowActive && sunShadowPass->compositeBefore(position)) {
+                 recordSunShadow();
+             }
+ 
++            if (scenePostActive && (position == framebuffer.scenePostPosition)) {
++                recordScenePostPass();
++            }
++
+             const uint32_t i = rasterScene.instanceIndices[position];
+             const InstanceDrawCall &drawCall = instanceDrawCallVector[i];
+             switch (drawCall.type) {
+@@ -743,6 +760,10 @@ namespace RT64 {
+             recordSunShadow();
+         }
+ 
++        if (scenePostActive && (framebuffer.scenePostPosition == rasterScene.instanceIndices.size())) {
++            recordScenePostPass();
++        }
++
+         // Mark targets for resolve.
+         if (fbStorage->colorTarget != nullptr) {
+             fbStorage->colorTarget->markForResolve();
+@@ -1484,6 +1505,92 @@ namespace RT64 {
+         return (sunShadowPass != nullptr) ? sunShadowPass->finish() : SunShadowFrameResult();
+     }
+ 
++    void FramebufferRenderer::noteScenePost(const Workload &workload, const GameCall &call, Framebuffer &framebuffer, uint32_t instanceIndex, size_t position) {
++        const InstanceDrawCall &drawCall = instanceDrawCallVector[instanceIndex];
++        const RenderRect &scissor = drawCall.triangles.scissor;
++        if ((drawCall.type != InstanceDrawCall::Type::IndexedTriangles) || scissor.isEmpty()) {
++            return;
++        }
++
++        framebuffer.scenePostPosition = position;
++
++        // The views of a split screen do not overlap. Draws of one view can have smaller scissors than others.
++        bool found = false;
++        for (RenderRect &view : framebuffer.scenePostViews) {
++            const bool overlaps = (scissor.left < view.right) && (scissor.right > view.left) && (scissor.top < view.bottom) && (scissor.bottom > view.top);
++            if (overlaps) {
++                view.left = std::min(view.left, scissor.left);
++                view.top = std::min(view.top, scissor.top);
++                view.right = std::max(view.right, scissor.right);
++                view.bottom = std::max(view.bottom, scissor.bottom);
++                found = true;
++                break;
++            }
++        }
++
++        if (!found) {
++            framebuffer.scenePostViews.push_back(scissor);
++        }
++
++        const DrawData &drawData = workload.drawData;
++        const uint32_t worldIndex = call.callDesc.minWorldMatrix;
++        if ((workload.scenePost.emissiveMask != 0) && !drawCall.triangles.vertexTestZ && (worldIndex < drawData.worldTransformGroups.size())) {
++            const uint32_t matrixId = drawData.transformGroups[drawData.worldTransformGroups[worldIndex]].matrixId;
++            if ((matrixId & workload.scenePost.emissiveMask) == workload.scenePost.emissiveValue) {
++                framebuffer.scenePostEmissive.push_back(instanceIndex);
++            }
++        }
++    }
++
++    bool FramebufferRenderer::recordScenePost(RenderWorker *worker, Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage) {
++        const RenderTarget *colorTarget = fbStorage->colorTarget;
++        const RenderTarget *depthTarget = fbStorage->depthTarget;
++        if (scenePostPass == nullptr) {
++            scenePostPass = std::make_unique<ScenePostPass>();
++        }
++
++        ScenePostPass::Target target;
++        target.color = colorTarget->texture.get();
++        target.depth = depthTarget->texture.get();
++        target.framebuffer = fbStorage->colorWriteDepthRead.get();
++        target.colorFormat = colorTarget->format;
++        target.depthFormat = RenderTarget::depthBufferFormat();
++        target.multisampling = colorTarget->multisampling;
++        target.width = colorTarget->width;
++        target.height = colorTarget->height;
++
++        auto drawEmissive = [&]() {
++            worker->commandList->setGraphicsPipelineLayout(rendererPipelineLayout);
++            worker->commandList->setGraphicsDescriptorSet(descCommonSet->get(), 0);
++            worker->commandList->setGraphicsDescriptorSet(descTextureSet->get(), 1);
++            worker->commandList->setGraphicsDescriptorSet(descTextureSet->get(), 2);
++            worker->commandList->setGraphicsDescriptorSet(framebuffer.descRealFbSet->get(), 3);
++            worker->commandList->setViewports(framebuffer.viewport);
++            worker->commandList->setVertexBuffers(0, indexedVertexViews.data(), uint32_t(indexedVertexViews.size()), vertexInputSlots.data());
++            worker->commandList->setIndexBuffer(&indexBufferView);
++            for (uint32_t i : framebuffer.scenePostEmissive) {
++                const auto &triangles = instanceDrawCallVector[i].triangles;
++                const interop::OtherMode otherMode = triangles.shaderDesc.otherMode;
++                interop::RasterParams rasterParams{};
++                rasterParams.renderIndex = i;
++                rasterParams.screenScale = triangles.screenScale;
++                rasterParams.screenOffset = triangles.screenOffset;
++                worker->commandList->setScissors(triangles.scissor);
++                // The depth is read only here, so a specialized pipeline that writes it cannot be used.
++                worker->commandList->setPipeline(scenePostUber->getPipeline(otherMode.zCmp() && (otherMode.zMode() != ZMODE_DEC), false, false));
++                worker->commandList->setGraphicsPushConstants(0, &rasterParams);
++                worker->commandList->drawIndexedInstanced(triangles.faceCount * 3, 1, triangles.indexStart, 0, 0);
++            }
++        };
++
++        return scenePostPass->record(worker->device, worker->commandList.get(), shaderLibrary->interfaceShaderFormat, target, scenePostSettings,
++            framebuffer.scenePostViews, drawEmissive);
++    }
++
++    double FramebufferRenderer::finishScenePost() {
++        return (scenePostPass != nullptr) ? scenePostPass->queryMicroseconds() : 0.0;
++    }
++
+     void FramebufferRenderer::waitForUploaders() {
+         shaderUploader->wait();
+ 
+@@ -1601,6 +1708,13 @@ namespace RT64 {
+         postBlendDitherNoiseSubPipeline = rasterShaderUber->postBlendDitherNoiseSubPipeline.get();
+         postBlendDitherNoiseSubNegativePipeline = rasterShaderUber->postBlendDitherNoiseSubNegativePipeline.get();
+ 
++        scenePostUber = rasterShaderUber;
++        scenePostSettings = p.curWorkload->scenePost;
++        framebuffer.scenePostPosition = SIZE_MAX;
++        framebuffer.scenePostViews.clear();
++        framebuffer.scenePostEmissive.clear();
++        const bool scenePostEnabled = scenePostSettings.enabled() && (p.fbStorage->colorTarget != nullptr);
++
+         // Make a new render target draw call.
+         RenderTargetDrawCall &targetDrawCall = framebuffer.renderTargetDrawCall;
+         const DrawData &drawData = p.curWorkload->drawData;
+@@ -2063,6 +2177,10 @@ namespace RT64 {
+                 }
+ 
+                 instanceDrawCallVector.push_back(instanceDrawCall);
++                if (scenePostEnabled && (proj.type == Projection::Type::Perspective)) {
++                    noteScenePost(*p.curWorkload, call, framebuffer, instanceIndex, rasterScene.instanceIndices.size());
++                }
++
+                 globalCallIndex++;
+             }
+         }
+diff --git a/src/render/rt64_framebuffer_renderer.h b/src/render/rt64_framebuffer_renderer.h
+--- a/src/render/rt64_framebuffer_renderer.h
++++ b/src/render/rt64_framebuffer_renderer.h
+@@ -23,6 +23,7 @@
+ #include "rt64_raster_shader_cache.h"
+ #include "rt64_render_target.h"
+ #include "rt64_rsp_processor.h"
++#include "rt64_scene_post_pass.h"
+ #include "rt64_sun_shadow_pass.h"
+ #include "rt64_vertex_processor.h"
+ 
+@@ -142,6 +143,10 @@ namespace RT64 {
+             std::set<RenderTarget *> transitionRenderTargetSet;
+             RenderTargetDrawCall renderTargetDrawCall;
+             RenderViewport viewport;
++            // Where the 3D scene ends, for ScenePostPass. No position means that there is nothing to do.
++            size_t scenePostPosition = SIZE_MAX;
++            std::vector<RenderRect> scenePostViews;
++            std::vector<uint32_t> scenePostEmissive;
+         };
+ 
+         std::vector<Framebuffer> framebufferVector;
+@@ -200,6 +205,13 @@ namespace RT64 {
+         void recordSunShadowBuild(RenderWorker *worker);
+         SunShadowFrameResult finishSunShadow();
+         std::unique_ptr<SunShadowPass> sunShadowPass;
++        // Optional effects on the 3D scene; see rt64_scene_post_pass.h.
++        void noteScenePost(const Workload &workload, const GameCall &call, Framebuffer &framebuffer, uint32_t instanceIndex, size_t position);
++        bool recordScenePost(RenderWorker *worker, Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage);
++        double finishScenePost();
++        const RasterShaderUber *scenePostUber = nullptr;
++        ScenePostSettings scenePostSettings;
++        std::unique_ptr<ScenePostPass> scenePostPass;
+ 
+ #   if RT_ENABLED
+         void resetRaytracing(RaytracingShaderCache *rtShaderCache, const RenderTexture *blueNoiseTexture);
+diff --git a/src/render/rt64_scene_post_pass.cpp b/src/render/rt64_scene_post_pass.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/render/rt64_scene_post_pass.cpp
+@@ -0,0 +1,371 @@
++//
++// RT64
++//
++
++#include "rt64_scene_post_pass.h"
++
++#include "shaders/FullScreenVS.hlsl.spirv.h"
++#include "shaders/ScenePostBloomDownPS.hlsl.spirv.h"
++#include "shaders/ScenePostBloomPrefilterPS.hlsl.spirv.h"
++#include "shaders/ScenePostBloomUpPS.hlsl.spirv.h"
++#include "shaders/ScenePostCapturePS.hlsl.spirv.h"
++#include "shaders/ScenePostCapturePSMS.hlsl.spirv.h"
++#include "shaders/ScenePostPS.hlsl.spirv.h"
++#if defined(_WIN32)
++#   include "shaders/FullScreenVS.hlsl.dxil.h"
++#   include "shaders/ScenePostBloomDownPS.hlsl.dxil.h"
++#   include "shaders/ScenePostBloomPrefilterPS.hlsl.dxil.h"
++#   include "shaders/ScenePostBloomUpPS.hlsl.dxil.h"
++#   include "shaders/ScenePostCapturePS.hlsl.dxil.h"
++#   include "shaders/ScenePostCapturePSMS.hlsl.dxil.h"
++#   include "shaders/ScenePostPS.hlsl.dxil.h"
++#elif defined(__APPLE__)
++#   include "shaders/FullScreenVS.hlsl.metal.h"
++#   include "shaders/ScenePostBloomDownPS.hlsl.metal.h"
++#   include "shaders/ScenePostBloomPrefilterPS.hlsl.metal.h"
++#   include "shaders/ScenePostBloomUpPS.hlsl.metal.h"
++#   include "shaders/ScenePostCapturePS.hlsl.metal.h"
++#   include "shaders/ScenePostCapturePSMS.hlsl.metal.h"
++#   include "shaders/ScenePostPS.hlsl.metal.h"
++#endif
++
++#if defined(_WIN32)
++#   define SCENE_POST_SHADER(NAME) ((shaderFormat == RenderShaderFormat::DXIL) ? \
++        device->createShader(NAME##BlobDXIL, sizeof(NAME##BlobDXIL), entry, shaderFormat) : \
++        device->createShader(NAME##BlobSPIRV, sizeof(NAME##BlobSPIRV), entry, shaderFormat))
++#elif defined(__APPLE__)
++#   define SCENE_POST_SHADER(NAME) ((shaderFormat == RenderShaderFormat::METAL) ? \
++        device->createShader(NAME##BlobMSL, sizeof(NAME##BlobMSL), entry, shaderFormat) : \
++        device->createShader(NAME##BlobSPIRV, sizeof(NAME##BlobSPIRV), entry, shaderFormat))
++#else
++#   define SCENE_POST_SHADER(NAME) device->createShader(NAME##BlobSPIRV, sizeof(NAME##BlobSPIRV), entry, shaderFormat)
++#endif
++
++namespace RT64 {
++    // ScenePostSettings
++
++    bool ScenePostSettings::enabled() const {
++        bool blurred = false;
++        for (float amount : motionBlur) {
++            blurred = blurred || (amount > 0.0f);
++        }
++
++        return active && (blurred || (bloom > 0.0f) || (vignette > 0.0f) || (toneMap != SCENE_POST_TONE_ORIGINAL));
++    }
++
++    // ScenePostPass
++
++    struct ScenePostPass::DescriptorSet : RenderDescriptorSetBase {
++        uint32_t gInput;
++        uint32_t gSecond;
++
++        DescriptorSet(const RenderSampler *sampler, RenderDevice *device = nullptr) {
++            builder.begin();
++            gInput = builder.addTexture(1);
++            gSecond = builder.addTexture(2);
++            builder.addImmutableSampler(3, sampler);
++            builder.end();
++
++            if (device != nullptr) {
++                create(device);
++            }
++        }
++    };
++
++    bool ScenePostPass::PipelineKey::operator==(const PipelineKey &other) const {
++        return (colorFormat == other.colorFormat) && (depthFormat == other.depthFormat) && (sampleCount == other.sampleCount);
++    }
++
++    ScenePostPass::ScenePostPass() { }
++
++    ScenePostPass::~ScenePostPass() { }
++
++    std::unique_ptr<RenderPipeline> ScenePostPass::makePipeline(RenderDevice *device, const RenderShader *pixelShader, bool additive) {
++        RenderGraphicsPipelineDesc desc;
++        desc.pipelineLayout = layout.get();
++        desc.vertexShader = vertexShader.get();
++        desc.pixelShader = pixelShader;
++        desc.renderTargetFormat[0] = WorkFormat;
++        desc.renderTargetBlend[0] = RenderBlendDesc::Copy();
++        if (additive) {
++            desc.renderTargetBlend[0].blendEnabled = true;
++            desc.renderTargetBlend[0].srcBlend = RenderBlend::ONE;
++            desc.renderTargetBlend[0].dstBlend = RenderBlend::ONE;
++            desc.renderTargetBlend[0].blendOp = RenderBlendOperation::ADD;
++        }
++
++        desc.renderTargetCount = 1;
++        return device->createGraphicsPipeline(desc);
++    }
++
++    bool ScenePostPass::ensureDevice(RenderDevice *device, RenderShaderFormat shaderFormat) {
++        if (deviceReady || deviceFailed) {
++            return deviceReady;
++        }
++
++        deviceFailed = true;
++
++        RenderSamplerDesc samplerDesc;
++        samplerDesc.addressU = RenderTextureAddressMode::CLAMP;
++        samplerDesc.addressV = RenderTextureAddressMode::CLAMP;
++        samplerDesc.addressW = RenderTextureAddressMode::CLAMP;
++        sampler = device->createSampler(samplerDesc);
++
++        DescriptorSet descriptorSet(sampler.get());
++        RenderPipelineLayoutBuilder layoutBuilder;
++        layoutBuilder.begin();
++        layoutBuilder.addPushConstant(0, 0, sizeof(interop::ScenePostCB), RenderShaderStageFlag::PIXEL);
++        layoutBuilder.addDescriptorSet(descriptorSet);
++        layoutBuilder.end();
++        layout = layoutBuilder.create(device);
++
++        const char *entry = "VSMain";
++        vertexShader = SCENE_POST_SHADER(FullScreenVS);
++        entry = "PSMain";
++        compositeShader = SCENE_POST_SHADER(ScenePostPS);
++        const std::unique_ptr<RenderShader> captureShader = SCENE_POST_SHADER(ScenePostCapturePS);
++        const std::unique_ptr<RenderShader> captureShaderMS = SCENE_POST_SHADER(ScenePostCapturePSMS);
++        const std::unique_ptr<RenderShader> prefilterShader = SCENE_POST_SHADER(ScenePostBloomPrefilterPS);
++        const std::unique_ptr<RenderShader> downShader = SCENE_POST_SHADER(ScenePostBloomDownPS);
++        const std::unique_ptr<RenderShader> upShader = SCENE_POST_SHADER(ScenePostBloomUpPS);
++        if (!sampler || !layout || !vertexShader || !compositeShader || !captureShader || !captureShaderMS || !prefilterShader ||
++            !downShader || !upShader) {
++            return false;
++        }
++
++        capture = makePipeline(device, captureShader.get(), false);
++        captureMS = makePipeline(device, captureShaderMS.get(), false);
++        prefilter = makePipeline(device, prefilterShader.get(), false);
++        downsample = makePipeline(device, downShader.get(), false);
++        upsample = makePipeline(device, upShader.get(), true);
++        if (!capture || !captureMS || !prefilter || !downsample || !upsample) {
++            return false;
++        }
++
++        timestamps = device->createQueryPool(2);
++        deviceReady = true;
++        deviceFailed = false;
++        return true;
++    }
++
++    const RenderPipeline *ScenePostPass::compositePipeline(RenderDevice *device, const Target &target) {
++        const PipelineKey key = { target.colorFormat, target.depthFormat, uint32_t(target.multisampling.sampleCount) };
++        for (const auto &entry : compositePipelines) {
++            if (entry.first == key) {
++                return entry.second.get();
++            }
++        }
++
++        RenderGraphicsPipelineDesc desc;
++        desc.pipelineLayout = layout.get();
++        desc.vertexShader = vertexShader.get();
++        desc.pixelShader = compositeShader.get();
++        desc.renderTargetFormat[0] = target.colorFormat;
++        // The alpha channel holds the game's coverage values, which the video filter reads.
++        desc.renderTargetBlend[0] = RenderBlendDesc::Copy();
++        desc.renderTargetBlend[0].renderTargetWriteMask = uint8_t(RenderColorWriteEnable::RED) | uint8_t(RenderColorWriteEnable::GREEN) |
++            uint8_t(RenderColorWriteEnable::BLUE);
++        desc.renderTargetCount = 1;
++        desc.depthTargetFormat = target.depthFormat;
++        desc.multisampling = target.multisampling;
++        // A rejected pipeline is kept too, so that it is asked for only once.
++        compositePipelines.emplace_back(key, device->createGraphicsPipeline(desc));
++        return compositePipelines.back().second.get();
++    }
++
++    bool ScenePostPass::makeLayer(RenderDevice *device, uint32_t width, uint32_t height, Layer &layer) {
++        layer.framebuffer.reset();
++        layer.texture = device->createTexture(RenderTextureDesc::ColorTarget(width, height, WorkFormat));
++        if (layer.texture == nullptr) {
++            return false;
++        }
++
++        const RenderTexture *attachment = layer.texture.get();
++        layer.framebuffer = device->createFramebuffer(RenderFramebufferDesc(&attachment, 1));
++        layer.width = width;
++        layer.height = height;
++        return layer.framebuffer != nullptr;
++    }
++
++    bool ScenePostPass::ensureLayers(RenderDevice *device, const Target &target, bool bloom) {
++        const bool sceneChanged = (scene.framebuffer == nullptr) || (scene.width != target.width) || (scene.height != target.height);
++        if (sceneChanged) {
++            glow = Layer();
++            emissive.reset();
++            if (!makeLayer(device, target.width, target.height, scene)) {
++                scene = Layer();
++                return false;
++            }
++        }
++
++        if (!bloom) {
++            // Give the memory back when the player turns the glow off.
++            glow = Layer();
++            emissive.reset();
++            mips = {};
++            return true;
++        }
++
++        if ((emissive == nullptr) || (emissiveFormat != target.colorFormat) || (emissiveSamples != target.multisampling.sampleCount)) {
++            RenderClearValue clearValue = RenderClearValue::Color(RenderColor(0.0f, 0.0f, 0.0f, 0.0f), target.colorFormat);
++            emissive = device->createTexture(RenderTextureDesc::ColorTarget(target.width, target.height, target.colorFormat, target.multisampling, &clearValue));
++            emissiveFormat = target.colorFormat;
++            emissiveSamples = target.multisampling.sampleCount;
++        }
++
++        bool complete = emissive != nullptr;
++        if (glow.framebuffer == nullptr) {
++            complete = complete && makeLayer(device, target.width, target.height, glow);
++            uint32_t width = target.width;
++            uint32_t height = target.height;
++            for (Layer &mip : mips) {
++                width = (width + 1) / 2;
++                height = (height + 1) / 2;
++                complete = complete && makeLayer(device, width, height, mip);
++            }
++        }
++
++        if (!complete) {
++            glow = Layer();
++            emissive.reset();
++        }
++
++        return complete;
++    }
++
++    const RenderDescriptorSet *ScenePostPass::bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second) {
++        if (descriptorSetsUsed == descriptorSets.size()) {
++            descriptorSets.emplace_back(std::make_unique<DescriptorSet>(sampler.get(), device));
++        }
++
++        DescriptorSet *descriptorSet = descriptorSets[descriptorSetsUsed++].get();
++        descriptorSet->setTexture(descriptorSet->gInput, input, RenderTextureLayout::SHADER_READ);
++        descriptorSet->setTexture(descriptorSet->gSecond, second, RenderTextureLayout::SHADER_READ);
++        return descriptorSet->get();
++    }
++
++    void ScenePostPass::drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, const RenderPipeline *pipeline,
++        const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants)
++    {
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(destination.texture.get(), RenderTextureLayout::COLOR_WRITE));
++        commandList->setFramebuffer(destination.framebuffer.get());
++        commandList->setViewports(RenderViewport(0.0f, 0.0f, float(destination.width), float(destination.height)));
++        commandList->setScissors(RenderRect(0, 0, int32_t(destination.width), int32_t(destination.height)));
++        commandList->setPipeline(pipeline);
++        commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(bind(device, input, second)), 0);
++        commandList->setGraphicsPushConstants(0, &constants);
++        commandList->drawInstanced(3, 1, 0, 0);
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(destination.texture.get(), RenderTextureLayout::SHADER_READ));
++    }
++
++    void ScenePostPass::beginFrame() {
++        descriptorSetsUsed = 0;
++        frameFramebuffers.clear();
++        timestampsWritten = false;
++    }
++
++    double ScenePostPass::queryMicroseconds() {
++        if (!timestampsWritten) {
++            return 0.0;
++        }
++
++        timestamps->queryResults();
++        const uint64_t *ticks = timestamps->getResults();
++        return double(ticks[1] - ticks[0]) / 1000.0;
++    }
++
++    bool ScenePostPass::record(RenderDevice *device, RenderCommandList *commandList, RenderShaderFormat shaderFormat, const Target &target,
++        const ScenePostSettings &settings, const std::vector<RenderRect> &views, const std::function<void()> &drawEmissive)
++    {
++        const bool bloom = settings.bloom > 0.0f;
++        if (!settings.enabled() || views.empty() || !ensureDevice(device, shaderFormat) || !ensureLayers(device, target, bloom)) {
++            return false;
++        }
++
++        const RenderPipeline *composite = compositePipeline(device, target);
++        if (composite == nullptr) {
++            return false;
++        }
++
++        const bool timed = (timestamps != nullptr) && !timestampsWritten;
++        if (timed) {
++            commandList->resetQueryPool(timestamps.get(), 0, 2);
++            commandList->writeTimestamp(timestamps.get(), 0);
++        }
++
++        if (bloom) {
++            // The native draws again, against the finished depth. A lamp behind another car adds no light.
++            const RenderTexture *attachment = emissive.get();
++            RenderFramebufferDesc framebufferDesc(&attachment, 1, target.depth);
++            framebufferDesc.depthAttachmentReadOnly = true;
++            frameFramebuffers.emplace_back(device->createFramebuffer(framebufferDesc));
++            commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(emissive.get(), RenderTextureLayout::COLOR_WRITE));
++            commandList->setFramebuffer(frameFramebuffers.back().get());
++            commandList->clearColor(0, RenderColor(0.0f, 0.0f, 0.0f, 0.0f));
++            if (drawEmissive) {
++                drawEmissive();
++            }
++
++            commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(emissive.get(), RenderTextureLayout::SHADER_READ));
++        }
++
++        commandList->setGraphicsPipelineLayout(layout.get());
++        commandList->setVertexBuffers(0, nullptr, 0, nullptr);
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(target.color, RenderTextureLayout::SHADER_READ));
++
++        interop::ScenePostCB constants{};
++        constants.bloom = settings.bloom / float(MipCount);
++        constants.vignette = settings.vignette;
++        constants.toneMap = settings.toneMap;
++        constants.highlightThreshold = 0.9f;
++        constants.highlightGain = 0.35f;
++        constants.emissiveGain = 3.0f;
++
++        const RenderPipeline *capturePipeline = (target.multisampling.sampleCount > 1) ? captureMS.get() : capture.get();
++        drawLayer(device, commandList, scene, capturePipeline, target.color, target.color, constants);
++        if (bloom) {
++            drawLayer(device, commandList, glow, capturePipeline, emissive.get(), emissive.get(), constants);
++            constants.texelX = 1.0f / float(scene.width);
++            constants.texelY = 1.0f / float(scene.height);
++            drawLayer(device, commandList, mips[0], prefilter.get(), scene.texture.get(), glow.texture.get(), constants);
++            for (uint32_t i = 1; i < MipCount; i++) {
++                constants.texelX = 1.0f / float(mips[i - 1].width);
++                constants.texelY = 1.0f / float(mips[i - 1].height);
++                drawLayer(device, commandList, mips[i], downsample.get(), mips[i - 1].texture.get(), mips[i - 1].texture.get(), constants);
++            }
++
++            for (uint32_t i = MipCount - 1; i > 0; i--) {
++                constants.texelX = 1.0f / float(mips[i].width);
++                constants.texelY = 1.0f / float(mips[i].height);
++                drawLayer(device, commandList, mips[i - 1], upsample.get(), mips[i].texture.get(), mips[i].texture.get(), constants);
++            }
++        }
++
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(target.color, RenderTextureLayout::COLOR_WRITE));
++        commandList->setFramebuffer(target.framebuffer);
++        commandList->setViewports(RenderViewport(0.0f, 0.0f, float(target.width), float(target.height)));
++        commandList->setPipeline(composite);
++        commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(
++            bind(device, scene.texture.get(), bloom ? mips[0].texture.get() : scene.texture.get())), 0);
++        constants.texelX = 1.0f / float(scene.width);
++        constants.texelY = 1.0f / float(scene.height);
++        for (size_t i = 0; i < views.size(); i++) {
++            const RenderRect &view = views[i];
++            constants.viewLeft = float(view.left);
++            constants.viewTop = float(view.top);
++            constants.viewRight = float(view.right);
++            constants.viewBottom = float(view.bottom);
++            constants.motionBlur = (i < settings.motionBlur.size()) ? settings.motionBlur[i] : 0.0f;
++            commandList->setScissors(view);
++            commandList->setGraphicsPushConstants(0, &constants);
++            commandList->drawInstanced(3, 1, 0, 0);
++        }
++
++        if (timed) {
++            commandList->writeTimestamp(timestamps.get(), 1);
++            timestampsWritten = true;
++        }
++
++        return true;
++    }
++};
+diff --git a/src/render/rt64_scene_post_pass.h b/src/render/rt64_scene_post_pass.h
+new file mode 100644
+--- /dev/null
++++ b/src/render/rt64_scene_post_pass.h
+@@ -0,0 +1,116 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include <array>
++#include <functional>
++#include <memory>
++#include <vector>
++
++#include "common/rt64_plume.h"
++#include "shared/rt64_scene_post.h"
++
++namespace RT64 {
++    // What the host asks for. It travels with the display list, so a frame and its settings cannot part.
++    struct ScenePostSettings {
++        static constexpr uint32_t MaxViews = 4;
++
++        // The display list holds a 3D scene. Without it, nothing below applies.
++        bool active = false;
++        uint32_t toneMap = SCENE_POST_TONE_ORIGINAL;
++        float bloom = 0.0f;
++        float vignette = 0.0f;
++        // For each view, in the order they are drawn.
++        std::array<float, MaxViews> motionBlur{};
++        // A draw emits light when its matrix group's ID has this value under the mask.
++        uint32_t emissiveMask = 0;
++        uint32_t emissiveValue = 0;
++
++        bool enabled() const;
++    };
++
++    // Works on the native color target in place, between the last 3D draw and the first draw of the 2D layer. Nothing
++    // drawn later (HUD, menus, interface) passes through it, in SDR or HDR. Without settings it is never created.
++    struct ScenePostPass {
++        struct Target {
++            RenderTexture *color = nullptr;
++            const RenderTexture *depth = nullptr;
++            // Holds both attachments, with the depth read only.
++            const RenderFramebuffer *framebuffer = nullptr;
++            RenderFormat colorFormat = RenderFormat::UNKNOWN;
++            RenderFormat depthFormat = RenderFormat::UNKNOWN;
++            RenderMultisampling multisampling;
++            uint32_t width = 0;
++            uint32_t height = 0;
++        };
++
++        ScenePostPass();
++        ~ScenePostPass();
++
++        // The color target must be in the COLOR_WRITE layout and the depth in DEPTH_READ. Both are again on return. Every
++        // other state of the command list is lost. False when the device cannot do it: then nothing was drawn.
++        // drawEmissive draws the emissive surfaces to the framebuffer that is set, with pipelines made for the target.
++        bool record(RenderDevice *device, RenderCommandList *commandList, RenderShaderFormat shaderFormat, const Target &target,
++            const ScenePostSettings &settings, const std::vector<RenderRect> &views, const std::function<void()> &drawEmissive);
++
++        // The GPU must be done with earlier frames.
++        void beginFrame();
++
++        // GPU time of the last recorded frame. Call it when the GPU is done.
++        double queryMicroseconds();
++
++    private:
++        static constexpr uint32_t MipCount = 5;
++        static constexpr RenderFormat WorkFormat = RenderFormat::R16G16B16A16_FLOAT;
++
++        struct Layer {
++            std::unique_ptr<RenderTexture> texture;
++            std::unique_ptr<RenderFramebuffer> framebuffer;
++            uint32_t width = 0;
++            uint32_t height = 0;
++        };
++
++        struct PipelineKey {
++            RenderFormat colorFormat;
++            RenderFormat depthFormat;
++            uint32_t sampleCount;
++            bool operator==(const PipelineKey &other) const;
++        };
++
++        struct DescriptorSet;
++
++        bool ensureDevice(RenderDevice *device, RenderShaderFormat shaderFormat);
++        bool ensureLayers(RenderDevice *device, const Target &target, bool bloom);
++        const RenderPipeline *compositePipeline(RenderDevice *device, const Target &target);
++        bool makeLayer(RenderDevice *device, uint32_t width, uint32_t height, Layer &layer);
++        std::unique_ptr<RenderPipeline> makePipeline(RenderDevice *device, const RenderShader *pixelShader, bool additive);
++        const RenderDescriptorSet *bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second);
++        void drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, const RenderPipeline *pipeline,
++            const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants);
++
++        bool deviceReady = false;
++        bool deviceFailed = false;
++        std::unique_ptr<RenderSampler> sampler;
++        std::unique_ptr<RenderPipelineLayout> layout;
++        std::unique_ptr<RenderShader> vertexShader;
++        std::unique_ptr<RenderShader> compositeShader;
++        std::unique_ptr<RenderPipeline> capture, captureMS, prefilter, downsample, upsample;
++        std::vector<std::pair<PipelineKey, std::unique_ptr<RenderPipeline>>> compositePipelines;
++        std::unique_ptr<RenderQueryPool> timestamps;
++        bool timestampsWritten = false;
++
++        Layer scene;
++        Layer glow;
++        std::array<Layer, MipCount> mips;
++        std::unique_ptr<RenderTexture> emissive;
++        RenderFormat emissiveFormat = RenderFormat::UNKNOWN;
++        uint32_t emissiveSamples = 0;
++
++        // Made anew for each frame, since the target that they point to can be replaced at any time.
++        std::vector<std::unique_ptr<DescriptorSet>> descriptorSets;
++        size_t descriptorSetsUsed = 0;
++        std::vector<std::unique_ptr<RenderFramebuffer>> frameFramebuffers;
++    };
++};
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -203,6 +203,7 @@ namespace RT64 {
+         assert(device != nullptr);
+ 
+         rejectedCommonPipelines.clear();
++        interfaceShaderFormat = rhi->getCapabilities().shaderFormat;
+ 
+         // Retrieve the shader format used by the RHI.
+         const RenderInterfaceCapabilities interfaceCapabilities = rhi->getCapabilities();
+diff --git a/src/render/rt64_shader_library.h b/src/render/rt64_shader_library.h
+--- a/src/render/rt64_shader_library.h
++++ b/src/render/rt64_shader_library.h
+@@ -15,6 +15,7 @@ namespace RT64 {
+     struct ShaderLibrary {
+         SamplerLibrary samplerLibrary;
+         bool usesHDR = false;
++        RenderShaderFormat interfaceShaderFormat = RenderShaderFormat::UNKNOWN;
+         bool usesHardwareResolve = false;
+ 
+         // All shaders.
+diff --git a/src/shaders/ScenePostBloomPS.hlsl b/src/shaders/ScenePostBloomPS.hlsl
+new file mode 100644
+--- /dev/null
++++ b/src/shaders/ScenePostBloomPS.hlsl
+@@ -0,0 +1,57 @@
++//
++// RT64
++//
++
++// Dual filter blur, from Marius Bjorge's "Bandwidth-Efficient Rendering" (SIGGRAPH 2015).
++
++#include "shared/rt64_scene_post.h"
++
++[[vk::push_constant]] ConstantBuffer<ScenePostCB> gConstants : register(b0);
++Texture2D<float4> gInput : register(t1);
++Texture2D<float4> gSecond : register(t2);
++SamplerState gLinear : register(s3);
++
++#if defined(PREFILTER)
++float3 Glow(float2 uv) {
++    const float3 color = gInput.SampleLevel(gLinear, uv, 0.0f).rgb;
++    const float3 emissive = gSecond.SampleLevel(gLinear, uv, 0.0f).rgb;
++    const float brightness = max(color.r, max(color.g, color.b));
++    return color * postHighlight(brightness, gConstants.highlightThreshold) * gConstants.highlightGain + emissive * gConstants.emissiveGain;
++}
++#endif
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const float2 texel = float2(gConstants.texelX, gConstants.texelY);
++#if defined(PREFILTER)
++    // Each sample counts less the brighter it is, so a single bright pixel does not flicker.
++    float3 sum = 0.0f;
++    float total = 0.0f;
++    for (int i = 0; i < 4; i++) {
++        const float2 corner = float2((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f);
++        const float3 glow = Glow(uv + corner * texel);
++        const float weight = 1.0f / (1.0f + max(glow.r, max(glow.g, glow.b)));
++        sum += glow * weight;
++        total += weight;
++    }
++
++    return float4(sum / total, 1.0f);
++#elif defined(DOWNSAMPLE)
++    float3 sum = gInput.SampleLevel(gLinear, uv, 0.0f).rgb * 4.0f;
++    sum += gInput.SampleLevel(gLinear, uv + float2(-texel.x, -texel.y), 0.0f).rgb;
++    sum += gInput.SampleLevel(gLinear, uv + float2(texel.x, -texel.y), 0.0f).rgb;
++    sum += gInput.SampleLevel(gLinear, uv + float2(-texel.x, texel.y), 0.0f).rgb;
++    sum += gInput.SampleLevel(gLinear, uv + float2(texel.x, texel.y), 0.0f).rgb;
++    return float4(sum / 8.0f, 1.0f);
++#else
++    const float2 half_ = texel * 0.5f;
++    float3 sum = gInput.SampleLevel(gLinear, uv + float2(-texel.x, 0.0f), 0.0f).rgb;
++    sum += gInput.SampleLevel(gLinear, uv + float2(texel.x, 0.0f), 0.0f).rgb;
++    sum += gInput.SampleLevel(gLinear, uv + float2(0.0f, -texel.y), 0.0f).rgb;
++    sum += gInput.SampleLevel(gLinear, uv + float2(0.0f, texel.y), 0.0f).rgb;
++    sum += gInput.SampleLevel(gLinear, uv + float2(-half_.x, -half_.y), 0.0f).rgb * 2.0f;
++    sum += gInput.SampleLevel(gLinear, uv + float2(half_.x, -half_.y), 0.0f).rgb * 2.0f;
++    sum += gInput.SampleLevel(gLinear, uv + float2(-half_.x, half_.y), 0.0f).rgb * 2.0f;
++    sum += gInput.SampleLevel(gLinear, uv + float2(half_.x, half_.y), 0.0f).rgb * 2.0f;
++    return float4(sum / 12.0f, 1.0f);
++#endif
++}
+diff --git a/src/shaders/ScenePostCapturePS.hlsl b/src/shaders/ScenePostCapturePS.hlsl
+new file mode 100644
+--- /dev/null
++++ b/src/shaders/ScenePostCapturePS.hlsl
+@@ -0,0 +1,30 @@
++//
++// RT64
++//
++
++// Copies the picture to linear light, with one value per pixel.
++
++#include "shared/rt64_scene_post.h"
++
++#if defined(MULTISAMPLING)
++Texture2DMS<float4> gInput : register(t1);
++#else
++Texture2D<float4> gInput : register(t1);
++#endif
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const int2 pixel = int2(pos.xy);
++#if defined(MULTISAMPLING)
++    uint width, height, samples;
++    gInput.GetDimensions(width, height, samples);
++    float3 color = 0.0f;
++    for (uint i = 0; i < samples; i++) {
++        color += gInput.Load(pixel, i).rgb;
++    }
++
++    color /= float(samples);
++#else
++    const float3 color = gInput.Load(int3(pixel, 0)).rgb;
++#endif
++    return float4(postDecode(color.r), postDecode(color.g), postDecode(color.b), 1.0f);
++}
+diff --git a/src/shaders/ScenePostPS.hlsl b/src/shaders/ScenePostPS.hlsl
+new file mode 100644
+--- /dev/null
++++ b/src/shaders/ScenePostPS.hlsl
+@@ -0,0 +1,100 @@
++//
++// RT64
++//
++
++#include "shared/rt64_scene_post.h"
++
++[[vk::push_constant]] ConstantBuffer<ScenePostCB> gConstants : register(b0);
++Texture2D<float4> gInput : register(t1);
++Texture2D<float4> gSecond : register(t2);
++SamplerState gLinear : register(s3);
++
++static const int BlurSamples = 12;
++
++// Jorge Jimenez's interleaved gradient noise. It is the same in every frame, so nothing shimmers.
++float Noise(float2 pixel) {
++    return frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
++}
++
++float3 Scene(float2 pixel) {
++    // Stay half a pixel inside the view, so a split screen never shows its neighbor.
++    const float2 inside = clamp(pixel, float2(gConstants.viewLeft, gConstants.viewTop) + 0.5f,
++        float2(gConstants.viewRight, gConstants.viewBottom) - 0.5f);
++    return gInput.SampleLevel(gLinear, inside * float2(gConstants.texelX, gConstants.texelY), 0.0f).rgb;
++}
++
++float3 Filmic(float3 color) {
++    const float3 open = float3(postExpand(color.r), postExpand(color.g), postExpand(color.b));
++    // AgX mixes the channels first, so a bright color fades to white instead of clipping.
++    const float3 mixed = float3(
++        dot(open, float3(0.842479062253094f, 0.0784335999999992f, 0.0792237451477643f)),
++        dot(open, float3(0.0423282422610123f, 0.878468636469772f, 0.0791661274605434f)),
++        dot(open, float3(0.0423756549057051f, 0.0784336f, 0.879142973793104f)));
++    const float3 curve = float3(postFilmicCurve(mixed.r), postFilmicCurve(mixed.g), postFilmicCurve(mixed.b));
++    const float3 display = float3(
++        dot(curve, float3(1.19687900512017f, -0.0980208811401368f, -0.0990297440797205f)),
++        dot(curve, float3(-0.0528968517574562f, 1.15190312990417f, -0.0989611768448433f)),
++        dot(curve, float3(-0.0529716355144438f, -0.0980434501171241f, 1.15107367264116f)));
++    // The plain AgX look is flat next to the game's own colors. This is its "punchy" amount of color.
++    const float luminance = dot(display, float3(0.2126f, 0.7152f, 0.0722f));
++    return saturate(lerp(luminance.xxx, display, 1.25f));
++}
++
++float3 Vibrant(float3 color) {
++    const float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
++    // Dull colors gain the most, so red paint does not turn into a flat patch.
++    const float high = max(color.r, max(color.g, color.b));
++    const float low = min(color.r, min(color.g, color.b));
++    const float saturation = (high - low) / max(high, 1e-4f);
++    const float3 rich = max(lerp(luminance.xxx, color, 1.0f + 0.35f * (1.0f - 0.7f * saturation)), 0.0f);
++    return float3(postEncode(postVibrantCurve(rich.r)), postEncode(postVibrantCurve(rich.g)), postEncode(postVibrantCurve(rich.b)));
++}
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const float2 corner = float2(gConstants.viewLeft, gConstants.viewTop);
++    const float2 size = float2(gConstants.viewRight, gConstants.viewBottom) - corner;
++    const float noise = Noise(floor(pos.xy));
++    // -1 to 1 across the view. The middle is where the road disappears, so nothing moves there.
++    const float2 fromCenter = (pos.xy - corner) / size * 2.0f - 1.0f;
++
++    float3 color = Scene(pos.xy);
++    // The car keeps sharp: it is in the lower middle, inside the still part.
++    const float distance_ = length(fromCenter * float2(1.0f, 0.8f));
++    const float amount = gConstants.motionBlur * smoothstep(0.45f, 1.25f, distance_);
++    if (amount > 0.0f) {
++        const float2 path = (pos.xy - (corner + size * 0.5f)) * amount;
++        float3 sum = 0.0f;
++        for (int i = 0; i < BlurSamples; i++) {
++            sum += Scene(pos.xy - path * ((float(i) + noise) / float(BlurSamples)));
++        }
++
++        color = sum / float(BlurSamples);
++    }
++
++    if (gConstants.bloom > 0.0f) {
++        color += gSecond.SampleLevel(gLinear, uv, 0.0f).rgb * gConstants.bloom;
++    }
++
++    if (gConstants.vignette > 0.0f) {
++        const float edge = saturate((dot(fromCenter, fromCenter) - 0.5f) / 1.5f);
++        color *= 1.0f - gConstants.vignette * edge * edge * (3.0f - 2.0f * edge);
++    }
++
++    float3 display;
++    if (gConstants.toneMap == SCENE_POST_TONE_FILMIC) {
++        display = Filmic(color);
++    }
++    else if (gConstants.toneMap == SCENE_POST_TONE_VIBRANT) {
++        display = Vibrant(color);
++    }
++    else {
++        display = saturate(float3(postEncode(color.r), postEncode(color.g), postEncode(color.b)));
++    }
++
++    // Hides the steps that the smooth gradients of the glow and the vignette would show in 8 bits.
++    if ((gConstants.vignette > 0.0f) || (gConstants.toneMap != SCENE_POST_TONE_ORIGINAL)) {
++        display = saturate(display + (noise - 0.5f) / 255.0f);
++    }
++
++    return float4(display, 1.0f);
++}
+diff --git a/src/shared/rt64_scene_post.h b/src/shared/rt64_scene_post.h
+new file mode 100644
+--- /dev/null
++++ b/src/shared/rt64_scene_post.h
+@@ -0,0 +1,97 @@
++//
++// RT64
++//
++
++#pragma once
++
++// Effects on the finished 3D scene, before the game draws its 2D layer. The curves are scalar code, so the shaders
++// and the host test share them.
++
++#ifdef HLSL_CPU
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++namespace interop {
++    typedef uint32_t uint;
++    inline float postPow(float x, float y) { return std::pow(x, y); }
++    inline float postLog2(float x) { return std::log2(x); }
++    inline float postMin(float a, float b) { return std::min(a, b); }
++    inline float postMax(float a, float b) { return std::max(a, b); }
++#else
++    float postPow(float x, float y) { return pow(abs(x), y); }
++    float postLog2(float x) { return log2(x); }
++    float postMin(float a, float b) { return min(a, b); }
++    float postMax(float a, float b) { return max(a, b); }
++#endif
++
++#define SCENE_POST_TONE_ORIGINAL 0
++#define SCENE_POST_TONE_FILMIC 1
++#define SCENE_POST_TONE_VIBRANT 2
++
++    struct ScenePostCB {
++        // Pixels of the input that belong to this view, left, top, right and bottom.
++        float viewLeft, viewTop, viewRight, viewBottom;
++        // One divided by the size of the input texture.
++        float texelX, texelY;
++        // Share of the glow added to the picture.
++        float bloom;
++        // Share of the distance to the middle of the view that a corner is smeared over.
++        float motionBlur;
++        // Share of the light lost in the corners.
++        float vignette;
++        uint toneMap;
++        // Light above this counts as a highlight. The emissive draws always count.
++        float highlightThreshold;
++        float highlightGain;
++        float emissiveGain;
++        float pad0, pad1, pad2;
++    };
++
++    // The game was made for displays with a gamma close to 2.2, as in rt64_hdr_output.h.
++    inline float postDecode(float value) {
++        return postPow(postMax(value, 0.0f), 2.2f);
++    }
++
++    inline float postEncode(float value) {
++        return postPow(postMax(value, 0.0f), 1.0f / 2.2f);
++    }
++
++    // The game's colors are already made for a display. This gives its highlights the range that a film curve expects,
++    // and leaves the shadows and midtones alone.
++    inline float postExpand(float value) {
++        const float x = postMax(value, 0.0f);
++        return x * (1.0f + 3.0f * postMin(x * x, 1.0f));
++    }
++
++    // Tone curve of AgX: Troy Sobotka's transform with Benjamin Wrensch's polynomial for its default contrast.
++    // Linear light in, display values with a gamma of 2.2 out.
++    inline float postFilmicCurve(float value) {
++        const float lowest = -12.47393f;
++        const float highest = 4.026069f;
++        const float exposure = postLog2(postMax(value, 1e-10f));
++        const float x = postMin(postMax((exposure - lowest) / (highest - lowest), 0.0f), 1.0f);
++        const float x2 = x * x;
++        const float x4 = x2 * x2;
++        const float y = 15.5f * x4 * x2 - 40.14f * x4 * x + 31.96f * x4 - 6.868f * x2 * x + 0.4298f * x2 + 0.1191f * x - 0.00232f;
++        // Black stays black and the top of the range is white.
++        return postMin(postMax(y / 0.99858f, 0.0f), 1.0f);
++    }
++
++    // A steeper middle and a soft shoulder. Linear light in, linear light out.
++    inline float postVibrantCurve(float value) {
++        const float x = postMax(value, 0.0f);
++        const float shoulder = x * (1.0f + 0.22f * x) / (1.0f + 0.22f * x * x);
++        const float mapped = (x < 1.0f) ? shoulder * (0.86f + 0.14f * x * (2.0f - x)) : 1.0f;
++        return postMin(mapped, 1.0f);
++    }
++
++    // How much of a pixel's light glows. It rises from zero without an edge.
++    inline float postHighlight(float brightness, float threshold) {
++        const float knee = 0.25f;
++        const float over = postMin(postMax(brightness - threshold + knee, 0.0f), 2.0f * knee);
++        const float soft = over * over / (4.0f * knee);
++        return postMax(soft, brightness - threshold) / postMax(brightness, 1e-4f);
++    }
++#ifdef HLSL_CPU
++};
++#endif

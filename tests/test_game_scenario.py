@@ -12,6 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tools" / "run_game_scenario.py"
+sys.path.insert(0, str(ROOT / "tools"))
+import run_game_scenario  # noqa: E402
 
 FAKE_GAME = textwrap.dedent(
     r'''
@@ -72,6 +74,34 @@ class ScenarioRunnerTests(unittest.TestCase):
             "expect": {"log_contains": ["two resets completed"]}})
         self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
         self.assertIn("missing log evidence: two resets completed", completed.stdout)
+
+    def test_logged_numbers_have_limits(self):
+        log = "\n".join(f"[camera] cone fov={value}" for value in (40, 46.5, 44))
+        check = {"pattern": r"fov=([\d.]+)"}
+        good = {**check, "max_at_least": 46, "max_at_most": 47, "min_at_most": 40, "min_at_least": 40, "last_at_most": 44}
+        self.assertEqual(run_game_scenario.failed_log_values([good], log), [])
+        for bad in ({"max_at_least": 47}, {"max_at_most": 46}, {"min_at_least": 41}, {"min_at_most": 39},
+                    {"last_at_least": 45}, {"last_at_most": 43}):
+            self.assertEqual(len(run_game_scenario.failed_log_values([{**check, **bad}], log)), 1, bad)
+        self.assertIn("no log line", run_game_scenario.failed_log_values([{**check, "max_at_least": 1}], "")[0])
+        self.assertEqual(len(run_game_scenario.failed_log_values([{"pattern": "v=(.*)", "max_at_most": 9}], "v=1\nv=nan")), 1)
+        for malformed in ({}, {"pattern": "("}, {"pattern": "no group", "max_at_least": 1}, dict(check),
+                          {**check, "above": 3}, {**check, "max_at_least": "3"}):
+            with self.assertRaises(run_game_scenario.ScenarioError):
+                run_game_scenario.check_log_values([malformed])
+
+    def test_settings_steps_and_frame_comparisons_are_checked(self):
+        steps = [{"frame": 10, "set": {"post_bloom": "High"}}, {"frame": 20, "set": {"post_vignette": True}}]
+        pair = {"steps": [1, 2], "box": [0, 0, 1, 0.5], "changed_at_least": 0.1}
+        run_game_scenario.check_steps(steps, [pair])
+        for bad in ([{"frame": 20, "set": {}}, {"frame": 20, "set": {}}], [{"frame": 5}],
+                    [{"frame": 5, "set": {"unknown": 1}}], [{"frame": 5, "set": {"post_vignette": "yes"}}]):
+            with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
+                run_game_scenario.check_steps(bad, [])
+        for bad in ({"steps": [1, 3], "identical": True}, {"steps": [1, 2]}, {"steps": [1], "identical": True},
+                    {**pair, "darker": 1}):
+            with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
+                run_game_scenario.check_steps(steps, [bad])
 
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -197,6 +227,8 @@ class ScenarioRunnerTests(unittest.TestCase):
                              ({"rt_shadow_softness": 6}, "rt_shadow_softness must be 0 through 5"),
                              ({"msaa_option": "MSAA3X"}, "msaa_option must be"),
                              ({"hpfb_option": "Maybe"}, "hpfb_option must be"),
+                             ({"camera_dynamic_fov": True}, "camera_dynamic_fov must be int or float"),
+                             ({"camera_extra_views": 1}, "camera_extra_views must be bool"),
                              ({"texture_pack": "x"}, "unsupported scenario graphics setting")):
             path = self.scenario_dir / "bad-graphics.json"
             path.write_text(json.dumps({"schema": 1, "name": "bad", "graphics": bad}), encoding="utf-8")

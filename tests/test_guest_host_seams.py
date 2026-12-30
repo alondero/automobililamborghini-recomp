@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUEST = ROOT / "guest"
 HEADERS = ("host_settings.h", "host_presentation.h", "host_lifecycle.h")
 # Addresses of calls that are gone. A new call must not take one.
-RETIRED = {"0x8F00002C": "lambo_scene_visibility_begin"}
+RETIRED = {"0x8F00002C": "lambo_scene_visibility_begin", "0x8F00005C": "lambo_flow_fov"}
 FLAGS = ["-target", "mips", "-mcpu=mips2", "-mabi=32", "-O2", "-G0", "-mno-abicalls", "-mno-odd-spreg",
          "-mno-check-zero-division", "-fno-pic", "-ffreestanding", "-fno-builtin", "-fno-strict-aliasing",
          "-ffp-contract=off", "-fno-jump-tables", "-fomit-frame-pointer", "-Wall", "-Wextra", "-Werror"]

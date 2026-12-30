@@ -15,6 +15,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <thread>
 
 #include "lambo_log.h"
@@ -99,6 +100,10 @@ std::array<double, 6> g_draw_distance_circuit{1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
 std::atomic<double> g_camera_distance_scale{1.0};
 std::atomic<double> g_camera_height_scale{1.0};
 std::atomic<double> g_camera_fov_add{0.0};
+std::atomic<double> g_camera_dynamic_fov{0.0};
+std::atomic_bool g_camera_chase_dynamics{false};
+std::atomic<double> g_camera_shake_strength{0.0};
+std::atomic_bool g_camera_extra_views{false};
 
 // Opt-in menu-navigation stick sensitivity (see lambo_config.h). 1.0 = the ROM's
 // authored behaviour (byte-for-byte no-op); only func_800427D4 consults it.
@@ -115,11 +120,40 @@ std::atomic<double> g_hdr_paper_white{200.0};
 std::atomic<int> g_hdr_peak_brightness{0};
 std::atomic<double> g_hdr_highlights{0.5};
 
+// Named choices (see lambo_config.h), in the order of enum Choice.
+constexpr const char* kToneMapNames[] = {"Original", "Filmic", "Vibrant"};
+constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
+struct NamedChoice {
+    const char* key;
+    std::span<const char* const> names;
+};
+constexpr NamedChoice kChoices[] = {
+    {"post_tonemap", kToneMapNames},
+    {"post_bloom", kBloomNames},
+};
+static_assert(std::size(kChoices) == std::size_t(lambo::config::Choice::Count));
+std::array<std::atomic<int>, std::size(kChoices)> g_choices{};
+
+int parse_choice(const NamedChoice& choice, const std::string& name) {
+    for (std::size_t i = 0; i < choice.names.size(); ++i)
+        if (name == choice.names[i]) return int(i);
+    LAMBO_LOG_WARN("config", "%s: invalid value \"%s\" -- keeping default\n", choice.key, name.c_str());
+    return 0;
+}
+
+std::atomic<double> g_post_motion_blur{0.0};
+std::atomic_bool g_post_vignette{false};
+
 constexpr double kDefaultSceneryBrightness = 0.8;
 std::atomic<double> g_wdc_scenery_brightness{kDefaultSceneryBrightness};
 
 double clamp_scenery_brightness(double share) {
     return std::isfinite(share) ? std::clamp(share, 0.0, 1.0) : kDefaultSceneryBrightness;
+}
+
+// 0 is off for every setting that uses this.
+double clamp_or_zero(double value, double most) {
+    return std::isfinite(value) ? std::clamp(value, 0.0, most) : 0.0;
 }
 
 int snap_shadow_rays(int rays) {
@@ -166,9 +200,9 @@ int snap_hdr_peak(int nits) {
 // hot hooks; any later write would race those readers. Environment overrides are
 // launch options while the JSON-backed atomics below them remain live.
 struct EnvironmentOverrides {
-    std::optional<bool> fog_match, sky_match, no_lod, rt_shadows, hdr;
+    std::optional<bool> fog_match, sky_match, no_lod, rt_shadows, hdr, camera_chase_dynamics, camera_extra_views;
     std::optional<double> fog_scale, draw_distance, camera_distance,
-                          camera_height, camera_fov, menu_stick, physics_rate;
+                          camera_height, camera_fov, menu_stick, physics_rate, camera_dynamic_fov, camera_shake_strength;
 } g_environment;
 
 std::optional<bool> environment_bool(const char* name) {
@@ -188,13 +222,17 @@ void capture_environment_overrides() {
         .no_lod = environment_bool("LAMBO_NO_LOD"),
         .rt_shadows = environment_bool("LAMBO_RT_SHADOWS"),
         .hdr = environment_bool("LAMBO_HDR"),
+        .camera_chase_dynamics = environment_bool("LAMBO_CAMERA_CHASE_DYNAMICS"),
+        .camera_extra_views = environment_bool("LAMBO_CAMERA_EXTRA_VIEWS"),
         .fog_scale = environment_number("LAMBO_FOG_SCALE"),
         .draw_distance = environment_number("LAMBO_DRAW_DISTANCE"),
         .camera_distance = environment_number("LAMBO_CAMERA_DISTANCE_SCALE"),
         .camera_height = environment_number("LAMBO_CAMERA_HEIGHT_SCALE"),
         .camera_fov = environment_number("LAMBO_CAMERA_FOV_ADD"),
         .menu_stick = environment_number("LAMBO_MENU_STICK_SENSITIVITY"),
-        .physics_rate = environment_number("LAMBO_PHYSICS_RATE")
+        .physics_rate = environment_number("LAMBO_PHYSICS_RATE"),
+        .camera_dynamic_fov = environment_number("LAMBO_CAMERA_DYNAMIC_FOV"),
+        .camera_shake_strength = environment_number("LAMBO_CAMERA_SHAKE_STRENGTH")
     };
 }
 
@@ -287,6 +325,10 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"camera_distance_scale", g_camera_distance_scale.load()},
         {"camera_height_scale", g_camera_height_scale.load()},
         {"camera_fov_add", g_camera_fov_add.load()},
+        {"camera_dynamic_fov", g_camera_dynamic_fov.load()},
+        {"camera_chase_dynamics", g_camera_chase_dynamics.load()},
+        {"camera_shake_strength", g_camera_shake_strength.load()},
+        {"camera_extra_views", g_camera_extra_views.load()},
         {"menu_stick_sensitivity", g_menu_stick_sensitivity.load()},
         {"rt_shadows", g_rt_shadows.load()},
         {"rt_shadow_rays", g_rt_shadow_rays.load()},
@@ -297,7 +339,10 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"hdr_highlights", g_hdr_highlights.load()},
         {"wdc_scenery_brightness", g_wdc_scenery_brightness.load()},
         {"show_launcher", g_show_launcher.load()},
+        {"post_motion_blur", g_post_motion_blur.load()},
+        {"post_vignette", g_post_vignette.load()},
     });
+    for (std::size_t i = 0; i < std::size(kChoices); ++i) result[kChoices[i].key] = kChoices[i].names[g_choices[i].load()];
     return result;
 }
 
@@ -343,6 +388,8 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     double camera_distance_scale = g_camera_distance_scale.load();
     double camera_height_scale = g_camera_height_scale.load();
     double camera_fov_add = g_camera_fov_add.load();
+    double camera_dynamic_fov = 0.0, camera_shake_strength = 0.0;
+    bool camera_chase_dynamics = false, camera_extra_views = false;
     double menu_stick_sensitivity = g_menu_stick_sensitivity.load();
     bool show_launcher = g_show_launcher.load();
     bool rt_shadows = g_rt_shadows.load();
@@ -373,6 +420,10 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "camera_distance_scale", camera_distance_scale);
     from_or_default(j, "camera_height_scale", camera_height_scale);
     from_or_default(j, "camera_fov_add", camera_fov_add);
+    from_or_default(j, "camera_dynamic_fov", camera_dynamic_fov);
+    from_or_default(j, "camera_chase_dynamics", camera_chase_dynamics);
+    from_or_default(j, "camera_shake_strength", camera_shake_strength);
+    from_or_default(j, "camera_extra_views", camera_extra_views);
     from_or_default(j, "menu_stick_sensitivity", menu_stick_sensitivity);
     from_or_default(j, "show_launcher", show_launcher);
     from_or_default(j, "rt_shadows", rt_shadows);
@@ -383,6 +434,17 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "hdr_peak_brightness", hdr_peak_brightness);
     from_or_default(j, "hdr_highlights", hdr_highlights);
     from_or_default(j, "wdc_scenery_brightness", wdc_scenery_brightness);
+    for (std::size_t i = 0; i < std::size(kChoices); ++i) {
+        std::string name = kChoices[i].names[0];
+        from_or_default(j, kChoices[i].key, name);
+        g_choices[i].store(parse_choice(kChoices[i], name));
+    }
+    double post_motion_blur = 0.0;
+    bool post_vignette = false;
+    from_or_default(j, "post_motion_blur", post_motion_blur);
+    from_or_default(j, "post_vignette", post_vignette);
+    g_post_motion_blur.store(clamp_or_zero(post_motion_blur, 1.0));
+    g_post_vignette.store(post_vignette);
     g_widescreen_fog_match.store(widescreen_fog_match);
     g_widescreen_sky_match.store(widescreen_sky_match);
     g_no_lod.store(no_lod);
@@ -403,6 +465,10 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_camera_distance_scale.store(camera_distance_scale);
     g_camera_height_scale.store(camera_height_scale);
     g_camera_fov_add.store(camera_fov_add);
+    g_camera_dynamic_fov.store(clamp_or_zero(camera_dynamic_fov, 20.0));
+    g_camera_chase_dynamics.store(camera_chase_dynamics);
+    g_camera_shake_strength.store(clamp_or_zero(camera_shake_strength, 1.0));
+    g_camera_extra_views.store(camera_extra_views);
     g_menu_stick_sensitivity.store(menu_stick_sensitivity);
     g_show_launcher.store(show_launcher);
     g_rt_shadows.store(rt_shadows);
@@ -635,6 +701,15 @@ ultramodern::renderer::GraphicsConfig load_and_apply_graphics(
     lambo::settings::changed();
     LAMBO_LOG_INFO("config", "graphics config: %s\n", paths::path_to_utf8(path).c_str());
     return cfg;
+}
+
+void merge_settings(const std::string& text) {
+    std::lock_guard<std::mutex> lock(g_graphics_snapshot_mutex);
+    nlohmann::json merged = to_json(g_current_graphics);
+    merged.update(nlohmann::json::parse(text));
+    from_json(merged, g_current_graphics);
+    ultramodern::renderer::set_graphics_config(g_current_graphics);
+    lambo::settings::changed();
 }
 
 ultramodern::renderer::GraphicsConfig current_graphics() {
@@ -1008,6 +1083,42 @@ void set_hdr_highlights(double strength) {
     save_graphics_updates({{"hdr_highlights", g_hdr_highlights.load()}});
 }
 
+std::span<const char* const> choice_names(Choice setting) {
+    return kChoices[std::size_t(setting)].names;
+}
+
+int choice(Choice setting) {
+    return g_choices[std::size_t(setting)].load();
+}
+
+void set_choice(Choice setting, int value) {
+    const NamedChoice& known = kChoices[std::size_t(setting)];
+    if (value < 0 || value >= int(known.names.size())) value = 0;
+    g_choices[std::size_t(setting)].store(value);
+    lambo::settings::changed();
+    save_graphics_updates({{known.key, known.names[value]}});
+}
+
+double post_motion_blur() {
+    return g_post_motion_blur.load();
+}
+
+void set_post_motion_blur(double share) {
+    g_post_motion_blur.store(clamp_or_zero(share, 1.0));
+    lambo::settings::changed();
+    save_graphics_updates({{"post_motion_blur", g_post_motion_blur.load()}});
+}
+
+bool post_vignette() {
+    return g_post_vignette.load();
+}
+
+void set_post_vignette(bool on) {
+    g_post_vignette.store(on);
+    lambo::settings::changed();
+    save_graphics_updates({{"post_vignette", on}});
+}
+
 double global_draw_distance() {
     return g_draw_distance.load();
 }
@@ -1085,6 +1196,46 @@ void set_camera_fov_add(double v) {
     g_camera_fov_add.store(v);
     lambo::settings::changed();
     save_graphics_updates({{"camera_fov_add", v}});
+}
+
+double camera_dynamic_fov() {
+    return g_environment.camera_dynamic_fov ? clamp_or_zero(*g_environment.camera_dynamic_fov, 20.0)
+                                            : g_camera_dynamic_fov.load();
+}
+void set_camera_dynamic_fov(double degrees) {
+    degrees = clamp_or_zero(degrees, 20.0);
+    g_camera_dynamic_fov.store(degrees);
+    lambo::settings::changed();
+    save_graphics_updates({{"camera_dynamic_fov", degrees}});
+}
+
+bool camera_chase_dynamics() {
+    return g_environment.camera_chase_dynamics.value_or(g_camera_chase_dynamics.load());
+}
+void set_camera_chase_dynamics(bool on) {
+    g_camera_chase_dynamics.store(on);
+    lambo::settings::changed();
+    save_graphics_updates({{"camera_chase_dynamics", on}});
+}
+
+double camera_shake_strength() {
+    return g_environment.camera_shake_strength ? clamp_or_zero(*g_environment.camera_shake_strength, 1.0)
+                                               : g_camera_shake_strength.load();
+}
+void set_camera_shake_strength(double share) {
+    share = clamp_or_zero(share, 1.0);
+    g_camera_shake_strength.store(share);
+    lambo::settings::changed();
+    save_graphics_updates({{"camera_shake_strength", share}});
+}
+
+bool camera_extra_views() {
+    return g_environment.camera_extra_views.value_or(g_camera_extra_views.load());
+}
+void set_camera_extra_views(bool on) {
+    g_camera_extra_views.store(on);
+    lambo::settings::changed();
+    save_graphics_updates({{"camera_extra_views", on}});
 }
 
 // LAMBO_MENU_STICK_SENSITIVITY=<float> overrides the JSON key for capture/testing.

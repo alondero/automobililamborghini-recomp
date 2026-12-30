@@ -11,13 +11,14 @@
 #include "../guest/flow_seam.h"
 
 extern "C" void lambo_flow_seam(uint8_t*, recomp_context*);
-extern "C" void lambo_flow_fov(uint8_t*, recomp_context*);
+extern "C" void lambo_flow_view_fov(uint8_t*, recomp_context*);
 extern "C" void lambo_flow_sky_visible(uint8_t*, recomp_context*);
 
 namespace {
 std::vector<std::string> ran;
 uint8_t* seen = nullptr;
 uint32_t received = 0;
+int received_view = -1;
 uint32_t answer = 0;
 
 void require(bool condition, const char* message) {
@@ -39,7 +40,8 @@ NATIVE(lambo_ws_quad_panel_bg_stretch)
 NATIVE(lambo_ws_quad_panel_bg_reset)
 NATIVE(lambo_field_restart)
 #undef NATIVE
-unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram) {
+unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram, int view) {
+    received_view = view;
     seen = rdram;
     received = authored;
     return answer;
@@ -82,9 +84,10 @@ int main() {
 
     recomp_context view{};
     view.f12.u32l = 0x42340000u; // 45 degrees
+    view.r5 = 2;
     answer = 0x425c0000u;        // 55 degrees
-    lambo_flow_fov(memory, &view);
-    require(received == 0x42340000u && view.f0.u32l == answer && view.f12.u32l == 0x42340000u,
+    lambo_flow_view_fov(memory, &view);
+    require(received == 0x42340000u && received_view == 2 && view.f0.u32l == answer && view.f12.u32l == 0x42340000u,
             "the field-of-view query uses the wrong registers");
 
     for (uint32_t decision : {0u, 1u}) {

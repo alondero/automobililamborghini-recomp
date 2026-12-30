@@ -66,6 +66,7 @@ void lambo_scene_object_end(uint8_t* rdram, recomp_context*) { lambo_interpolati
 void lambo_scene_object_distance(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
 void lambo_scene_radius(uint8_t*, recomp_context* ctx) { ctx->f0.fl = ctx->f12.fl; }
 void lambo_scene_cone(uint8_t*, recomp_context* ctx) { ctx->f0.d = ctx->f12.d; }
+void lambo_race_camera_orbit(uint8_t*, recomp_context* ctx) { ctx->f0.fl = 0.0f; }
 void lambo_scene_road(uint8_t*, recomp_context*) {}
 void lambo_scene_scenery(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
 void lambo_scene_row_entry(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }

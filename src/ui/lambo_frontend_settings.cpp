@@ -135,6 +135,10 @@ void seed_graphics() {
     // ordering. The legacy graphics.json key stays readable by lambo_config and
     // is preserved verbatim by the save path, so an existing pack keeps loading.
     sync_value(page, "texture_dump", port::texture_dump_dir());
+    sync_value(page, "post_tonemap", uint32_t(port::choice(port::Choice::ToneMap)));
+    sync_value(page, "post_bloom", uint32_t(port::choice(port::Choice::Bloom)));
+    sync_value(page, "post_motion_blur", to_percent(port::post_motion_blur()));
+    sync_value(page, "post_vignette", port::post_vignette());
     sync_value(page, "hdr", port::hdr());
     sync_value(page, "hdr_highlights", to_percent(port::hdr_highlights()));
     sync_value(page, "hdr_paper_white", port::hdr_paper_white());
@@ -210,6 +214,15 @@ void choice(Config& page, const std::string& id, const std::string& label, const
     page.add_option_change_callback(id, [setter](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
         if (committed(context)) setter(std::get<uint32_t>(value));
     });
+}
+
+// A setting with named values, shown with the names of graphics.json.
+void named_choice(Config& page, const std::string& id, const std::string& label, const std::string& description,
+                  lambo::config::Choice setting) {
+    std::vector<recomp::config::ConfigOptionEnumOption> options;
+    for (const char* name : lambo::config::choice_names(setting)) options.emplace_back(uint32_t(options.size()), name, name);
+    choice(page, id, label, description, options, uint32_t(lambo::config::choice(setting)),
+        [setting](uint32_t value) { lambo::config::set_choice(setting, int(value)); });
 }
 
 constexpr std::string_view player_name_description =
@@ -304,6 +317,10 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "camera_distance", to_percent(port::camera_distance_scale()));
     sync_value(enhancements, "camera_height", to_percent(port::camera_height_scale()));
     sync_value(enhancements, "camera_fov", port::camera_fov_add());
+    sync_value(enhancements, "camera_dynamic_fov", port::camera_dynamic_fov());
+    sync_value(enhancements, "camera_chase_dynamics", port::camera_chase_dynamics());
+    sync_value(enhancements, "camera_shake_strength", to_percent(port::camera_shake_strength()));
+    sync_value(enhancements, "camera_extra_views", port::camera_extra_views());
     // Refreshed only while the option is clean, so a Championship save can
     // appear in the page without replacing a text edit still being typed.
     if (!option_pending_edit(general, "name")) {
@@ -440,6 +457,17 @@ void create_frontend_settings(void (*create_mods_tab)()) {
                 recompui::config::get_graphics_config().update_option_value("performance_preset", kKeepGraphicsChoices);
             });
     });
+    named_choice(graphics, "post_bloom", "Glow",
+        "Makes brake lights, sparks and very bright areas glow in a race. Off is the original game.", port::Choice::Bloom);
+    named_choice(graphics, "post_tonemap", "Colours",
+        "How the race picture is coloured. Filmic has deep shadows and soft highlights, like a film camera. Vibrant has more colour and contrast. Original is the original game.",
+        port::Choice::ToneMap);
+    percent(graphics, "post_motion_blur", "Speed blur",
+        "Blurs the edges of the picture as you go faster. The road ahead and your car stay sharp. 0% is the original game.",
+        port::post_motion_blur(), 0, 100, port::set_post_motion_blur);
+    boolean(graphics, "post_vignette", "Darker corners",
+        "Darkens the corners of the race picture a little. Off is the original game.",
+        port::post_vignette(), port::set_post_vignette);
     boolean(graphics, "hdr", "HDR output (experimental)",
         "Makes bright areas such as the sky and lights stand out on an HDR screen. "
         "Turn on HDR in your system's display settings first. "
@@ -478,6 +506,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
                      {"hr_option", "HUD position"}}},
         {"Quality", {{"res_option"}, {"msaa_option", "Anti-aliasing"},
                      {"rr_option", "Frame rate"}, {"rr_manual_value", "Frame rate limit"}}},
+        {"Post-processing", {{"post_bloom"}, {"post_tonemap"}, {"post_motion_blur"}, {"post_vignette"}}},
 #if !defined(__ANDROID__)
         {"HDR", {{"hdr"}, {"hdr_highlights"}, {"hdr_paper_white"}, {"hdr_peak_brightness"}}},
 #endif
@@ -555,6 +584,19 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     number(enhancements, "camera_fov", "Extra field of view",
         "Degrees added to the view. Higher shows more of the track and feels faster. 0 is the original game.",
         port::camera_fov_add(), -20, 60, 1, 0, port::set_camera_fov_add);
+    number(enhancements, "camera_dynamic_fov", "Speed view",
+        "Degrees added to the view at top speed. The view widens as you go faster. 12 is a good start. 0 is the original game.<br/><br/>"
+        "Does nothing in 3-4 player races.",
+        port::camera_dynamic_fov(), 0, 20, 1, 0, port::set_camera_dynamic_fov);
+    boolean(enhancements, "camera_chase_dynamics", "Camera follows the car's weight",
+        "The camera falls back when you accelerate, closes up when you brake, and leans in corners. Off is the original game.",
+        port::camera_chase_dynamics(), port::set_camera_chase_dynamics);
+    percent(enhancements, "camera_shake_strength", "Camera shake",
+        "Shake from kerbs, rough ground, landings and walls. 0% is the original game.",
+        port::camera_shake_strength(), 0, 100, port::set_camera_shake_strength);
+    boolean(enhancements, "camera_extra_views", "Hood and bumper views",
+        "Adds two low views to the ones that Select (V on a keyboard) steps through. They come after the wide view.",
+        port::camera_extra_views(), port::set_camera_extra_views);
 
     // Scenery
     const std::string custom_note = "<br/><br/>Custom: your own value from graphics.json.";
@@ -612,7 +654,8 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
         {"Races", {{"race_cars"}, {"automatic_pit_stops"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
-        {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}}},
+        {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
+                    {"camera_shake_strength"}, {"camera_extra_views"}}},
         {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"wdc_scenery_brightness"}}},
         {"On screen", {{"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},

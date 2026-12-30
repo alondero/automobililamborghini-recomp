@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "name": "camera-dynamics",
+  "headless": true,
+  "warp": "1:1:0:1",
+  "warp_mode": 0,
+  "max_vis": 6000,
+  "input": {
+    "replay": "../recordings/circuit-1-time-trial-car-0.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "graphics": {
+    "camera_dynamic_fov": 12,
+    "camera_chase_dynamics": true,
+    "camera_shake_strength": 1.0
+  },
+  "developer_env": {
+    "LAMBO_CAM_TRACE": "1"
+  },
+  "capture": {
+    "path": "camera-dynamics.bmp",
+    "state": 8,
+    "every": 300
+  },
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "min_swaps": 60,
+    "min_abs_player_speed": 10,
+    "capture": true,
+    "log_values": [
+      {
+        "pattern": "fov_add=([-\\d.]+)",
+        "max_at_least": 11.75,
+        "max_at_most": 12.0,
+        "min_at_least": 0
+      },
+      {
+        "pattern": "view cone .*fov=([\\d.]+)",
+        "max_at_least": 51.75,
+        "max_at_most": 52.05,
+        "min_at_least": 40
+      },
+      {
+        "pattern": "view cone cos=([\\d.]+)",
+        "min_at_most": 0.83,
+        "max_at_most": 0.9
+      },
+      {
+        "pattern": " pull=([-\\d.]+)",
+        "max_at_least": 0.05,
+        "min_at_least": -0.08,
+        "max_at_most": 0.14
+      },
+      {
+        "pattern": " lean=([-\\d.]+)",
+        "max_at_most": 2.5,
+        "min_at_least": -2.5,
+        "min_at_most": -0.5
+      }
+    ]
+  }
+}

@@ -3,9 +3,10 @@
 // reaches them through the hooks it had before it became guest source.
 #pragma once
 #include "race_core_parity.h"
+#include "../guest/camera_orbit.h"
 
 namespace parity {
-inline float orbit[3];      // enum camera_orbit; zero for the oracle
+inline float orbit[CAMERA_PART_COUNT]; // zero for the oracle
 inline int asked_view = -1; // the view the host asks for; -1 for the guest's own
 inline bool steady = false; // plain answers, for a check without the oracle
 }

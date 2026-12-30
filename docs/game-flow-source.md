@@ -198,10 +198,12 @@ it to existing natives. An unknown value is ignored.
 | `PANEL_BEGIN` | `0x800051D4` | Stretch the 3P map-panel background. |
 | `PANEL_END` | `0x80005208` | End that stretch. Sent after every played frame; the host ignores an unmatched end. |
 
-### `lambo_flow_fov(degrees)`, `0x8F00005C`
+### `lambo_flow_view_fov(degrees, view)`, `0x8F000164`
 
-Takes the authored vertical field of view in `f12` and returns the value to use
-in `f0`. It is asked once per projection. Replaces five register hooks.
+Takes the authored vertical field of view in `f12` and the view in `a1`: 1 to 4, or
+0 when several views share the projection. Returns the value to use
+in `f0`. It is asked once per projection. Replaces five register hooks, and
+`0x8F00005C`, which had no view.
 
 ### `lambo_flow_sky_visible(authored)`, `0x8F000060`
 

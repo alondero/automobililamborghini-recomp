@@ -258,6 +258,38 @@ int main() {
     lambo::config::load_and_apply_graphics();
     expect(!lambo::config::hdr() && lambo::config::hdr_paper_white() == 200, "HDR defaults restored");
 
+    // Effects on the race picture are off by default, bounded, and saved by name.
+    using lambo::config::Choice;
+    expect(lambo::config::choice(Choice::ToneMap) == 0 && lambo::config::choice(Choice::Bloom) == 0 &&
+           lambo::config::post_motion_blur() == 0 && !lambo::config::post_vignette(), "effects are off by default");
+    lambo::config::set_choice(Choice::ToneMap, 1);
+    lambo::config::set_choice(Choice::Bloom, 3);
+    lambo::config::set_post_motion_blur(9);
+    lambo::config::set_post_vignette(true);
+    lambo::config::flush_pending_graphics_updates();
+    {
+        auto saved = read_json(path);
+        expect(saved.at("post_tonemap") == "Filmic" && saved.at("post_bloom") == "High" &&
+               saved.at("post_motion_blur") == 1.0 && saved.at("post_vignette") == true, "effects persist");
+        saved["post_tonemap"] = "Vibrant";
+        saved["post_bloom"] = "Blinding";
+        saved["post_motion_blur"] = -1;
+        std::ofstream file(path);
+        file << saved;
+    }
+    lambo::config::load_and_apply_graphics();
+    expect(lambo::config::choice(Choice::ToneMap) == 2 && lambo::config::choice(Choice::Bloom) == 0 &&
+           lambo::config::post_motion_blur() == 0, "unknown effect values are the original game");
+    lambo::config::set_choice(Choice::Bloom, 99);
+    expect(lambo::config::choice(Choice::Bloom) == 0, "a choice outside the list is the first one");
+    lambo::config::merge_settings(R"({"post_bloom":"Low"})");
+    expect(lambo::config::choice(Choice::Bloom) == 1 && lambo::config::choice(Choice::ToneMap) == 2, "merged settings keep the others");
+    lambo::config::set_choice(Choice::ToneMap, 0);
+    lambo::config::set_choice(Choice::Bloom, 0);
+    lambo::config::set_post_vignette(false);
+    lambo::config::flush_pending_graphics_updates();
+    lambo::config::load_and_apply_graphics();
+
     // Imported scenery brightness is a bounded share.
     expect(lambo::config::wdc_scenery_brightness() == 0.8, "scenery brightness default");
     lambo::config::set_wdc_scenery_brightness(3);
@@ -378,6 +410,26 @@ int main() {
     expect(json.at("camera_distance_scale") == 0.65, "camera distance scale persists");
     expect(json.at("camera_height_scale") == 0.5, "camera height scale persists");
     expect(json.at("camera_fov_add") == 10.0, "camera FOV delta persists");
+
+    // Camera movement: off by default, live, saved, limited and reloaded.
+    expect(json.at("camera_dynamic_fov") == 0.0 && json.at("camera_chase_dynamics") == false &&
+           json.at("camera_shake_strength") == 0.0 && json.at("camera_extra_views") == false,
+           "the original camera is the default");
+    lambo::config::set_camera_dynamic_fov(12.0);
+    lambo::config::set_camera_chase_dynamics(true);
+    lambo::config::set_camera_shake_strength(0.6);
+    lambo::config::set_camera_extra_views(true);
+    lambo::config::flush_pending_graphics_updates();
+    const auto moving = read_json(path);
+    expect(moving.at("camera_dynamic_fov") == 12.0 && moving.at("camera_chase_dynamics") == true &&
+           moving.at("camera_shake_strength") == 0.6 && moving.at("camera_extra_views") == true,
+           "camera movement persists");
+    lambo::config::set_camera_dynamic_fov(500.0);
+    lambo::config::set_camera_shake_strength(-3.0);
+    expect(lambo::config::camera_dynamic_fov() == 20.0 && lambo::config::camera_shake_strength() == 0.0,
+           "camera movement clamps");
+    lambo::config::set_camera_dynamic_fov(std::numeric_limits<double>::quiet_NaN());
+    expect(lambo::config::camera_dynamic_fov() == 0.0, "a broken speed view is off");
 
     // Out-of-range values are clamped, not rejected: the ROM-authored defaults
     // (900 / 200 / +0) must round-trip exactly so stock presentation is stable.
@@ -580,10 +632,16 @@ int main() {
     CHECK_SET(hdr_paper_white, port::hdr_paper_white() == 200 ? 300 : 200);
     CHECK_SET(hdr_peak_brightness, port::hdr_peak_brightness() == 0 ? 600 : 0);
     CHECK_SET(hdr_highlights, port::hdr_highlights() == 0 ? 1 : 0);
+    CHECK_SET(post_motion_blur, port::post_motion_blur() == 0 ? 1 : 0);
+    CHECK_BOOL(post_vignette);
+    check_revision([] { port::set_choice(port::Choice::Bloom, port::choice(port::Choice::Bloom) ? 0 : 1); });
     CHECK_SET(wdc_scenery_brightness, port::wdc_scenery_brightness() == 0 ? 1 : 0);
     CHECK_SET(camera_distance_scale, port::camera_distance_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_height_scale, port::camera_height_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_fov_add, port::camera_fov_add() == 0 ? 10 : 0);
+    CHECK_SET(camera_dynamic_fov, port::camera_dynamic_fov() == 0 ? 10 : 0);
+    CHECK_BOOL(camera_chase_dynamics); CHECK_BOOL(camera_extra_views);
+    CHECK_SET(camera_shake_strength, port::camera_shake_strength() == 0 ? 1 : 0);
     CHECK_SET(menu_stick_sensitivity, port::menu_stick_sensitivity() == 1 ? 2 : 1);
     CHECK_SET(texture_pack_path, port::texture_pack_path() + "-changed");
     CHECK_SET(texture_dump_dir, port::texture_dump_dir() + "-changed");

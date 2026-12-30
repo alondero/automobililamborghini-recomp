@@ -156,6 +156,14 @@ std::optional<LamboVehicleTelemetry> telemetry(int player) {
     return entry.sample;
 }
 
+std::optional<LamboVehicleTelemetry> latest_sample(int player) {
+    if (player < 1 || player > kPlayers) return std::nullopt;
+    std::lock_guard lock(mutex);
+    const Published& entry = published[player - 1];
+    if (!entry.valid) return std::nullopt;
+    return entry.sample;
+}
+
 void reset_telemetry() {
     reports = {};
     std::lock_guard lock(mutex);

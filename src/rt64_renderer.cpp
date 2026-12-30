@@ -41,6 +41,7 @@
 #include "lambo_rt_shadows.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_night.h"
+#include "lambo_scene_effects.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
 #include "lambo_stall_report.h"
@@ -513,7 +514,9 @@ public:
                 }
             }
         }
+        app->state->scenePost = scene_post(lambo::scene::take(task->t.data_ptr));
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
+        app->state->scenePost = {};
         lights = {};
         shadows.finish_task();
         if (RT64::GetRenderEvidenceObserver()) evidence.processed(next_workload, app->state->workloadId);
@@ -563,6 +566,24 @@ public:
         app->state->rdp->fillRect(0, 0, 320 << 2, 240 << 2);
         app->state->fullSync();
         app->state->listProcessEnd();
+    }
+
+    // The setting is read once for each display list, so a change applies to whole pictures.
+    static RT64::ScenePostSettings scene_post(const lambo::scene::Frame& frame) {
+        namespace port = lambo::config;
+        static constexpr float kBloom[] = {0.0f, 0.5f, 0.9f, 1.4f}; // Off, Low, Medium, High
+        static constexpr float kFullBlur = 0.11f, kVignette = 0.38f;
+        static constexpr uint32_t kToneMaps[] = {SCENE_POST_TONE_ORIGINAL, SCENE_POST_TONE_FILMIC, SCENE_POST_TONE_VIBRANT};
+        RT64::ScenePostSettings settings;
+        settings.active = frame.race;
+        settings.toneMap = kToneMaps[port::choice(port::Choice::ToneMap)];
+        settings.bloom = kBloom[port::choice(port::Choice::Bloom)];
+        settings.vignette = port::post_vignette() ? kVignette : 0.0f;
+        const float blur = float(port::post_motion_blur()) * kFullBlur;
+        for (size_t view = 0; view < settings.motionBlur.size(); ++view) settings.motionBlur[view] = frame.blur[view] * blur;
+        settings.emissiveMask = lambo::scene::kEmissiveGroupMask;
+        settings.emissiveValue = lambo::scene::kEmissiveGroup;
+        return settings;
     }
 
     // RT64 owns the display query and falls back to the normal output by itself.

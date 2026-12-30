@@ -42,7 +42,7 @@ lambo_hud_blue_bar_removed = 0x8F000054;
 
 /* Race frame state machine host seams; docs/game-flow-source.md. */
 lambo_flow_seam = 0x8F000058;
-lambo_flow_fov = 0x8F00005C;
+lambo_flow_view_fov = 0x8F000164;
 lambo_flow_sky_visible = 0x8F000060;
 
 /* Native option screens; docs/native-options-menu.md. */

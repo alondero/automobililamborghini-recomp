@@ -34,12 +34,13 @@ HOST_EVENT(void lambo_option_step(s32 option, s32 direction))
 HOST_ANSWER(s32 lambo_race_grid_slot(s32 entrant, s32 authored), authored)
 
 /* Cameras, in degrees and world units. */
-HOST_ANSWER(f32 lambo_flow_fov(f32 authored), authored)
+/* `view` is 1 to 4, or 0 for a projection that several views share. */
+HOST_ANSWER(f32 lambo_flow_view_fov(f32 authored, s32 view), authored)
 HOST_ANSWER(f32 lambo_race_camera_distance(f32 authored), authored)
 HOST_ANSWER(f32 lambo_race_camera_height(f32 authored), authored)
 /* The view a racing player asked for: a row of the game's distance table. */
 HOST_ANSWER(s32 lambo_race_camera_view(s32 channel, s32 authored), authored)
-/* One enum camera_orbit part of the player's own camera movement. */
+/* One enum camera_orbit part of the camera's own movement. */
 HOST_ANSWER(f32 lambo_race_camera_orbit(s32 channel, s32 part), 0.0f)
 
 /* What the world draws. The radius is in world units and the cone is the cosine

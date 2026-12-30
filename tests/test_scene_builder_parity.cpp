@@ -234,6 +234,8 @@ void lambo_scene_radius(uint8_t* rdram, recomp_context* ctx) {
     seam_visibility_begin(rdram);
     ctx->f0.u32l = read_word(rdram, 0x80088fd0u + arg(ctx->r5) * 20 + arg(ctx->r6) * 4);
 }
+// The original's place in the car; the oracle has no other.
+void lambo_race_camera_orbit(uint8_t*, recomp_context* ctx) { ctx->f0.fl = 0.0f; }
 void lambo_scene_cone(uint8_t*, recomp_context* ctx) { ctx->f0.d = seams.no_lod ? 0.75 : 0.886; }
 void lambo_scene_road(uint8_t* rdram, recomp_context* ctx) { seam_road(rdram, arg(ctx->r4)); }
 void lambo_scene_scenery(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = result(seam_scenery(rdram, arg(ctx->r4))); }

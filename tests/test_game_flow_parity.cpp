@@ -166,7 +166,7 @@ void lambo_rain_camera(uint8_t* rdram) { seam(rdram, FLOW_SEAM_CAMERA_OVERLAY); 
 void lambo_ws_quad_panel_bg_stretch(uint8_t* rdram) { seam(rdram, FLOW_SEAM_PANEL_BEGIN); }
 void lambo_ws_quad_panel_bg_reset(uint8_t* rdram) { seam(rdram, FLOW_SEAM_PANEL_END); }
 void lambo_field_restart(uint8_t* rdram) { seam(rdram, FLOW_SEAM_RACE_RESTART); }
-unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram) { return field_of_view(rdram, authored); }
+unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram, int) { return field_of_view(rdram, authored); }
 uint32_t lambo_sky_match_1p_guard(uint8_t* rdram, uint32_t authored) { return sky(rdram, authored); }
 
 // Frozen oracle hooks, independent of the production switch.
