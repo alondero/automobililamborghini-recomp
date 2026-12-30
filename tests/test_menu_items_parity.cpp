@@ -86,10 +86,19 @@ extern "C" void func_8004A9B8(uint8_t* r, recomp_context* c) { record(6, r, c, 0
 extern "C" void func_800454DC(uint8_t* r, recomp_context* c) { record(7, r, c, 6); }
 extern "C" void func_800486D8(uint8_t* rdram, recomp_context* c) {
     record(8, rdram, c, 0);
-    calls.back().text = word_text(rdram, 72 + half(rdram, kState));
+    const int screen = half(rdram, kState);
+    calls.back().text = word_text(rdram, screen <= 36 ? 72 + screen : 72);
 }
 extern "C" void func_80049024(uint8_t* r, recomp_context* c) { record(9, r, c, 4); }
 extern "C" void func_800383A8(uint8_t*, recomp_context*) {}
+// toggle_setting_button, the GAME screen DIFFICULTY callback.
+extern "C" void func_8003E698(uint8_t* rdram, recomp_context*) {
+    const uint32_t list = word(rdram, kItems);
+    const uint32_t item = uint32_t(half(rdram, kItem));
+    const uint32_t value = word(rdram, list + item * 32 + 8);
+    require(value != 0, "toggle without a value pointer");
+    set_half(rdram, value, half(rdram, value) ^ 1);
+}
 extern "C" void lambo_option_value(uint8_t*, recomp_context* c) { c->r2 = option_values.at(c->r4); }
 extern "C" void lambo_option_available(uint8_t*, recomp_context* c) { c->r2 = !unavailable.contains(c->r4); }
 extern "C" void lambo_option_step(uint8_t*, recomp_context* c) { steps.push_back({c->r4, int(c->r5)}); }
@@ -172,14 +181,16 @@ unsigned rom_parity(const std::vector<uint8_t>& initial) {
 
 #ifndef LAMBO_GUEST_VANILLA
 struct Item {
-    int kind, availability; uint32_t activate; int x, y; std::array<int, 4> neighbor; int label, choice;
+    int kind, availability; uint32_t activate, value; int x, y;
+    std::array<int, 4> neighbor; int label; std::array<int, 3> choice;
 };
 std::vector<Item> items(uint8_t* rdram) {
     std::vector<Item> out;
     for (uint32_t a = word(rdram, kItems); half(rdram, a) >= 0; a += 32) {
-        Item item{half(rdram, a), half(rdram, a + 2), word(rdram, a + 4), half(rdram, a + 12), half(rdram, a + 14),
-                  {}, half(rdram, a + 0x18), half(rdram, a + 0x1a)};
+        Item item{half(rdram, a), half(rdram, a + 2), word(rdram, a + 4), word(rdram, a + 8),
+                  half(rdram, a + 12), half(rdram, a + 14), {}, half(rdram, a + 0x18), {}};
         for (int i = 0; i < 4; ++i) item.neighbor[i] = half(rdram, a + 16 + i * 2);
+        for (int i = 0; i < 3; ++i) item.choice[i] = half(rdram, a + 0x1a + i * 2);
         out.push_back(item);
         require(out.size() < 32, "port item list has no end");
     }
@@ -309,75 +320,218 @@ void port_screens(const std::vector<uint8_t>& initial) {
     auto ram = initial;
     set_half(ram.data(), kState, 5);
     require(call(native_options_frame, ram).r2 == 0 && calls.empty(), "a ROM screen was claimed by the port");
-    set_half(ram.data(), kState, 37);
+    set_half(ram.data(), kState, 38);
     require(call(native_options_frame, ram).r2 == 0 && calls.empty(), "an unknown screen was claimed by the port");
 }
 
 void port_arcade(const std::vector<uint8_t>& initial) {
     input_mode = 0;
-    const char* const value_text[] = {"HARD", "MODERATE +2S", "EASY +4S"};
-    for (int value = 0; value < ARCADE_TIME_BONUS_CHOICES; ++value) {
-        option_values[OPTION_ARCADE_TIME_BONUS] = value;
-        auto ram = initial;
-        auto* rdram = ram.data();
-        set_half(rdram, kState, 11);
-        set_half(rdram, kState + 2, 11);
-        set_half(rdram, 0x80098590, 255);
-        set_word(rdram, kGfx, 0x80700000);
-        const auto words = std::vector<uint8_t>(ram.begin() + (kWords & 0xffffff),
-                                                ram.begin() + (kWords & 0xffffff) + 109 * 4);
-        call(func_80042270, ram);
-        const auto drawn = calls;
-        require(std::equal(words.begin(), words.end(), ram.begin() + (kWords & 0xffffff)),
-                "Arcade ROM words were not restored");
-        const auto list = items(rdram);
-        require(list.size() == 4, "Arcade screen item count");
-        require(list[0].kind == 1 && list[0].activate == 0x8003df68 && list[0].label == 61 &&
-                list[0].x == -68 && list[0].y == 146, "BASIC SERIES item");
-        require(list[1].kind == 1 && list[1].activate == 0x8003df98 && list[1].label == 62 &&
-                list[1].x == 68 && list[1].y == 146, "PRO SERIES item");
-        require(list[2].kind == 1 && list[2].availability >= 0 && list[2].x == -48 && list[2].y == 172,
-                "TIME BONUS item");
-        require(list[3].kind == 0 && list[3].availability == 0 && list[3].x == 48 && list[3].y == 172,
-                "TIME BONUS value");
-        require(move(list, 0, 3) == 1 && move(list, 1, 2) == 0, "series buttons switch sideways");
-        require(move(list, 0, 1) == 2 && move(list, 1, 1) == 2 && move(list, 2, 0) == 0,
-                "time bonus row reachable");
-        require(move(list, 2, 1) == -1 && move(list, 2, 2) == -1 && move(list, 2, 3) == -1,
-                "time bonus side presses step the choice");
-        std::set<std::string> buttons, values;
-        for (const auto& entry : drawn) {
-            if (entry.id == 2) buttons.insert(entry.text);
-            if (entry.id == 3 && entry.item == 3) values.insert(entry.text);
-        }
-        require(buttons.contains("BASIC SERIES") && buttons.contains("PRO SERIES") &&
-                buttons.contains("TIME BONUS"), "Arcade screen button words");
-        require(values.size() == 1 && *values.begin() == value_text[value], "Arcade time bonus value word");
-        for (const auto& text : buttons)
-            require(text_width(rdram, text) <= text_width(rdram, "STEERING WHEEL"),
-                    "Arcade button too wide: " + text);
-        require(text_width(rdram, value_text[value]) <= text_width(rdram, "STEERING WHEEL"),
-                "Arcade value too wide");
-        set_half(rdram, kItem, 0);
-        steps.clear();
-        require(call(native_options_adjust, ram, 3).r2 == 0 && steps.empty(),
-                "a series button is not a choice");
-        set_half(rdram, kItem, 2);
-        steps.clear();
-        require(call(native_options_adjust, ram, 3).r2 == 1 && steps.size() == 1 &&
-                steps[0].first == OPTION_ARCADE_TIME_BONUS && steps[0].second == 1,
-                "right steps the Arcade time bonus");
-        steps.clear();
-        require(call(native_options_adjust, ram, 2).r2 == 1 && steps.size() == 1 &&
-                steps[0].first == OPTION_ARCADE_TIME_BONUS && steps[0].second == -1,
-                "left steps the Arcade time bonus back");
-        for (int direction : {0, 1}) {
+    auto ram = initial;
+    auto* rdram = ram.data();
+    set_half(rdram, kState, 11);
+    set_half(rdram, kState + 2, 11);
+    set_half(rdram, 0x80098590, 255);
+    set_word(rdram, kGfx, 0x80700000);
+    const auto words = std::vector<uint8_t>(ram.begin() + (kWords & 0xffffff),
+                                            ram.begin() + (kWords & 0xffffff) + 109 * 4);
+    call(func_80042270, ram);
+    const auto drawn = calls;
+    require(std::equal(words.begin(), words.end(), ram.begin() + (kWords & 0xffffff)),
+            "Arcade ROM words were not restored");
+    const auto list = items(rdram);
+    require(list.size() == 2, "Arcade screen item count");
+    require(list[0].kind == 1 && list[0].label == 61 && list[0].x == -68 && list[0].y == 146,
+            "BASIC SERIES item");
+    require(list[1].kind == 1 && list[1].label == 62 && list[1].x == 68 && list[1].y == 146,
+            "PRO SERIES item");
+    require(list[0].neighbor == std::array<int, 4>{-1, -1, 1, 1}, "BASIC SERIES neighbors");
+    require(list[1].neighbor == std::array<int, 4>{-1, -1, 0, 0}, "PRO SERIES neighbors");
+    require(list[0].activate >= 0x80801000 && list[0].activate < 0x80900000 &&
+            list[1].activate >= 0x80801000 && list[1].activate < 0x80900000 &&
+            list[0].activate != list[1].activate, "series buttons are port actions");
+    require(move(list, 0, 3) == 1 && move(list, 1, 2) == 0 && move(list, 0, 2) == 1 &&
+            move(list, 1, 3) == 0, "series buttons switch sideways");
+    for (int item = 0; item < 2; ++item)
+        for (int direction : {0, 1})
+            require(move(list, item, direction) == -1, "series screen has no vertical row");
+    std::set<std::string> buttons;
+    for (const auto& entry : drawn) {
+        if (entry.id == 2) buttons.insert(entry.text);
+        require(entry.id != 3, "Arcade screen has no value plate");
+    }
+    require(buttons.size() == 2 && buttons.contains("BASIC SERIES") && buttons.contains("PRO SERIES"),
+            "Arcade screen button words");
+    for (const auto& text : buttons)
+        require(text_width(rdram, text) <= text_width(rdram, "STEERING WHEEL"),
+                "Arcade button too wide: " + text);
+    for (int item = 0; item < 2; ++item) {
+        set_half(rdram, kItem, item);
+        for (int direction = 0; direction < 4; ++direction) {
             steps.clear();
             require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty(),
-                    "a vertical press does not step the Arcade time bonus");
+                    "series buttons are not choice rows");
         }
-        set_half(ram.data(), kState, 11);
-        require(call(native_options_frame, ram).r2 == 0, "the Arcade screen is drawn by the ROM body");
+    }
+    set_half(rdram, kState, 11);
+    require(call(native_options_frame, ram).r2 == 0, "the Arcade screen is drawn by the ROM body");
+}
+
+void port_setup(const std::vector<uint8_t>& initial) {
+    input_mode = 0;
+    unavailable.clear();
+    const char* const value_text[] = {"ORIGINAL", "+2 SEC", "+4 SEC"};
+    for (int series = 0; series < 2; ++series) {
+        for (int difficulty = 0; difficulty < 2; ++difficulty) {
+            for (int value = 0; value < ARCADE_TIME_BONUS_CHOICES; ++value) {
+                option_values[OPTION_ARCADE_TIME_BONUS] = value;
+                auto ram = initial;
+                auto* rdram = ram.data();
+                set_half(rdram, kState, 37);
+                set_half(rdram, kState + 2, 37);
+                set_half(rdram, 0x80098590, 255);
+                set_half(rdram, 0x800ce794, series ? 3 : 0);
+                set_half(rdram, 0x800ce7a4, difficulty);
+                set_half(rdram, 0x800a3a58, 0);
+                set_word(rdram, kGfx, 0x80700000);
+                const auto words = std::vector<uint8_t>(ram.begin() + (kWords & 0xffffff),
+                                                        ram.begin() + (kWords & 0xffffff) + 109 * 4);
+                require(uint32_t(call(native_options_frame, ram).r2) == 1,
+                        "Arcade setup screen was not drawn");
+                const auto drawn = calls;
+                require(std::equal(words.begin(), words.end(), ram.begin() + (kWords & 0xffffff)),
+                        "Arcade setup ROM words were not restored");
+                const auto list = items(rdram);
+                require(list.size() == 7, "Arcade setup item count");
+                require(half(rdram, 0x8009859c) == 52 && half(rdram, 0x8009859e) == 84 &&
+                        half(rdram, 0x800985a0) == 268 && half(rdram, 0x800985a2) == 226,
+                        "Arcade setup panel bounds");
+                require(list[0].kind == 1 && list[0].x == 0 && list[0].y == 120 &&
+                        list[0].availability >= 0 && list[0].activate >= 0x80801000 &&
+                        list[0].activate < 0x80900000, "START RACE item");
+                require(list[0].neighbor == std::array<int, 4>{5, 1, -1, -1}, "START RACE neighbors");
+                require(list[1].kind == 1 && list[1].x == -48 && list[1].y == 48 &&
+                        list[1].availability >= 0 && list[1].activate >= 0x80801000 &&
+                        list[1].activate < 0x80900000, "SERIES row");
+                require(list[1].neighbor == std::array<int, 4>{0, 3, -1, -1}, "SERIES neighbors");
+                require(list[2].kind == 0 && list[2].x == 48 && list[2].y == 48 &&
+                        list[2].choice[0] == (series ? 62 : 61), "SERIES value");
+                require(list[3].kind == 1 && list[3].activate == 0x8003da98 && list[3].value == 0x800ce7a4 &&
+                        list[3].label == 19 && list[3].x == -48 && list[3].y == 72,
+                        "DIFFICULTY item");
+                require(list[3].neighbor == std::array<int, 4>{1, 5, -1, -1}, "DIFFICULTY neighbors");
+                require(list[4].kind == 0 && list[4].x == 48 && list[4].y == 72 &&
+                        list[4].choice[0] == (difficulty ? 21 : 20), "DIFFICULTY value");
+                require(list[5].kind == 1 && list[5].x == -48 && list[5].y == 96 &&
+                        list[5].availability >= 0 &&
+                        list[5].neighbor == std::array<int, 4>{3, 0, -1, -1}, "TIME BONUS row");
+                require(list[6].kind == 0 && list[6].x == 48 && list[6].y == 96, "TIME BONUS value");
+                std::set<std::string> buttons, values, titles;
+                for (const auto& entry : drawn) {
+                    if (entry.id == 2) buttons.insert(entry.text);
+                    if (entry.id == 3) values.insert(entry.text);
+                    if (entry.id == 8) titles.insert(entry.text);
+                }
+                require(buttons.size() == 4 && buttons.contains("START RACE") && buttons.contains("SERIES") &&
+                        buttons.contains("DIFFICULTY") && buttons.contains("TIME BONUS"),
+                        "Arcade setup button words");
+                require(values.size() == 3 && values.contains(series ? "PRO SERIES" : "BASIC SERIES") &&
+                        values.contains(difficulty ? "EXPERT" : "NOVICE") && values.contains(value_text[value]),
+                        "Arcade setup value words");
+                require(titles.contains("[ARCADE SETUP["), "Arcade setup title");
+                for (const auto& text : buttons)
+                    require(text_width(rdram, text) <= text_width(rdram, "STEERING WHEEL"),
+                            "Arcade setup button too wide: " + text);
+                for (const auto& text : values)
+                    require(text_width(rdram, text) <= text_width(rdram, "STEERING WHEEL"),
+                            "Arcade setup value too wide: " + text);
+            }
+        }
+    }
+
+    option_values[OPTION_ARCADE_TIME_BONUS] = 0;
+    auto ram = initial;
+    auto* rdram = ram.data();
+    set_half(rdram, kState, 37);
+    set_half(rdram, kState + 2, 37);
+    set_half(rdram, 0x80098590, 255);
+    set_half(rdram, 0x800ce794, 0);
+    set_half(rdram, 0x800ce7a4, 0);
+    set_half(rdram, 0x800a3a58, 0);
+    set_word(rdram, kGfx, 0x80700000);
+    require(uint32_t(call(native_options_frame, ram).r2) == 1, "Arcade setup screen was not drawn");
+    const auto redraw = [&]() {
+        set_word(rdram, kGfx, 0x80700000);
+        require(uint32_t(call(native_options_frame, ram).r2) == 1, "Arcade setup screen was not redrawn");
+        return items(rdram);
+    };
+
+    set_half(rdram, kItem, 0);
+    for (int direction = 0; direction < 4; ++direction) {
+        steps.clear();
+        require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty(),
+                "START RACE has no choice");
+    }
+    set_half(rdram, kItem, 1);
+    steps.clear();
+    require(call(native_options_adjust, ram, 3).r2 == 1 && steps.empty() &&
+            half(rdram, 0x800ce794) == 3, "right picks PRO SERIES");
+    auto list = redraw();
+    require(list[2].choice[0] == 62, "PRO SERIES redraws");
+    set_half(rdram, kItem, 1);
+    steps.clear();
+    require(call(native_options_adjust, ram, 2).r2 == 1 && steps.empty() &&
+            half(rdram, 0x800ce794) == 0, "left picks BASIC SERIES");
+    list = redraw();
+    require(list[2].choice[0] == 61, "BASIC SERIES redraws");
+    for (int direction : {0, 1}) {
+        set_half(rdram, kItem, 1);
+        steps.clear();
+        require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty() &&
+                half(rdram, 0x800ce794) == 0, "vertical press does not change the series");
+    }
+    set_half(rdram, kItem, 3);
+    steps.clear();
+    require(call(native_options_adjust, ram, 3).r2 == 1 && steps.empty() &&
+            half(rdram, 0x800ce7a4) == 1 && half(rdram, 0x800a3a58) == 0,
+            "right toggles difficulty to expert");
+    list = redraw();
+    require(list[4].choice[0] == 21, "EXPERT redraws");
+    set_half(rdram, kItem, 3);
+    steps.clear();
+    require(call(native_options_adjust, ram, 2).r2 == 1 && steps.empty() &&
+            half(rdram, 0x800ce7a4) == 0 && half(rdram, 0x800a3a58) == 0,
+            "left toggles difficulty back");
+    list = redraw();
+    require(list[4].choice[0] == 20, "NOVICE redraws");
+    for (int direction : {0, 1}) {
+        set_half(rdram, kItem, 3);
+        steps.clear();
+        require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty() &&
+                half(rdram, 0x800ce7a4) == 0, "vertical press does not toggle difficulty");
+    }
+    set_half(rdram, kItem, 5);
+    steps.clear();
+    require(call(native_options_adjust, ram, 3).r2 == 1 && steps.size() == 1 &&
+            steps[0].first == OPTION_ARCADE_TIME_BONUS && steps[0].second == 1,
+            "right steps the Arcade time bonus");
+    set_half(rdram, kItem, 5);
+    steps.clear();
+    require(call(native_options_adjust, ram, 2).r2 == 1 && steps.size() == 1 &&
+            steps[0].first == OPTION_ARCADE_TIME_BONUS && steps[0].second == -1,
+            "left steps the Arcade time bonus back");
+    for (int direction : {0, 1}) {
+        set_half(rdram, kItem, 5);
+        steps.clear();
+        require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty(),
+                "vertical press does not step the Arcade time bonus");
+    }
+    for (int item : {2, 4, 6}) {
+        set_half(rdram, kItem, item);
+        for (int direction = 0; direction < 4; ++direction) {
+            steps.clear();
+            require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty(),
+                    "a value plate is not a choice");
+        }
     }
 }
 #endif
@@ -396,6 +550,7 @@ int main(int argc, char** argv) {
 #ifndef LAMBO_GUEST_VANILLA
     port_screens(initial);
     port_arcade(initial);
+    port_setup(initial);
 #endif
     std::cout << "PASS menu item ROM parity: " << count << " frames"
 #ifndef LAMBO_GUEST_VANILLA

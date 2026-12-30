@@ -62,6 +62,11 @@ extern "C" void lambo_option_step(uint8_t*, recomp_context*) {
     std::cerr << "A ROM screen reached a port option\n";
     std::abort();
 }
+// The port's DIFFICULTY row uses the GAME screen's toggle callback.
+extern "C" void func_8003E698(uint8_t*, recomp_context*) {
+    std::cerr << "A ROM screen reached a port option\n";
+    std::abort();
+}
 extern "C" void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 
 static bool compare(const std::vector<uint8_t>& expected, const std::vector<uint8_t>& actual, unsigned n) {

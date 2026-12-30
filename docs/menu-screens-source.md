@@ -27,7 +27,7 @@ screen whose number is at `0x80098560`.
 | 27 | Statistics |
 | 28 | Split-screen results |
 | 29 | Victory |
-| 32 to 36 | The port's [option screens](native-options-menu.md) |
+| 32 to 37 | The port's [option screens](native-options-menu.md) |
 | Any other | Title. Its timer starts the demo. |
 
 [guest/menu_items.c](../guest/menu_items.c) draws the items of each screen and

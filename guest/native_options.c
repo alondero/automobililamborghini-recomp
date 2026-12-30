@@ -15,10 +15,13 @@ extern void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom);
 extern const u8 menu_options_logo[];
 
 /* ROM words this menu reuses. */
-enum { WORD_SPARE = 72, WORD_TITLES = 72, WORD_CONTROLLERS = 36, WORD_DONE = 29,
-       WORD_GAME = 30, WORD_SOUND = 31, WORD_BASIC_SERIES = 61, WORD_PRO_SERIES = 62 };
+enum { WORD_CONTROLLERS = 36, WORD_DONE = 29, WORD_GAME = 30, WORD_SOUND = 31,
+       WORD_DIFFICULTY = 19, WORD_NOVICE = 20, WORD_EXPERT = 21,
+       WORD_BASIC_SERIES = 61, WORD_PRO_SERIES = 62 };
 /* Item words at and above this index name an entry of texts[]. */
 enum { PORT_WORD = 0x400 };
+/* Guest rows use item_options values below -1; the host owns 0 and above. */
+enum { ITEM_SERIES = -2, ITEM_DIFFICULTY = -3 };
 #define ROM_CALLBACK(address) ((void (*)(void))(address))
 /* The menu calls a button by its address in the ROM: the names in
  * guest/function_names.h stand for 0xc00 more. */
@@ -26,10 +29,9 @@ enum { PORT_WORD = 0x400 };
 #define ROM_GAME_OPTIONS ROM_CALLBACK(0x8003eb78)   /* open_game_options_button */
 #define ROM_SOUND ROM_CALLBACK(0x8003eba0)          /* open_sound_options_button */
 #define ROM_CONTROLLERS ROM_CALLBACK(0x8003ebc8)    /* open_controller_options_button */
-#define ROM_BASIC_SERIES ROM_CALLBACK(0x8003df68)   /* first_arcade_circuit_button */
-#define ROM_PRO_SERIES ROM_CALLBACK(0x8003df98)     /* second_arcade_circuit_button */
+#define ROM_TOGGLE_SETTING ROM_CALLBACK(0x8003da98) /* toggle_setting_button */
 
-enum { ROW_CHOICE, ROW_NUMBER, ROW_SIGNED };
+enum { ROW_CHOICE, ROW_NUMBER, ROW_SIGNED, ROW_SERIES, ROW_DIFFICULTY };
 typedef struct {
     const char *label;
     s16 option, style;
@@ -40,7 +42,12 @@ enum { PAGE_ROWS = 5, PAGE_ITEMS = 1 + PAGE_ROWS * 4 + 1 };
 typedef struct {
     const char *title;
     Row rows[PAGE_ROWS];
+    const char *action_label;
+    void (*action)(void);
 } Page;
+void toggle_setting_button(void);
+static void step_series(void);
+static void start_arcade_race(void);
 
 static const char *const off_on[] = {"OFF", "ON"};
 static const char *const split_fog[] = {"ORIGINAL", "CLEAR"};
@@ -56,7 +63,7 @@ static const char *const antialiasing[] = {"OFF", "2X", "4X", "8X"};
 static const char *const frame_rates[] = {"ORIGINAL", "DISPLAY", "MANUAL"};
 static const char *const track_details[] = {"ORIGINAL", "ENHANCED", "MAXIMUM", "CUSTOM"};
 static const char *const draw_distances[] = {"ORIGINAL", "FAR", "VERY FAR", "UNLIMITED", "CUSTOM"};
-static const char *const arcade_time_bonuses[] = {"HARD", "MODERATE +2S", "EASY +4S"};
+static const char *const arcade_time_bonuses[] = {"ORIGINAL", "+2 SEC", "+4 SEC"};
 
 /* Values index these lists directly. The host checks the same counts against
  * the enums it returns, so a new enum value fails the build. */
@@ -78,31 +85,36 @@ static const Page pages[NATIVE_SCREEN_COUNT] = {
         {"WINDOW SIZE", OPTION_WINDOW_SIZE, ROW_CHOICE, window_sizes},
         {"ASPECT RATIO", OPTION_ASPECT_RATIO, ROW_CHOICE, aspect_ratios},
         {"HUD POSITION", OPTION_HUD_POSITION, ROW_CHOICE, hud_positions},
-        {"HDR", OPTION_HDR, ROW_CHOICE, off_on}}},
+        {"HDR", OPTION_HDR, ROW_CHOICE, off_on}}, 0, 0},
     {"[[[GRAPHICS[[[", {
         {"RESOLUTION", OPTION_RESOLUTION, ROW_CHOICE, resolutions},
         {"SUPERSAMPLE", OPTION_SUPERSAMPLING, ROW_CHOICE, samples},
         {"ANTI-ALIASING", OPTION_ANTIALIASING, ROW_CHOICE, antialiasing},
         {"FRAME RATE", OPTION_FRAME_RATE, ROW_CHOICE, frame_rates},
-        {"FRAME LIMIT", OPTION_FRAME_LIMIT, ROW_NUMBER, 0}}},
+        {"FRAME LIMIT", OPTION_FRAME_LIMIT, ROW_NUMBER, 0}}, 0, 0},
     {"[[[[SCENERY[[[[", {
         {"TRACK DETAIL", OPTION_TRACK_DETAIL, ROW_CHOICE, track_details},
         {"DRAW DISTANCE", OPTION_DRAW_DISTANCE, ROW_CHOICE, draw_distances},
         {"FOG", OPTION_FOG, ROW_NUMBER, 0},
         {"3-4P FOG", OPTION_SPLIT_FOG, ROW_CHOICE, split_fog},
-        {"3-4P SKY", OPTION_SPLIT_SKY, ROW_CHOICE, off_on}}},
+        {"3-4P SKY", OPTION_SPLIT_SKY, ROW_CHOICE, off_on}}, 0, 0},
     {"[[[[[VIEW[[[[[", {
         {"DISTANCE", OPTION_CAMERA_DISTANCE, ROW_NUMBER, 0},
         {"HEIGHT", OPTION_CAMERA_HEIGHT, ROW_NUMBER, 0},
         {"WIDE ANGLE", OPTION_FIELD_OF_VIEW, ROW_SIGNED, 0},
         {"CAR DETAILS", OPTION_CAR_DETAILS, ROW_CHOICE, off_on},
-        {"BLUE HUD BAR", OPTION_BLUE_HUD_BAR, ROW_CHOICE, off_on}}},
+        {"BLUE HUD BAR", OPTION_BLUE_HUD_BAR, ROW_CHOICE, off_on}}, 0, 0},
     {"[[[GAMEPLAY[[[", {
         {"CARS PER RACE", OPTION_RACE_CARS, ROW_NUMBER, 0},
         {"AUTO PITS", OPTION_AUTO_PIT_STOPS, ROW_CHOICE, off_on},
         {"SLIP RUMBLE", OPTION_SLIP_RUMBLE, ROW_CHOICE, off_on},
         {"MENU STICK", OPTION_MENU_STICK, ROW_NUMBER, 0},
-        {"TYRE DISPLAY", OPTION_TIRE_DISPLAY, ROW_CHOICE, off_on}}},
+        {"TYRE DISPLAY", OPTION_TIRE_DISPLAY, ROW_CHOICE, off_on}}, 0, 0},
+    {"[ARCADE SETUP[", {
+        {"SERIES", -1, ROW_SERIES, 0},
+        {"DIFFICULTY", -1, ROW_DIFFICULTY, 0},
+        {"TIME BONUS", OPTION_ARCADE_TIME_BONUS, ROW_CHOICE, arcade_time_bonuses}},
+     "START RACE", start_arcade_race},
 };
 
 /* Scratch for one screen: DONE, each row's two to four items, a terminator.
@@ -165,17 +177,27 @@ static void open_scenery(void) { change_screen(NATIVE_SCREEN_FIRST + 2); }
 static void open_view(void) { change_screen(NATIVE_SCREEN_FIRST + 3); }
 static void open_gameplay(void) { change_screen(NATIVE_SCREEN_FIRST + 4); }
 
-/* DONE is item 0, so a screen opens with it selected as the ROM's do. */
-static void begin(s32 done_y) {
+/* The action button is item 0, so a screen opens with it selected. */
+static void begin(s32 action_y, const char *action_label, void (*action)(void)) {
     item_count = 0;
     text_count = 0;
-    add_item(MENU_ITEM_BUTTON, 0, done_y, ROM_DONE, -1)->label = WORD_DONE;
+    MenuItem *item = add_item(MENU_ITEM_BUTTON, 0, action_y, action ? action : ROM_DONE, -1);
+    item->label = action_label ? add_text(action_label) : WORD_DONE;
     /* The panel animates to this target: the ROM's GAME panel, growing upward,
-     * with its 22 lines below DONE. */
+     * with its 22 lines below the action button. */
     menu_state.left = 52;
     menu_state.right = 268;
-    menu_state.top = 226 - 22 - done_y;
+    menu_state.top = 226 - 22 - action_y;
     menu_state.bottom = 226;
+}
+
+static s32 series_index(void) { return race_circuit == 3; }
+
+static void step_series(void) { race_circuit = series_index() ? 0 : 3; }
+
+static void start_arcade_race(void) {
+    viewport = 1;
+    change_screen(player_count < 2 ? 13 : 14);
 }
 
 static void link_vertical(s32 upper, s32 lower) {
@@ -194,7 +216,7 @@ static void build_options(void) {
         {ROM_SOUND, 0, WORD_SOUND}, {open_scenery, "SCENERY", 0},
         {open_gameplay, "GAMEPLAY", 0}, {open_view, "VIEW", 0},
     };
-    begin(144);
+    begin(144, 0, 0);
     for (s32 i = 0; i < 8; ++i) {
         MenuItem *item = add_item(MENU_ITEM_BUTTON, i & 1 ? 48 : -48, 46 + (i >> 1) * 24,
                                   links[i].activate, -1);
@@ -214,22 +236,44 @@ static s32 count_rows(const Page *page) {
     return rows;
 }
 
+static s32 is_arrow_row(const Row *option_row) {
+    return option_row->style == ROW_NUMBER || option_row->style == ROW_SIGNED;
+}
+
+static MenuItem *add_word_plate(s16 word, s32 x, s32 y) {
+    MenuItem *item = add_item(MENU_ITEM_TEXT, x, y, 0, -1);
+    item->choice[0] = word;
+    return item;
+}
+
 static void build_page(const Page *page) {
     s32 rows = count_rows(page);
-    begin(48 + rows * 24);
-    s32 above = 0; /* DONE, so the first row wraps up to it */
+    begin(48 + rows * 24, page->action_label, page->action);
+    s32 above = 0; /* The action button, so the first row wraps up to it */
     for (s32 i = 0; i < rows; ++i) {
         const Row *option_row = &page->rows[i];
         s32 y = 48 + i * 24, first;
-        s32 value = lambo_option_value(option_row->option);
-        s16 availability = lambo_option_available(option_row->option) ? 0 : -1;
         if (option_row->style == ROW_CHOICE) {
+            s32 value = lambo_option_value(option_row->option);
             first = item_count;
             MenuItem *item = add_item(MENU_ITEM_BUTTON, -48, y, step_row, option_row->option);
             item->label = add_text(option_row->label);
-            item->availability = availability;
+            item->availability = lambo_option_available(option_row->option) ? 0 : -1;
             add_plate(option_row->choices[value], 48, y);
+        } else if (option_row->style == ROW_SERIES) {
+            first = item_count;
+            MenuItem *item = add_item(MENU_ITEM_BUTTON, -48, y, step_series, ITEM_SERIES);
+            item->label = add_text(option_row->label);
+            add_word_plate(series_index() ? WORD_PRO_SERIES : WORD_BASIC_SERIES, 48, y);
+        } else if (option_row->style == ROW_DIFFICULTY) {
+            first = item_count;
+            MenuItem *item = add_item(MENU_ITEM_BUTTON, -48, y, ROM_TOGGLE_SETTING, ITEM_DIFFICULTY);
+            item->label = WORD_DIFFICULTY;
+            item->value = &chosen_difficulty;
+            add_word_plate(chosen_difficulty ? WORD_EXPERT : WORD_NOVICE, 48, y);
         } else {
+            s32 value = lambo_option_value(option_row->option);
+            s16 availability = lambo_option_available(option_row->option) ? 0 : -1;
             /* The arrows sit on the value plate, so it is drawn first. */
             add_plate(format_number(numbers[i], value, option_row->style), 48, y);
             first = item_count;
@@ -242,10 +286,10 @@ static void build_page(const Page *page) {
             add_plate(option_row->label, -48, y);
         }
         link_vertical(above, first);
-        if (option_row->style != ROW_CHOICE) items[first + 1].neighbor[0] = above;
+        if (is_arrow_row(option_row)) items[first + 1].neighbor[0] = above;
         if (items[above].kind == MENU_ITEM_LEFT) {
             items[above + 1].neighbor[1] = first;
-            if (option_row->style != ROW_CHOICE) {
+            if (is_arrow_row(option_row)) {
                 /* Stacked arrow rows keep the player's side. */
                 items[above + 1].neighbor[1] = first + 1;
                 items[first + 1].neighbor[0] = above + 1;
@@ -258,31 +302,28 @@ static void build_page(const Page *page) {
     items[0].neighbor[0] = above;
 }
 
-/* The Arcade series screen keeps its two series buttons and adds the time bonus row. */
+/* The ROM's Arcade series buttons at their original places; each opens setup. */
+static void open_arcade_basic(void) {
+    race_circuit = 0;
+    change_screen(ARCADE_SETUP_SCREEN);
+}
+
+static void open_arcade_pro(void) {
+    race_circuit = 3;
+    change_screen(ARCADE_SETUP_SCREEN);
+}
+
 static void build_arcade_screen(void) {
     item_count = 0;
     text_count = 0;
-    MenuItem *basic = add_item(MENU_ITEM_BUTTON, -68, 146, ROM_BASIC_SERIES, -1);
+    MenuItem *basic = add_item(MENU_ITEM_BUTTON, -68, 146, open_arcade_basic, -1);
     basic->label = WORD_BASIC_SERIES;
-    MenuItem *pro = add_item(MENU_ITEM_BUTTON, 68, 146, ROM_PRO_SERIES, -1);
-    pro->label = WORD_PRO_SERIES;
-    MenuItem *bonus = add_item(MENU_ITEM_BUTTON, -48, 172, step_row, OPTION_ARCADE_TIME_BONUS);
-    bonus->label = add_text("TIME BONUS");
-    s32 value = lambo_option_value(OPTION_ARCADE_TIME_BONUS);
-    if (value < 0 || value >= ARCADE_TIME_BONUS_CHOICES) value = 0;
-    add_plate(arcade_time_bonuses[value], 48, 172);
-    basic->neighbor[0] = -1;
-    basic->neighbor[1] = 2;
     basic->neighbor[2] = 1;
     basic->neighbor[3] = 1;
-    pro->neighbor[0] = -1;
-    pro->neighbor[1] = 2;
+    MenuItem *pro = add_item(MENU_ITEM_BUTTON, 68, 146, open_arcade_pro, -1);
+    pro->label = WORD_PRO_SERIES;
     pro->neighbor[2] = 0;
     pro->neighbor[3] = 0;
-    bonus->neighbor[0] = 0;
-    bonus->neighbor[1] = -1;
-    bonus->neighbor[2] = -1;
-    bonus->neighbor[3] = -1;
 }
 
 /* Item list for a port-owned screen, or null for a ROM screen. */
@@ -312,10 +353,13 @@ void native_options_release_words(void) {
 
 /* Left or right on a choice row. Returns whether the press was used. */
 s32 native_options_adjust(s32 direction) {
-    if ((!native_options_screen(menu_state.screen) && menu_state.screen != ARCADE_SERIES_SCREEN) ||
-        direction < 2 || menu_state.items[menu_state.item].kind != MENU_ITEM_BUTTON ||
-        item_options[menu_state.item] < 0) return 0;
-    lambo_option_step(item_options[menu_state.item], direction == 2 ? -1 : 1);
+    if (!native_options_screen(menu_state.screen) || direction < 2 ||
+        menu_state.items[menu_state.item].kind != MENU_ITEM_BUTTON) return 0;
+    const s16 option = item_options[menu_state.item];
+    if (option < 0 && option != ITEM_SERIES && option != ITEM_DIFFICULTY) return 0;
+    if (option == ITEM_SERIES) step_series();
+    else if (option == ITEM_DIFFICULTY) toggle_setting_button();
+    else lambo_option_step(option, direction == 2 ? -1 : 1);
     return 1;
 }
 
@@ -329,10 +373,11 @@ s32 native_options_frame(void) {
      * CHAMPIONSHIP screens do for their tall panels. */
     if (count_rows(page) < PAGE_ROWS)
         draw_picture_in_pieces(menu_options_logo, 36, 20, 64, 16, 256, 48, 256);
-    const char *title = menu_words[WORD_TITLES + screen];
-    menu_words[WORD_TITLES + screen] = page->title;
+    const s32 title_word = native_options_title_word(screen);
+    const char *title = menu_words[title_word];
+    menu_words[title_word] = page->title;
     draw_menu_panel();
-    menu_words[WORD_TITLES + screen] = title;
+    menu_words[title_word] = title;
     draw_plain_area(6, 30, -6, -6);
     draw_menu_items();
     return 1;
