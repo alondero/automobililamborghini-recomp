@@ -42,7 +42,7 @@ The main configuration and save files are:
 | driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, auto-accelerate, and the race camera. |
 | mods.json | runtime | Enabled mods and package order. |
 | mod_config/ | runtime | Individual mod configuration. |
-| general.json | frontend | General settings. Also keeps a copy of the Player Name, Show launcher at startup, Slip rumble and Menu stick sensitivity options. |
+| general.json | frontend | General settings. Also keeps a copy of the Player Name, Show launcher at startup, Skip copyright screen, Slip rumble and Menu stick sensitivity options. |
 | lambo_controller_pak.p1.mpk … lambo_controller_pak.p4.mpk | port | The four per-controller-port 32 KiB Controller Pak save images. |
 | lambo_controller_pak.mpk | port | Legacy port-one image. It is read as a fallback and kept for compatibility. |
 
@@ -138,6 +138,7 @@ The port adds these keys:
 | camera_shake_strength | 0 | Shake from kerbs, rough ground, landings and walls, 0 to 1. |
 | camera_extra_views | false | Add the hood and bumper views to the ones that Select steps through. |
 | show_launcher | false | Show the launcher instead of booting directly into the game. |
+| skip_copyright_screen | false | Skip the copyright screen and go straight to the PRESS START screen. Takes effect on the next boot or reset. |
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |
 | rt_shadow_rays | 8 | Shadow quality on the Debug tab: 4, 8 or 16 rays per pixel. |
 | rt_shadow_softness | 0.5 | Shadow softness on the Debug tab, in degrees. 0 gives hard shadow edges; the maximum is 5. |

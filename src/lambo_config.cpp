@@ -68,6 +68,7 @@ std::atomic_bool g_widescreen_sky_match{true};
 // record pointer being non-null, so segments without a scenery DL are unaffected.
 std::atomic_bool g_no_lod{true};
 std::atomic_bool g_show_launcher{false};
+std::atomic_bool g_skip_copyright_screen{false};
 std::atomic_int g_race_cars{6};
 std::atomic_int g_physics_rate{30};
 std::atomic<lambo::config::Handling> g_handling{lambo::config::Handling::Original};
@@ -367,6 +368,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"hdr_highlights", g_hdr_highlights.load()},
         {"wdc_scenery_brightness", g_wdc_scenery_brightness.load()},
         {"show_launcher", g_show_launcher.load()},
+        {"skip_copyright_screen", g_skip_copyright_screen.load()},
         {"post_motion_blur", g_post_motion_blur.load()},
         {"post_vignette", g_post_vignette.load()},
     });
@@ -421,6 +423,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     bool camera_chase_dynamics = false, camera_extra_views = false;
     double menu_stick_sensitivity = g_menu_stick_sensitivity.load();
     bool show_launcher = g_show_launcher.load();
+    bool skip_copyright_screen = g_skip_copyright_screen.load();
     bool rt_shadows = g_rt_shadows.load();
     int rt_shadow_rays = g_rt_shadow_rays.load();
     double rt_shadow_softness = g_rt_shadow_softness.load();
@@ -456,6 +459,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "camera_extra_views", camera_extra_views);
     from_or_default(j, "menu_stick_sensitivity", menu_stick_sensitivity);
     from_or_default(j, "show_launcher", show_launcher);
+    from_or_default(j, "skip_copyright_screen", skip_copyright_screen);
     from_or_default(j, "rt_shadows", rt_shadows);
     from_or_default(j, "rt_shadow_rays", rt_shadow_rays);
     from_or_default(j, "rt_shadow_softness", rt_shadow_softness);
@@ -502,6 +506,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_camera_extra_views.store(camera_extra_views);
     g_menu_stick_sensitivity.store(menu_stick_sensitivity);
     g_show_launcher.store(show_launcher);
+    g_skip_copyright_screen.store(skip_copyright_screen);
     g_rt_shadows.store(rt_shadows);
     g_rt_shadow_rays.store(snap_shadow_rays(rt_shadow_rays));
     g_rt_shadow_softness.store(clamp_shadow_softness(rt_shadow_softness));
@@ -1317,6 +1322,16 @@ void set_show_launcher(bool enabled) {
     g_show_launcher.store(enabled);
     lambo::settings::changed();
     save_graphics_updates({{"show_launcher", enabled}});
+}
+
+bool skip_copyright_screen() {
+    return g_skip_copyright_screen.load();
+}
+
+void set_skip_copyright_screen(bool enabled) {
+    g_skip_copyright_screen.store(enabled);
+    lambo::settings::changed();
+    save_graphics_updates({{"skip_copyright_screen", enabled}});
 }
 
 void set_texture_pack_path(const std::string& path) {

@@ -296,7 +296,7 @@ more to leave them onto Quit.
 
 | Tab | Options | Persistence |
 | --- | --- | --- |
-| General | Player Name, rumble strength, slip rumble, stick deadzone, startup launcher preference, menu stick sensitivity, background input, and a hidden `debug_mode` that enables the [frontend debugger](#frontend-debugger) | Framework `general.json`, Apply/Discard; the name is also saved to `player.json`, and the launcher preference, slip rumble and menu stick sensitivity to `graphics.json` |
+| General | Player Name, rumble strength, slip rumble, stick deadzone, startup launcher preference, skip copyright screen, menu stick sensitivity, background input, and a hidden `debug_mode` that enables the [frontend debugger](#frontend-debugger) | Framework `general.json`, Apply/Discard; the name is also saved to `player.json`, and the launcher preference, skip copyright screen, slip rumble and menu stick sensitivity to `graphics.json` |
 | Graphics | Resolution, 1/2/3/4x downsampling, aspect, HUD placement, window mode, window size, original/display/manual presentation rate, MSAA through 8x, HPFB, graphics API, texture dump path | Existing `graphics.json`, Apply/Discard |
 | Enhancements | Cars per race, automatic pit stops, camera distance/height/FOV, track detail, draw distance, fog, car select details, HUD bar removal, split-screen fog and sky | Existing `graphics.json`, immediate |
 | Controls | N64 button/stick remapping, keyboard/controller profiles, 1-4 player assignment | Framework `controls-framework.json` |

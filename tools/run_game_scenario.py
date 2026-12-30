@@ -32,6 +32,7 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "widescreen_fog_match": (bool,), "widescreen_sky_match": (bool,), "hdr": (bool,),
     "camera_distance_scale": (int, float), "camera_height_scale": (int, float), "camera_fov_add": (int, float),
     "car_select_info": (bool,), "tire_display": (bool,), "remove_blue_hud_bar": (bool,),
+    "skip_copyright_screen": (bool,),
     "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
     "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
 }

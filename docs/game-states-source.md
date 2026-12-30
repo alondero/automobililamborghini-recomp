@@ -53,8 +53,14 @@ All of these run on the game thread. The natives are in
 | `lambo_frame_begin()` | `0x8F0000B0` | Before the state word is read | `0x80001CD0`, `0x80001CD4`, `0x80001CD8` |
 | `lambo_launch_option(option)` | `0x8F000134` | Once for each choice of a race that the warp starts | none |
 | `lambo_frame_run()` | `0x8F000138` | The update will run | the same three |
+| `lambo_skip_copyright_screen()` | `0x8F000174` | State 3 is about to open the copyright screen | none |
 | `lambo_car_card()` | `0x8F0000B4` | Before the two closing display list commands | `0x80002480` |
 | `lambo_frame_end()` | `0x8F0000B8` | The frame has been submitted | `0x800024E8` |
+
+A nonzero answer to `lambo_skip_copyright_screen()` stops the music, clears
+`race_circuit` and changes state 3 to state 5 in the same update. The title
+screen's own setup reloads the menu data, scene and timers, so the copyright
+screen is not needed. The option is off by default.
 
 An update starts in this order:
 

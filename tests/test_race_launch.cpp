@@ -1,6 +1,7 @@
 // guest/game_states.c starts the race that the developer warp asks for. Checks
 // what it stores, when it stops the sound and enters the race state, and that the
 // update waits for queued menu frames. No cartridge is needed.
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -19,6 +20,7 @@ std::array<int, LAUNCH_OPTION_COUNT> request;
 std::vector<std::string> calls;
 int order = FRAME_LAUNCH;
 bool replace_stack = false;
+bool skip_copyright = false;
 
 gpr at(uint32_t address) { return static_cast<int32_t>(address); }
 void require(bool condition, const std::string& message) {
@@ -45,6 +47,7 @@ void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
             MEM_W(0, word) = static_cast<int32_t>(0xdeadbeefu);
 }
 void lambo_frame_begin(uint8_t*, recomp_context* ctx) { ctx->r2 = order; }
+void lambo_skip_copyright_screen(uint8_t*, recomp_context* ctx) { ctx->r2 = skip_copyright ? 1 : 0; }
 void lambo_launch_option(uint8_t*, recomp_context* ctx) {
     ctx->r2 = static_cast<gpr>(request.at(static_cast<size_t>(ctx->r4)));
 }
@@ -112,6 +115,39 @@ int main() {
     memory = menu;
     run(memory, 2);
     require(!calls.empty() && calls[0] == "lambo_frame_run 6", "a menu does not wait for its own frames");
+    // The copyright screen is state 3. With the skip setting off it runs as
+    // usual; with it on, the title screen opens in the same update.
+    const auto has_call = [&](const std::string& call) {
+        return std::find(calls.begin(), calls.end(), call) != calls.end();
+    };
+    skip_copyright = false;
+    memory = menu;
+    {
+        uint8_t* rdram = memory.data();
+        MEM_H(0, at(kState)) = 3;
+        MEM_H(0, at(0x800ce794u)) = 2;
+        run(memory, 0);
+        require(has_call("func_80038794 3") && has_call("func_80038818 4") &&
+                !has_call("func_80038BD8 5"),
+                "the copyright screen ran when the skip was off");
+        require(MEM_H(0, at(kState)) == 4 && MEM_H(0, at(0x800ce794u)) == 0,
+                "the copyright screen did not advance to its running state");
+    }
+    skip_copyright = true;
+    memory = menu;
+    {
+        uint8_t* rdram = memory.data();
+        MEM_H(0, at(kState)) = 3;
+        MEM_H(0, at(0x800ce794u)) = 2;
+        run(memory, 0);
+        require(has_call("func_80038BD8 5") && has_call("func_80038D6C 6"),
+                "the skip did not open the title screen");
+        require(!has_call("func_80038794 3") && !has_call("func_80038818 4"),
+                "the skip still ran the copyright screen");
+        require(MEM_H(0, at(kState)) == 6 && MEM_H(0, at(0x800ce794u)) == 0,
+                "the skip did not reset the circuit or enter the running menu");
+    }
+    skip_copyright = false;
     // No value may cross lambo_frame_run() on the stack.
     for (int state = 0; state < 19; ++state) {
         std::vector<uint8_t> first = menu;

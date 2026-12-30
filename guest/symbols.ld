@@ -141,3 +141,6 @@ lambo_wall_touch = 0x8F00016C;
 
 /* Arcade checkpoint bonus; docs/native-options-menu.md. */
 lambo_arcade_checkpoint_bonus = 0x8F000170;
+
+/* Skip the copyright screen; docs/game-states-source.md. */
+lambo_skip_copyright_screen = 0x8F000174;

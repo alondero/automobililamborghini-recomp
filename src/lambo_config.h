@@ -97,6 +97,13 @@ void set_developer_mode(bool enabled);
 bool show_launcher();
 void set_show_launcher(bool enabled);
 
+// Skip the game's copyright screen and open the PRESS START title screen
+// directly. graphics.json key "skip_copyright_screen" (default false). The
+// guest asks when it enters the copyright screen, so a change takes effect at
+// the next boot or reset.
+bool skip_copyright_screen();
+void set_skip_copyright_screen(bool enabled);
+
 // RT64 texture-replacement paths. Both are extra graphics.json string keys
 // (empty = feature off), overridable by env var for headless capture/testing:
 //   texture_pack  / LAMBO_TEXTURE_PACK  -- directory or .rtz to auto-load at startup.

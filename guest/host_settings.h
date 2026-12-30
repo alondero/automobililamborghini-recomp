@@ -27,6 +27,7 @@ HOST_ANSWER(s32 lambo_is_countdown_frozen(void), 0)
 HOST_ANSWER(s32 lambo_is_race_clock_frozen(void), 0)
 
 /* Menus. Options are listed in option_ids.h. */
+HOST_ANSWER(s32 lambo_skip_copyright_screen(void), 0)
 HOST_ANSWER(double lambo_get_menu_stick_sensitivity(void), 1.0)
 HOST_ANSWER(s32 lambo_option_value(s32 option), 0)
 HOST_ANSWER(s32 lambo_option_available(s32 option), 0)

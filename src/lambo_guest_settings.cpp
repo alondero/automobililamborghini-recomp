@@ -3,6 +3,7 @@
 namespace lambo::config {
 double menu_stick_sensitivity();
 int arcade_checkpoint_bonus();
+bool skip_copyright_screen();
 }
 extern "C" uint32_t lambo_vehicle_input_snapshot(uint32_t port, uint32_t kind);
 extern "C" void lambo_vehicle_observe_native(uint8_t*, uint32_t, int32_t, uint32_t);
@@ -16,6 +17,11 @@ extern "C" void lambo_get_menu_stick_sensitivity(uint8_t*, recomp_context* ctx) 
 // Extra seconds added at each Arcade checkpoint. Word results are sign-extended.
 extern "C" void lambo_arcade_checkpoint_bonus(uint8_t*, recomp_context* ctx) {
     ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo::config::arcade_checkpoint_bonus()));
+}
+
+// Asked when the game enters the copyright screen. Word results are sign-extended.
+extern "C" void lambo_skip_copyright_screen(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo::config::skip_copyright_screen()));
 }
 
 extern "C" void lambo_vehicle_input(uint8_t*, recomp_context* ctx) {

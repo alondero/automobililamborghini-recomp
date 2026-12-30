@@ -457,8 +457,9 @@ int main(int argc, char** argv) {
         // written to player.json on every keystroke.
         auto& general = recompui::config::get_general_config();
         require(general.requires_confirmation, "General must stage the Player Name edit");
-        require(general.has_option("name") && general.has_option("show_launcher"),
-                "Player Name and launcher preference must be on General");
+        require(general.has_option("name") && general.has_option("show_launcher") &&
+                general.has_option("skip_copyright_screen"),
+                "Player Name, launcher preference and copyright skip must be on General");
         const auto& general_schema = general.get_config_schema();
         const auto& name_option = general_schema.options.at(general_schema.options_by_id.at("name"));
         require(name_option.name == "Player Name", "the General name option label must be Player Name");
@@ -559,6 +560,19 @@ int main(int argc, char** argv) {
         general.set_option_value("show_launcher", false);
         general.save_config();
         require(!lambo::config::show_launcher(), "launcher preference did not turn back off");
+        require(!std::get<bool>(general.get_option_value("skip_copyright_screen")),
+                "skip copyright screen must default off");
+        general.set_option_value("skip_copyright_screen", true);
+        require(!lambo::config::skip_copyright_screen(), "unapplied skip copyright screen edit escaped");
+        require(general.save_config() && lambo::config::skip_copyright_screen(),
+                "skip copyright screen did not apply");
+        lambo::config::flush_pending_graphics_updates();
+        { std::ifstream file(path / "graphics.json"); nlohmann::json saved; file >> saved;
+          require(saved.at("skip_copyright_screen") == true, "skip copyright screen did not persist"); }
+        lambo::config::set_skip_copyright_screen(false);
+        lambo::ui::refresh_frontend_settings();
+        require(!std::get<bool>(general.get_option_value("skip_copyright_screen")),
+                "skip copyright screen option must refresh from port config");
         // Neither developer_mode nor texture_pack belongs here: the Debug tab is
         // the single visible owner of the former (issue #244), and the Mods tab
         // owns texture packs (issue #245), so Graphics drops it entirely.
