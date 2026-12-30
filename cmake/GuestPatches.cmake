@@ -461,13 +461,14 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
     add_test(NAME lambo_vehicle_select_parity COMMAND lambo_selector_parity_tests)
     if(TARGET lambo_race_field_tests)
         lambo_test_guest_functions(lambo_race_field_tests func_80009158 func_8003CD84
-            func_8004C070 func_80054FFC)
+            func_8004C070 func_80054FFC --service answer_automatic_prompt)
     endif()
     if(TARGET lambo_player_records_tests)
         lambo_test_guest_functions(lambo_player_records_tests func_8002A228 func_800401F0)
     endif()
     if(TARGET lambo_cheat_tests)
-        lambo_test_guest_functions(lambo_cheat_tests func_8003CD84 func_8003F40C func_8003F56C)
+        lambo_test_guest_functions(lambo_cheat_tests func_8003CD84 func_8003F40C func_8003F56C
+            --service answer_automatic_prompt)
     endif()
     set(PIT_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/pit-reference")
     add_custom_command(OUTPUT "${PIT_REFERENCE_DIR}/pit_reference.c"
