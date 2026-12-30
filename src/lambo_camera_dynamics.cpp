@@ -93,7 +93,7 @@ void Dynamics::step(const LamboVehicleTelemetry* car, const DynamicsSettings& se
     }
 
     fov_.step(speed_fov(speed, settings.speed_fov), kFovRate);
-    if (settings.speed_fov <= 0.0f) fov_ = {};
+    if (!(settings.speed_fov > 0.0f)) fov_ = {};
     motion_.fov = std::clamp(fov_.value, 0.0f, kMaxSpeedFov);
 
     if (settings.chase) {

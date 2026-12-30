@@ -27,6 +27,7 @@ constexpr std::uint32_t kCameraX = 0x80900600u, kCameraY = 0x80900700u, kCameraZ
 constexpr std::uint32_t kForwardZ = 0x80900C00u, kForwardX = 0x80900D00u;
 constexpr std::uint32_t kWorldScale = 0x800A2CC0u;   // matrix of one hundredth
 constexpr std::uint32_t kSceneMatrices = 0x800A6738u;
+constexpr int kSceneMatrixCount = 1024;              // up to 0x800B6738, docs/sky-panorama.md
 constexpr int kVehicleMatrix = 0x56;                 // index of the first of the car's four matrices in this view, or -1
 constexpr std::uint32_t kFirstDetail = 0x10;         // of the car's model: its most detailed display list
 
@@ -245,7 +246,7 @@ void draw(std::uint8_t* rdram, int view, int players) {
         if (effects.flame(player).left <= 0) continue;
         const std::uint32_t record = car_of(rdram, player + 1);
         const int matrix = record ? half(rdram, record + kVehicleMatrix) : -1;
-        if (matrix < 0) continue; // this view does not show the car
+        if (matrix < 0 || matrix + 4 > kSceneMatrixCount) continue; // this view does not show the car
         flame_mesh(effects.flame(player), exhaust_of(rdram, player, record), flames[i]);
         matrices[i] = kSceneMatrices + std::uint32_t(matrix) * 64;
         any |= !flames[i].shapes.empty();
@@ -292,12 +293,14 @@ void draw(std::uint8_t* rdram, int view, int players) {
             list.command(0xE7000000u);
             list.command(0xB6000000u, 0xFFFFFFFFu);
         }
-        soft();
-        list.shapes(puffs, origin, false);
+        if (!puffs.shapes.empty()) {
+            soft();
+            list.shapes(puffs, origin, false);
+        }
         list.end_group();
     }
     // These groups glow (docs/post-processing.md).
-    soft();
+    if (!sparks.shapes.empty() || std::any_of(flames.begin(), flames.end(), [](const Mesh& flame) { return !flame.shapes.empty(); })) soft();
     if (!sparks.shapes.empty()) {
         list.group(place | lambo::scene::kEmissiveGroup | 0xFF01u, false);
         list.matrix(buffer.address);
@@ -317,8 +320,8 @@ void draw(std::uint8_t* rdram, int view, int players) {
     list.command(0xE7000000u);
     for (std::uint32_t code : {G_EX_POPGEOMETRYMODE_V1, G_EX_POPPRIMCOLOR_V1, G_EX_POPCOMBINE_V1, G_EX_POPOTHERMODE_V1}) list.extension(code);
     list.command(0xB8000000u);
-    if (const std::uint32_t first = list.finish()) lambo::rain::append_list(rdram, first);
-    else LAMBO_LOG_WARN("vfx", "a view's effects do not fit; not drawn\n");
+    const std::uint32_t first = list.finish();
+    if (!first || !lambo::rain::append_list(rdram, first)) LAMBO_LOG_WARN("vfx", "a view's effects do not fit; not drawn\n");
 }
 
 } // namespace
@@ -363,6 +366,7 @@ extern "C" void lambo_wall_touch(std::uint8_t* rdram, recomp_context* ctx) {
     };
     const Point middle = point(rdram, car + offsetof(LamboVehicleRecord, position));
     Touch touch;
+    touch.car = static_cast<std::int32_t>(ctx->r4);
     touch.at = {number(ctx->r5), middle.y, number(ctx->r6)};
     touch.velocity = point(rdram, car + offsetof(LamboVehicleRecord, velocity_x));
     const Point in = middle - touch.at;
@@ -370,10 +374,6 @@ extern "C" void lambo_wall_touch(std::uint8_t* rdram, recomp_context* ctx) {
     if (!(reach > 1.0f && reach < 1000.0f)) return;
     touch.away = {in.x / reach, 0, in.z / reach};
     touch.strength = std::sqrt(touch.velocity.x * touch.velocity.x + touch.velocity.z * touch.velocity.z);
-    // Each step of the physics reports the same corner again.
-    for (const Touch& other : touches) {
-        const Point apart = other.at - touch.at;
-        if (std::fabs(apart.x) + std::fabs(apart.z) < 90.0f) return;
-    }
+    for (const Touch& other : touches) if (same_corner(other, touch)) return;
     touches.push_back(touch);
 }

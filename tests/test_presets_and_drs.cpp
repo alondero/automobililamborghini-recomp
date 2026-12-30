@@ -24,7 +24,7 @@ struct Run {
 
     void frames(int count, double cost, double fixed = 0) {
         for (int i = 0; i < count; ++i) {
-            const float scale = drs.select(maximum);
+            const float scale = drs.select(maximum, downsample);
             require(scale <= maximum && scale >= std::min(maximum, 2.0f * float(downsample)), "the scale stays in its limits");
             require(std::fmod(scale, float(downsample)) == 0.0f, "supersampling divides the scale");
             const double ms = cost * scale * scale + fixed;
@@ -77,7 +77,11 @@ void never_swings() {
     Run changed{{}, 4};
     changed.frames(100, 5);
     changed.maximum = 7;
-    require(changed.drs.select(7) == 7, "a new choice starts at that choice");
+    require(changed.drs.select(7, 1) == 7, "a new choice starts at that choice");
+    Run factor{{}, 8};
+    factor.frames(100, 1.5);
+    require(factor.drs.scale < 8, "it is below the maximum");
+    require(factor.drs.select(8, 4) == 8, "new supersampling starts at the maximum too");
     changed.drs.report(0, kBudget, 1);
     changed.drs.report(5, 0, 1);
     require(changed.drs.busyCount == 0, "a missing time is no time");
@@ -100,6 +104,8 @@ void places() {
             for (const Box& other : {times, map, dial, notice}) require(apart(box, other), "the display covers no part of the HUD");
         }
     }
+    const auto early = lambo::performance::describe({}, 2);
+    require(early[0] == "-- FPS" && early[1].empty() && early[2].empty(), "no numbers before the first are measured");
     const lambo::performance::Sample sample{119.6, 30.1, 1.26, 3.44, 2560, 1440, 6, "Vulkan"};
     const auto off = describe(sample, 0), fps = describe(sample, 1), all = describe(sample, 2);
     require(off[0].empty() && fps[0] == "120 FPS" && fps[1].empty() && fps[2].empty(), "the short text");

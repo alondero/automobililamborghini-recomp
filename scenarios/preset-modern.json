@@ -36,6 +36,8 @@
     "post_bloom": "Medium",
     "post_tonemap": "Filmic",
     "post_motion_blur": 0.0,
+    "hdr": false,
+    "rt_shadows": false,
     "post_vignette": false,
     "no_lod": true,
     "no_lod_circuit": [

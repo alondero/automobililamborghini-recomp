@@ -61,6 +61,11 @@ float tire_stress(const Wheel& wheel) {
     return std::clamp((work - 0.12f) / 0.6f, 0.0f, 1.0f);
 }
 
+bool same_corner(const Touch& a, const Touch& b) {
+    const Point apart = a.at - b.at;
+    return a.car == b.car && std::fabs(apart.x) + std::fabs(apart.y) + std::fabs(apart.z) < 90.0f;
+}
+
 float Effects::random() {
     seed_ = seed_ * 1664525u + 1013904223u;
     return float(seed_ >> 8) / 16777216.0f;
@@ -70,7 +75,7 @@ void Effects::reset() {
     puffs_.clear();
     sparks_.clear();
     marks_.clear();
-    next_puff_ = next_mark_ = 0;
+    next_mark_ = 0;
     flames_ = {};
     last_ = {};
     trails_ = {};
@@ -112,8 +117,8 @@ void Effects::smoke(const Car& car, int index, bool wet) {
     puff.life = int((road ? 30.0f : 22.0f) + random() * 16.0f);
     const float shade = (0.9f + random() * 0.1f) * (car.dark ? 0.55f : 1.0f);
     puff.color = road ? pack(0.86f * shade, 0.87f * shade, 0.9f * shade, 0) : pack(0.62f * shade, 0.52f * shade, 0.38f * shade, 0);
-    if (puffs_.size() < kPuffs) puffs_.push_back(puff);
-    else { puffs_[next_puff_] = puff; next_puff_ = (next_puff_ + 1) % kPuffs; } // about the oldest
+    if (puffs_.size() == kPuffs) puffs_.erase(puffs_.begin());
+    puffs_.push_back(puff);
     ++counters_.smoke_puffs;
 }
 
@@ -160,7 +165,6 @@ void Effects::spark(const Touch& touch) {
 
 void Effects::step(const std::array<Car, kPlayers>& cars, const std::vector<Touch>& touches, bool wet) {
     std::erase_if(puffs_, [](const Puff& puff) { return puff.age + 1 >= puff.life; });
-    if (puffs_.size() < kPuffs) next_puff_ = 0;
     for (Puff& puff : puffs_) {
         ++puff.age;
         puff.at = puff.at + puff.velocity;

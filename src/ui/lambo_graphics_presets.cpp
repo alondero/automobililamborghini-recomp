@@ -51,6 +51,15 @@ PresetChange shadows(bool on) {
     return later(kDebug, "Ray-traced shadows", on ? "On" : "Off", [on] { port::set_rt_shadows(on); });
 }
 
+// The renderer keeps normal output on a screen without HDR.
+Changes hdr([[maybe_unused]] bool on) {
+#if defined(__ANDROID__)
+    return {};
+#else
+    return {staged("hdr", on, "HDR output", on ? "On, if your screen has it" : "Off")};
+#endif
+}
+
 PresetChange vfx(int value) {
     return later(kEnhancements, "Smoke, sparks and flames", port::choice_names(port::Choice::ModernVfx)[size_t(value)],
                  [value] { port::set_choice(port::Choice::ModernVfx, value); });
@@ -81,11 +90,10 @@ Changes authentic() {
         staged("msaa_option", Antialiasing::None, "Anti-aliasing", "None"),
         staged("rr_option", RefreshRate::Original, "Frame rate", "Original"),
         staged("hpfb_option", HighPrecisionFramebuffer::Off, "High-precision colour", "Off"),
+        staged("dynamic_resolution", port::Choice::DynamicResolution, 0, "Dynamic resolution"),
     };
     add(all, effects(kNoEffects));
-#if !defined(__ANDROID__)
-    all.push_back(staged("hdr", false, "HDR output", "Off"));
-#endif
+    add(all, hdr(false));
     add(all, track(TrackDetail::Original, "Original", 0, "Original"));
     all.push_back(later(kEnhancements, "Fog", "100%", [] { port::set_global_fog_scale(1.0); }));
     all.push_back(vfx(0));
@@ -114,6 +122,7 @@ Changes low_hardware() {
         staged("hpfb_option", HighPrecisionFramebuffer::Off, "High-precision colour", "Off"),
     };
     add(all, effects(kNoEffects));
+    add(all, hdr(false));
     add(all, track(TrackDetail::Original, "Original", 0, "Original"));
     all.push_back(vfx(0));
     add(all, clear_split_screen(false));
@@ -133,17 +142,14 @@ Changes modern(bool ultra) {
         staged("hpfb_option", HighPrecisionFramebuffer::Auto, "High-precision colour", "Auto"),
     };
     add(all, effects(ultra ? Effects{2, 3, 1, 50.0, "50%", true} : Effects{2, 2, 1, 0.0, "0%", false}));
-#if !defined(__ANDROID__)
-    // The renderer keeps normal output on a screen without HDR.
-    if (ultra) all.push_back(staged("hdr", true, "HDR output", "On, if your screen has it"));
-#endif
+    add(all, hdr(ultra));
     add(all, track(TrackDetail::Enhanced, "Enhanced", 1, "Far"));
     all.push_back(vfx(1));
     add(all, clear_split_screen(true));
     add(all, camera(12, true, 0.5));
     all.push_back(later(kEnhancements, "Engine sound", "Detailed (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 0); }));
     // Off where the graphics card cannot run them, so no message appears later.
-    if (ultra) all.push_back(shadows(!lambo::rt::shadow_feedback_using_unvalidated_backend() && !lambo::rt::shadow_feedback_capability_missing()));
+    all.push_back(shadows(ultra && !lambo::rt::shadow_feedback_using_unvalidated_backend() && !lambo::rt::shadow_feedback_capability_missing()));
     return all;
 }
 

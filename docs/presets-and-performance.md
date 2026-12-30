@@ -14,11 +14,12 @@ writes normal settings, and you can change each of them later.
 | Anti-aliasing | None | None | 2x | 4x |
 | Frame rate | Original | Original | Display | Display |
 | High-precision colour | Off | Off | Auto | Auto |
+| Dynamic resolution | Off | kept | kept | kept |
 | Car reflections | Off | Off | Modern | Modern |
 | Glow | Off | Off | Medium | High |
 | Colours | Original | Original | Filmic | Filmic |
 | Speed blur, darker corners | Off | Off | Off | 50%, On |
-| HDR output | Off | kept | kept | On |
+| HDR output | Off | Off | Off | On |
 | Track detail, draw distance | Original | Original | Enhanced, Far | Enhanced, Far |
 | Smoke, sparks and flames | Original | Original | Modern | Modern |
 | Fog and sky in 3-4 player races | Original | Original | Clearer, with sky | Clearer, with sky |
@@ -26,7 +27,7 @@ writes normal settings, and you can change each of them later.
 | Other camera settings, fog | Original | kept | kept | kept |
 | Car details, tyre display, blue HUD bar | Original | kept | kept | kept |
 | Engine sound (after a restart) | Original | kept | Detailed | Detailed |
-| Ray-traced shadows | Off | Off | kept | On with DirectX 12 and ray tracing |
+| Ray-traced shadows | Off | Off | Off | On with DirectX 12 and ray tracing |
 
 Every preset keeps races, physics, driving, controllers, window size and texture packs.
 A graphics card without 4x or 2x anti-aliasing gets the next lower level. HDR output

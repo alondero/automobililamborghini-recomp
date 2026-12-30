@@ -23,7 +23,7 @@ struct Probe {
 
     // Clears stand in for the game's draws: rectangles of one color, seen by the pass like any other pixels.
     Image frame(const ScenePostSettings &settings, uint32_t samples, uint32_t width, uint32_t height, bool hud,
-            const std::vector<RenderRect> &views, bool usePass = true) {
+            const std::vector<RenderRect> &views, bool usePass = true, bool lamps = true) {
         const RenderMultisampling multisampling{RenderSampleCounts(samples)};
         const RenderFormat format = RenderFormat::R8G8B8A8_UNORM;
         auto color = device.createTexture(RenderTextureDesc::ColorTarget(width, height, format, multisampling));
@@ -58,10 +58,13 @@ struct Probe {
             target.multisampling = multisampling;
             target.width = width;
             target.height = height;
-            const bool ran = pass.record(&device, list.get(), RenderShaderFormat::SPIRV, target, settings, views, [&] {
+            const bool ran = pass.record(&device, list.get(), RenderShaderFormat::SPIRV, target, settings, views, lamps ? std::function<void()>([&] {
                 list->clearColor(0, RenderColor(0.7f, 0.05f, 0.05f, 1.0f), &kLamp, 1);
-            });
+            }) : nullptr);
             CHECK(ran == settings.enabled());
+            // Without a depth there is no 3D scene: nothing is recorded.
+            target.depth = nullptr;
+            CHECK(!pass.record(&device, list.get(), RenderShaderFormat::SPIRV, target, settings, views, nullptr));
         }
 
         // The game draws its 2D layer after the pass.
@@ -95,7 +98,7 @@ static void run(VulkanDevice &device) {
         int last = 1 << 20, halo = 0;
         for (int x = kLamp.right; x < kLamp.right + 50; x++) {
             const int red = glow.at(x, middleY, 0);
-            CHECK(red <= last);
+            CHECK(red <= last + 1); // the dither
             halo += red - original.at(x, middleY, 0);
             last = red;
         }
@@ -112,6 +115,37 @@ static void run(VulkanDevice &device) {
         for (size_t i = 3; i < glow.bytes.size(); i += 4) CHECK(glow.bytes[i] == original.bytes[i]);
         // It gives no light either.
         CHECK(probe.frame(settings, samples, w, h, false, whole).light(20, int(h) - 30) == glow.light(20, int(h) - 30));
+
+        // Off and on again is the same picture. Without a lamp there is no red light.
+        settings.bloom = 0.0f;
+        CHECK(probe.frame(settings, samples, w, h, true, whole) == original);
+        settings.bloom = 1.4f;
+        CHECK(probe.frame(settings, samples, w, h, true, whole) == glow);
+        const Image plain = probe.frame(settings, samples, w, h, true, whole, true, false);
+        CHECK(std::abs(plain.at(kLamp.right + 1, middleY, 0) - original.at(kLamp.right + 1, middleY, 0)) <= 1);
+        CHECK(probe.frame(settings, samples, w, h, true, whole) == glow);
+
+        // The lamp touches the border of its view. Its light stays in that view, on every side, whichever is drawn first.
+        const int32_t right = kLamp.right, left = kLamp.left, bottom = kLamp.bottom, top = kLamp.top;
+        const std::vector<RenderRect> splits[] = {
+            {RenderRect(0, 0, right, h), RenderRect(right, 0, w, h)}, {RenderRect(left, 0, w, h), RenderRect(0, 0, left, h)},
+            {RenderRect(0, 0, w, bottom), RenderRect(0, bottom, w, h)}, {RenderRect(0, top, w, h), RenderRect(0, 0, w, top)}};
+        for (const auto &split : splits) {
+            for (bool reversed : {false, true}) {
+                const std::vector<RenderRect> order = reversed ? std::vector<RenderRect>{split[1], split[0]} : split;
+                const Image parted = probe.frame(settings, samples, w, h, false, order), bare = probe.frame({}, samples, w, h, false, whole, false);
+                int bleed = 0, light = 0;
+                for (int y = 0; y < int(h); y++)
+                    for (int x = 0; x < int(w); x++) {
+                        const bool own = x >= split[0].left && x < split[0].right && y >= split[0].top && y < split[0].bottom;
+                        const int more = parted.at(x, y, 0) - bare.at(x, y, 0);
+                        (own ? light : bleed) = std::max(own ? light : bleed, more);
+                    }
+                printf("samples=%u split light %d, in the neighbor %d\n", samples, light, bleed);
+                CHECK(light > 20);
+                CHECK(bleed <= 1);
+            }
+        }
 
         // Speed blur softens the edges of the wall, near the border, and leaves the middle alone.
         ScenePostSettings blur;

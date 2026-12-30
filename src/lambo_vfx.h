@@ -36,6 +36,7 @@ struct Touch {
     Point velocity;        // of the car
     Point away;            // from the wall, unit length
     float strength = 0;    // speed of the contact, units for each update
+    int car = 0;           // its channel
 };
 
 struct Puff { Point at, velocity; float radius = 0, growth = 0, opacity = 0; int age = 0, life = 0; std::uint32_t color = 0; };
@@ -71,16 +72,19 @@ private:
     void spark(const Touch& touch);
 
     struct Trail { bool open = false; Point at, left, right; };
-    std::vector<Puff> puffs_;
+    std::vector<Puff> puffs_; // oldest first
     std::vector<Spark> sparks_;
     std::vector<Mark> marks_;
-    std::size_t next_puff_ = 0, next_mark_ = 0;
+    std::size_t next_mark_ = 0;
     std::array<Flame, kPlayers> flames_{};
     std::array<Car, kPlayers> last_{};
     std::array<std::array<Trail, 4>, kPlayers> trails_{};
     std::uint32_t seed_ = 1;
     Counters counters_;
 };
+
+// Whether both report one corner. Each step of the physics reports it again.
+bool same_corner(const Touch& a, const Touch& b);
 
 // How hard a tire works against the road, 0 to 1. Below the first visible amount it is 0.
 float tire_stress(const Wheel& wheel);

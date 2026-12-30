@@ -36,6 +36,7 @@
     "post_bloom": "Off",
     "post_tonemap": "Original",
     "post_motion_blur": 0.0,
+    "dynamic_resolution": "Off",
     "post_vignette": false,
     "hdr": false,
     "no_lod": false,

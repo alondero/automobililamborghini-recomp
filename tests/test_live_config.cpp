@@ -285,6 +285,11 @@ int main() {
     expect(lambo::config::choice(Choice::CarReflections) == 0 && lambo::config::choice(Choice::ModernVfx) == 0 &&
            lambo::config::choice(Choice::DynamicResolution) == 0 && lambo::config::choice(Choice::PerformanceOverlay) == 0 &&
            lambo::config::choice(Choice::EngineSound) == 0, "car reflections and new effects are off by default");
+    // The contract in lambo_config.h: the first name is the default, and the original game but for the engines.
+    for (int i = 0; i < int(Choice::Count); ++i) {
+        const std::string first = lambo::config::choice_names(Choice(i))[0];
+        expect(Choice(i) == Choice::EngineSound ? first == "Detailed" : first == "Off" || first == "Original", "the default of a choice");
+    }
     lambo::config::merge_settings(R"({"post_bloom":"Low"})");
     expect(lambo::config::choice(Choice::Bloom) == 1 && lambo::config::choice(Choice::ToneMap) == 2, "merged settings keep the others");
     lambo::config::set_choice(Choice::ToneMap, 0);

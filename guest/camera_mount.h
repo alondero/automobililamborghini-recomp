@@ -11,10 +11,11 @@ static inline s32 is_channel_looking_back(s32 channel) {
            race_mode != MODE_DEMO;
 }
 
-/* One enum camera_mount. Looking back is always from the driver's place. */
+/* One enum camera_mount. Looking back and the title screen's demo are always from the
+ * driver's place. The host keeps the mount of the last race. */
 static inline s32 camera_mount_of(s32 channel) {
     const s32 mount = (s32)lambo_race_camera_orbit(channel, CAMERA_MOUNT);
-    if (mount == CAMERA_MOUNT_DRIVER || is_channel_looking_back(channel)) return CAMERA_MOUNT_DRIVER;
+    if (mount == CAMERA_MOUNT_DRIVER || race_mode == MODE_DEMO || is_channel_looking_back(channel)) return CAMERA_MOUNT_DRIVER;
     return mount;
 }
 

@@ -1616,7 +1616,7 @@ int main(int argc, char** argv) {
         require(graphics.save_config() && lambo::config::current_graphics().res_option == Resolution::Original,
                 "preset overwrote a later manual adjustment");
         // Every preset sets exactly the values of its scenario, which play the game with them.
-        // Each starts from the values of the one before, so nearly every value has to change.
+        // Every preset follows every other one, so none can lean on what the last one left.
         const auto read = [](const std::filesystem::path& file) {
             std::ifstream stream(file);
             nlohmann::json document;
@@ -1627,7 +1627,11 @@ int main(int argc, char** argv) {
         lambo::rt::shadow_feedback_note_capability_missing(true);
         lambo::rt::shadow_feedback_note_backend(true);
         const std::pair<uint32_t, const char*> all_presets[] = {
-            {3, "ultra"}, {4, "authentic"}, {2, "modern"}, {1, "low-hardware"}, {3, "ultra"}, {1, "low-hardware"}, {4, "authentic"}};
+            {1, "low-hardware"}, {2, "modern"}, {1, "low-hardware"}, {3, "ultra"}, {1, "low-hardware"}, {4, "authentic"}, {2, "modern"},
+            {3, "ultra"}, {2, "modern"}, {4, "authentic"}, {3, "ultra"}, {4, "authentic"}, {1, "low-hardware"}};
+        // Not part of every preset, but Authentic has to turn it off.
+        lambo::config::set_choice(lambo::config::Choice::DynamicResolution, 1);
+        lambo::ui::refresh_frontend_settings();
         for (const auto& [value, name] : all_presets) {
             const auto wanted = read(std::filesystem::path(LAMBO_SCENARIOS) / ("preset-" + std::string(name) + ".json")).at("graphics");
             lambo::config::flush_pending_graphics_updates();
@@ -1659,6 +1663,16 @@ int main(int argc, char** argv) {
                     "the review names what will happen");
             confirm_preset_prompt();
             require(graphics.save_config() && lambo::config::rt_shadows() == capable && lambo::config::hdr(), "Ultra follows the graphics card");
+        }
+        // A preset below Ultra turns them off again.
+        for (const uint32_t next : {uint32_t(2), uint32_t(1)}) {
+            lambo::config::set_rt_shadows(true);
+            graphics.set_option_value("performance_preset", next);
+            confirm_preset_prompt();
+            require(graphics.save_config() && !lambo::config::rt_shadows() && !lambo::config::hdr(), "Ultra leaves nothing behind");
+            graphics.set_option_value("performance_preset", uint32_t(3));
+            confirm_preset_prompt();
+            require(graphics.save_config() && lambo::config::hdr(), "Ultra again");
         }
         lambo::rt::shadow_feedback_note_backend(false);
         graphics.set_option_value("performance_preset", uint32_t(3));

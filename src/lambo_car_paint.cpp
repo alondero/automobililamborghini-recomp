@@ -79,6 +79,7 @@ CarSurfaceClass classify(const Draw& draw) {
     if (draw.other_mode == 0x00504A50u && draw.combine_high == 0xFC121824u && draw.combine_low == 0xFF33FFFFu) return CarSurfaceClass::CarGlass;
     if (!(draw.geometry & kLighting)) return CarSurfaceClass::None;
     // The body has the first matrix of its group and each wheel one of the next four.
+    if (draw.order > 4) return CarSurfaceClass::None;
     return draw.order == 0 ? CarSurfaceClass::CarBodyPaint : CarSurfaceClass::CarChromeWheel;
 }
 

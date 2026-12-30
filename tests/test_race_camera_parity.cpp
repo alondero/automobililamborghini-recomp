@@ -238,6 +238,13 @@ static int check_orbit(const std::vector<uint8_t>& base) {
                    near(turned(still, hood), 0.0f, 1.0f) && near(turned(still, bumper), 0.0f, 2.0f) &&
                    std::hypot(bumper.x, bumper.z) > std::hypot(still.x, still.z) + 100.0f;
         }
+        // The title screen's demo keeps the driver's place, whatever the last race used.
+        if (!chase) {
+            auto demo = memory;
+            half(demo.data(), 0x800ce6b4, 4);
+            const Eye plain = moved(demo, 0, 0, 0), mounted = with_part(demo, CAMERA_MOUNT, CAMERA_MOUNT_HOOD);
+            good = good && plain.x == mounted.x && plain.y == mounted.y && plain.z == mounted.z;
+        }
         // Looking back and pause menu 2 own the camera.
         for (const bool pause : {false, true}) {
             auto held = memory;

@@ -2,7 +2,7 @@ diff --git a/src/hle/rt64_dynamic_resolution.h b/src/hle/rt64_dynamic_resolution
 new file mode 100644
 --- /dev/null
 +++ b/src/hle/rt64_dynamic_resolution.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,135 @@
 +//
 +// RT64
 +//
@@ -30,6 +30,7 @@ new file mode 100644
 +
 +        float scale = 0.0f; // 0 until the first use.
 +        float maximum = 0.0f;
++        uint32_t downsample = 1;
 +        double busySum = 0.0;
 +        uint32_t busyCount = 0;
 +        uint32_t calmCount = 0;
@@ -42,12 +43,14 @@ new file mode 100644
 +            return float(std::max(downsampleMultiplier, 1U));
 +        }
 +
-+        // The player's own scale is the maximum. Returns the scale to use now.
-+        float select(float newMaximum) {
-+            if (newMaximum != maximum) {
++        // The player's own scale is the maximum. Returns the scale to use now. Another scale or supersampling starts afresh:
++        // the scale of before may not be a multiple of the new factor.
++        float select(float newMaximum, uint32_t newDownsample) {
++            if ((newMaximum != maximum) || (newDownsample != downsample)) {
 +                *this = DynamicResolution();
 +                maximum = newMaximum;
 +                scale = newMaximum;
++                downsample = newDownsample;
 +            }
 +
 +            return scale;
@@ -164,7 +167,7 @@ diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
 +        // The chosen scale is the largest one that dynamic resolution uses. Render targets only grow, and
 +        // each one keeps the scale it was drawn at, so a change needs no new textures.
 +        if (ext.sharedResources->renderStats.dynamicResolution) {
-+            resolutionMultiplier = dynamicResolution.select(resolutionMultiplier);
++            resolutionMultiplier = dynamicResolution.select(resolutionMultiplier, uint32_t(ext.sharedResources->userConfig.downsampleMultiplier));
 +        }
 +        else {
 +            dynamicResolution = DynamicResolution();

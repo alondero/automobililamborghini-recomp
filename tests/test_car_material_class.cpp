@@ -43,6 +43,9 @@ static void classes() {
                     draw.order = wheel;
                     require(classify(draw) == CarSurfaceClass::CarChromeWheel, "the parts are wheels");
                 }
+                Draw beyond = body;
+                beyond.order = 5;
+                require(classify(beyond) == CarSurfaceClass::None, "a car has four wheels");
                 Draw shadow = body;
                 shadow.geometry = 0x00812005u;
                 require(classify(shadow) == CarSurfaceClass::None, "an unlit draw of the car has no reflections");

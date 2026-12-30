@@ -28,9 +28,10 @@ inline Text describe(const Sample& s, int mode) {
     char line[128];
     Text text;
     if (mode == Off) return text;
-    std::snprintf(line, sizeof line, "%.0f FPS", s.pictures);
+    if (s.pictures > 0) std::snprintf(line, sizeof line, "%.0f FPS", s.pictures);
+    else std::snprintf(line, sizeof line, "-- FPS"); // before the first half second ends
     text[0] = line;
-    if (mode != Detailed) return text;
+    if (mode != Detailed || !(s.pictures > 0)) return text;
     std::snprintf(line, sizeof line, LAMBO_GAP "Game %.0f Hz", s.game);
     text[0] += line;
     std::snprintf(line, sizeof line, "CPU %.1f ms" LAMBO_GAP "GPU %.1f ms", s.cpu_ms, s.gpu_ms);

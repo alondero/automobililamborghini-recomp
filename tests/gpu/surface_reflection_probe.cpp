@@ -18,6 +18,9 @@ struct Settings {
     uint32_t surface = SURFACE_REFLECTION_PAINT;
     bool normals = true;
     Vec sunDirection{0, 1, 0};
+    bool mirrored = false;             // the model is made the other way round, and its matrix turns it back
+    bool collapsed = false;            // every point of the surface is at the world's origin
+    Vec camera{0, 0, kDistance};
 };
 
 struct Probe {
@@ -59,7 +62,8 @@ struct Probe {
         return {kSize * 0.5f + p.x / depth * kZoom * kSize * 0.5f, kSize * 0.5f - p.y / depth * kZoom * kSize * 0.5f, depth};
     }
 
-    Image frame(const Settings &settings, const std::shared_ptr<const SurfaceEnvironment> &environment, uint32_t samples, bool usePass = true) {
+    Image frame(const Settings &settings, const std::shared_ptr<const SurfaceEnvironment> &environment, uint32_t samples, bool usePass = true,
+            const std::shared_ptr<const SurfaceEnvironment> &second = nullptr) {
         const RenderMultisampling multisampling{RenderSampleCounts(samples)};
         const RenderFormat format = RenderFormat::R8G8B8A8_UNORM;
         auto color = device.createTexture(RenderTextureDesc::ColorTarget(kSize, kSize, format, multisampling));
@@ -76,8 +80,9 @@ struct Probe {
             const Vec at = project(p);
             for (float v : {at.x, at.y, at.z / 20.0f, at.z}) screen.push_back(v);
             for (float v : {0.5f, 0.5f, 0.5f, settings.fog}) colors.push_back(v);
-            for (float v : {p.x, p.y, p.z}) models.push_back(v / kModelScale);
-            for (float v : {p.x, p.y, p.z}) normals.push_back(settings.normals ? int8_t(std::lround(v * 127)) : 0);
+            const float x = settings.mirrored ? -p.x : p.x;
+            for (float v : {x, p.y, p.z}) models.push_back(v / kModelScale);
+            for (float v : {x, p.y, p.z}) normals.push_back(settings.normals ? int8_t(std::lround(v * 127)) : 0);
             normals.push_back(0);
         }
         auto screenBuffer = upload(screen, RenderBufferFlag::VERTEX), colorBuffer = upload(colors, RenderBufferFlag::VERTEX);
@@ -85,6 +90,10 @@ struct Probe {
         auto modelBuffer = upload(models, RenderBufferFlag::FORMATTED), normalBuffer = upload(normals, RenderBufferFlag::FORMATTED);
         auto modelView = modelBuffer->createBufferFormattedView(RenderFormat::R32_FLOAT);
         auto normalView = normalBuffer->createBufferFormattedView(RenderFormat::R8_SINT);
+        // Another framebuffer's surfaces: the same places, but no normals.
+        const std::vector<int8_t> none(normals.size());
+        auto noNormals = upload(none, RenderBufferFlag::FORMATTED);
+        auto noNormalView = noNormals->createBufferFormattedView(RenderFormat::R8_SINT);
         const RenderIndexBufferView indexView(RenderBufferReference(indexBuffer.get()), uint32_t(indices.size() * 4), RenderFormat::R32_UINT);
 
         pass.beginFrame();
@@ -116,9 +125,12 @@ struct Probe {
             geometry.normalsView = normalView.get();
             SurfaceReflectionPass::Draw draw;
             draw.constants = {};
-            draw.constants.worldX[0] = draw.constants.worldY[1] = draw.constants.worldZ[2] = kModelScale;
+            draw.constants.worldX[0] = draw.constants.worldY[1] = draw.constants.worldZ[2] = settings.collapsed ? 0.0f : kModelScale;
+            if (settings.mirrored) draw.constants.worldX[0] = -kModelScale;
             draw.constants.screenScaleX = draw.constants.screenScaleY = 1.0f;
-            draw.constants.cameraZ = kDistance;
+            draw.constants.cameraX = settings.camera.x;
+            draw.constants.cameraY = settings.camera.y;
+            draw.constants.cameraZ = settings.camera.z;
             draw.constants.strength = settings.strength;
             draw.constants.sunX = settings.sunDirection.x;
             draw.constants.sunY = settings.sunDirection.y;
@@ -133,7 +145,14 @@ struct Probe {
             draw.scissor = RenderRect(0, 0, kSize, kSize);
             draw.indexCount = uint32_t(indices.size());
             draw.culling = true; // the far side of the sphere
+            if (second) draw.scissor.right = kSize / 2;
             CHECK(pass.record(&device, list.get(), RenderShaderFormat::SPIRV, target, environment, geometry, &draw, 1));
+            if (second) {
+                draw.scissor = RenderRect(kSize / 2, 0, kSize, kSize);
+                geometry.normals = noNormals.get();
+                geometry.normalsView = noNormalView.get();
+                CHECK(pass.record(&device, list.get(), RenderShaderFormat::SPIRV, target, second, geometry, &draw, 1));
+            }
         }
 
         return read_back(device, *queue, *list, *fence, *color, samples, kSize, kSize, format);
@@ -201,6 +220,36 @@ static void run(VulkanDevice &device) {
         CHECK(outside.light(128, 40) > outside.light(128, 215) + 20);
         CHECK(outside.light(128, 215) <= original.light(128, 215));
         CHECK(left.light(50, 100) > left.light(205, 100) + 10);
+
+        // A mirrored matrix gives the same picture.
+        Settings turned;
+        turned.mirrored = true;
+        const Image mirrored = probe.frame(turned, side, samples);
+        for (int y = 0; y < int(kSize); y++) for (int x = 0; x < int(kSize); x++) CHECK(std::abs(mirrored.light(x, y) - left.light(x, y)) <= 1);
+
+        // Two calls in one frame, each with its own picture and its own normals: neither changes the other.
+        const Image pair = probe.frame({}, sky, samples, true, white);
+        Settings flatNormals;
+        flatNormals.normals = false;
+        const Image other = probe.frame(flatNormals, white, samples);
+        for (int y = 0; y < int(kSize); y++)
+            for (int x = 0; x < int(kSize); x++) CHECK(pair.light(x, y) == (x < int(kSize) / 2 ? outside : other).light(x, y));
+
+        // Places without a direction: the viewer on the surface, the sun straight behind it, a look straight up. The
+        // surface mirrors all of a white or a black world. Mesa's software
+        // driver passes without the shader's guards too: there the length of nothing gives no NaN.
+        Settings nowhere;
+        nowhere.collapsed = true;
+        nowhere.normals = false;
+        nowhere.sun = 1.0f;
+        const std::pair<Vec, Vec> places[] = {{{0, 0, 0}, {0, 1, 0}}, {{0, 0, 1}, {0, 0, -1}}, {{0, -1, 0}, {1, 0, 0}}, {{0, 1, 0}, {1, 0, 0}}};
+        for (const auto &[camera, sun] : places) {
+            nowhere.camera = camera;
+            nowhere.sunDirection = sun;
+            const Image picture = probe.frame(nowhere, white, samples), night = probe.frame(nowhere, black, samples);
+            CHECK(night.light(128, 60) <= 15 && night.light(60, 148) <= 15);
+            CHECK(picture.at(128, 60, 0) >= 250 && picture.at(128, 60, 1) >= 250 && picture.at(60, 128 + 20, 2) >= 250);
+        }
 
         // The highlight is brightest where the normal halves the angle between viewer and sun.
         for (const Vec sun : {unit({0.6f, 0.8f, 0.7f}), unit({-0.8f, 0.5f, 0.9f})}) {

@@ -123,7 +123,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
          if (sunShadowActive && sunShadowPass->compositeBefore(rasterScene.instanceIndices.size())) {
              recordSunShadow();
          }
-@@ -1587,6 +1605,119 @@ namespace RT64 {
+@@ -1588,6 +1606,119 @@ namespace RT64 {
              framebuffer.scenePostViews, drawEmissive);
      }
  
@@ -243,17 +243,17 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
      double FramebufferRenderer::finishScenePost() {
          return (scenePostPass != nullptr) ? scenePostPass->queryMicroseconds() : 0.0;
      }
-@@ -1713,6 +1844,9 @@ namespace RT64 {
+@@ -1714,6 +1845,9 @@ namespace RT64 {
          framebuffer.scenePostPosition = SIZE_MAX;
          framebuffer.scenePostViews.clear();
          framebuffer.scenePostEmissive.clear();
 +        framebuffer.surfaceViews.clear();
 +        surfaceSettings = p.curWorkload->surfaceReflection;
 +        const bool surfacesEnabled = surfaceSettings.enabled() && (p.fbStorage->colorTarget != nullptr) && (p.fbStorage->depthTarget != nullptr);
-         const bool scenePostEnabled = scenePostSettings.enabled() && (p.fbStorage->colorTarget != nullptr);
+         const bool scenePostEnabled = scenePostSettings.enabled() && (p.fbStorage->colorTarget != nullptr) && (p.fbStorage->depthTarget != nullptr);
  
          // Make a new render target draw call.
-@@ -1746,6 +1880,13 @@ namespace RT64 {
+@@ -1747,6 +1881,13 @@ namespace RT64 {
          indexedVertexViews[1] = RenderVertexBufferView(RenderBufferReference(tcRes), TcStride * vertexCount);
          indexedVertexViews[2] = RenderVertexBufferView(RenderBufferReference(shadedColRes), ColStride * vertexCount);
          indexBufferView = RenderIndexBufferView(RenderBufferReference(indexRes), IndexStride * indexCount, RenderFormat::R32_UINT);
@@ -267,7 +267,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
          rawVertexViews[0] = RenderVertexBufferView(RenderBufferReference(triPosRes), PosStride * rawTriVertexCount);
          rawVertexViews[1] = RenderVertexBufferView(RenderBufferReference(triTcRes), TcStride * rawTriVertexCount);
          rawVertexViews[2] = RenderVertexBufferView(RenderBufferReference(triColRes), ColStride * rawTriVertexCount);
-@@ -2177,6 +2318,10 @@ namespace RT64 {
+@@ -2178,6 +2319,10 @@ namespace RT64 {
                  }
  
                  instanceDrawCallVector.push_back(instanceDrawCall);
@@ -322,7 +322,7 @@ diff --git a/src/render/rt64_surface_reflection_pass.cpp b/src/render/rt64_surfa
 new file mode 100644
 --- /dev/null
 +++ b/src/render/rt64_surface_reflection_pass.cpp
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,259 @@
 +//
 +// RT64
 +//
@@ -404,12 +404,12 @@ new file mode 100644
 +        samplerDesc.addressV = RenderTextureAddressMode::CLAMP;
 +        samplerDesc.addressW = RenderTextureAddressMode::CLAMP;
 +        sampler = device->createSampler(samplerDesc);
-+        descriptorSet = std::make_unique<DescriptorSet>(sampler.get(), device);
++        DescriptorSet descriptorSet(sampler.get());
 +
 +        RenderPipelineLayoutBuilder layoutBuilder;
 +        layoutBuilder.begin(false, true);
 +        layoutBuilder.addPushConstant(0, 0, sizeof(interop::SurfaceReflectionCB), RenderShaderStageFlag::VERTEX | RenderShaderStageFlag::PIXEL);
-+        layoutBuilder.addDescriptorSet(*descriptorSet);
++        layoutBuilder.addDescriptorSet(descriptorSet);
 +        layoutBuilder.end();
 +        layout = layoutBuilder.create(device);
 +        vertexShader = SURFACE_REFLECTION_SHADER(SurfaceReflectionVS, "VSMain");
@@ -481,6 +481,9 @@ new file mode 100644
 +        const SurfaceEnvironment &environment = *source;
 +        const RenderFormat format = RenderFormat::R8G8B8A8_UNORM;
 +        const uint32_t rowWidth = (environment.width + 63) / 64 * 64;
++        // Commands of this frame can still use the last picture.
++        retiredTextures.emplace_back(std::move(environmentTexture));
++        retiredUploads.emplace_back(std::move(environmentUpload));
 +        environmentSource = nullptr;
 +        environmentTexture = device->createTexture(RenderTextureDesc::Texture2D(environment.width, environment.height, 1, format));
 +        environmentUpload = device->createBuffer(RenderBufferDesc::UploadBuffer(uint64_t(rowWidth) * environment.height * 4));
@@ -500,13 +503,14 @@ new file mode 100644
 +            RenderTextureCopyLocation::PlacedFootprint(environmentUpload.get(), format, environment.width, environment.height, 1, rowWidth));
 +        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(environmentTexture.get(), RenderTextureLayout::SHADER_READ));
 +        environmentSource = source;
-+        descriptorSetCurrent = false;
 +        return true;
 +    }
 +
 +    void SurfaceReflectionPass::beginFrame() {
 +        timedRecords = 0;
-+        descriptorSetCurrent = false;
++        descriptorSetsUsed = 0;
++        retiredTextures.clear();
++        retiredUploads.clear();
 +    }
 +
 +    double SurfaceReflectionPass::queryMicroseconds() {
@@ -527,42 +531,47 @@ new file mode 100644
 +            return false;
 +        }
 +
++        if (!ensureEnvironment(device, commandList, environment)) {
++            return false;
++        }
++
 +        const RenderQueryPool *timer = (timedRecords < MaxTimedRecords) ? timestamps[timedRecords].get() : nullptr;
 +        if (timer != nullptr) {
++            // Queries cannot be reset while a framebuffer is being drawn to, as by the last view of a split screen.
++            commandList->setFramebuffer(nullptr);
 +            commandList->resetQueryPool(timer, 0, 2);
 +            commandList->writeTimestamp(timer, 0);
 +        }
 +
-+        const bool ready = ensureEnvironment(device, commandList, environment);
-+        if (ready) {
-+            // One set is enough: the buffers and the picture stay the same within a frame.
-+            if (!descriptorSetCurrent) {
-+                descriptorSet->setBuffer(descriptorSet->gPositions, geometry.modelPositions, geometry.modelPositionsView);
-+                descriptorSet->setBuffer(descriptorSet->gNormals, geometry.normals, geometry.normalsView);
-+                descriptorSet->setTexture(descriptorSet->gEnvironment, environmentTexture.get(), RenderTextureLayout::SHADER_READ);
-+                descriptorSetCurrent = true;
++        // Each call has its own set: another framebuffer can bring other buffers, and a set in use must not change.
++        if (descriptorSetsUsed == descriptorSets.size()) {
++            descriptorSets.emplace_back(std::make_unique<DescriptorSet>(sampler.get(), device));
++        }
++
++        DescriptorSet *descriptorSet = descriptorSets[descriptorSetsUsed++].get();
++        descriptorSet->setBuffer(descriptorSet->gPositions, geometry.modelPositions, geometry.modelPositionsView);
++        descriptorSet->setBuffer(descriptorSet->gNormals, geometry.normals, geometry.normalsView);
++        descriptorSet->setTexture(descriptorSet->gEnvironment, environmentTexture.get(), RenderTextureLayout::SHADER_READ);
++
++        const RenderVertexBufferView views[] = { geometry.position, geometry.color };
++        const RenderInputSlot slots[] = { RenderInputSlot(0, sizeof(float) * 4), RenderInputSlot(1, sizeof(float) * 4) };
++        commandList->setFramebuffer(target.framebuffer);
++        commandList->setGraphicsPipelineLayout(layout.get());
++        commandList->setGraphicsDescriptorSet(descriptorSet->get(), 0);
++        commandList->setVertexBuffers(0, views, uint32_t(std::size(views)), slots);
++        commandList->setIndexBuffer(geometry.indices);
++        for (size_t i = 0; i < drawCount; i++) {
++            const Draw &draw = draws[i];
++            const RenderPipeline *drawPipeline = pipeline(device, target, draw.culling, draw.depthClip);
++            if (drawPipeline == nullptr) {
++                continue;
 +            }
 +
-+            const RenderVertexBufferView views[] = { geometry.position, geometry.color };
-+            const RenderInputSlot slots[] = { RenderInputSlot(0, sizeof(float) * 4), RenderInputSlot(1, sizeof(float) * 4) };
-+            commandList->setFramebuffer(target.framebuffer);
-+            commandList->setGraphicsPipelineLayout(layout.get());
-+            commandList->setGraphicsDescriptorSet(descriptorSet->get(), 0);
-+            commandList->setVertexBuffers(0, views, uint32_t(std::size(views)), slots);
-+            commandList->setIndexBuffer(geometry.indices);
-+            for (size_t i = 0; i < drawCount; i++) {
-+                const Draw &draw = draws[i];
-+                const RenderPipeline *drawPipeline = pipeline(device, target, draw.culling, draw.depthClip);
-+                if (drawPipeline == nullptr) {
-+                    continue;
-+                }
-+
-+                commandList->setPipeline(drawPipeline);
-+                commandList->setViewports(draw.viewport);
-+                commandList->setScissors(draw.scissor);
-+                commandList->setGraphicsPushConstants(0, &draw.constants);
-+                commandList->drawIndexedInstanced(draw.indexCount, 1, draw.indexStart, 0, 0);
-+            }
++            commandList->setPipeline(drawPipeline);
++            commandList->setViewports(draw.viewport);
++            commandList->setScissors(draw.scissor);
++            commandList->setGraphicsPushConstants(0, &draw.constants);
++            commandList->drawIndexedInstanced(draw.indexCount, 1, draw.indexStart, 0, 0);
 +        }
 +
 +        if (timer != nullptr) {
@@ -570,14 +579,14 @@ new file mode 100644
 +            timedRecords++;
 +        }
 +
-+        return ready;
++        return true;
 +    }
 +};
 diff --git a/src/render/rt64_surface_reflection_pass.h b/src/render/rt64_surface_reflection_pass.h
 new file mode 100644
 --- /dev/null
 +++ b/src/render/rt64_surface_reflection_pass.h
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,136 @@
 +//
 +// RT64
 +//
@@ -704,18 +713,21 @@ new file mode 100644
 +        std::vector<std::pair<PipelineKey, std::unique_ptr<RenderPipeline>>> pipelines;
 +        std::array<std::unique_ptr<RenderQueryPool>, MaxTimedRecords> timestamps;
 +        uint32_t timedRecords = 0;
-+        std::unique_ptr<DescriptorSet> descriptorSet;
-+        bool descriptorSetCurrent = false;
++        std::vector<std::unique_ptr<DescriptorSet>> descriptorSets;
++        size_t descriptorSetsUsed = 0;
 +        std::unique_ptr<RenderTexture> environmentTexture;
 +        std::unique_ptr<RenderBuffer> environmentUpload;
 +        std::shared_ptr<const SurfaceEnvironment> environmentSource;
++        // Replaced while the frame's commands can still use them.
++        std::vector<std::unique_ptr<RenderTexture>> retiredTextures;
++        std::vector<std::unique_ptr<RenderBuffer>> retiredUploads;
 +    };
 +};
 diff --git a/src/shaders/SurfaceReflectionPS.hlsl b/src/shaders/SurfaceReflectionPS.hlsl
 new file mode 100644
 --- /dev/null
 +++ b/src/shaders/SurfaceReflectionPS.hlsl
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,62 @@
 +//
 +// RT64
 +//
@@ -732,16 +744,24 @@ new file mode 100644
 +
 +// The panorama starts at +Z, turns towards -X and goes from straight up to straight down.
 +float3 Environment(float3 direction) {
-+    const float2 uv = float2(atan2(-direction.x, direction.z) / (2.0f * Pi), acos(clamp(direction.y, -1.0f, 1.0f)) / Pi);
++    // Straight up and down have no heading, and atan2 no defined result for them.
++    const float ahead = ((direction.x == 0.0f) && (direction.z == 0.0f)) ? 1.0f : direction.z;
++    const float2 uv = float2(atan2(-direction.x, ahead) / (2.0f * Pi), acos(clamp(direction.y, -1.0f, 1.0f)) / Pi);
 +    // The picture is blended as display values. Squared, close to linear light, a dull road adds almost nothing to the paint
 +    // and a bright sky keeps its strength, so that the paint does not turn grey.
 +    const float3 color = gEnvironment.SampleLevel(gSampler, uv, 0).rgb;
 +    return color * color;
 +}
 +
++// A unit vector, or the fallback for a vector without a direction.
++float3 Direction(float3 v, float3 fallback) {
++    const float length2 = dot(v, v);
++    return (length2 > 1e-12f) ? v / sqrt(length2) : fallback;
++}
++
 +float4 PSMain(in float4 position : SV_POSITION, in float4 world : TEXCOORD0, in float3 smoothNormal : TEXCOORD1, in float3 model : TEXCOORD2) : SV_TARGET {
 +    const uint surface = gConstants.surface & 0xFF;
-+    const float3 view = normalize(float3(gConstants.cameraX, gConstants.cameraY, gConstants.cameraZ) - world.xyz);
++    const float3 view = Direction(float3(gConstants.cameraX, gConstants.cameraY, gConstants.cameraZ) - world.xyz, float3(0.0f, 1.0f, 0.0f));
 +    // A surface without vertex normals is as flat as its triangles.
 +    const float3 face = cross(ddx(world.xyz), ddy(world.xyz));
 +    const float length2 = dot(smoothNormal, smoothNormal);
@@ -761,7 +781,7 @@ new file mode 100644
 +    const float normalView = saturate(dot(normal, view));
 +    const float fresnel = saturate(reflectFresnel(reflectF0(surface), normalView) * share);
 +    const float3 sun = float3(gConstants.sunX, gConstants.sunY, gConstants.sunZ);
-+    const float3 halfway = normalize(sun + view);
++    const float3 halfway = Direction(sun + view, normal);
 +    const float highlight = reflectHighlight(saturate(dot(normal, halfway)), dot(normal, sun), normalView, reflectRoughness(surface)) *
 +        reflectFresnel(reflectF0(surface), dot(view, halfway));
 +    const float3 light = Environment(reflect(-view, normal)) * (gConstants.environmentLight * fresnel) +
@@ -774,7 +794,7 @@ diff --git a/src/shaders/SurfaceReflectionVS.hlsl b/src/shaders/SurfaceReflectio
 new file mode 100644
 --- /dev/null
 +++ b/src/shaders/SurfaceReflectionVS.hlsl
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,39 @@
 +//
 +// RT64
 +//
@@ -804,8 +824,10 @@ new file mode 100644
 +    const float3 normal = float3(gNormals[vertexIndex * 4], gNormals[vertexIndex * 4 + 1], gNormals[vertexIndex * 4 + 2]);
 +    const float3 x = gConstants.worldX.xyz, y = gConstants.worldY.xyz, z = gConstants.worldZ.xyz;
 +    const float4 point4 = float4(model, 1.0f);
-+    // The cofactors turn a normal correctly, also when the matrix stretches the model.
-+    const float3 turned = float3(dot(cross(y, z), normal), dot(cross(z, x), normal), dot(cross(x, y), normal));
++    // The cofactors turn a normal correctly, also when the matrix stretches the model. A matrix that mirrors the model has a
++    // negative determinant, which would turn every normal inwards.
++    const float side = (dot(x, cross(y, z)) < 0.0f) ? -1.0f : 1.0f;
++    const float3 turned = float3(dot(cross(y, z), normal), dot(cross(z, x), normal), dot(cross(x, y), normal)) * side;
 +    const float size = length(turned);
 +    oWorld = float4(dot(gConstants.worldX, point4), dot(gConstants.worldY, point4), dot(gConstants.worldZ, point4),
 +        (gConstants.surface & 0x100) ? 1.0f - saturate(iColor.a) : 1.0f);

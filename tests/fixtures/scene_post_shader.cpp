@@ -71,6 +71,14 @@ int main() {
     // Bad input gives a displayable result.
     CHECK(shown(Filmic(grey(-5.0f))) && shown(Vibrant(grey(-5.0f))));
     for (int i = 0; i <= 255; i++) CHECK(near(postEncode(postDecode(i / 255.0f)), i / 255.0f, 0.0005f));
+    // Whatever a pixel holds, the glow gets a finite light that is not negative.
+    const float endless = std::numeric_limits<float>::infinity(), broken = std::numeric_limits<float>::quiet_NaN();
+    for (float x : {broken, -broken, endless, -endless, -1.0f, -0.999999f, 0.0f, 0.5f, 1e30f}) {
+        const float light = postLight(x);
+        CHECK(light >= 0.0f && light <= 64.0f);
+        CHECK(1.0f / (1.0f + light) > 0.0f);
+    }
+    CHECK(postLight(0.5f) == 0.5f && postLight(broken) == 0.0f && postLight(endless) == 64.0f);
     if (failures) printf("%d checks failed\n", failures);
     return failures ? 1 : 0;
 }

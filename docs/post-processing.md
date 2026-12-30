@@ -21,10 +21,11 @@ This holds for SDR and for [HDR output](hdr.md), which reads the finished pictur
 1. The picture is copied to linear light, with one value for each pixel.
 2. With glow on, the marked draws are drawn again to a mask, against the finished
    depth. A lamp behind another car adds no light.
-3. The mask and the highlights go through five half-size steps down and up, a dual
-   filter blur.
-4. One draw for each view writes the result back. A split screen never blurs into its
-   neighbour, and each view has the speed of its own car.
+3. For each view, the mask and the highlights go through five half-size steps down and
+   up, a dual filter blur. It reads only that view, so in a split screen no light
+   reaches a neighbour. Without a marked draw there is no mask.
+4. One draw for each view writes the result back. Speed blur stays inside its view, and
+   each view has the speed of its own car.
 
 The code is [patch 0095](../patches/0095-rt64-scene-post-processing.patch):
 `ScenePostPass` in the renderer, `rt64_scene_post.h` for the curves and four shader
@@ -63,6 +64,7 @@ ctest --test-dir build -R "lambo_(scene_effects|config_live_updates|frontend_set
 - The probe runs the production pass without a ROM. It measures the halo, the blur, the
   untouched 2D layer and the byte-identical picture with the effects off, with the
   Vulkan validation layer when that is installed.
+- `scenarios/split-screen-effects.json` plays a two-player race with every effect on.
 - The scenario pauses one race, changes the settings and compares the frozen pictures.
 
 These ran on Mesa's software Vulkan driver, which has no 2x MSAA. Not measured: time on

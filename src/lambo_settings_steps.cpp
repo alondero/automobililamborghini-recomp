@@ -46,7 +46,11 @@ extern "C" void lambo_settings_steps_tick(std::uint8_t* rdram) {
     static std::size_t next = 0;
     if (next == steps.size() || MEM_H(0, static_cast<gpr>(static_cast<std::int32_t>(0x800CE6ACu))) != 8) return;
     if (++frame < steps[next].frame) return;
-    lambo::config::merge_settings(steps[next].settings);
+    try {
+        lambo::config::merge_settings(steps[next].settings);
+    } catch (const nlohmann::json::exception& error) {
+        LAMBO_LOG_WARN("steps", "step %d has a bad value: %s\n", int(next) + 1, error.what());
+    }
     if (!steps[next].orbit.empty()) lambo::camera::fix_orbit(steps[next].orbit.c_str());
     ++next;
     LAMBO_LOG_INFO("steps", "step=%d frame=%d set=%s\n", int(next), frame, steps[next - 1].settings.c_str());

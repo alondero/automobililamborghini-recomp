@@ -126,6 +126,7 @@ constexpr const char* kCarReflectionNames[] = {"Off", "Subtle", "Modern"};
 constexpr const char* kVfxNames[] = {"Original", "Modern"};
 constexpr const char* kSwitchNames[] = {"Off", "On"};
 constexpr const char* kOverlayNames[] = {"Off", "FPS only", "Detailed"};
+// The only choice whose default is not the original game, so that no player loses the sound they had.
 constexpr const char* kEngineSoundNames[] = {"Detailed", "Original"};
 constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
 struct NamedChoice {

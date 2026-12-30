@@ -158,7 +158,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
          // Mark targets for resolve.
          if (fbStorage->colorTarget != nullptr) {
              fbStorage->colorTarget->markForResolve();
-@@ -1484,6 +1505,92 @@ namespace RT64 {
+@@ -1484,6 +1505,93 @@ namespace RT64 {
          return (sunShadowPass != nullptr) ? sunShadowPass->finish() : SunShadowFrameResult();
      }
  
@@ -216,7 +216,8 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
 +        target.width = colorTarget->width;
 +        target.height = colorTarget->height;
 +
-+        auto drawEmissive = [&]() {
++        std::function<void()> drawEmissive;
++        if (!framebuffer.scenePostEmissive.empty()) drawEmissive = [&]() {
 +            worker->commandList->setGraphicsPipelineLayout(rendererPipelineLayout);
 +            worker->commandList->setGraphicsDescriptorSet(descCommonSet->get(), 0);
 +            worker->commandList->setGraphicsDescriptorSet(descTextureSet->get(), 1);
@@ -251,7 +252,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
      void FramebufferRenderer::waitForUploaders() {
          shaderUploader->wait();
  
-@@ -1601,6 +1708,13 @@ namespace RT64 {
+@@ -1601,6 +1709,13 @@ namespace RT64 {
          postBlendDitherNoiseSubPipeline = rasterShaderUber->postBlendDitherNoiseSubPipeline.get();
          postBlendDitherNoiseSubNegativePipeline = rasterShaderUber->postBlendDitherNoiseSubNegativePipeline.get();
  
@@ -260,12 +261,12 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
 +        framebuffer.scenePostPosition = SIZE_MAX;
 +        framebuffer.scenePostViews.clear();
 +        framebuffer.scenePostEmissive.clear();
-+        const bool scenePostEnabled = scenePostSettings.enabled() && (p.fbStorage->colorTarget != nullptr);
++        const bool scenePostEnabled = scenePostSettings.enabled() && (p.fbStorage->colorTarget != nullptr) && (p.fbStorage->depthTarget != nullptr);
 +
          // Make a new render target draw call.
          RenderTargetDrawCall &targetDrawCall = framebuffer.renderTargetDrawCall;
          const DrawData &drawData = p.curWorkload->drawData;
-@@ -2063,6 +2177,10 @@ namespace RT64 {
+@@ -2063,6 +2178,10 @@ namespace RT64 {
                  }
  
                  instanceDrawCallVector.push_back(instanceDrawCall);
@@ -316,12 +317,14 @@ diff --git a/src/render/rt64_scene_post_pass.cpp b/src/render/rt64_scene_post_pa
 new file mode 100644
 --- /dev/null
 +++ b/src/render/rt64_scene_post_pass.cpp
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,438 @@
 +//
 +// RT64
 +//
 +
 +#include "rt64_scene_post_pass.h"
++
++#include <algorithm>
 +
 +#include "shaders/FullScreenVS.hlsl.spirv.h"
 +#include "shaders/ScenePostBloomDownPS.hlsl.spirv.h"
@@ -506,11 +509,27 @@ new file mode 100644
 +        return layer.framebuffer != nullptr;
 +    }
 +
-+    bool ScenePostPass::ensureLayers(RenderDevice *device, const Target &target, bool bloom) {
++    void ScenePostPass::retire(Layer &layer) {
++        if (layer.texture != nullptr) {
++            retired.emplace_back(std::move(layer));
++        }
++
++        layer = Layer();
++    }
++
++    bool ScenePostPass::ensureLayers(RenderDevice *device, const Target &target, bool bloom, bool emits) {
 +        const bool sceneChanged = (scene.framebuffer == nullptr) || (scene.width != target.width) || (scene.height != target.height);
++        if (sceneChanged || !bloom) {
++            // Also gives the memory back when the player turns the glow off.
++            retire(glow);
++            retire(emissive);
++            for (Layer &mip : mips) {
++                retire(mip);
++            }
++        }
++
 +        if (sceneChanged) {
-+            glow = Layer();
-+            emissive.reset();
++            retire(scene);
 +            if (!makeLayer(device, target.width, target.height, scene)) {
 +                scene = Layer();
 +                return false;
@@ -518,23 +537,11 @@ new file mode 100644
 +        }
 +
 +        if (!bloom) {
-+            // Give the memory back when the player turns the glow off.
-+            glow = Layer();
-+            emissive.reset();
-+            mips = {};
 +            return true;
 +        }
 +
-+        if ((emissive == nullptr) || (emissiveFormat != target.colorFormat) || (emissiveSamples != target.multisampling.sampleCount)) {
-+            RenderClearValue clearValue = RenderClearValue::Color(RenderColor(0.0f, 0.0f, 0.0f, 0.0f), target.colorFormat);
-+            emissive = device->createTexture(RenderTextureDesc::ColorTarget(target.width, target.height, target.colorFormat, target.multisampling, &clearValue));
-+            emissiveFormat = target.colorFormat;
-+            emissiveSamples = target.multisampling.sampleCount;
-+        }
-+
-+        bool complete = emissive != nullptr;
-+        if (glow.framebuffer == nullptr) {
-+            complete = complete && makeLayer(device, target.width, target.height, glow);
++        bool complete = true;
++        if (mips.back().framebuffer == nullptr) {
 +            uint32_t width = target.width;
 +            uint32_t height = target.height;
 +            for (Layer &mip : mips) {
@@ -544,9 +551,28 @@ new file mode 100644
 +            }
 +        }
 +
++        if (emits) {
++            if ((emissive.texture == nullptr) || (emissiveFormat != target.colorFormat) || (emissiveSamples != target.multisampling.sampleCount)) {
++                retire(emissive);
++                RenderClearValue clearValue = RenderClearValue::Color(RenderColor(0.0f, 0.0f, 0.0f, 0.0f), target.colorFormat);
++                emissive.texture = device->createTexture(RenderTextureDesc::ColorTarget(target.width, target.height, target.colorFormat, target.multisampling, &clearValue));
++                emissiveFormat = target.colorFormat;
++                emissiveSamples = target.multisampling.sampleCount;
++            }
++
++            complete = complete && (emissive.texture != nullptr);
++            if (glow.framebuffer == nullptr) {
++                complete = complete && makeLayer(device, target.width, target.height, glow);
++            }
++        }
++
 +        if (!complete) {
-+            glow = Layer();
-+            emissive.reset();
++            // The next frame starts again, and none of these is in use yet or needed.
++            retire(glow);
++            retire(emissive);
++            for (Layer &mip : mips) {
++                retire(mip);
++            }
 +        }
 +
 +        return complete;
@@ -563,13 +589,13 @@ new file mode 100644
 +        return descriptorSet->get();
 +    }
 +
-+    void ScenePostPass::drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, const RenderPipeline *pipeline,
++    void ScenePostPass::drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, uint32_t width, uint32_t height, const RenderPipeline *pipeline,
 +        const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants)
 +    {
 +        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(destination.texture.get(), RenderTextureLayout::COLOR_WRITE));
 +        commandList->setFramebuffer(destination.framebuffer.get());
-+        commandList->setViewports(RenderViewport(0.0f, 0.0f, float(destination.width), float(destination.height)));
-+        commandList->setScissors(RenderRect(0, 0, int32_t(destination.width), int32_t(destination.height)));
++        commandList->setViewports(RenderViewport(0.0f, 0.0f, float(width), float(height)));
++        commandList->setScissors(RenderRect(0, 0, int32_t(width), int32_t(height)));
 +        commandList->setPipeline(pipeline);
 +        commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(bind(device, input, second)), 0);
 +        commandList->setGraphicsPushConstants(0, &constants);
@@ -580,6 +606,7 @@ new file mode 100644
 +    void ScenePostPass::beginFrame() {
 +        descriptorSetsUsed = 0;
 +        frameFramebuffers.clear();
++        retired.clear();
 +        timestampsWritten = false;
 +    }
 +
@@ -597,7 +624,9 @@ new file mode 100644
 +        const ScenePostSettings &settings, const std::vector<RenderRect> &views, const std::function<void()> &drawEmissive)
 +    {
 +        const bool bloom = settings.bloom > 0.0f;
-+        if (!settings.enabled() || views.empty() || !ensureDevice(device, shaderFormat) || !ensureLayers(device, target, bloom)) {
++        bool emits = bloom && drawEmissive;
++        if (!settings.enabled() || views.empty() || (target.color == nullptr) || (target.depth == nullptr) || (target.framebuffer == nullptr) ||
++            !ensureDevice(device, shaderFormat) || !ensureLayers(device, target, bloom, emits)) {
 +            return false;
 +        }
 +
@@ -608,24 +637,28 @@ new file mode 100644
 +
 +        const bool timed = (timestamps != nullptr) && !timestampsWritten;
 +        if (timed) {
++            // Queries cannot be reset while a framebuffer is being drawn to.
++            commandList->setFramebuffer(nullptr);
 +            commandList->resetQueryPool(timestamps.get(), 0, 2);
 +            commandList->writeTimestamp(timestamps.get(), 0);
 +        }
 +
-+        if (bloom) {
-+            // The native draws again, against the finished depth. A lamp behind another car adds no light.
-+            const RenderTexture *attachment = emissive.get();
++        if (emits) {
++            // The native draws again, against the finished depth. A lamp behind another car adds no light. The framebuffer is not
++            // kept for the next frame: the depth can be replaced by another at the same address.
++            const RenderTexture *attachment = emissive.texture.get();
 +            RenderFramebufferDesc framebufferDesc(&attachment, 1, target.depth);
 +            framebufferDesc.depthAttachmentReadOnly = true;
-+            frameFramebuffers.emplace_back(device->createFramebuffer(framebufferDesc));
-+            commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(emissive.get(), RenderTextureLayout::COLOR_WRITE));
-+            commandList->setFramebuffer(frameFramebuffers.back().get());
-+            commandList->clearColor(0, RenderColor(0.0f, 0.0f, 0.0f, 0.0f));
-+            if (drawEmissive) {
++            std::unique_ptr<RenderFramebuffer> framebuffer = device->createFramebuffer(framebufferDesc);
++            emits = framebuffer != nullptr;
++            if (emits) {
++                commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(emissive.texture.get(), RenderTextureLayout::COLOR_WRITE));
++                commandList->setFramebuffer(framebuffer.get());
++                commandList->clearColor(0, RenderColor(0.0f, 0.0f, 0.0f, 0.0f));
 +                drawEmissive();
++                commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(emissive.texture.get(), RenderTextureLayout::SHADER_READ));
++                frameFramebuffers.emplace_back(std::move(framebuffer));
 +            }
-+
-+            commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(emissive.get(), RenderTextureLayout::SHADER_READ));
 +        }
 +
 +        commandList->setGraphicsPipelineLayout(layout.get());
@@ -641,41 +674,76 @@ new file mode 100644
 +        constants.emissiveGain = 3.0f;
 +
 +        const RenderPipeline *capturePipeline = (target.multisampling.sampleCount > 1) ? captureMS.get() : capture.get();
-+        drawLayer(device, commandList, scene, capturePipeline, target.color, target.color, constants);
-+        if (bloom) {
-+            drawLayer(device, commandList, glow, capturePipeline, emissive.get(), emissive.get(), constants);
-+            constants.texelX = 1.0f / float(scene.width);
-+            constants.texelY = 1.0f / float(scene.height);
-+            drawLayer(device, commandList, mips[0], prefilter.get(), scene.texture.get(), glow.texture.get(), constants);
-+            for (uint32_t i = 1; i < MipCount; i++) {
-+                constants.texelX = 1.0f / float(mips[i - 1].width);
-+                constants.texelY = 1.0f / float(mips[i - 1].height);
-+                drawLayer(device, commandList, mips[i], downsample.get(), mips[i - 1].texture.get(), mips[i - 1].texture.get(), constants);
-+            }
-+
-+            for (uint32_t i = MipCount - 1; i > 0; i--) {
-+                constants.texelX = 1.0f / float(mips[i].width);
-+                constants.texelY = 1.0f / float(mips[i].height);
-+                drawLayer(device, commandList, mips[i - 1], upsample.get(), mips[i].texture.get(), mips[i].texture.get(), constants);
-+            }
++        drawLayer(device, commandList, scene, scene.width, scene.height, capturePipeline, target.color, target.color, constants);
++        if (emits) {
++            drawLayer(device, commandList, glow, glow.width, glow.height, capturePipeline, emissive.texture.get(), emissive.texture.get(), constants);
++        }
++        else {
++            constants.emissiveGain = 0.0f;
 +        }
 +
 +        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(target.color, RenderTextureLayout::COLOR_WRITE));
-+        commandList->setFramebuffer(target.framebuffer);
-+        commandList->setViewports(RenderViewport(0.0f, 0.0f, float(target.width), float(target.height)));
-+        commandList->setPipeline(composite);
-+        commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(
-+            bind(device, scene.texture.get(), bloom ? mips[0].texture.get() : scene.texture.get())), 0);
-+        constants.texelX = 1.0f / float(scene.width);
-+        constants.texelY = 1.0f / float(scene.height);
++        const RenderTexture *sceneTexture = scene.texture.get();
++        auto readFrom = [&constants](const Layer &layer, float left, float top, float right, float bottom) {
++            constants.viewLeft = left;
++            constants.viewTop = top;
++            constants.viewRight = right;
++            constants.viewBottom = bottom;
++            constants.texelX = 1.0f / float(layer.width);
++            constants.texelY = 1.0f / float(layer.height);
++        };
++
 +        for (size_t i = 0; i < views.size(); i++) {
-+            const RenderRect &view = views[i];
-+            constants.viewLeft = float(view.left);
-+            constants.viewTop = float(view.top);
-+            constants.viewRight = float(view.right);
-+            constants.viewBottom = float(view.bottom);
++            const RenderRect view(std::max(views[i].left, 0), std::max(views[i].top, 0), std::min(views[i].right, int32_t(target.width)),
++                std::min(views[i].bottom, int32_t(target.height)));
++            if (view.isEmpty()) {
++                continue;
++            }
++
++            auto readScene = [&]() {
++                readFrom(scene, float(view.left), float(view.top), float(view.right), float(view.bottom));
++            };
++
++            if (bloom) {
++                // The same textures serve each view in turn, from their top left corner.
++                std::array<std::pair<uint32_t, uint32_t>, MipCount> sizes;
++                uint32_t width = uint32_t(view.right - view.left);
++                uint32_t height = uint32_t(view.bottom - view.top);
++                for (auto &size : sizes) {
++                    width = (width + 1) / 2;
++                    height = (height + 1) / 2;
++                    size = { width, height };
++                }
++
++                readScene();
++                drawLayer(device, commandList, mips[0], sizes[0].first, sizes[0].second, prefilter.get(), sceneTexture,
++                    emits ? glow.texture.get() : sceneTexture, constants);
++                auto blur = [&](uint32_t from, uint32_t to, const RenderPipeline *pipeline) {
++                    const RenderTexture *input = mips[from].texture.get();
++                    readFrom(mips[from], 0.0f, 0.0f, float(sizes[from].first), float(sizes[from].second));
++                    drawLayer(device, commandList, mips[to], sizes[to].first, sizes[to].second, pipeline, input, input, constants);
++                };
++
++                for (uint32_t mip = 1; mip < MipCount; mip++) {
++                    blur(mip - 1, mip, downsample.get());
++                }
++
++                for (uint32_t mip = MipCount - 1; mip > 0; mip--) {
++                    blur(mip, mip - 1, upsample.get());
++                }
++
++                constants.glowWidth = float(sizes[0].first);
++                constants.glowHeight = float(sizes[0].second);
++            }
++
++            readScene();
 +            constants.motionBlur = (i < settings.motionBlur.size()) ? settings.motionBlur[i] : 0.0f;
++            commandList->setFramebuffer(target.framebuffer);
++            commandList->setViewports(RenderViewport(0.0f, 0.0f, float(target.width), float(target.height)));
 +            commandList->setScissors(view);
++            commandList->setPipeline(composite);
++            commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(
++                bind(device, sceneTexture, bloom ? mips[0].texture.get() : sceneTexture)), 0);
 +            commandList->setGraphicsPushConstants(0, &constants);
 +            commandList->drawInstanced(3, 1, 0, 0);
 +        }
@@ -692,7 +760,7 @@ diff --git a/src/render/rt64_scene_post_pass.h b/src/render/rt64_scene_post_pass
 new file mode 100644
 --- /dev/null
 +++ b/src/render/rt64_scene_post_pass.h
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,121 @@
 +//
 +// RT64
 +//
@@ -746,7 +814,8 @@ new file mode 100644
 +
 +        // The color target must be in the COLOR_WRITE layout and the depth in DEPTH_READ. Both are again on return. Every
 +        // other state of the command list is lost. False when the device cannot do it: then nothing was drawn.
-+        // drawEmissive draws the emissive surfaces to the framebuffer that is set, with pipelines made for the target.
++        // drawEmissive draws the emissive surfaces to the framebuffer that is set, with pipelines made for the target. It is
++        // empty when there are none.
 +        bool record(RenderDevice *device, RenderCommandList *commandList, RenderShaderFormat shaderFormat, const Target &target,
 +            const ScenePostSettings &settings, const std::vector<RenderRect> &views, const std::function<void()> &drawEmissive);
 +
@@ -777,12 +846,14 @@ new file mode 100644
 +        struct DescriptorSet;
 +
 +        bool ensureDevice(RenderDevice *device, RenderShaderFormat shaderFormat);
-+        bool ensureLayers(RenderDevice *device, const Target &target, bool bloom);
++        bool ensureLayers(RenderDevice *device, const Target &target, bool bloom, bool emits);
++        void retire(Layer &layer);
 +        const RenderPipeline *compositePipeline(RenderDevice *device, const Target &target);
 +        bool makeLayer(RenderDevice *device, uint32_t width, uint32_t height, Layer &layer);
 +        std::unique_ptr<RenderPipeline> makePipeline(RenderDevice *device, const RenderShader *pixelShader, bool additive);
 +        const RenderDescriptorSet *bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second);
-+        void drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, const RenderPipeline *pipeline,
++        // Draws to the top left corner of the destination.
++        void drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, uint32_t width, uint32_t height, const RenderPipeline *pipeline,
 +            const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants);
 +
 +        bool deviceReady = false;
@@ -799,7 +870,7 @@ new file mode 100644
 +        Layer scene;
 +        Layer glow;
 +        std::array<Layer, MipCount> mips;
-+        std::unique_ptr<RenderTexture> emissive;
++        Layer emissive; // Its framebuffer is among those of the frame.
 +        RenderFormat emissiveFormat = RenderFormat::UNKNOWN;
 +        uint32_t emissiveSamples = 0;
 +
@@ -807,6 +878,8 @@ new file mode 100644
 +        std::vector<std::unique_ptr<DescriptorSet>> descriptorSets;
 +        size_t descriptorSetsUsed = 0;
 +        std::vector<std::unique_ptr<RenderFramebuffer>> frameFramebuffers;
++        // Replaced while the frame's commands can still use them.
++        std::vector<Layer> retired;
 +    };
 +};
 diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
@@ -835,7 +908,7 @@ diff --git a/src/shaders/ScenePostBloomPS.hlsl b/src/shaders/ScenePostBloomPS.hl
 new file mode 100644
 --- /dev/null
 +++ b/src/shaders/ScenePostBloomPS.hlsl
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,68 @@
 +//
 +// RT64
 +//
@@ -849,24 +922,36 @@ new file mode 100644
 +Texture2D<float4> gSecond : register(t2);
 +SamplerState gLinear : register(s3);
 +
++// Each view of a split screen is blurred on its own, so its light never reaches a neighbor.
++float2 Place(float2 pixel) {
++    const float2 inside = clamp(pixel, float2(gConstants.viewLeft, gConstants.viewTop) + 0.5f,
++        float2(gConstants.viewRight, gConstants.viewBottom) - 0.5f);
++    return inside * float2(gConstants.texelX, gConstants.texelY);
++}
++
 +#if defined(PREFILTER)
-+float3 Glow(float2 uv) {
++float3 Glow(float2 pixel) {
++    const float2 uv = Place(pixel);
 +    const float3 color = gInput.SampleLevel(gLinear, uv, 0.0f).rgb;
 +    const float3 emissive = gSecond.SampleLevel(gLinear, uv, 0.0f).rgb;
 +    const float brightness = max(color.r, max(color.g, color.b));
-+    return color * postHighlight(brightness, gConstants.highlightThreshold) * gConstants.highlightGain + emissive * gConstants.emissiveGain;
++    const float3 glow = color * postHighlight(brightness, gConstants.highlightThreshold) * gConstants.highlightGain + emissive * gConstants.emissiveGain;
++    return float3(postLight(glow.r), postLight(glow.g), postLight(glow.b));
++}
++#else
++float3 Input(float2 pixel) {
++    return gInput.SampleLevel(gLinear, Place(pixel), 0.0f).rgb;
 +}
 +#endif
 +
 +float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
-+    const float2 texel = float2(gConstants.texelX, gConstants.texelY);
++    const float2 center = lerp(float2(gConstants.viewLeft, gConstants.viewTop), float2(gConstants.viewRight, gConstants.viewBottom), uv);
 +#if defined(PREFILTER)
 +    // Each sample counts less the brighter it is, so a single bright pixel does not flicker.
 +    float3 sum = 0.0f;
 +    float total = 0.0f;
 +    for (int i = 0; i < 4; i++) {
-+        const float2 corner = float2((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f);
-+        const float3 glow = Glow(uv + corner * texel);
++        const float3 glow = Glow(center + float2((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f));
 +        const float weight = 1.0f / (1.0f + max(glow.r, max(glow.g, glow.b)));
 +        sum += glow * weight;
 +        total += weight;
@@ -874,22 +959,21 @@ new file mode 100644
 +
 +    return float4(sum / total, 1.0f);
 +#elif defined(DOWNSAMPLE)
-+    float3 sum = gInput.SampleLevel(gLinear, uv, 0.0f).rgb * 4.0f;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(-texel.x, -texel.y), 0.0f).rgb;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(texel.x, -texel.y), 0.0f).rgb;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(-texel.x, texel.y), 0.0f).rgb;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(texel.x, texel.y), 0.0f).rgb;
++    float3 sum = Input(center) * 4.0f;
++    sum += Input(center + float2(-1.0f, -1.0f));
++    sum += Input(center + float2(1.0f, -1.0f));
++    sum += Input(center + float2(-1.0f, 1.0f));
++    sum += Input(center + float2(1.0f, 1.0f));
 +    return float4(sum / 8.0f, 1.0f);
 +#else
-+    const float2 half_ = texel * 0.5f;
-+    float3 sum = gInput.SampleLevel(gLinear, uv + float2(-texel.x, 0.0f), 0.0f).rgb;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(texel.x, 0.0f), 0.0f).rgb;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(0.0f, -texel.y), 0.0f).rgb;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(0.0f, texel.y), 0.0f).rgb;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(-half_.x, -half_.y), 0.0f).rgb * 2.0f;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(half_.x, -half_.y), 0.0f).rgb * 2.0f;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(-half_.x, half_.y), 0.0f).rgb * 2.0f;
-+    sum += gInput.SampleLevel(gLinear, uv + float2(half_.x, half_.y), 0.0f).rgb * 2.0f;
++    float3 sum = Input(center + float2(-1.0f, 0.0f));
++    sum += Input(center + float2(1.0f, 0.0f));
++    sum += Input(center + float2(0.0f, -1.0f));
++    sum += Input(center + float2(0.0f, 1.0f));
++    sum += Input(center + float2(-0.5f, -0.5f)) * 2.0f;
++    sum += Input(center + float2(0.5f, -0.5f)) * 2.0f;
++    sum += Input(center + float2(-0.5f, 0.5f)) * 2.0f;
++    sum += Input(center + float2(0.5f, 0.5f)) * 2.0f;
 +    return float4(sum / 12.0f, 1.0f);
 +#endif
 +}
@@ -926,13 +1010,13 @@ new file mode 100644
 +#else
 +    const float3 color = gInput.Load(int3(pixel, 0)).rgb;
 +#endif
-+    return float4(postDecode(color.r), postDecode(color.g), postDecode(color.b), 1.0f);
++    return float4(postLight(postDecode(color.r)), postLight(postDecode(color.g)), postLight(postDecode(color.b)), 1.0f);
 +}
 diff --git a/src/shaders/ScenePostPS.hlsl b/src/shaders/ScenePostPS.hlsl
 new file mode 100644
 --- /dev/null
 +++ b/src/shaders/ScenePostPS.hlsl
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,110 @@
 +//
 +// RT64
 +//
@@ -988,6 +1072,11 @@ new file mode 100644
 +float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
 +    const float2 corner = float2(gConstants.viewLeft, gConstants.viewTop);
 +    const float2 size = float2(gConstants.viewRight, gConstants.viewBottom) - corner;
++    // The scissor already keeps the draw inside its view. With multisampling some drivers still shade the pixels next to it.
++    if (any(pos.xy < corner) || any(pos.xy > corner + size)) {
++        discard;
++    }
++
 +    const float noise = Noise(floor(pos.xy));
 +    // -1 to 1 across the view. The middle is where the road disappears, so nothing moves there.
 +    const float2 fromCenter = (pos.xy - corner) / size * 2.0f - 1.0f;
@@ -1007,7 +1096,12 @@ new file mode 100644
 +    }
 +
 +    if (gConstants.bloom > 0.0f) {
-+        color += gSecond.SampleLevel(gLinear, uv, 0.0f).rgb * gConstants.bloom;
++        // The view's own glow starts at the corner of its texture. What lies past its end is left from another view.
++        float2 glowTexture;
++        gSecond.GetDimensions(glowTexture.x, glowTexture.y);
++        const float2 glowSize = float2(gConstants.glowWidth, gConstants.glowHeight);
++        const float2 place = clamp((pos.xy - corner) / size * glowSize, 0.5f, glowSize - 0.5f);
++        color += gSecond.SampleLevel(gLinear, place / glowTexture, 0.0f).rgb * gConstants.bloom;
 +    }
 +
 +    if (gConstants.vignette > 0.0f) {
@@ -1027,7 +1121,7 @@ new file mode 100644
 +    }
 +
 +    // Hides the steps that the smooth gradients of the glow and the vignette would show in 8 bits.
-+    if ((gConstants.vignette > 0.0f) || (gConstants.toneMap != SCENE_POST_TONE_ORIGINAL)) {
++    if ((gConstants.bloom > 0.0f) || (gConstants.vignette > 0.0f) || (gConstants.toneMap != SCENE_POST_TONE_ORIGINAL)) {
 +        display = saturate(display + (noise - 0.5f) / 255.0f);
 +    }
 +
@@ -1037,7 +1131,7 @@ diff --git a/src/shared/rt64_scene_post.h b/src/shared/rt64_scene_post.h
 new file mode 100644
 --- /dev/null
 +++ b/src/shared/rt64_scene_post.h
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,104 @@
 +//
 +// RT64
 +//
@@ -1069,7 +1163,7 @@ new file mode 100644
 +#define SCENE_POST_TONE_VIBRANT 2
 +
 +    struct ScenePostCB {
-+        // Pixels of the input that belong to this view, left, top, right and bottom.
++        // Pixels of the input that belong to this view, left, top, right and bottom. No other pixel is read.
 +        float viewLeft, viewTop, viewRight, viewBottom;
 +        // One divided by the size of the input texture.
 +        float texelX, texelY;
@@ -1084,8 +1178,15 @@ new file mode 100644
 +        float highlightThreshold;
 +        float highlightGain;
 +        float emissiveGain;
-+        float pad0, pad1, pad2;
++        // Pixels of the finished glow that belong to this view, from its top left corner.
++        float glowWidth, glowHeight;
++        float pad0;
 +    };
++
++    // Light that the blur can work with. A pixel that is not a number, or is endless, would spread over the whole glow.
++    inline float postLight(float value) {
++        return (value > 0.0f) ? postMin(value, 64.0f) : 0.0f;
++    }
 +
 +    // The game was made for displays with a gamma close to 2.2, as in rt64_hdr_output.h.
 +    inline float postDecode(float value) {

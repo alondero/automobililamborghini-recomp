@@ -326,7 +326,8 @@ double hdr_highlights();
 void set_hdr_highlights(double strength);
 
 // Settings with named values. graphics.json stores the name. The first value is the
-// original game, and the default. An unknown name is the default too.
+// default, and an unknown name is the default too. It is also the original game, but for
+// EngineSound: the detailed engines were on before the setting existed (docs/engine-audio.md).
 enum class Choice {
     ToneMap, // "post_tonemap"
     Bloom,   // "post_bloom"

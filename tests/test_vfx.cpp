@@ -95,6 +95,8 @@ void simulation() {
         most_sparks = std::max(most_sparks, effects.sparks().size());
         require(effects.marks().size() <= kMarks, "the marks stay in their ring");
         for (const Puff& puff : effects.puffs()) require(puff.age < puff.life && puff.life < 60, "smoke ends");
+        for (std::size_t i = 1; i < effects.puffs().size(); ++i)
+            require(effects.puffs()[i - 1].age >= effects.puffs()[i].age, "smoke is kept oldest first, so a full pool drops the oldest");
         for (const Spark& spark : effects.sparks()) require(spark.at.y >= spark.floor && spark.life < 30, "sparks end, above the ground");
         if (update % 97) continue;
         for (int players : {1, 2, 4}) {
@@ -115,6 +117,43 @@ void simulation() {
     require(effects.marks().size() == kMarks, "marks stay on the road");
     effects.reset();
     require(effects.marks().empty(), "a new race has a clean road");
+}
+
+void corners() {
+    const Touch scrape{{0, 120, 300}, {0, 0, 60}, {1, 0, 0}, 60, 1};
+    Touch other = scrape;
+    other.at = {30, 122, 340};
+    require(same_corner(scrape, other), "a corner that is reported again is one touch");
+    other.car = 2;
+    require(!same_corner(scrape, other), "two cars side by side both have sparks");
+    other = scrape;
+    other.at.z += 200;
+    require(!same_corner(scrape, other), "the other end of the car is another corner");
+    other = scrape;
+    other.at.y += 200;
+    require(!same_corner(scrape, other), "so is a place above it");
+
+    // Sparks bounce on the ground, slow contact has none, and one touch has a limit.
+    Effects effects;
+    Touch slow = scrape;
+    slow.strength = 6;
+    effects.step({}, {slow}, false);
+    require(effects.sparks().empty(), "a gentle touch has no sparks");
+    Touch hard = scrape;
+    hard.strength = 1000;
+    effects.step({}, {hard}, false);
+    require(effects.sparks().size() == 16, "a hard touch has its limit of sparks");
+    bool bounced = false;
+    std::vector<float> rise;
+    for (int i = 0; i < 25; ++i) {
+        rise.clear();
+        for (const Spark& spark : effects.sparks()) rise.push_back(spark.velocity.y);
+        const auto before = effects.sparks().size();
+        effects.step({}, {}, false);
+        if (effects.sparks().size() == before)
+            for (std::size_t k = 0; k < before; ++k) bounced |= rise[k] < 0 && effects.sparks()[k].velocity.y > 0;
+    }
+    require(bounced && effects.sparks().empty(), "sparks bounce, then end");
 }
 
 void triggers() {
@@ -148,6 +187,13 @@ void triggers() {
         return effects.counters();
     };
     const Counters grip = drive(0, 0.05f, true, false), slide = drive(0, 0.8f, true, false), grass = drive(2, 0, true, false);
+    // Wheelspin alone, as on a start, smokes too.
+    Effects start;
+    for (int i = 0; i < 100; ++i) {
+        for (std::size_t k = 0; k < 4; ++k) car.wheels[k] = {{float(k) * 100, 0, 0}, true, 0, 0, 4.0f};
+        start.step(cars, {}, false);
+    }
+    require(start.counters().smoke_puffs > 50, "a spinning wheel smokes");
     const Counters jump = drive(0, 0.8f, false, false), rain = drive(0, 0.8f, true, true);
     require(!grip.smoke_puffs && !grip.skid_quads, "a tire that holds leaves nothing");
     require(slide.smoke_puffs > 200 && slide.skid_quads > 600, "a slide leaves smoke and marks");
@@ -347,6 +393,7 @@ void display_lists() {
 int main() {
     simulation();
     triggers();
+    corners();
     display_lists();
     std::puts("modern effects tests passed");
 }
