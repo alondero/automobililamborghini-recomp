@@ -45,7 +45,13 @@ is experimental and is not supported by release builds.
   Rendering follows the window resolution, with anti-aliasing and optional
   supersampling. Presentation can match the display refresh rate while car and
   camera motion is interpolated between game updates. Fog, draw distance and
-  chase-camera framing are adjustable.
+  chase-camera framing are adjustable. Optional camera reactions, hood and
+  bumper views, glow, colour grading, speed blur, darker corners, sky and sun
+  reflections on car paint, exhaust flames, wall sparks, soft smoke and lasting
+  tire marks can be turned on separately or with the Authentic 1997, Low
+  hardware, Modern 2026 and Ultra presets; a performance display and dynamic
+  resolution are also available. See
+  [presets and performance](docs/presets-and-performance.md).
 - **Bigger race fields.** Choose 2-16 total cars in single-player races.
   Fields above six can use every car type and extra colours. Fields above eight
   use two-column results and championship standings. Time trials,
@@ -342,6 +348,12 @@ does not support general custom tracks, collision, navigation, or AI. See
   firmware 14.00. Mods and motion sensors are unavailable.
 - No current macOS release or end-to-end support claim is documented.
 - HDR output is experimental and has not been checked on a real HDR screen.
+- Car reflections mirror only the sky and the sun, not the track, other cars or
+  lamps. The modern camera, effects, reflections and presets were checked on a
+  software Vulkan driver only: Direct3D 12, Metal, Android, HDR screens, 2x
+  MSAA, ray-traced shadows with the new effects, the preset camera in split
+  screen, night and rain effects, and timings on a real graphics card are
+  unchecked.
 - Mod support is experimental; mods cannot hook stubbed or native functions.
 - A problem may depend on the graphics driver, controller, save format, or
   platform.
