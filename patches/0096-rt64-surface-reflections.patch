@@ -1,0 +1,933 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -44,6 +44,8 @@ function(native_material_dependencies INFILE OUTVAR)
+             "${PROJECT_SOURCE_DIR}/src/shaders/Depth.hlsli"
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_sun_shadow.h"
+             "${PROJECT_SOURCE_DIR}/src/shared/rt64_sun_shadow_receiver.h" PARENT_SCOPE)
++    elseif(shader_filename MATCHES "^SurfaceReflection.*\\.hlsl$")
++        set(${OUTVAR} "${PROJECT_SOURCE_DIR}/src/shared/rt64_surface_reflection.h" PARENT_SCOPE)
+     elseif(shader_filename MATCHES "^ScenePost.*\\.hlsl$")
+         set(${OUTVAR} "${PROJECT_SOURCE_DIR}/src/shared/rt64_scene_post.h" PARENT_SCOPE)
+     else()
+@@ -429,6 +431,7 @@ set (SOURCES
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_sun_shadow_cache.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_sun_shadow_scene.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_scene_post_pass.cpp"
++    "${PROJECT_SOURCE_DIR}/src/render/rt64_surface_reflection_pass.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_sun_shadow_pass.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_native_alpha_evidence.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_rsp_processor.cpp"
+@@ -618,6 +621,8 @@ build_pixel_shader(  rt64 "src/shaders/ScenePostBloomPS.hlsl" "src/shaders/Scene
+ build_pixel_shader(  rt64 "src/shaders/ScenePostBloomPS.hlsl" "src/shaders/ScenePostBloomDownPS.hlsl" "-D DOWNSAMPLE")
+ build_pixel_shader(  rt64 "src/shaders/ScenePostBloomPS.hlsl" "src/shaders/ScenePostBloomUpPS.hlsl" "-D UPSAMPLE")
+ build_pixel_shader(  rt64 "src/shaders/ScenePostPS.hlsl")
++build_pixel_shader(  rt64 "src/shaders/SurfaceReflectionPS.hlsl")
++build_vertex_shader( rt64 "src/shaders/SurfaceReflectionVS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth2XPS.hlsl" "-D SAMPLES_2X")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyColorToDepthPS.hlsl" "src/shaders/RtCopyColorToDepth4XPS.hlsl" "-D SAMPLES_4X")
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -2695,6 +2695,7 @@ namespace RT64 {
+     void State::advanceWorkload(Workload &workload, bool paused) {
+         workload.sceneLights = sceneLights;
+         workload.scenePost = scenePost;
++        workload.surfaceReflection = surfaceReflection;
+         workload.workloadId = ++workloadId;
+         // A paused re-submission repeats an old Workload; no new task owns it.
+         SunShadowProvider *shadowProvider = paused ? nullptr : GetSunShadowProvider();
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -118,6 +118,7 @@ namespace RT64 {
+         bool configurationSaveQueued = false;
+         interop::SceneSpotLights sceneLights{};
+         ScenePostSettings scenePost;
++        SurfaceReflectionSettings surfaceReflection;
+         uint64_t workloadId = 0;
+         uint64_t presentId = 0;
+         uint32_t ditherRandomSeed = 0;
+diff --git a/src/hle/rt64_workload.h b/src/hle/rt64_workload.h
+--- a/src/hle/rt64_workload.h
++++ b/src/hle/rt64_workload.h
+@@ -6,6 +6,7 @@
+ 
+ #include "render/rt64_buffer_uploader.h"
+ #include "render/rt64_scene_post_pass.h"
++#include "render/rt64_surface_reflection_pass.h"
+ #include "shared/rt64_extra_params.h"
+ #include "shared/rt64_framebuffer_params.h"
+ #include "shared/rt64_gpu_tile.h"
+@@ -227,6 +228,7 @@ namespace RT64 {
+         std::vector<interop::PointLight> pointLights;
+         interop::SceneSpotLights sceneLights{};
+         ScenePostSettings scenePost;
++        SurfaceReflectionSettings surfaceReflection;
+         std::shared_ptr<const SunShadowWorkload> sunShadow;
+         uint32_t fbPairCount;
+         uint32_t fbPairSubmitted;
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -926,7 +926,7 @@ namespace RT64 {
+             const double gpuMs = double(frameTimestamps[1] - frameTimestamps[0]) / 1000000.0;
+             rendererGPUProfiler.log(gpuMs);
+             renderCost.gpuMs += gpuMs;
+-            renderCost.postMs += framebufferRenderer->finishScenePost() / 1000.0;
++            renderCost.postMs += (framebufferRenderer->finishScenePost() + framebufferRenderer->finishSurfaces()) / 1000.0;
+             renderCost.gpuMaxMs = std::max(renderCost.gpuMaxMs, gpuMs);
+             renderCost.gpuSamples++;
+ 
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -181,6 +181,10 @@ namespace RT64 {
+             scenePostPass->beginFrame();
+         }
+ 
++        if (surfacePass != nullptr) {
++            surfacePass->beginFrame();
++        }
++
+         // Create dummy color target if it hasn't been created yet.
+         if (dummyColorTarget == nullptr) {
+             RenderTextureDesc dummyColorDesc = RenderTextureDesc::ColorTarget(4, 4, RenderTarget::colorBufferFormat(shaderLibrary->usesHDR), multisampling);
+@@ -582,7 +586,20 @@ namespace RT64 {
+             }
+         };
+ 
++        // Reflections follow the last surface of their view, so that later draws such as smoke cover them.
++        size_t surfaceView = (framebuffer.renderTargetDrawCall.fbStorage == fbStorage) ? 0 : framebuffer.surfaceViews.size();
++        auto recordSurfaceViews = [&](size_t position) {
++            while ((surfaceView < framebuffer.surfaceViews.size()) && (framebuffer.surfaceViews[surfaceView].position == position)) {
++                switchToDepthRead();
++                if (recordSurfaces(worker, framebuffer.surfaceViews[surfaceView++], fbStorage)) {
++                    switchToGraphicsPipeline();
++                    worker->commandList->setFramebuffer(fbStorage->colorWriteDepthRead.get());
++                }
++            }
++        };
++
+         for (size_t position = 0; position < rasterScene.instanceIndices.size(); position++) {
++            recordSurfaceViews(position);
+             if (sunShadowActive && sunShadowPass->compositeBefore(position)) {
+                 recordSunShadow();
+             }
+@@ -756,6 +773,7 @@ namespace RT64 {
+             }
+         }
+ 
++        recordSurfaceViews(rasterScene.instanceIndices.size());
+         if (sunShadowActive && sunShadowPass->compositeBefore(rasterScene.instanceIndices.size())) {
+             recordSunShadow();
+         }
+@@ -1588,6 +1606,119 @@ namespace RT64 {
+             framebuffer.scenePostViews, drawEmissive);
+     }
+ 
++    void FramebufferRenderer::noteSurface(const Workload &workload, const Projection &proj, const GameCall &call, Framebuffer &framebuffer,
++        const InstanceDrawCall &drawCall, const interop::float2 &resolution, size_t position)
++    {
++        const auto &triangles = drawCall.triangles;
++        const DrawData &drawData = workload.drawData;
++        const uint32_t worldIndex = call.callDesc.minWorldMatrix;
++        // One matrix for each surface: the world position of its vertices is made from it.
++        if ((drawCall.type != InstanceDrawCall::Type::IndexedTriangles) || triangles.vertexTestZ || triangles.scissor.isEmpty() ||
++            (call.callDesc.maxWorldMatrix != worldIndex) || (worldIndex >= drawData.worldTransformGroups.size())) {
++            return;
++        }
++
++        const uint32_t groupIndex = drawData.worldTransformGroups[worldIndex];
++        SurfaceDraw surfaceDraw;
++        surfaceDraw.matrixId = drawData.transformGroups[groupIndex].matrixId;
++        while ((surfaceDraw.matrixOrder < worldIndex) && (drawData.worldTransformGroups[worldIndex - surfaceDraw.matrixOrder - 1] == groupIndex)) {
++            surfaceDraw.matrixOrder++;
++        }
++
++        surfaceDraw.faceCount = triangles.faceCount;
++        surfaceDraw.otherL = triangles.shaderDesc.otherMode.L;
++        surfaceDraw.otherH = triangles.shaderDesc.otherMode.H;
++        surfaceDraw.combineL = triangles.shaderDesc.colorCombiner.L;
++        surfaceDraw.combineH = triangles.shaderDesc.colorCombiner.H;
++        surfaceDraw.geometryMode = call.callDesc.geometryMode;
++        const SurfaceMaterial material = surfaceSettings.classify(surfaceDraw);
++        if (material.surface == SURFACE_REFLECTION_NONE) {
++            return;
++        }
++
++        // The matrices of the picture on screen, which can lie between two of the game's.
++        const auto &worlds = (drawData.lerpWorldTransforms.size() == drawData.worldTransforms.size()) ? drawData.lerpWorldTransforms : drawData.worldTransforms;
++        const auto &views = (drawData.modViewTransforms.size() == drawData.viewTransforms.size()) ? drawData.modViewTransforms : drawData.viewTransforms;
++        const interop::float4x4 &world = worlds[worldIndex];
++        const hlslpp::float4x4 viewMatrix = views[proj.transformsIndex];
++        const interop::float4 eye = hlslpp::mul(hlslpp::float4(0.0f, 0.0f, 0.0f, 1.0f), hlslpp::inverse(viewMatrix));
++        const float eyeW = eye.w;
++        if (!std::isfinite(eyeW) || (std::abs(eyeW) < 1e-6f)) {
++            return;
++        }
++
++        SurfaceReflectionPass::Draw draw;
++        interop::SurfaceReflectionCB &cb = draw.constants;
++        cb = {};
++        for (uint32_t row = 0; row < 4; row++) {
++            cb.worldX[row] = world[row][0];
++            cb.worldY[row] = world[row][1];
++            cb.worldZ[row] = world[row][2];
++        }
++
++        cb.screenScaleX = triangles.screenScale.x;
++        cb.screenScaleY = triangles.screenScale.y;
++        cb.screenOffsetX = triangles.screenOffset.x;
++        cb.screenOffsetY = triangles.screenOffset.y;
++        cb.cameraX = eye.x / eyeW;
++        cb.cameraY = eye.y / eyeW;
++        cb.cameraZ = eye.z / eyeW;
++        cb.strength = surfaceSettings.strength;
++        cb.sunX = surfaceSettings.sunDirection[0];
++        cb.sunY = surfaceSettings.sunDirection[1];
++        cb.sunZ = surfaceSettings.sunDirection[2];
++        cb.sunLight = material.sunLight;
++        cb.resolutionX = resolution.x;
++        cb.resolutionY = resolution.y;
++        cb.environmentLight = material.environmentLight;
++        cb.surface = material.surface | ((surfaceDraw.geometryMode & G_FOG) ? 0x100 : 0);
++        cb.axisX = material.axis[0];
++        cb.axisY = material.axis[1];
++        cb.axisZ = material.axis[2];
++        if (material.surface == SURFACE_REFLECTION_RIM) {
++            // The tire is what lies farthest from the axis.
++            float farthest = 0.0f;
++            const hlslpp::float3 axis(material.axis[0], material.axis[1], material.axis[2]);
++            for (uint32_t i = triangles.indexStart; i < triangles.indexStart + triangles.faceCount * 3; i++) {
++                const float *position = &drawData.posFloats[size_t(drawData.faceIndices[i]) * 3];
++                const hlslpp::float3 point(position[0], position[1], position[2]);
++                farthest = std::max(farthest, float(hlslpp::length(point - axis * hlslpp::dot(point, axis))));
++            }
++            cb.inverseRadius = 1.0f / std::max(farthest, 1e-6f);
++        }
++
++        draw.viewport = framebuffer.viewport;
++        draw.scissor = triangles.scissor;
++        draw.indexStart = triangles.indexStart;
++        draw.indexCount = triangles.faceCount * 3;
++        draw.culling = triangles.shaderDesc.flags.culling;
++        draw.depthClip = !triangles.shaderDesc.flags.NoN;
++        if (framebuffer.surfaceViews.empty() || (framebuffer.surfaceViews.back().projection != &proj)) {
++            framebuffer.surfaceViews.push_back({ &proj, 0, {} });
++        }
++
++        framebuffer.surfaceViews.back().position = position;
++        framebuffer.surfaceViews.back().draws.push_back(draw);
++    }
++
++    bool FramebufferRenderer::recordSurfaces(RenderWorker *worker, const Framebuffer::SurfaceView &view, RenderFramebufferStorage *fbStorage) {
++        if (surfacePass == nullptr) {
++            surfacePass = std::make_unique<SurfaceReflectionPass>();
++        }
++
++        SurfaceReflectionPass::Target target;
++        target.framebuffer = fbStorage->colorWriteDepthRead.get();
++        target.colorFormat = fbStorage->colorTarget->format;
++        target.depthFormat = RenderTarget::depthBufferFormat();
++        target.multisampling = fbStorage->colorTarget->multisampling;
++        return surfacePass->record(worker->device, worker->commandList.get(), shaderLibrary->interfaceShaderFormat, target, surfaceSettings.environment,
++            surfaceGeometry, view.draws.data(), view.draws.size());
++    }
++
++    double FramebufferRenderer::finishSurfaces() {
++        return (surfacePass != nullptr) ? surfacePass->queryMicroseconds() : 0.0;
++    }
++
+     double FramebufferRenderer::finishScenePost() {
+         return (scenePostPass != nullptr) ? scenePostPass->queryMicroseconds() : 0.0;
+     }
+@@ -1714,6 +1845,9 @@ namespace RT64 {
+         framebuffer.scenePostPosition = SIZE_MAX;
+         framebuffer.scenePostViews.clear();
+         framebuffer.scenePostEmissive.clear();
++        framebuffer.surfaceViews.clear();
++        surfaceSettings = p.curWorkload->surfaceReflection;
++        const bool surfacesEnabled = surfaceSettings.enabled() && (p.fbStorage->colorTarget != nullptr) && (p.fbStorage->depthTarget != nullptr);
+         const bool scenePostEnabled = scenePostSettings.enabled() && (p.fbStorage->colorTarget != nullptr) && (p.fbStorage->depthTarget != nullptr);
+ 
+         // Make a new render target draw call.
+@@ -1747,6 +1881,13 @@ namespace RT64 {
+         indexedVertexViews[1] = RenderVertexBufferView(RenderBufferReference(tcRes), TcStride * vertexCount);
+         indexedVertexViews[2] = RenderVertexBufferView(RenderBufferReference(shadedColRes), ColStride * vertexCount);
+         indexBufferView = RenderIndexBufferView(RenderBufferReference(indexRes), IndexStride * indexCount, RenderFormat::R32_UINT);
++        surfaceGeometry.position = indexedVertexViews[0];
++        surfaceGeometry.color = indexedVertexViews[2];
++        surfaceGeometry.indices = &indexBufferView;
++        surfaceGeometry.modelPositions = drawBuffers.positionBuffer.get();
++        surfaceGeometry.modelPositionsView = drawBuffers.positionBuffer.getView(0);
++        surfaceGeometry.normals = drawBuffers.normalColorBuffer.get();
++        surfaceGeometry.normalsView = drawBuffers.normalColorBuffer.getView(1);
+         rawVertexViews[0] = RenderVertexBufferView(RenderBufferReference(triPosRes), PosStride * rawTriVertexCount);
+         rawVertexViews[1] = RenderVertexBufferView(RenderBufferReference(triTcRes), TcStride * rawTriVertexCount);
+         rawVertexViews[2] = RenderVertexBufferView(RenderBufferReference(triColRes), ColStride * rawTriVertexCount);
+@@ -2178,6 +2319,10 @@ namespace RT64 {
+                 }
+ 
+                 instanceDrawCallVector.push_back(instanceDrawCall);
++                if (surfacesEnabled && (proj.type == Projection::Type::Perspective)) {
++                    noteSurface(*p.curWorkload, proj, call, framebuffer, instanceDrawCall, fbParams.resolution, rasterScene.instanceIndices.size());
++                }
++
+                 if (scenePostEnabled && (proj.type == Projection::Type::Perspective)) {
+                     noteScenePost(*p.curWorkload, call, framebuffer, instanceIndex, rasterScene.instanceIndices.size());
+                 }
+diff --git a/src/render/rt64_framebuffer_renderer.h b/src/render/rt64_framebuffer_renderer.h
+--- a/src/render/rt64_framebuffer_renderer.h
++++ b/src/render/rt64_framebuffer_renderer.h
+@@ -24,6 +24,7 @@
+ #include "rt64_render_target.h"
+ #include "rt64_rsp_processor.h"
+ #include "rt64_scene_post_pass.h"
++#include "rt64_surface_reflection_pass.h"
+ #include "rt64_sun_shadow_pass.h"
+ #include "rt64_vertex_processor.h"
+ 
+@@ -147,6 +148,14 @@ namespace RT64 {
+             size_t scenePostPosition = SIZE_MAX;
+             std::vector<RenderRect> scenePostViews;
+             std::vector<uint32_t> scenePostEmissive;
++            // Reflections of each view, and the place in the scene right after their last surface.
++            struct SurfaceView {
++                const Projection *projection = nullptr;
++                size_t position = 0;
++                std::vector<SurfaceReflectionPass::Draw> draws;
++            };
++
++            std::vector<SurfaceView> surfaceViews;
+         };
+ 
+         std::vector<Framebuffer> framebufferVector;
+@@ -212,6 +221,13 @@ namespace RT64 {
+         const RasterShaderUber *scenePostUber = nullptr;
+         ScenePostSettings scenePostSettings;
+         std::unique_ptr<ScenePostPass> scenePostPass;
++        void noteSurface(const Workload &workload, const Projection &proj, const GameCall &call, Framebuffer &framebuffer,
++            const InstanceDrawCall &drawCall, const interop::float2 &resolution, size_t position);
++        bool recordSurfaces(RenderWorker *worker, const Framebuffer::SurfaceView &view, RenderFramebufferStorage *fbStorage);
++        double finishSurfaces();
++        SurfaceReflectionSettings surfaceSettings;
++        SurfaceReflectionPass::Geometry surfaceGeometry;
++        std::unique_ptr<SurfaceReflectionPass> surfacePass;
+ 
+ #   if RT_ENABLED
+         void resetRaytracing(RaytracingShaderCache *rtShaderCache, const RenderTexture *blueNoiseTexture);
+diff --git a/src/render/rt64_surface_reflection_pass.cpp b/src/render/rt64_surface_reflection_pass.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/render/rt64_surface_reflection_pass.cpp
+@@ -0,0 +1,259 @@
++//
++// RT64
++//
++
++#include "rt64_surface_reflection_pass.h"
++
++#include <cstring>
++
++#include "shaders/SurfaceReflectionPS.hlsl.spirv.h"
++#include "shaders/SurfaceReflectionVS.hlsl.spirv.h"
++#if defined(_WIN32)
++#   include "shaders/SurfaceReflectionPS.hlsl.dxil.h"
++#   include "shaders/SurfaceReflectionVS.hlsl.dxil.h"
++#elif defined(__APPLE__)
++#   include "shaders/SurfaceReflectionPS.hlsl.metal.h"
++#   include "shaders/SurfaceReflectionVS.hlsl.metal.h"
++#endif
++
++#if defined(_WIN32)
++#   define SURFACE_REFLECTION_SHADER(NAME, ENTRY) ((shaderFormat == RenderShaderFormat::DXIL) ? \
++        device->createShader(NAME##BlobDXIL, sizeof(NAME##BlobDXIL), ENTRY, shaderFormat) : \
++        device->createShader(NAME##BlobSPIRV, sizeof(NAME##BlobSPIRV), ENTRY, shaderFormat))
++#elif defined(__APPLE__)
++#   define SURFACE_REFLECTION_SHADER(NAME, ENTRY) ((shaderFormat == RenderShaderFormat::METAL) ? \
++        device->createShader(NAME##BlobMSL, sizeof(NAME##BlobMSL), ENTRY, shaderFormat) : \
++        device->createShader(NAME##BlobSPIRV, sizeof(NAME##BlobSPIRV), ENTRY, shaderFormat))
++#else
++#   define SURFACE_REFLECTION_SHADER(NAME, ENTRY) device->createShader(NAME##BlobSPIRV, sizeof(NAME##BlobSPIRV), ENTRY, shaderFormat)
++#endif
++
++namespace RT64 {
++    // SurfaceReflectionSettings
++
++    bool SurfaceReflectionSettings::enabled() const {
++        return (strength > 0.0f) && classify && (environment != nullptr) && (environment->width > 0) && (environment->height > 0) &&
++            (environment->pixels.size() == size_t(environment->width) * environment->height * 4);
++    }
++
++    // SurfaceReflectionPass
++
++    struct SurfaceReflectionPass::DescriptorSet : RenderDescriptorSetBase {
++        uint32_t gPositions;
++        uint32_t gNormals;
++        uint32_t gEnvironment;
++
++        DescriptorSet(const RenderSampler *sampler, RenderDevice *device = nullptr) {
++            builder.begin();
++            gPositions = builder.addFormattedBuffer(1);
++            gNormals = builder.addFormattedBuffer(2);
++            gEnvironment = builder.addTexture(3);
++            builder.addImmutableSampler(4, sampler);
++            builder.end();
++
++            if (device != nullptr) {
++                create(device);
++            }
++        }
++    };
++
++    bool SurfaceReflectionPass::PipelineKey::operator==(const PipelineKey &other) const {
++        return (colorFormat == other.colorFormat) && (depthFormat == other.depthFormat) && (sampleCount == other.sampleCount) &&
++            (culling == other.culling) && (depthClip == other.depthClip);
++    }
++
++    SurfaceReflectionPass::SurfaceReflectionPass() { }
++
++    SurfaceReflectionPass::~SurfaceReflectionPass() { }
++
++    bool SurfaceReflectionPass::ensureDevice(RenderDevice *device, RenderShaderFormat shaderFormat) {
++        if (deviceReady || deviceFailed) {
++            return deviceReady;
++        }
++
++        deviceFailed = true;
++
++        // The panorama closes on itself sideways and ends at the top and bottom.
++        RenderSamplerDesc samplerDesc;
++        samplerDesc.addressU = RenderTextureAddressMode::WRAP;
++        samplerDesc.addressV = RenderTextureAddressMode::CLAMP;
++        samplerDesc.addressW = RenderTextureAddressMode::CLAMP;
++        sampler = device->createSampler(samplerDesc);
++        DescriptorSet descriptorSet(sampler.get());
++
++        RenderPipelineLayoutBuilder layoutBuilder;
++        layoutBuilder.begin(false, true);
++        layoutBuilder.addPushConstant(0, 0, sizeof(interop::SurfaceReflectionCB), RenderShaderStageFlag::VERTEX | RenderShaderStageFlag::PIXEL);
++        layoutBuilder.addDescriptorSet(descriptorSet);
++        layoutBuilder.end();
++        layout = layoutBuilder.create(device);
++        vertexShader = SURFACE_REFLECTION_SHADER(SurfaceReflectionVS, "VSMain");
++        pixelShader = SURFACE_REFLECTION_SHADER(SurfaceReflectionPS, "PSMain");
++        if (!sampler || !layout || !vertexShader || !pixelShader) {
++            return false;
++        }
++
++        for (auto &pool : timestamps) {
++            pool = device->createQueryPool(2);
++        }
++
++        deviceReady = true;
++        deviceFailed = false;
++        return true;
++    }
++
++    const RenderPipeline *SurfaceReflectionPass::pipeline(RenderDevice *device, const Target &target, bool culling, bool depthClip) {
++        const PipelineKey key = { target.colorFormat, target.depthFormat, uint32_t(target.multisampling.sampleCount), culling, depthClip };
++        for (const auto &entry : pipelines) {
++            if (entry.first == key) {
++                return entry.second.get();
++            }
++        }
++
++        const RenderInputSlot slots[] = { RenderInputSlot(0, sizeof(float) * 4), RenderInputSlot(1, sizeof(float) * 4) };
++        const RenderInputElement elements[] = {
++            RenderInputElement("POSITION", 0, 0, RenderFormat::R32G32B32A32_FLOAT, 0, 0),
++            RenderInputElement("COLOR", 0, 1, RenderFormat::R32G32B32A32_FLOAT, 1, 0)
++        };
++
++        RenderGraphicsPipelineDesc desc;
++        desc.pipelineLayout = layout.get();
++        desc.vertexShader = vertexShader.get();
++        desc.pixelShader = pixelShader.get();
++        desc.inputSlots = slots;
++        desc.inputSlotsCount = uint32_t(std::size(slots));
++        desc.inputElements = elements;
++        desc.inputElementsCount = uint32_t(std::size(elements));
++        desc.renderTargetFormat[0] = target.colorFormat;
++        RenderBlendDesc &blend = desc.renderTargetBlend[0];
++        blend = RenderBlendDesc::Copy();
++        blend.blendEnabled = true;
++        blend.srcBlend = RenderBlend::ONE;
++        blend.dstBlend = RenderBlend::INV_SRC_ALPHA;
++        blend.blendOp = RenderBlendOperation::ADD;
++        // The alpha channel holds the game's coverage values, which the video filter reads.
++        blend.renderTargetWriteMask = uint8_t(RenderColorWriteEnable::RED) | uint8_t(RenderColorWriteEnable::GREEN) | uint8_t(RenderColorWriteEnable::BLUE);
++        desc.renderTargetCount = 1;
++        desc.cullMode = culling ? RenderCullMode::FRONT : RenderCullMode::NONE;
++        desc.depthClipEnabled = depthClip;
++        desc.depthEnabled = true;
++        desc.depthFunction = RenderComparisonFunction::LESS_EQUAL;
++        // The native shader computes the same position. The bias covers another rounding of the last bits.
++        desc.depthBias = -16;
++        desc.slopeScaledDepthBias = -0.25f;
++        desc.depthTargetFormat = target.depthFormat;
++        desc.multisampling = target.multisampling;
++        // A rejected pipeline is kept too, so that it is asked for only once.
++        pipelines.emplace_back(key, device->createGraphicsPipeline(desc));
++        return pipelines.back().second.get();
++    }
++
++    bool SurfaceReflectionPass::ensureEnvironment(RenderDevice *device, RenderCommandList *commandList, const std::shared_ptr<const SurfaceEnvironment> &source) {
++        if ((environmentTexture != nullptr) && (environmentSource == source)) {
++            return true;
++        }
++
++        const SurfaceEnvironment &environment = *source;
++        const RenderFormat format = RenderFormat::R8G8B8A8_UNORM;
++        const uint32_t rowWidth = (environment.width + 63) / 64 * 64;
++        // Commands of this frame can still use the last picture.
++        retiredTextures.emplace_back(std::move(environmentTexture));
++        retiredUploads.emplace_back(std::move(environmentUpload));
++        environmentSource = nullptr;
++        environmentTexture = device->createTexture(RenderTextureDesc::Texture2D(environment.width, environment.height, 1, format));
++        environmentUpload = device->createBuffer(RenderBufferDesc::UploadBuffer(uint64_t(rowWidth) * environment.height * 4));
++        if ((environmentTexture == nullptr) || (environmentUpload == nullptr)) {
++            environmentTexture.reset();
++            return false;
++        }
++
++        uint8_t *rows = reinterpret_cast<uint8_t *>(environmentUpload->map());
++        for (uint32_t y = 0; y < environment.height; y++) {
++            memcpy(rows + size_t(y) * rowWidth * 4, &environment.pixels[size_t(y) * environment.width * 4], size_t(environment.width) * 4);
++        }
++
++        environmentUpload->unmap();
++        commandList->barriers(RenderBarrierStage::COPY, RenderTextureBarrier(environmentTexture.get(), RenderTextureLayout::COPY_DEST));
++        commandList->copyTextureRegion(RenderTextureCopyLocation::Subresource(environmentTexture.get()),
++            RenderTextureCopyLocation::PlacedFootprint(environmentUpload.get(), format, environment.width, environment.height, 1, rowWidth));
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(environmentTexture.get(), RenderTextureLayout::SHADER_READ));
++        environmentSource = source;
++        return true;
++    }
++
++    void SurfaceReflectionPass::beginFrame() {
++        timedRecords = 0;
++        descriptorSetsUsed = 0;
++        retiredTextures.clear();
++        retiredUploads.clear();
++    }
++
++    double SurfaceReflectionPass::queryMicroseconds() {
++        double total = 0.0;
++        for (uint32_t i = 0; i < timedRecords; i++) {
++            timestamps[i]->queryResults();
++            const uint64_t *ticks = timestamps[i]->getResults();
++            total += double(ticks[1] - ticks[0]) / 1000.0;
++        }
++
++        return total;
++    }
++
++    bool SurfaceReflectionPass::record(RenderDevice *device, RenderCommandList *commandList, RenderShaderFormat shaderFormat, const Target &target,
++        const std::shared_ptr<const SurfaceEnvironment> &environment, const Geometry &geometry, const Draw *draws, size_t drawCount)
++    {
++        if ((drawCount == 0) || !ensureDevice(device, shaderFormat)) {
++            return false;
++        }
++
++        if (!ensureEnvironment(device, commandList, environment)) {
++            return false;
++        }
++
++        const RenderQueryPool *timer = (timedRecords < MaxTimedRecords) ? timestamps[timedRecords].get() : nullptr;
++        if (timer != nullptr) {
++            // Queries cannot be reset while a framebuffer is being drawn to, as by the last view of a split screen.
++            commandList->setFramebuffer(nullptr);
++            commandList->resetQueryPool(timer, 0, 2);
++            commandList->writeTimestamp(timer, 0);
++        }
++
++        // Each call has its own set: another framebuffer can bring other buffers, and a set in use must not change.
++        if (descriptorSetsUsed == descriptorSets.size()) {
++            descriptorSets.emplace_back(std::make_unique<DescriptorSet>(sampler.get(), device));
++        }
++
++        DescriptorSet *descriptorSet = descriptorSets[descriptorSetsUsed++].get();
++        descriptorSet->setBuffer(descriptorSet->gPositions, geometry.modelPositions, geometry.modelPositionsView);
++        descriptorSet->setBuffer(descriptorSet->gNormals, geometry.normals, geometry.normalsView);
++        descriptorSet->setTexture(descriptorSet->gEnvironment, environmentTexture.get(), RenderTextureLayout::SHADER_READ);
++
++        const RenderVertexBufferView views[] = { geometry.position, geometry.color };
++        const RenderInputSlot slots[] = { RenderInputSlot(0, sizeof(float) * 4), RenderInputSlot(1, sizeof(float) * 4) };
++        commandList->setFramebuffer(target.framebuffer);
++        commandList->setGraphicsPipelineLayout(layout.get());
++        commandList->setGraphicsDescriptorSet(descriptorSet->get(), 0);
++        commandList->setVertexBuffers(0, views, uint32_t(std::size(views)), slots);
++        commandList->setIndexBuffer(geometry.indices);
++        for (size_t i = 0; i < drawCount; i++) {
++            const Draw &draw = draws[i];
++            const RenderPipeline *drawPipeline = pipeline(device, target, draw.culling, draw.depthClip);
++            if (drawPipeline == nullptr) {
++                continue;
++            }
++
++            commandList->setPipeline(drawPipeline);
++            commandList->setViewports(draw.viewport);
++            commandList->setScissors(draw.scissor);
++            commandList->setGraphicsPushConstants(0, &draw.constants);
++            commandList->drawIndexedInstanced(draw.indexCount, 1, draw.indexStart, 0, 0);
++        }
++
++        if (timer != nullptr) {
++            commandList->writeTimestamp(timer, 1);
++            timedRecords++;
++        }
++
++        return true;
++    }
++};
+diff --git a/src/render/rt64_surface_reflection_pass.h b/src/render/rt64_surface_reflection_pass.h
+new file mode 100644
+--- /dev/null
++++ b/src/render/rt64_surface_reflection_pass.h
+@@ -0,0 +1,136 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include <array>
++#include <functional>
++#include <memory>
++#include <vector>
++
++#include "common/rt64_plume.h"
++#include "shared/rt64_surface_reflection.h"
++
++namespace RT64 {
++    // A picture of everything around the scene, RGBA with 8 bits each. See SurfaceReflectionPS.hlsl for its directions.
++    struct SurfaceEnvironment {
++        uint32_t width = 0;
++        uint32_t height = 0;
++        std::vector<uint8_t> pixels;
++    };
++
++    // What the host sees of a draw of the 3D scene.
++    struct SurfaceDraw {
++        uint32_t matrixId = 0;
++        // Place of the draw's model matrix among those of its matrix group, from 0.
++        uint32_t matrixOrder = 0;
++        uint32_t faceCount = 0;
++        uint32_t otherL = 0, otherH = 0;
++        uint32_t combineL = 0, combineH = 0;
++        uint32_t geometryMode = 0;
++    };
++
++    struct SurfaceMaterial {
++        uint32_t surface = SURFACE_REFLECTION_NONE;
++        float environmentLight = 1.0f;
++        float sunLight = 1.0f;
++        // Rims only: the axis of the wheel, a unit vector in model space.
++        std::array<float, 3> axis{};
++    };
++
++    // Travels with the display list, like ScenePostSettings.
++    struct SurfaceReflectionSettings {
++        float strength = 0.0f;
++        std::array<float, 3> sunDirection{};
++        std::shared_ptr<const SurfaceEnvironment> environment;
++        // Called on the renderer's thread for each draw with a perspective view.
++        std::function<SurfaceMaterial(const SurfaceDraw &)> classify;
++
++        bool enabled() const;
++    };
++
++    // Adds the reflections to the native color target, right after the last such surface of a view. Later draws, such as
++    // smoke and the HUD, cover them. It reads the depth and never writes it. Without settings it is never created.
++    struct SurfaceReflectionPass {
++        struct Target {
++            // Holds both attachments, with the depth read only.
++            const RenderFramebuffer *framebuffer = nullptr;
++            RenderFormat colorFormat = RenderFormat::UNKNOWN;
++            RenderFormat depthFormat = RenderFormat::UNKNOWN;
++            RenderMultisampling multisampling;
++        };
++
++        // RT64's own vertex data: screen positions and colors as vertex streams, model positions and normals as buffers.
++        struct Geometry {
++            RenderVertexBufferView position;
++            RenderVertexBufferView color;
++            const RenderIndexBufferView *indices = nullptr;
++            const RenderBuffer *modelPositions = nullptr;
++            const RenderBufferFormattedView *modelPositionsView = nullptr;
++            const RenderBuffer *normals = nullptr;
++            const RenderBufferFormattedView *normalsView = nullptr;
++        };
++
++        struct Draw {
++            interop::SurfaceReflectionCB constants;
++            RenderViewport viewport;
++            RenderRect scissor;
++            uint32_t indexStart = 0;
++            uint32_t indexCount = 0;
++            bool culling = false;
++            bool depthClip = true;
++        };
++
++        SurfaceReflectionPass();
++        ~SurfaceReflectionPass();
++
++        // The GPU must be done with earlier frames.
++        void beginFrame();
++
++        // The color target must be in the COLOR_WRITE layout and the depth in DEPTH_READ. Every other state of the command
++        // list is lost. False when the device cannot do it: then nothing was drawn.
++        bool record(RenderDevice *device, RenderCommandList *commandList, RenderShaderFormat shaderFormat, const Target &target,
++            const std::shared_ptr<const SurfaceEnvironment> &environment, const Geometry &geometry, const Draw *draws, size_t drawCount);
++
++        // GPU time of the last recorded frame. Call it when the GPU is done.
++        double queryMicroseconds();
++
++    private:
++        struct PipelineKey {
++            RenderFormat colorFormat;
++            RenderFormat depthFormat;
++            uint32_t sampleCount;
++            bool culling;
++            bool depthClip;
++            bool operator==(const PipelineKey &other) const;
++        };
++
++        struct DescriptorSet;
++
++        // Each view of a split screen is timed on its own.
++        static constexpr uint32_t MaxTimedRecords = 4;
++
++        bool ensureDevice(RenderDevice *device, RenderShaderFormat shaderFormat);
++        bool ensureEnvironment(RenderDevice *device, RenderCommandList *commandList, const std::shared_ptr<const SurfaceEnvironment> &environment);
++        const RenderPipeline *pipeline(RenderDevice *device, const Target &target, bool culling, bool depthClip);
++
++        bool deviceReady = false;
++        bool deviceFailed = false;
++        std::unique_ptr<RenderSampler> sampler;
++        std::unique_ptr<RenderPipelineLayout> layout;
++        std::unique_ptr<RenderShader> vertexShader;
++        std::unique_ptr<RenderShader> pixelShader;
++        std::vector<std::pair<PipelineKey, std::unique_ptr<RenderPipeline>>> pipelines;
++        std::array<std::unique_ptr<RenderQueryPool>, MaxTimedRecords> timestamps;
++        uint32_t timedRecords = 0;
++        std::vector<std::unique_ptr<DescriptorSet>> descriptorSets;
++        size_t descriptorSetsUsed = 0;
++        std::unique_ptr<RenderTexture> environmentTexture;
++        std::unique_ptr<RenderBuffer> environmentUpload;
++        std::shared_ptr<const SurfaceEnvironment> environmentSource;
++        // Replaced while the frame's commands can still use them.
++        std::vector<std::unique_ptr<RenderTexture>> retiredTextures;
++        std::vector<std::unique_ptr<RenderBuffer>> retiredUploads;
++    };
++};
+diff --git a/src/shaders/SurfaceReflectionPS.hlsl b/src/shaders/SurfaceReflectionPS.hlsl
+new file mode 100644
+--- /dev/null
++++ b/src/shaders/SurfaceReflectionPS.hlsl
+@@ -0,0 +1,69 @@
++//
++// RT64
++//
++
++// The light that a glossy surface adds to the game's own picture. The alpha is the share of that picture it hides.
++
++#include "shared/rt64_surface_reflection.h"
++
++[[vk::push_constant]] ConstantBuffer<SurfaceReflectionCB> gConstants : register(b0);
++Texture2D<float4> gEnvironment : register(t3);
++SamplerState gSampler : register(s4);
++
++static const float Pi = 3.14159265f;
++
++// The panorama starts at +Z, turns towards -X and goes from straight up to straight down.
++float3 Environment(float3 direction) {
++    // Straight up and down have no heading, and atan2 no defined result for them.
++    const float ahead = ((direction.x == 0.0f) && (direction.z == 0.0f)) ? 1.0f : direction.z;
++    const float2 uv = float2(atan2(-direction.x, ahead) / (2.0f * Pi), acos(clamp(direction.y, -1.0f, 1.0f)) / Pi);
++    // The picture is blended as display values. Squared, close to linear light, a dull road adds almost nothing to the paint
++    // and a bright sky keeps its strength, so that the paint does not turn grey.
++    const float3 color = gEnvironment.SampleLevel(gSampler, uv, 0).rgb;
++    return color * color;
++}
++
++// A unit vector, or the fallback for a vector without a direction.
++float3 Direction(float3 v, float3 fallback) {
++    const float length2 = dot(v, v);
++    return (length2 > 1e-12f) ? v / sqrt(length2) : fallback;
++}
++
++float4 PSMain(in float4 position : SV_POSITION, in float4 world : TEXCOORD0, in float3 smoothNormal : TEXCOORD1, in float3 model : TEXCOORD2) : SV_TARGET {
++    const uint surface = gConstants.surface & 0xFF;
++    const float3 view = Direction(float3(gConstants.cameraX, gConstants.cameraY, gConstants.cameraZ) - world.xyz, float3(0.0f, 1.0f, 0.0f));
++    // A surface without vertex normals is as flat as its triangles.
++    const float3 face = cross(ddx(world.xyz), ddy(world.xyz));
++    const float length2 = dot(smoothNormal, smoothNormal);
++    float3 normal = (length2 > 0.01f) ? smoothNormal / sqrt(length2) : face / max(length(face), 1e-12f);
++    if (dot(normal, view) < 0.0f && length2 <= 0.01f) {
++        normal = -normal;
++    }
++
++    float share = gConstants.strength;
++    if (surface == SURFACE_REFLECTION_RIM) {
++        // The tread and the side of a tire do not shine.
++        const float3 axis = float3(gConstants.axisX, gConstants.axisY, gConstants.axisZ);
++        const float radius = length(model - axis * dot(model, axis)) * gConstants.inverseRadius;
++        share *= 1.0f - smoothstep(0.62f, 0.70f, radius);
++    }
++
++    // The smooth normal of a panel at the outline of a coarse model can point away from the viewer. It turns to the side.
++    normal = Direction(normal - view * min(dot(normal, view), 0.0f), view);
++    const float normalView = saturate(dot(normal, view));
++    // Coarse panels are seen edge-on as a whole. A full mirror there would replace the paint of the panel.
++    const float fresnel = saturate(reflectFresnel(reflectF0(surface), max(normalView, 0.2f)) * share);
++    const float3 sun = float3(gConstants.sunX, gConstants.sunY, gConstants.sunZ);
++    const float3 halfway = Direction(sun + view, normal);
++    const float highlight = reflectHighlight(saturate(dot(normal, halfway)), dot(normal, sun), normalView, reflectRoughness(surface)) *
++        reflectFresnel(reflectF0(surface), dot(view, halfway));
++    const float3 mirrored = Environment(reflect(-view, normal)) * (gConstants.environmentLight * fresnel);
++    const float3 light = mirrored +
++        min(highlight * gConstants.sunLight, 1.0f) * share * float3(1.0f, 0.96f, 0.88f);
++    // Glass shows little of what the game painted on it: windows are dark, and clear only by what they mirror.
++    // Paint and rims give up only as much as the mirrored light replaces. Hiding more would draw a black line around the
++    // car, where its edges mirror the dark road.
++    const float hidden = (surface == SURFACE_REFLECTION_GLASS) ? max(fresnel, saturate(0.65f * share)) :
++        min(fresnel, max(mirrored.r, max(mirrored.g, mirrored.b)));
++    return float4(min(light, 1.0f), hidden) * world.w;
++}
+diff --git a/src/shaders/SurfaceReflectionVS.hlsl b/src/shaders/SurfaceReflectionVS.hlsl
+new file mode 100644
+--- /dev/null
++++ b/src/shaders/SurfaceReflectionVS.hlsl
+@@ -0,0 +1,39 @@
++//
++// RT64
++//
++
++// Draws a surface again at the place where RasterVS put it, with its world position and normal.
++
++#include "shared/rt64_surface_reflection.h"
++
++[[vk::push_constant]] ConstantBuffer<SurfaceReflectionCB> gConstants : register(b0);
++Buffer<float> gPositions : register(t1);
++Buffer<int> gNormals : register(t2);
++
++void VSMain(in float4 iPosition : POSITION, in float4 iColor : COLOR, in uint vertexIndex : SV_VertexID,
++    out float4 oPosition : SV_POSITION, out float4 oWorld : TEXCOORD0, out float3 oNormal : TEXCOORD1, out float3 oModel : TEXCOORD2)
++{
++    // The same steps as in RasterVS, in the same order.
++    const float2 resolution = float2(gConstants.resolutionX, gConstants.resolutionY);
++    float4 ndcPos = iPosition;
++    ndcPos.xy -= float2(resolution / 2);
++    ndcPos.xy /= float2(resolution.x / 2.0f, resolution.y / -2.0f);
++    ndcPos.xyz *= ndcPos.w;
++    ndcPos.xy = (ndcPos.xy * float2(gConstants.screenScaleX, gConstants.screenScaleY)) +
++        float2(gConstants.screenOffsetX, gConstants.screenOffsetY) * ndcPos.w;
++    oPosition = ndcPos;
++
++    const float3 model = float3(gPositions[vertexIndex * 3], gPositions[vertexIndex * 3 + 1], gPositions[vertexIndex * 3 + 2]);
++    const float3 normal = float3(gNormals[vertexIndex * 4], gNormals[vertexIndex * 4 + 1], gNormals[vertexIndex * 4 + 2]);
++    const float3 x = gConstants.worldX.xyz, y = gConstants.worldY.xyz, z = gConstants.worldZ.xyz;
++    const float4 point4 = float4(model, 1.0f);
++    // The cofactors turn a normal correctly, also when the matrix stretches the model. A matrix that mirrors the model has a
++    // negative determinant, which would turn every normal inwards.
++    const float side = (dot(x, cross(y, z)) < 0.0f) ? -1.0f : 1.0f;
++    const float3 turned = float3(dot(cross(y, z), normal), dot(cross(z, x), normal), dot(cross(x, y), normal)) * side;
++    const float size = length(turned);
++    oWorld = float4(dot(gConstants.worldX, point4), dot(gConstants.worldY, point4), dot(gConstants.worldZ, point4),
++        (gConstants.surface & 0x100) ? 1.0f - saturate(iColor.a) : 1.0f);
++    oNormal = (size > 0.0f) ? turned / size : 0.0f;
++    oModel = model;
++}
+diff --git a/src/shared/rt64_surface_reflection.h b/src/shared/rt64_surface_reflection.h
+new file mode 100644
+--- /dev/null
++++ b/src/shared/rt64_surface_reflection.h
+@@ -0,0 +1,85 @@
++//
++// RT64
++//
++
++#pragma once
++
++// Reflections on surfaces that a host names. The light model is scalar code, so the shader and the host test share it.
++
++#ifdef HLSL_CPU
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++namespace interop {
++    typedef uint32_t uint;
++    inline float reflectMin(float a, float b) { return std::min(a, b); }
++    inline float reflectMax(float a, float b) { return std::max(a, b); }
++#   define SURFACE_ROW(NAME) float NAME[4]
++#else
++    float reflectMin(float a, float b) { return min(a, b); }
++    float reflectMax(float a, float b) { return max(a, b); }
++#   define SURFACE_ROW(NAME) float4 NAME
++#endif
++
++#define SURFACE_REFLECTION_NONE 0
++#define SURFACE_REFLECTION_PAINT 1
++#define SURFACE_REFLECTION_GLASS 2
++#define SURFACE_REFLECTION_RIM 3
++
++    // 128 bytes, the most that every Vulkan device takes.
++    struct SurfaceReflectionCB {
++        // World position from model position, one row for each axis.
++        SURFACE_ROW(worldX);
++        SURFACE_ROW(worldY);
++        SURFACE_ROW(worldZ);
++        float screenScaleX, screenScaleY, screenOffsetX, screenOffsetY;
++        float cameraX, cameraY, cameraZ;
++        // Share of the full effect. It scales both lights below.
++        float strength;
++        // Unit vector to the sun, in world space.
++        float sunX, sunY, sunZ;
++        float sunLight;
++        float resolutionX, resolutionY;
++        // Light that comes from the environment, 1 outdoors.
++        float environmentLight;
++        // SURFACE_REFLECTION_ in the low byte. Bit 8: the vertex alpha is the share of fog.
++        uint surface;
++        // Rims only: the model space axis of the wheel and one divided by its radius.
++        float axisX, axisY, axisZ;
++        float inverseRadius;
++    };
++
++    // Schlick's approximation: how much of the light a surface reflects, by the cosine between it and the viewer.
++    inline float reflectFresnel(float f0, float cosine) {
++        const float x = 1.0f - reflectMin(reflectMax(cosine, 0.0f), 1.0f);
++        const float x2 = x * x;
++        return f0 + (1.0f - f0) * x2 * x2 * x;
++    }
++
++    // GGX: a highlight of a round light. Its peak is where the normal halves the angle between viewer and light.
++    inline float reflectHighlight(float normalHalf, float normalLight, float normalView, float roughness) {
++        if (normalLight <= 0.0f) {
++            return 0.0f;
++        }
++
++        const float a = roughness * roughness;
++        const float a2 = a * a;
++        const float d = normalHalf * normalHalf * (a2 - 1.0f) + 1.0f;
++        const float k = a * 0.5f;
++        const float view = reflectMax(normalView, 0.05f);
++        const float visibility = 1.0f / ((view * (1.0f - k) + k) * (normalLight * (1.0f - k) + k) * 4.0f);
++        return a2 / (3.14159265f * d * d) * visibility * normalLight;
++    }
++
++    // Reflection of a surface that faces the viewer.
++    inline float reflectF0(uint surface) {
++        return (surface == SURFACE_REFLECTION_RIM) ? 0.2f : ((surface == SURFACE_REFLECTION_GLASS) ? 0.06f : 0.04f);
++    }
++
++    inline float reflectRoughness(uint surface) {
++        return (surface == SURFACE_REFLECTION_RIM) ? 0.35f : ((surface == SURFACE_REFLECTION_GLASS) ? 0.16f : 0.22f);
++    }
++#ifdef HLSL_CPU
++    static_assert(sizeof(SurfaceReflectionCB) == 128, "push constants");
++};
++#endif

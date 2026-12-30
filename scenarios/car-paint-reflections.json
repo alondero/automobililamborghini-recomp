@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "name": "car-paint-reflections",
+  "headless": true,
+  "warp": "1:1:0:1",
+  "warp_mode": 0,
+  "max_vis": 3000,
+  "input": {
+    "replay": "../recordings/circuit-1-grid.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "graphics": {
+    "car_reflections": "Off"
+  },
+  "settings_steps": [
+    {
+      "frame": 110,
+      "set": {
+        "car_reflections": "Off"
+      },
+      "orbit": "40:8"
+    },
+    {
+      "frame": 170,
+      "set": {
+        "car_reflections": "Modern"
+      },
+      "orbit": "40:8"
+    },
+    {
+      "frame": 230,
+      "set": {
+        "car_reflections": "Off"
+      },
+      "orbit": "140:6"
+    },
+    {
+      "frame": 290,
+      "set": {
+        "car_reflections": "Modern"
+      },
+      "orbit": "140:6"
+    },
+    {
+      "frame": 350,
+      "set": {
+        "car_reflections": "Off"
+      },
+      "orbit": "-60:14"
+    },
+    {
+      "frame": 410,
+      "set": {
+        "car_reflections": "Modern"
+      },
+      "orbit": "-60:14"
+    },
+    {
+      "frame": 470,
+      "set": {
+        "car_reflections": "Off"
+      },
+      "orbit": "-60:14"
+    }
+  ],
+  "compare_frames": [
+    {
+      "steps": [
+        1,
+        2
+      ],
+      "box": [
+        0,
+        0.2,
+        0.28,
+        0.62
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        1,
+        2
+      ],
+      "box": [
+        0.7,
+        0.32,
+        1,
+        0.62
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        1,
+        2
+      ],
+      "box": [
+        0.32,
+        0.5,
+        0.62,
+        0.72
+      ],
+      "changed_at_least": 0.4
+    },
+    {
+      "steps": [
+        3,
+        4
+      ],
+      "box": [
+        0,
+        0.2,
+        0.28,
+        0.62
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        3,
+        4
+      ],
+      "box": [
+        0.7,
+        0.32,
+        1,
+        0.62
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        3,
+        4
+      ],
+      "box": [
+        0.32,
+        0.5,
+        0.62,
+        0.72
+      ],
+      "changed_at_least": 0.4
+    },
+    {
+      "steps": [
+        5,
+        6
+      ],
+      "box": [
+        0,
+        0.2,
+        0.28,
+        0.62
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        5,
+        6
+      ],
+      "box": [
+        0.7,
+        0.32,
+        1,
+        0.62
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        5,
+        6
+      ],
+      "box": [
+        0.32,
+        0.5,
+        0.62,
+        0.72
+      ],
+      "changed_at_least": 0.4
+    },
+    {
+      "steps": [
+        5,
+        7
+      ],
+      "box": [
+        0.25,
+        0.45,
+        0.72,
+        0.8
+      ],
+      "identical": true
+    },
+    {
+      "steps": [
+        1,
+        2
+      ],
+      "box": [
+        0,
+        0,
+        1,
+        0.09
+      ],
+      "identical": true
+    }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "min_swaps": 60
+  }
+}

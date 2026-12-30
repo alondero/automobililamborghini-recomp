@@ -32,6 +32,14 @@ Developers need evidence, ownership, and exact boundaries.
   Mods tab and the Android launcher.
 - [RetroAchievements](achievements.md) covers sign-in, earning achievements, and what
   has been tested.
+- [Post-processing](post-processing.md) covers glow, colour grading, speed blur and
+  darker corners in a race.
+- [Car reflections](car-reflections.md) covers which draws reflect, what they mirror
+  and the limits.
+- [Presets and performance](presets-and-performance.md) covers the graphics presets,
+  the performance display and dynamic resolution.
+- [Modern effects](modern-effects.md) covers smoke, sparks, exhaust flames and tire
+  marks.
 - [HDR output](hdr.md) covers setup, limits, the presentation design and what has
   been tested.
 - [Track Lab](TRACK_LAB.md) describes experimental visibility corrections and

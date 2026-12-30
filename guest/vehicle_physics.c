@@ -323,10 +323,10 @@ static void hold_slide(const Vehicle *vehicle) {
     }
 }
 
-/* Slip, wear and drive of a human car's wheel for the telemetry. `share` is the
- * part of the slip that the tire could not remove. */
-static void report_wheel(const Vehicle *vehicle, f32 share, f32 spin_amount_now) {
-    if (is_player(vehicle) && is_last_step()) lambo_physics_wheel(wheel, share, spin_amount_now);
+/* Slip, wear and drive of a wheel, for the telemetry and the effects. `share` is
+ * the part of the slip that the tire could not remove. */
+static void report_wheel(f32 share, f32 spin_amount_now) {
+    if (is_last_step()) lambo_physics_wheel(wheel, share, spin_amount_now);
 }
 
 /* The tire lets go: remove `grip` of the slip, leaving `work` as the share
@@ -405,10 +405,10 @@ static void roll_front_wheel(s16 car, Vehicle *vehicle) {
         measure_grip(vehicle);
         if (tire_holds()) {
             hold_slide(vehicle);
-            report_wheel(vehicle, 0.0f, 0.0f);
+            report_wheel(0.0f, 0.0f);
         } else {
             reduce_slide();
-            report_wheel(vehicle, work, 0.0f);
+            report_wheel(work, 0.0f);
             if (tires_wear()) {
                 wear_tire(vehicle, for_step(front_slide_wear[race_difficulty] * (work * grip)),
                           front_tire_new(vehicle->category, race_difficulty),
@@ -422,7 +422,7 @@ static void roll_front_wheel(s16 car, Vehicle *vehicle) {
         }
     } else {
         end_slide(vehicle, FRONT_REST_QUIET);
-        report_wheel(vehicle, 0.0f, 0.0f);
+        report_wheel(0.0f, 0.0f);
     }
     apply_rolling_drag(for_step(FRONT_ROLLING_DRAG));
     store_wheel_velocity();
@@ -439,7 +439,7 @@ static void fly_front_wheel(s16 car, Vehicle *vehicle) {
         racers[now_channel].slide_surface[wheel] = -1;
         stop_airborne_sound();
     }
-    report_wheel(vehicle, 0.0f, 0.0f);
+    report_wheel(0.0f, 0.0f);
 }
 
 static f32 gearing(const Vehicle *vehicle) {
@@ -633,10 +633,10 @@ static void roll_rear_wheel(s16 car, Vehicle *vehicle) {
         if ((f64)grip < 1.0) grip = 1.0f;
         if (tire_holds()) {
             hold_slide(vehicle);
-            report_wheel(vehicle, 0.0f, spin);
+            report_wheel(0.0f, spin);
         } else {
             reduce_slide();
-            report_wheel(vehicle, work, spin);
+            report_wheel(work, spin);
             if (tires_wear()) {
                 wear_tire(vehicle, for_step(rear_slide_wear[race_difficulty] * (work * grip)),
                           rear_tire_new(vehicle->category, race_difficulty),
@@ -650,7 +650,7 @@ static void roll_rear_wheel(s16 car, Vehicle *vehicle) {
         }
     } else {
         end_slide(vehicle, REAR_REST_QUIET);
-        report_wheel(vehicle, 0.0f, spin);
+        report_wheel(0.0f, spin);
     }
     apply_rolling_drag(for_step(REAR_ROLLING_DRAG));
     store_wheel_velocity();
@@ -674,7 +674,7 @@ static void fly_rear_wheel(s16 car, Vehicle *vehicle) {
         racers[now_channel].spin_surface[wheel - FIRST_REAR_WHEEL] = -1;
         stop_airborne_sound();
     }
-    report_wheel(vehicle, 0.0f, 0.0f);
+    report_wheel(0.0f, 0.0f);
 }
 
 /* The steering angle changes once an update. The original's tires answer the whole

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lambo_engine_audio.h"
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -101,10 +102,13 @@ float rpm_from_pitch(float pitch, float idle_rpm) {
     return std::max(0.0f, pitch - 0.1f) * (8000 - idle_rpm) / 1.5f;
 }
 
+static std::atomic<bool> cartridge{false};
+void use_cartridge(bool on) { cartridge.store(on); }
+
 bool enabled() {
     static const bool value = [] {
         const char* option = std::getenv("LAMBO_ENGINE_AUDIO");
-        return !option || option[0] != '0';
+        return option && option[0] ? option[0] != '0' : !cartridge.load();
     }();
     return value;
 }

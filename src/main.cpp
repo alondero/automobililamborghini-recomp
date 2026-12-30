@@ -59,6 +59,7 @@
 #endif
 #include "lambo_rt64.h"
 #include "lambo_achievements.h"
+#include "lambo_engine_audio.h"
 #include "lambo_audio.h"
 #include "lambo_frame_pump.h"
 #include "lambo_config.h"
@@ -1141,6 +1142,7 @@ static int application_main(int argc, char** argv) {
         startup_window_mode = *launch.fullscreen ? WindowMode::Fullscreen : WindowMode::Windowed;
     }
     lambo::config::load_and_apply_graphics(startup_window_mode);
+    lambo::engine_audio::use_cartridge(lambo::config::choice(lambo::config::Choice::EngineSound) != 0);
 
     // librecomp's config path is where game SAVES (EEPROM/SRAM/pak) and mod config
     // live -- point it at the same persistent per-user directory as graphics.json.

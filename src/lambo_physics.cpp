@@ -37,13 +37,17 @@ constexpr int kGripPercent = 15;
 //   word swizzle of RDRAM. Never cast to a host struct.
 // - Owner and timing: the game thread, in lambo_physics_publish(), after the last
 //   step of the car and before the next car. Readers get a copy under a mutex.
-// - Failure: an index outside the vehicle table or a computer car publishes nothing.
+// - Failure: an index outside the vehicle table publishes nothing.
 //   A wrong offset would give wrong telemetry; nothing is written through these.
 // - Evidence: guest/race_records.h, docs/vehicle-physics-source.md.
 // - Replacement: named fields in LamboVehicleRecord, or a sample that guest code
 //   fills through its own Vehicle type.
 constexpr int kYawSine = 0x64, kYawCosine = 0x68, kContact = 0x84, kSurface = 0x86;
 constexpr int kWheelRate = 0xC8, kTireGrip = 0xD0, kTravel = 0xE8, kLoad = 0xF0;
+
+// The physics rewrites its four working wheels for every car: an offset from the car in three
+// floats, then other values. They are still this car's when it is published.
+constexpr std::uint32_t kWorkingWheels = 0x80098478u, kWorkingWheelSize = 0x2C;
 
 constexpr gpr address(std::uint32_t value) { return static_cast<std::int32_t>(value); }
 
@@ -73,6 +77,8 @@ struct Published {
 };
 std::mutex mutex;
 std::array<Published, kPlayers> published;
+using lambo::physics::ComputerCar, lambo::physics::kFirstComputerChannel, lambo::physics::kLastChannel;
+std::array<std::optional<ComputerCar>, kLastChannel - kFirstComputerChannel + 1> computer_cars; // game thread
 
 int option(std::uint8_t* rdram, std::uint32_t kind) {
     namespace config = lambo::config;
@@ -156,8 +162,22 @@ std::optional<LamboVehicleTelemetry> telemetry(int player) {
     return entry.sample;
 }
 
+std::optional<LamboVehicleTelemetry> latest_sample(int player) {
+    if (player < 1 || player > kPlayers) return std::nullopt;
+    std::lock_guard lock(mutex);
+    const Published& entry = published[player - 1];
+    if (!entry.valid) return std::nullopt;
+    return entry.sample;
+}
+
+std::optional<ComputerCar> computer_car(int channel) {
+    if (channel < kFirstComputerChannel || channel > kLastChannel) return std::nullopt;
+    return computer_cars[std::size_t(channel - kFirstComputerChannel)];
+}
+
 void reset_telemetry() {
     reports = {};
+    computer_cars = {};
     std::lock_guard lock(mutex);
     published = {};
 }
@@ -205,6 +225,14 @@ extern "C" void lambo_physics_publish(std::uint8_t* rdram, recomp_context* ctx) 
             const std::uint32_t update = entry.sample.update + 1;
             entry = {sample, now_ms(), true};
             entry.sample.update = update;
+        } else if (player >= kFirstComputerChannel && player <= kLastChannel) {
+            auto& car = computer_cars[std::size_t(player - kFirstComputerChannel)];
+            const std::uint32_t update = car ? car->sample.update + 1 : 1;
+            car = ComputerCar{read_vehicle(rdram, vehicle)};
+            car->sample.update = update;
+            for (int i = 0; i < kWheels; ++i) for (int axis = 0; axis < 3; ++axis)
+                car->ground[i][axis] = as_float(MEM_W(offsetof(LamboVehicleRecord, position) + axis * 4, vehicle)) +
+                    as_float(MEM_W(axis * 4, address(kWorkingWheels + std::uint32_t(i) * kWorkingWheelSize)));
         }
     }
     reports = {};

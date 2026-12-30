@@ -10,6 +10,10 @@
 #include <mutex>
 #include <optional>
 
+#include "lambo_camera_dynamics.h"
+#include "lambo_config.h"
+#include "lambo_log.h"
+#include "lambo_physics.h"
 #include "lambo_race_field.h"
 #include "recomp.h"
 #include "../guest/camera_orbit.h"
@@ -33,12 +37,16 @@ constexpr float kZoomStep = kWideZoom / 12.0f;
 
 constexpr int kNoView = -1;
 constexpr int kSplitViews = 3; // in car, far and wide
+constexpr int kExtraViews = 2; // hood and bumper
+static_assert(kDriverMount == CAMERA_MOUNT_DRIVER && kHoodMount == CAMERA_MOUNT_HOOD && kBumperMount == CAMERA_MOUNT_BUMPER);
 
 struct Player {
     Orbit orbit;
     int game_view{kNoView}; // the last answer to the guest in this race
     bool wide{};
     float zoom{};
+    int mount{};
+    Dynamics dynamics;
 };
 
 std::mutex settings_mutex;
@@ -78,16 +86,33 @@ struct Overrides {
     std::optional<Angles> orbit;
     std::optional<View> view;
 };
-const Overrides& overrides() {
-    static const Overrides values{parse_orbit(std::getenv("LAMBO_CAMERA_ORBIT")),
+Overrides& overrides() {
+    static Overrides values{parse_orbit(std::getenv("LAMBO_CAMERA_ORBIT")),
                                   parse_view(std::getenv("LAMBO_CAMERA_VIEW"))};
     return values;
 }
 
+// LAMBO_CAM_TRACE=1 writes the movement twice a second, for a scenario to check.
+void trace(int player, const LamboVehicleTelemetry* car, const Motion& motion) {
+    static const bool on = [] {
+        const char* value = std::getenv("LAMBO_CAM_TRACE");
+        return value && value[0] == '1';
+    }();
+    static unsigned updates[kPlayers] = {};
+    if (!on || !car || ++updates[player] % 15 != 0) return;
+    LAMBO_LOG("camera", "motion player=%d speed=%d fov_add=%.3f pull=%.4f sway=%.2f lean=%.3f shake=%.3f side=%.2f yaw=%.4f\n",
+              player + 1, car->speed, motion.fov, motion.pull, motion.sway, motion.roll,
+              std::max(std::abs(motion.shake_x), std::abs(motion.shake_y)), car->side_speed, car->yaw_rate);
+}
+
 } // namespace
 
-View next_view(View current, int players) {
-    if (current.wide) return {kCockpitView, false};
+void fix_orbit(const char* text) { overrides().orbit = parse_orbit(text); }
+
+View next_view(View current, int players, bool extra) {
+    if (current.wide) return {kCockpitView, false, extra ? kHoodMount : kDriverMount};
+    if (current.mount == kHoodMount && extra) return {kCockpitView, false, kBumperMount};
+    if (current.mount != kDriverMount) return {kCockpitView, false};
     const int next = current.game_view + (players >= 3 ? 2 : 1);
     if (next >= kGameViews) return {kWideBase, true};
     return {next, false};
@@ -104,7 +129,8 @@ std::optional<Angles> parse_orbit(const char* text) {
 std::optional<View> parse_view(const char* text) {
     int view = 0;
     char extra = 0;
-    if (!text || std::sscanf(text, "%d%c", &view, &extra) != 1 || view < 0 || view > kGameViews) return {};
+    if (!text || std::sscanf(text, "%d%c", &view, &extra) != 1 || view < 0 || view > kGameViews + kExtraViews) return {};
+    if (view > kGameViews) return View{kCockpitView, false, view - kGameViews};
     return view == kGameViews ? View{kWideBase, true} : View{view, false};
 }
 
@@ -190,6 +216,9 @@ extern "C" void lambo_camera_control_tick(uint8_t* rdram) {
     const bool paused = half(rdram, 0x800CE808u) != 0;
     race_players = race ? std::clamp(half(rdram, 0x800CE6A4u), 0, kPlayers) : 0;
     const Settings settings = lambo::camera::settings();
+    const DynamicsSettings movement{static_cast<float>(lambo::config::camera_dynamic_fov()),
+                                    lambo::config::camera_chase_dynamics(),
+                                    static_cast<float>(lambo::config::camera_shake_strength())};
     unsigned stick_mask = 0, view_mask = 0;
     for (int player = 0; player < kPlayers; ++player) {
         Player& state = states[player];
@@ -211,11 +240,16 @@ extern "C" void lambo_camera_control_tick(uint8_t* rdram) {
         if (pit) {
             // The pit has a camera of its own. The race view starts afresh after it.
             state.orbit.reset();
+            state.dynamics.reset();
         } else {
             stick_mask |= 1u << player;
             state.orbit.step(unpack(sticks[player].load(std::memory_order_acquire)), settings,
                              state.game_view == kCockpitView);
+            const auto car = lambo::physics::latest_sample(player + 1);
+            state.dynamics.step(car ? &*car : nullptr, movement);
+            trace(player, car ? &*car : nullptr, state.dynamics.motion());
         }
+        if (!lambo::config::camera_extra_views() && !overrides().view) state.mount = kDriverMount;
         const float zoom = state.wide ? kWideZoom : 0.0f;
         state.zoom = state.zoom < zoom ? std::min(state.zoom + kZoomStep, zoom)
                                        : std::max(state.zoom - kZoomStep, zoom);
@@ -235,17 +269,20 @@ extern "C" int lambo_camera_control_view(uint8_t* rdram, int channel, int author
         // The game's own view buttons chose another view, or the race is new.
         if (state.game_view != kNoView) state.orbit.recentre();
         state.wide = false;
+        state.mount = kDriverMount;
     }
-    View view{authored, state.wide};
+    const bool extra = lambo::config::camera_extra_views();
+    View view{authored, state.wide, state.mount};
     if (overrides().view) {
         view = *overrides().view;
     } else if (int left = view_requests[channel - 1].exchange(0, std::memory_order_acq_rel); left > 0) {
-        for (left %= race_players >= 3 ? kSplitViews : kGameViews + 1; left > 0; --left)
-            view = next_view(view, race_players);
+        for (left %= (race_players >= 3 ? kSplitViews : kGameViews + 1) + (extra ? kExtraViews : 0); left > 0; --left)
+            view = next_view(view, race_players, extra);
         state.orbit.recentre();
     }
     state.game_view = view.game_view;
     state.wide = view.wide;
+    state.mount = view.mount;
     return view.game_view;
 }
 
@@ -253,10 +290,22 @@ extern "C" float lambo_camera_control_orbit(uint8_t*, int channel, int part) {
     if (channel < 1 || channel > kPlayers) return 0.0f;
     const Player& state = states[channel - 1];
     const auto& fixed = overrides().orbit;
+    const Motion& motion = state.dynamics.motion();
     switch (part) {
     case CAMERA_ORBIT_YAW: return fixed ? fixed->yaw : state.orbit.yaw();
     case CAMERA_ORBIT_PITCH: return fixed ? fixed->pitch : state.orbit.pitch();
-    case CAMERA_ORBIT_ZOOM: return state.zoom;
+    // The zoom of the wide view and the movement of the chase distance multiply.
+    case CAMERA_ORBIT_ZOOM: return motion.pull == 0.0f ? state.zoom : (1.0f + state.zoom) * (1.0f + motion.pull) - 1.0f;
+    case CAMERA_SWAY: return motion.sway;
+    case CAMERA_LEAN: return motion.roll;
+    case CAMERA_SHAKE_X: return motion.shake_x;
+    case CAMERA_SHAKE_Y: return motion.shake_y;
+    case CAMERA_MOUNT: return static_cast<float>(state.mount);
     default: return 0.0f;
     }
+}
+
+// Degrees for a 40 degree view; see lambo_camera_fov_bits. Game thread.
+extern "C" float lambo_camera_speed_fov(int view) {
+    return view >= 1 && view <= kPlayers ? states[view - 1].dynamics.motion().fov : 0.0f;
 }

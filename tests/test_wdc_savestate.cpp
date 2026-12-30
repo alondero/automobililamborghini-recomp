@@ -194,6 +194,7 @@ extern "C" void lambo_mod_state_restored(void) {}
 extern "C" void lambo_track_patch_on_savestate_loaded(uint8_t*) {}
 extern "C" void lambo_rt_probe_invalidate(void) {}
 extern "C" void lambo_rain_invalidate(void) {}
+extern "C" void lambo_vfx_restart(void) {}
 extern "C" void lambo_slip_rumble_reset(void) {}
 
 int main(int argc, char** argv) {

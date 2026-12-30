@@ -289,6 +289,11 @@ static void spin_from_corner(Vehicle *vehicle) {
     vehicle->yaw_cos = square_root(1.0f - sine * sine);
 }
 
+static void report_touch(const Vehicle *vehicle, s32 contact) {
+    lambo_wall_touch(vehicle->channel, vehicle->position_x + contacts[contact].offset_x,
+                     vehicle->position_z + contacts[contact].offset_z);
+}
+
 static void hit_corner(Vehicle *vehicle, Racer *racer) {
     relax_steering(vehicle);
     align_corner(vehicle);
@@ -297,6 +302,7 @@ static void hit_corner(Vehicle *vehicle, Racer *racer) {
     angle = arm_x * along_z - arm_z * along_x;      /* speed away from the wall */
     work_b = arm_x * along_x + arm_z * along_z;     /* speed along the wall */
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL) lambo_physics_wall(1, angle, work_b);
+    report_touch(vehicle, 0);
     feel_corner_impact(vehicle, racer);
     if (tuning_walls != 0) glance_off_corner(vehicle);
     else bounce_off_corner(vehicle);
@@ -484,6 +490,7 @@ static void hit_side(Vehicle *vehicle, Racer *racer, s32 nose_hits) {
     local_y = local_z * along_x - local_x * along_z;
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL)
         lambo_physics_wall(hits, -local_y, local_x * along_x + local_z * along_z);
+    for (s32 contact = 0; contact < hits; ++contact) report_touch(vehicle, contact);
     if (nose_hits == 2 && local_y < 10.0f && for_step_f64(FLAT_STUCK_SPEED) < (f64)local_y && vehicle->speed < 20) {
         turn_to_track(vehicle, racer, FLAT_RADIANS);
     } else {

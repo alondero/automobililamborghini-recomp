@@ -11,6 +11,7 @@
 #include "lambo_setting_choices.h"
 #include "lambo_settings_revision.h"
 #include "lambo_frontend_settings.h"
+#include "lambo_graphics_presets.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
 #include "lambo_rt_shadow_feedback.h"
@@ -25,8 +26,6 @@ using recomp::config::ConfigValueVariant;
 using recomp::config::OptionChangeContext;
 using namespace ultramodern::renderer;
 GraphicsConfig seeded_graphics;
-constexpr uint32_t kKeepGraphicsChoices = 0;
-constexpr uint32_t kLowHardwarePreset = 1;
 
 // Index of a picker's entry in the registered schema, resolved by value.
 // update_enum_option_disabled takes an index, so reordering kWindowPresets
@@ -52,46 +51,6 @@ using namespace lambo::choices;
 // Multipliers are stored as 1.0 = original and shown as 100%. Rounding only
 // removes binary noise (0.65 * 100); it does not snap a hand-edited value.
 double to_percent(double scale) { return std::round(scale * 100.0 * 1e6) / 1e6; }
-
-void append_review_group(std::string& text, std::string_view tab, const std::vector<std::string_view>& changes) {
-    if (changes.empty()) return;
-    text += tab;
-    text += ":\n";
-    for (const auto change : changes) {
-        text += "- ";
-        text += change;
-        text += "\n";
-    }
-    text += "\n";
-}
-
-// Keep these review rows aligned with the renderer updates below and the
-// cross-tab setters in the Graphics save callback.
-std::string low_hardware_review_text() {
-    const std::vector<std::string_view> graphics_changes{
-        "Resolution = 2x original",
-        "Supersampling = Off",
-        "Anti-aliasing = None",
-        "Frame rate = Original",
-        "High-precision colour = Off",
-    };
-    const std::vector<std::string_view> enhancement_changes{
-        "Track detail = Original",
-        "Draw distance = Original",
-        "Clearer fog in 3-4 player races = Off",
-        "Sky in 3-4 player races = Off",
-    };
-    const std::vector<std::string_view> debug_changes{
-        "Ray-traced shadows = Off",
-    };
-
-    std::string text = "Review what this preset changes:\n\n";
-    append_review_group(text, "Graphics", graphics_changes);
-    append_review_group(text, "Enhancements when Graphics Apply runs", enhancement_changes);
-    append_review_group(text, "Debug when Graphics Apply runs", debug_changes);
-    text += "Window size, camera, controller and texture-pack choices are kept. Graphics Apply saves the preset; Discard cancels it. Launch-time environment overrides still take priority.";
-    return text;
-}
 
 // True while a page is being brought in line with the port. The option callbacks
 // skip their setters then: showing a value must never write one, or a launch-time
@@ -135,6 +94,13 @@ void seed_graphics() {
     // ordering. The legacy graphics.json key stays readable by lambo_config and
     // is preserved verbatim by the save path, so an existing pack keeps loading.
     sync_value(page, "texture_dump", port::texture_dump_dir());
+    sync_value(page, "dynamic_resolution", uint32_t(port::choice(port::Choice::DynamicResolution)));
+    sync_value(page, "performance_overlay", uint32_t(port::choice(port::Choice::PerformanceOverlay)));
+    sync_value(page, "post_tonemap", uint32_t(port::choice(port::Choice::ToneMap)));
+    sync_value(page, "car_reflections", uint32_t(port::choice(port::Choice::CarReflections)));
+    sync_value(page, "post_bloom", uint32_t(port::choice(port::Choice::Bloom)));
+    sync_value(page, "post_motion_blur", to_percent(port::post_motion_blur()));
+    sync_value(page, "post_vignette", port::post_vignette());
     sync_value(page, "hdr", port::hdr());
     sync_value(page, "hdr_highlights", to_percent(port::hdr_highlights()));
     sync_value(page, "hdr_paper_white", port::hdr_paper_white());
@@ -210,6 +176,15 @@ void choice(Config& page, const std::string& id, const std::string& label, const
     page.add_option_change_callback(id, [setter](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
         if (committed(context)) setter(std::get<uint32_t>(value));
     });
+}
+
+// A setting with named values, shown with the names of graphics.json.
+void named_choice(Config& page, const std::string& id, const std::string& label, const std::string& description,
+                  lambo::config::Choice setting) {
+    std::vector<recomp::config::ConfigOptionEnumOption> options;
+    for (const char* name : lambo::config::choice_names(setting)) options.emplace_back(uint32_t(options.size()), name, name);
+    choice(page, id, label, description, options, uint32_t(lambo::config::choice(setting)),
+        [setting](uint32_t value) { lambo::config::set_choice(setting, int(value)); });
 }
 
 constexpr std::string_view player_name_description =
@@ -290,6 +265,8 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "fog_match", port::widescreen_fog_match());
     sync_value(enhancements, "sky_match", port::widescreen_sky_match());
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
+    sync_value(enhancements, "modern_vfx", uint32_t(port::choice(port::Choice::ModernVfx)));
+    sync_value(enhancements, "engine_sound", uint32_t(port::choice(port::Choice::EngineSound)));
     sync_value(enhancements, "wdc_scenery_brightness", to_percent(port::wdc_scenery_brightness()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
@@ -304,6 +281,10 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "camera_distance", to_percent(port::camera_distance_scale()));
     sync_value(enhancements, "camera_height", to_percent(port::camera_height_scale()));
     sync_value(enhancements, "camera_fov", port::camera_fov_add());
+    sync_value(enhancements, "camera_dynamic_fov", port::camera_dynamic_fov());
+    sync_value(enhancements, "camera_chase_dynamics", port::camera_chase_dynamics());
+    sync_value(enhancements, "camera_shake_strength", to_percent(port::camera_shake_strength()));
+    sync_value(enhancements, "camera_extra_views", port::camera_extra_views());
     // Refreshed only while the option is clean, so a Championship save can
     // appear in the page without replacing a text edit still being typed.
     if (!option_pending_edit(general, "name")) {
@@ -418,28 +399,47 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Size of the game window. In fullscreen, the new size is used when you leave fullscreen.",
         window_preset_options,
         window_preset_from_size(port::window_size().width, port::window_size().height));
+    std::vector<recomp::config::ConfigOptionEnumOption> preset_options{{kKeepGraphicsChoices, "Keep", "My settings"}};
+    for (const auto& preset : graphics_presets()) preset_options.emplace_back(preset.value, preset.key, preset.name);
     graphics.add_enum_option("performance_preset", "Graphics preset",
-        "Pick Low hardware if the game runs slowly. You can review every change before it is made.",
-        {{kKeepGraphicsChoices, "Keep", "My settings"},
-         {kLowHardwarePreset, "LowHardware", "Low hardware"}}, kKeepGraphicsChoices);
-    // Stage the extra 1x supersampling choice with the renderer fields. The
-    // save callback reads the committed preset; Discard restores Keep first.
+        "Changes many settings at once. You can review every change before it is made.<br/><br/>"
+        "Authentic 1997: the N64 game as it was.<br/><br/>"
+        "Low hardware: for a PC that runs the game slowly.<br/><br/>"
+        "Modern 2026: sharp and smooth, with new light, effects and camera.<br/><br/>"
+        "Ultra: everything, for a fast graphics card.",
+        preset_options, kKeepGraphicsChoices);
+    // The renderer fields are staged with the page. The save callback reads the
+    // committed preset for the rest; Discard restores Keep first.
     graphics.add_option_change_callback("performance_preset", [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
-        if (context != OptionChangeContext::Temporary || std::get<uint32_t>(value) != kLowHardwarePreset) return;
-        open_low_hardware_review_prompt(
-            low_hardware_review_text(),
-            [] {
-                auto& page = recompui::config::get_graphics_config();
-                page.update_option_value("res_option", uint32_t(Resolution::Original2x));
-                page.update_option_value("ds_option", port::kDsMultiplier1x);
-                page.update_option_value("msaa_option", uint32_t(Antialiasing::None));
-                page.update_option_value("rr_option", uint32_t(RefreshRate::Original));
-                page.update_option_value("hpfb_option", uint32_t(HighPrecisionFramebuffer::Off));
-            },
-            [] {
-                recompui::config::get_graphics_config().update_option_value("performance_preset", kKeepGraphicsChoices);
-            });
+        if (context != OptionChangeContext::Temporary) return;
+        for (const auto& preset : graphics_presets()) {
+            if (preset.value != std::get<uint32_t>(value)) continue;
+            open_preset_review_prompt(preset.question, review_text(preset),
+                [preset] { stage_preset(recompui::config::get_graphics_config(), preset); },
+                [] { recompui::config::get_graphics_config().update_option_value("performance_preset", kKeepGraphicsChoices); });
+        }
     });
+    named_choice(graphics, "dynamic_resolution", "Dynamic resolution",
+        "Lowers the resolution for a moment when the graphics card is too slow for the frame rate, and raises it again later. "
+        "It never goes above your Resolution or below twice the original.",
+        port::Choice::DynamicResolution);
+    named_choice(graphics, "performance_overlay", "Performance display",
+        "Shows the frames per second at the bottom of the screen. Detailed adds the time that each picture takes and its resolution.",
+        port::Choice::PerformanceOverlay);
+    named_choice(graphics, "car_reflections", "Car reflections",
+        "How strongly paint, windows and wheels reflect the sky and the sun in a race. Off is the original game.",
+        port::Choice::CarReflections);
+    named_choice(graphics, "post_bloom", "Glow",
+        "Makes brake lights, sparks and very bright areas glow in a race. Off is the original game.", port::Choice::Bloom);
+    named_choice(graphics, "post_tonemap", "Colours",
+        "How the race picture is coloured. Filmic has deep shadows and soft highlights, like a film camera. Vibrant has more colour and contrast. Original is the original game.",
+        port::Choice::ToneMap);
+    percent(graphics, "post_motion_blur", "Speed blur",
+        "Blurs the edges of the picture as you go faster. The road ahead and your car stay sharp. 0% is the original game.",
+        port::post_motion_blur(), 0, 100, port::set_post_motion_blur);
+    boolean(graphics, "post_vignette", "Darker corners",
+        "Darkens the corners of the race picture a little. Off is the original game.",
+        port::post_vignette(), port::set_post_vignette);
     boolean(graphics, "hdr", "HDR output (experimental)",
         "Makes bright areas such as the sky and lights stand out on an HDR screen. "
         "Turn on HDR in your system's display settings first. "
@@ -475,9 +475,10 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     settings::set_tab_layout("graphics", {"How the game looks and how fast it runs. If it runs slowly, start with Graphics preset.<br/><br/>Choose Apply to save your changes.", {
         {"", {{"performance_preset"}}},
         {"Display", {{"wm_option", "Window mode"}, {"window_size"}, {"ar_option", "Aspect ratio"},
-                     {"hr_option", "HUD position"}}},
-        {"Quality", {{"res_option"}, {"msaa_option", "Anti-aliasing"},
-                     {"rr_option", "Frame rate"}, {"rr_manual_value", "Frame rate limit"}}},
+                     {"hr_option", "HUD position"}, {"performance_overlay"}}},
+        {"Quality", {{"res_option"}, {"dynamic_resolution"}, {"msaa_option", "Anti-aliasing"},
+                     {"rr_option", "Frame rate"}, {"rr_manual_value", "Frame rate limit"}, {"car_reflections"}}},
+        {"Post-processing", {{"post_bloom"}, {"post_tonemap"}, {"post_motion_blur"}, {"post_vignette"}}},
 #if !defined(__ANDROID__)
         {"HDR", {{"hdr"}, {"hdr_highlights"}, {"hdr_paper_white"}, {"hdr_peak_brightness"}}},
 #endif
@@ -487,17 +488,9 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     graphics.set_save_callback([] {
         apply_graphics();
         auto& page = recompui::config::get_graphics_config();
-        if (std::get<uint32_t>(page.get_option_value("performance_preset")) == kLowHardwarePreset) {
-            // Enhancement tabs are live. Publish these only when Graphics is
-            // applied so Discard also cancels this part of the preset. The last
-            // one is a Debug tab option: the preset still switches ray-traced
-            // shadows off, because the low-hardware image leaves no room for them.
-            lambo::config::set_no_lod(false);
-            lambo::config::set_global_draw_distance(1.0);
-            lambo::config::set_widescreen_fog_match(false);
-            lambo::config::set_widescreen_sky_match(false);
-            lambo::config::set_rt_shadows(false);
-        }
+        // The other tabs save at once. Publish a preset's part of them only now, so
+        // Discard also cancels it. That includes ray-traced shadows on the Debug tab.
+        apply_staged_preset(std::get<uint32_t>(page.get_option_value("performance_preset")));
         // The window-size picker resolves at Apply time. Custom (or an unknown
         // value) keeps the live size, so a discarded pick or an unrelated save
         // never clobbers a size the player set by hand.
@@ -555,6 +548,19 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     number(enhancements, "camera_fov", "Extra field of view",
         "Degrees added to the view. Higher shows more of the track and feels faster. 0 is the original game.",
         port::camera_fov_add(), -20, 60, 1, 0, port::set_camera_fov_add);
+    number(enhancements, "camera_dynamic_fov", "Speed view",
+        "Degrees added to the view at top speed. The view widens as you go faster. 12 is a good start. 0 is the original game.<br/><br/>"
+        "Does nothing in 3-4 player races.",
+        port::camera_dynamic_fov(), 0, 20, 1, 0, port::set_camera_dynamic_fov);
+    boolean(enhancements, "camera_chase_dynamics", "Camera follows the car's weight",
+        "The camera falls back when you accelerate, closes up when you brake, and leans in corners. Off is the original game.",
+        port::camera_chase_dynamics(), port::set_camera_chase_dynamics);
+    percent(enhancements, "camera_shake_strength", "Camera shake",
+        "Shake from kerbs, rough ground, landings and walls. 0% is the original game.",
+        port::camera_shake_strength(), 0, 100, port::set_camera_shake_strength);
+    boolean(enhancements, "camera_extra_views", "Hood and bumper views",
+        "Adds two low views to the ones that Select (V on a keyboard) steps through. They come after the wide view.",
+        port::camera_extra_views(), port::set_camera_extra_views);
 
     // Scenery
     const std::string custom_note = "<br/><br/>Custom: your own value from graphics.json.";
@@ -597,10 +603,19 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Hide the decorative blue strip shown during races.",
         port::remove_blue_hud_bar(), port::set_remove_blue_hud_bar);
 
+    named_choice(enhancements, "modern_vfx", "Smoke, sparks and flames",
+        "Modern: soft tyre smoke and dust, sparks when a car scrapes a wall, flames from the exhaust and tyre marks that stay. "
+        "Original: the smoke and tyre marks of the N64 game.",
+        port::Choice::ModernVfx);
     percent(enhancements, "wdc_scenery_brightness", "World Driver Championship brightness",
         "How bright the scenery is on imported World Driver Championship tracks. "
         "0% looks like that game. 100% looks like that game with its gamma option on. Cars and the HUD stay the same.",
         port::wdc_scenery_brightness(), 0, 100, port::set_wdc_scenery_brightness);
+
+    // Sound
+    named_choice(enhancements, "engine_sound", "Engine sound",
+        "Detailed: engines that follow the engine speed and the pedal. Original: the engines of the N64 game. Restart the game after changing it.",
+        port::Choice::EngineSound);
 
     // Split screen
     boolean(enhancements, "fog_match", "Clearer fog in 3-4 player races",
@@ -612,8 +627,10 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
         {"Races", {{"race_cars"}, {"automatic_pit_stops"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
-        {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}}},
-        {"Scenery", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"wdc_scenery_brightness"}}},
+        {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
+                    {"camera_shake_strength"}, {"camera_extra_views"}}},
+        {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},
+        {"Sound", {{"engine_sound"}}},
         {"On screen", {{"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});

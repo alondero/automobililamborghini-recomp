@@ -868,7 +868,7 @@ Patch 0058 writes one line to `native.log` every 5 seconds. The diagnostics
 ZIP includes it. For example:
 
 ```text
-[render-cost] window_s=5.0 surface=2400x992@60Hz vi=320x240@30Hz target_hz=60 internal=1742x720 scale=5.44x3.00 msaa=2 game_fps=29.8 present_fps=58.6 frames=296/296 frame_ms=6.0/12.0 gpu_ms=4.7/10.0 workload_ms=13.6/27.0 setup_ms=1.9 match_ms=1.8
+[render-cost] window_s=5.0 surface=2400x992@60Hz vi=320x240@30Hz target_hz=60 internal=1742x720 scale=5.44x3.00 msaa=2 game_fps=29.8 present_fps=58.6 frames=296/296 frame_ms=6.0/12.0 gpu_ms=4.7/10.0 post_ms=0.00 workload_ms=13.6/27.0 setup_ms=1.9 match_ms=1.8
 ```
 
 | Field | Meaning |
@@ -880,6 +880,7 @@ ZIP includes it. For example:
 | `frames` | Display frames rendered of those requested. RT64 skips interpolated frames that would miss the game frame. |
 | `frame_ms` | Average/maximum render-thread wall time per rendered frame, including the wait for its GPU work. |
 | `gpu_ms` | Average/maximum GPU time per rendered frame, from Vulkan timestamps. |
+| `post_ms` | Average GPU time of the [post-processing](post-processing.md) effects; 0.00 when they are off. |
 | `workload_ms`, `setup_ms`, `match_ms` | Per game frame: all render-thread work, the part before the first frame, and frame matching within it. |
 
 On desktop, set `RT64_RENDER_COST_REPORT=1` to print the same line.

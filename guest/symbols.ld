@@ -42,7 +42,7 @@ lambo_hud_blue_bar_removed = 0x8F000054;
 
 /* Race frame state machine host seams; docs/game-flow-source.md. */
 lambo_flow_seam = 0x8F000058;
-lambo_flow_fov = 0x8F00005C;
+lambo_flow_view_fov = 0x8F000164;
 lambo_flow_sky_visible = 0x8F000060;
 
 /* Native option screens; docs/native-options-menu.md. */
@@ -134,3 +134,7 @@ lambo_get_sun_line = 0x8F00015C;
 
 /* The brake lamp's own matrix group; docs/interpolation.md. */
 lambo_scene_lamp_begin = 0x8F000160;
+
+/* The host's own smoke, sparks and tire marks; docs/modern-effects.md. */
+lambo_original_effects = 0x8F000168;
+lambo_wall_touch = 0x8F00016C;

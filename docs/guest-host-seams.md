@@ -12,7 +12,8 @@ declares one.
 A call crosses with the console's calling convention. `guest/symbols.ld` gives it an
 address, and `src/lambo_guest_patches.cpp` binds that address to a host function. The
 addresses are call identities, not memory. They are never reused.
-`0x8F00002C` is retired: it was `lambo_scene_visibility_begin`.
+`0x8F00002C` is retired: it was `lambo_scene_visibility_begin`. So is `0x8F00005C`,
+`lambo_flow_fov`, which did not say which view asked.
 
 ## Add a call
 
@@ -47,7 +48,7 @@ guest memory.
 | `lambo_option_available` | `0x8F000068` | `0` |
 | `lambo_option_step` | `0x8F00006C` | nothing |
 | `lambo_race_grid_slot` | `0x8F00007C` | `authored` |
-| `lambo_flow_fov` | `0x8F00005C` | `authored` |
+| `lambo_flow_view_fov` | `0x8F000164` | `authored` |
 | `lambo_race_camera_distance` | `0x8F000074` | `authored` |
 | `lambo_race_camera_height` | `0x8F000078` | `authored` |
 | `lambo_race_camera_view` | `0x8F000154` | `authored` |
@@ -60,6 +61,7 @@ guest memory.
 | `lambo_scene_row_more` | `0x8F00003C` | `authored` |
 | `lambo_scene_drawn_slot` | `0x8F000048` | `count` |
 | `lambo_flow_sky_visible` | `0x8F000060` | `authored` |
+| `lambo_original_effects` | `0x8F000168` | `1` |
 | `lambo_is_sun_hidden` | `0x8F0000AC` | `0` |
 | `lambo_get_sun_line` | `0x8F00015C` | `authored` |
 | `lambo_scene_row_residual` | `0x8F000040` | `0` |
@@ -87,6 +89,7 @@ commands, or play a sound.
 | `lambo_scene_lamp_begin` | `0x8F000160` | nothing |
 | `lambo_scene_road` | `0x8F000030` | nothing |
 | `lambo_scene_spray` | `0x8F00004C` | nothing |
+| `lambo_wall_touch` | `0x8F00016C` | nothing |
 | `lambo_car_card` | `0x8F0000B4` | nothing |
 | `lambo_wdc_draw_name` | `0x8F0000F0` | nothing |
 | `lambo_engine_sound` | `0x8F0000E4` | `0` |

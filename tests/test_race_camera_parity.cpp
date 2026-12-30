@@ -182,6 +182,14 @@ static Eye moved(const std::vector<uint8_t>& start, float yaw, float pitch, floa
             table(8) - get_float(rdram, v + 0x1c), table(13), table(12), table(9), table(10), table(11)};
 }
 
+// The movement that follows the car, one enum camera_orbit part at a time.
+static Eye with_part(const std::vector<uint8_t>& start, int part, float value) {
+    orbit[part] = value;
+    const Eye eye = moved(start, 0, 0, 0);
+    orbit[part] = 0.0f;
+    return eye;
+}
+
 static int check_orbit(const std::vector<uint8_t>& base) {
     const auto near = [](float a, float b, float within) { return std::abs(a - b) <= within; };
     const auto turned = [](const Eye& from, const Eye& to) { // signed degrees between the two view directions
@@ -211,18 +219,42 @@ static int check_orbit(const std::vector<uint8_t>& base) {
             good = good && near(std::hypot(side.x, side.z), reach, 0.1f) && near(turned(still, raised), 0.0f, 0.1f) &&
                    std::hypot(raised.x, raised.z) < reach && raised.y > still.y + 300.0f &&
                    near(std::hypot(wide.x, wide.z), reach * 1.6f, 0.1f);
+            // To the right of the view and up, by as many units as asked for.
+            const Eye sway = with_part(memory, CAMERA_SWAY, 40.0f), shake = with_part(memory, CAMERA_SHAKE_X, 40.0f),
+                      jolt = with_part(memory, CAMERA_SHAKE_Y, 12.0f), lean = with_part(memory, CAMERA_LEAN, 2.0f);
+            const float along = (sway.x - still.x) * still.forward_z - (sway.z - still.z) * still.forward_x;
+            good = good && near(along, 40.0f, 0.5f) && shake.x == sway.x && shake.z == sway.z &&
+                   near(jolt.y, still.y + 12.0f, 0.1f) && jolt.x == still.x && lean.x == still.x &&
+                   lean.y == still.y && lean.forward_x == still.forward_x;
         } else {
             const Eye up = moved(memory, 0, -20, 0), down = moved(memory, 0, 20, 0);
             good = good && side.x == still.x && side.y == still.y && side.z == still.z &&
                    near(turned(still, up), 0.0f, 0.1f) && up.target_y > still.target_y + 3.0f &&
                    down.target_y < still.target_y - 3.0f;
+            // The hood is higher than the driver, and the bumper lower and further ahead.
+            const Eye hood = with_part(memory, CAMERA_MOUNT, CAMERA_MOUNT_HOOD),
+                      bumper = with_part(memory, CAMERA_MOUNT, CAMERA_MOUNT_BUMPER);
+            good = good && near(hood.y, still.y + 54.0f, 0.1f) && near(bumper.y, still.y - 35.0f, 0.1f) &&
+                   near(turned(still, hood), 0.0f, 1.0f) && near(turned(still, bumper), 0.0f, 2.0f) &&
+                   std::hypot(bumper.x, bumper.z) > std::hypot(still.x, still.z) + 100.0f;
+        }
+        // The title screen's demo keeps the driver's place, whatever the last race used.
+        if (!chase) {
+            auto demo = memory;
+            half(demo.data(), 0x800ce6b4, 4);
+            const Eye plain = moved(demo, 0, 0, 0), mounted = with_part(demo, CAMERA_MOUNT, CAMERA_MOUNT_HOOD);
+            good = good && plain.x == mounted.x && plain.y == mounted.y && plain.z == mounted.z;
         }
         // Looking back and pause menu 2 own the camera.
         for (const bool pause : {false, true}) {
             auto held = memory;
             if (pause) half(held.data(), 0x800ce808, 2);
             else half(held.data(), 0x800a39da + channel * 6, 2);
-            const Eye plain = moved(held, 0, 0, 0), stick = moved(held, 70, 40, 0.6f);
+            const Eye plain = moved(held, 0, 0, 0);
+            for (int part = CAMERA_SWAY; part <= CAMERA_SHAKE_Y; ++part) orbit[part] = 9.0f;
+            if (!pause) orbit[CAMERA_MOUNT] = CAMERA_MOUNT_HOOD;
+            const Eye stick = moved(held, 70, 40, 0.6f);
+            for (int part = CAMERA_SWAY; part < CAMERA_PART_COUNT; ++part) orbit[part] = 0.0f;
             good = good && plain.x == stick.x && plain.y == stick.y && plain.z == stick.z &&
                    plain.target_x == stick.target_x && plain.target_z == stick.target_z;
         }

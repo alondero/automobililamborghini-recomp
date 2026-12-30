@@ -264,5 +264,5 @@ void update_engine(void) {
     fit_shadow_to_ground(now_vehicle, block_index);
     turn_wheels(vehicle);
     scroll_reflection(vehicle);
-    if (vehicle->channel < FIRST_COMPUTER_CHANNEL) lambo_physics_publish(now_vehicle);
+    lambo_physics_publish(now_vehicle);
 }

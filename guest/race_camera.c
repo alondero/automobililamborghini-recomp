@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "camera_mount.h"
 
 /* Recovered USA race cameras, runtime 0x80031850..0x80035C54 (ROM
  * 0x32450..0x36854). The frame builder calls it on the game thread once for
@@ -35,8 +36,6 @@ _Static_assert(sizeof(DemoShot) == 0x14, "DemoShot stride");
 
 #define pit_box scratch_vehicle
 #define ground_sector triangle_address          /* set by find_ground_height */
-#define BUTTONS_LOOK_BACK (BUTTON_C_UP | BUTTON_C_LEFT)
-#define held_buttons(channel) controller_pads[(channel) - 1].buttons
 
 /* View matrix of the graphics task being built. */
 /* The first three matrices of a task are the same for every view. */
@@ -227,8 +226,9 @@ static void find_roll(void) {
     sky_roll = direction_degrees(cosine, sine);
 }
 
-/* Aim the pit and chase cameras. The view leans half as far as the car. */
-static void find_lean(const Vehicle *vehicle, u32 radians) {
+/* Aim the pit and chase cameras. The view leans half as far as the car, and by
+ * `extra` degrees more. */
+static void find_lean(const Vehicle *vehicle, u32 radians, f32 extra) {
     find_forward();
     find_sky_pitch();
     tangent_x = vehicle->ground_normal_neg_x;
@@ -237,6 +237,11 @@ static void find_lean(const Vehicle *vehicle, u32 radians) {
     find_roll();
     if (180.0f <= sky_roll) sky_roll = (f32)((f64)sky_roll + (f64)(360.0f - sky_roll) * 0.5);
     else sky_roll = (f32)((f64)sky_roll * 0.5);
+    if (extra != 0.0f) {
+        sky_roll = sky_roll + extra;
+        if (sky_roll < 0.0f) sky_roll = sky_roll + 360.0f;
+        if (360.0f <= sky_roll) sky_roll = sky_roll - 360.0f;
+    }
     angle = (f32)((f64)sky_roll * F64_AT(radians));
 }
 
@@ -277,7 +282,7 @@ static void run_pit_camera(const Vehicle *vehicle, Racer *racer) {
     local_z = camera_target_z[c] = scaled(place->z, SCALE(PIT_SCALES, 2));
     scale_eye(PIT_SCALES);
     /* The up vector's Y stays the drop to the target, not the lean's cosine. */
-    find_lean(vehicle, PIT_ROLL_RADIANS);
+    find_lean(vehicle, PIT_ROLL_RADIANS, 0.0f);
     look_with_lean();
 }
 
@@ -325,12 +330,12 @@ static void run_demo_shot(void) {
 }
 
 static s32 is_looking_back(void) {
-    return racers[viewport].status == RACER_RUNNING && (held_buttons(viewport) & BUTTONS_LOOK_BACK) != 0 &&
-           race_mode != MODE_DEMO;
+    return is_channel_looking_back(viewport);
 }
 
-/* The player's own camera movement. Looking back is a fixed view, and pause
- * menu 2 moves the camera itself and reads its position back. */
+/* The player's own camera movement, and the movement that follows the car.
+ * Looking back is a fixed view, and pause menu 2 moves the camera itself and
+ * reads its position back. */
 static f32 orbit(s32 part) {
     if (race_mode == MODE_DEMO || pause_menu == PAUSE_VIEW || is_looking_back()) return 0.0f;
     return lambo_race_camera_orbit(now_channel, part);
@@ -396,6 +401,7 @@ static void follow_course(const Vehicle *vehicle) {
 static f32 place_chase_camera(const Vehicle *vehicle, Racer *racer) {
     const s16 c = now_channel;
     const f32 pitch = orbit(CAMERA_ORBIT_PITCH), zoom = orbit(CAMERA_ORBIT_ZOOM);
+    const f32 aside = orbit(CAMERA_SWAY) + orbit(CAMERA_SHAKE_X);
     f32 rise = 0.0f;
 
     delta_x = vehicle->position_x - camera_x[c];
@@ -417,7 +423,12 @@ static f32 place_chase_camera(const Vehicle *vehicle, Racer *racer) {
         camera_x[c] = vehicle->position_x - behind * sine;
         camera_z[c] = vehicle->position_z - behind * cosine;
     }
-    return rise;
+    /* Before the walls are tested, so that they still hold the camera in. */
+    if (aside != 0.0f) {
+        camera_x[c] = camera_x[c] + cosine * aside;
+        camera_z[c] = camera_z[c] - sine * aside;
+    }
+    return rise + orbit(CAMERA_SHAKE_Y);
 }
 
 /* While pause menu 2 moves the camera, a wall changes the chosen distance and
@@ -479,7 +490,7 @@ static void run_chase_camera(const Vehicle *vehicle, Racer *racer) {
     local_y = camera_target_y[c] = scaled(vehicle->position_y + look_y, SCALE(CHASE_SCALES, 1));
     local_z = camera_target_z[c] = scaled(vehicle->position_z + local_z, SCALE(CHASE_SCALES, 2));
     scale_eye(CHASE_SCALES);
-    find_lean(vehicle, CHASE_ROLL_RADIANS);
+    find_lean(vehicle, CHASE_ROLL_RADIANS, orbit(CAMERA_LEAN));
     delta_y = cosine_of(angle);
     look_with_lean();
 }
@@ -509,6 +520,27 @@ static void look_around(void) {
     local_z = camera_target_z[c] = camera_z[c] + ahead_z * turn_cosine + ahead_x * turn_sine;
 }
 
+/* The driver's place in car space, or a place on the hood or the front bumper. */
+static void place_mount(void) {
+    local_x = 0.0f;
+    switch (camera_mount_of(now_channel)) {
+    case CAMERA_MOUNT_HOOD:
+        /* The nose of these cars is one steep plane up to the roof. Lower than this,
+         * the camera is behind that plane and sees through the bodywork. */
+        local_y = 134.0f;
+        local_z = -5.0f;
+        break;
+    case CAMERA_MOUNT_BUMPER:
+        local_y = 45.0f;
+        local_z = 200.0f;
+        break;
+    default:
+        local_y = 80.0f;
+        local_z = 50.0f;
+        break;
+    }
+}
+
 /* Fixed to the car, leaning fully with it. */
 static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
     const s16 c = now_channel;
@@ -516,12 +548,10 @@ static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
     racer->last_sector = racer->sector;
     camera_segments[c] = sectors[racer->sector].segment;
     camera_ceiling[c] = (s16)(s32)(vehicle->position_y + (f32)eye_height);
-    local_x = 0.0f;
-    local_y = 80.0f;
-    local_z = 50.0f;
+    place_mount();
     turn_point_with_car(viewport_vehicle);
     camera_x[c] = vehicle->position_x + local_x;
-    camera_y[c] = vehicle->position_y + local_y;
+    camera_y[c] = vehicle->position_y + local_y + orbit(CAMERA_SHAKE_Y);
     camera_z[c] = vehicle->position_z + local_z;
     local_y = 0.0f;
     local_x = 0.0f;

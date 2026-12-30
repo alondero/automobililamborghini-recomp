@@ -409,31 +409,31 @@ static void run_race_phase(void) {
     }
 }
 
-static void projection(u32 matrix, f32 fov, f32 aspect, f32 far, f32 scale) {
-    make_perspective_matrix(matrix, (u32)&perspective_scale, lambo_flow_fov(fov), aspect, 1.0f, far, scale);
+static void projection(s32 view, u32 matrix, f32 fov, f32 aspect, f32 far, f32 scale) {
+    make_perspective_matrix(matrix, (u32)&perspective_scale, lambo_flow_view_fov(fov, view), aspect, 1.0f, far, scale);
 }
 
 static void build_projections(void) {
     switch ((u16)player_count) {
     case 0:
     case 1:
-        projection(task_matrices, 40.0f, 1.33333337f, FAR_PLANE_FULL, 20.0f);
+        projection(1, task_matrices, 40.0f, 1.33333337f, FAR_PLANE_FULL, 20.0f);
         break;
     case 2:
         for (counter = 0; counter < 2; ++counter) {
             u32 matrix = task_matrices + (u32)(counter << 6);
             if (split_layout != 0) {
-                projection(matrix, 52.0f, 0.711111128f, 450.0f, 10.0f);
+                projection(counter + 1, matrix, 52.0f, 0.711111128f, 450.0f, 10.0f);
             } else if (racers[counter + 1].pit_view == 0) {
-                projection(matrix, 20.0f, 2.66666675f, 450.0f, 20.0f);
+                projection(counter + 1, matrix, 20.0f, 2.66666675f, 450.0f, 20.0f);
             } else {
-                projection(matrix, 20.0f, 1.66666663f, 450.0f, 20.0f);
+                projection(counter + 1, matrix, 20.0f, 1.66666663f, 450.0f, 20.0f);
             }
         }
         break;
     case 3:
     case 4:
-        projection(task_matrices, 32.0f, 1.33333337f, FAR_PLANE_QUAD, 15.0f);
+        projection(0, task_matrices, 32.0f, 1.33333337f, FAR_PLANE_QUAD, 15.0f);
         break;
     default:
         break;

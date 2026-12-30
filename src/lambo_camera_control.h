@@ -14,6 +14,9 @@ inline constexpr int kCockpitView = 0;
 inline constexpr int kGameViews = 4;
 inline constexpr int kWideBase = 2;
 inline constexpr float kWideZoom = 0.6f;
+// The hood and bumper views are the port's too: view 0 from another place on the car.
+// Values of enum camera_mount in guest/camera_orbit.h.
+inline constexpr int kDriverMount = 0, kHoodMount = 1, kBumperMount = 2;
 inline constexpr float kMinSensitivity = 0.25f;
 inline constexpr float kMaxSensitivity = 2.0f;
 inline constexpr float kMaxDeadzone = 0.6f;
@@ -39,12 +42,13 @@ struct Stick {
 struct View {
     int game_view{};
     bool wide{};
+    int mount{kDriverMount}; // only with the cockpit view
     bool operator==(const View&) const = default;
 };
 
 // The view after `current`. Three or four players only have views 0 and 2, like
-// the game's own view buttons.
-View next_view(View current, int players);
+// the game's own view buttons. `extra` adds the hood and bumper views at the end.
+View next_view(View current, int players, bool extra = false);
 
 // The capture aids in docs/configuration.md. Nothing unless the whole text is valid.
 struct Angles {
@@ -52,6 +56,8 @@ struct Angles {
     float pitch{};
 };
 std::optional<Angles> parse_orbit(const char* text);
+// Developer aid, game thread: fixes the angles like LAMBO_CAMERA_ORBIT.
+void fix_orbit(const char* text);
 std::optional<View> parse_view(const char* text);
 
 // Degrees from the view's own direction. One step is one game update, 1/30 s.

@@ -64,7 +64,7 @@ starts afresh after it. A press while paused is dropped.
 | Guest call | Used for |
 |---|---|
 | `lambo_race_camera_view(channel, view)` | The new `camera_view`, before the distance is looked up. Not asked while paused, in the demo or after the finish. |
-| `lambo_race_camera_orbit(channel, part)` | Yaw and pitch in degrees, and zoom as a fraction. |
+| `lambo_race_camera_orbit(channel, part)` | One part of the movement: yaw, pitch and lean in degrees, zoom as a fraction, sway and shake in world units, and the [mount](#hood-and-bumper-views). [camera_orbit.h](../guest/camera_orbit.h) lists them. |
 
 Yaw adds to `camera_heading`. Pitch tilts the chase camera about the point it
 looks at. The wall and ground limits then apply as before. In the cockpit both
@@ -90,8 +90,44 @@ players the cycle is in car, far, wide, because the game has no others there.
 Movement stays under 20 degrees an update. The renderer takes more for a
 [camera cut](interpolation.md).
 
-`LAMBO_CAMERA_ORBIT=yaw:pitch` and `LAMBO_CAMERA_VIEW=0..4` fix the angles and the
+`LAMBO_CAMERA_ORBIT=yaw:pitch` and `LAMBO_CAMERA_VIEW=0..6` fix the angles and the
 view for a capture.
+
+### Movement with the car
+
+Status: **Experimental**. The settings `camera_dynamic_fov`, `camera_chase_dynamics` and
+`camera_shake_strength` are off by default. Off, every part is exactly 0.
+
+[src/lambo_camera_dynamics.cpp](../src/lambo_camera_dynamics.cpp) is the arithmetic.
+It takes one [telemetry](physics-telemetry.md) sample a game update and gives:
+
+| Part | Follows | Limit |
+|---|---|---|
+| Field of view | Speed, from 80 to 320 km/h | the setting, at most 20 degrees |
+| Distance | Forward acceleration | -8% to +14% |
+| Sway | Sideways slip | 70 world units |
+| Lean | Turning at speed | 2.5 degrees |
+| Shake | Wall contact, landings, gear changes and ground off the road | 14 world units |
+
+Distance, sway, lean and view are critically damped springs solved exactly, so they
+cannot overshoot. A knock is over after 14 updates, less than half a second.
+
+- The distance, sway and shake are added before the wall and ground limits, which
+  therefore still hold.
+- The field of view goes through `lambo_flow_view_fov`. The host widens the scenery's
+  forward cone and the sky by the same angle, for each view by itself. With three or
+  four players all views share one projection, so there the setting does nothing.
+- A pause holds the movement. The pit view, looking back, the intro, the results and
+  the demo have none.
+
+### Hood and bumper views
+
+`camera_extra_views` adds two places to the in-car view's row. The part
+`CAMERA_MOUNT` says which: the driver, the hood or the bumper. The guest owns the
+positions, in `place_mount()`. The own car is drawn from the hood and hidden from the
+other two. Looking back always uses the driver's place.
+
+`LAMBO_CAM_TRACE=1` logs the movement twice a second, and the angle of the cone.
 
 ## Port features in this function
 

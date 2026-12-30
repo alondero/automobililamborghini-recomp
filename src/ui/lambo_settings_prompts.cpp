@@ -4,11 +4,12 @@
 
 namespace lambo::ui {
 
-void open_low_hardware_review_prompt(const std::string& review_text,
-                                     const std::function<void()>& apply_action,
-                                     const std::function<void()>& cancel_action) {
+void open_preset_review_prompt(const std::string& question,
+                               const std::string& review_text,
+                               const std::function<void()>& apply_action,
+                               const std::function<void()>& cancel_action) {
     recompui::open_choice_prompt(
-        "Apply the low hardware preset?",
+        question,
         review_text,
         "Apply preset",
         "Cancel",

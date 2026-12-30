@@ -10,7 +10,8 @@ The fields and units are in
 
 - **When:** one sample for each human car in each game update, 30 a second, at
   every [physics rate](physics-rate.md). `update` goes up by one each time.
-- **Who:** players 1 to 4. Computer cars publish nothing.
+- **Who:** players 1 to 4. Computer cars are not in it. The
+  port's own [effects](modern-effects.md) read them through `computer_car()`.
 - **Units:** speeds are world units per update. A yaw rate is radians per update.
   `speed` is the speedometer value.
 - **Slip, spin and grounded** describe the last step of the update. **Wall contact**
@@ -44,7 +45,7 @@ sample.
 
 ## Not connected yet
 
-Nothing in the port reads the telemetry. [Slip rumble](slip-rumble.md) and
+The [race camera](race-camera-source.md#movement-with-the-car) reads it. [Slip rumble](slip-rumble.md) and
 [engine audio](engine-audio.md) keep their own inputs. No wheel with force feedback
 was tested.
 

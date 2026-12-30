@@ -1,4 +1,5 @@
 #include "scene_builder.h"
+#include "camera_mount.h"
 
 /* Recovered USA race scene builder, runtime 0x80009AC0..0x8000E468
  * (ROM 0xA6C0..0xF068). It runs on the game thread once per viewport and
@@ -177,7 +178,8 @@ ALWAYS_INLINE void hide(s16 object, s16 *hidden) {
 
 /* The view starts this far behind the camera when objects are tested. */
 #define VIEW_BACK 1000.0f
-/* The player's own car is not drawn when the camera is this close to it. */
+/* The player's own car is not drawn when the camera is this close to it. From the
+ * hood the player sees the front of it. */
 #define INSIDE_CAR 101
 /* Scaled distance up to which an object with a single model is drawn. */
 #define MODEL_DISTANCE 150
@@ -192,7 +194,8 @@ ALWAYS_INLINE void find_hidden(s16 object, s16 *hidden) {
         return;
     }
     if (object_flags & OBJECT_ALWAYS_DRAWN) return;
-    if ((vehicle_of_channel[viewport] == object) && ((s32)camera_distance[viewport] < INSIDE_CAR)) {
+    if ((vehicle_of_channel[viewport] == object) && ((s32)camera_distance[viewport] < INSIDE_CAR) &&
+        (camera_mount_of(viewport) != CAMERA_MOUNT_HOOD)) {
         hide(object, hidden);
         return;
     }

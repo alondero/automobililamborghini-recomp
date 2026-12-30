@@ -10,6 +10,7 @@
 #include "lambo_hud_texture_bounds.h"
 #include "lambo_log.h"
 #include "lambo_rain.h"
+#include "lambo_scene_effects.h"
 #include "lambo_wdc_track.h"
 
 namespace {
@@ -68,6 +69,7 @@ extern "C" void lambo_graphics_task_prepare(uint8_t* ram, uint32_t task_address)
     // Finish all native policies before copying the completed root. Rain never
     // grows the original arena while the game is still writing into it.
     lambo_rain_publish(ram,root,field(0x34));
+    lambo_scene_publish(ram,root);
     if (timed) {
         const double us = std::chrono::duration<double, std::micro>(Clock::now() - start).count();
         LAMBO_LOG("gfx-policy", "prepare commands=%u dial=%u maps=%u suffix=%u logo=%u elapsed_us=%.3f\n",

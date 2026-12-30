@@ -63,7 +63,9 @@ Rumble Strength setting. See [scope and limitations](slip-rumble.md).
 
 ## Graphics file
 
-For a weaker PC, open Graphics and select Low hardware under Graphics preset.
+Graphics preset in the Graphics tab changes many settings at once: Authentic 1997,
+Low hardware, Modern 2026 or Ultra. [Presets and performance](presets-and-performance.md)
+lists what each one sets. For a weaker PC, pick Low hardware.
 A review prompt lists every value the preset can change before anything is
 staged, grouped by its Graphics, Enhancements or Debug destination. Cancel
 leaves the current setup unchanged.
@@ -76,10 +78,12 @@ resolution is Auto. The image will be less detailed and less smooth. Game speed
 stays the same.
 
 The reviewed preset still uses the Graphics footer. Discard cancels the staged
-renderer choices. Graphics Apply saves them and replaces four Enhancements
-settings: Track detail and Draw distance are set to Original, and Clearer fog in
+renderer choices, which include no car reflections, glow, colours, speed blur or
+darker corners. Graphics Apply saves them and replaces five Enhancements
+settings: Track detail, Draw distance and Smoke, sparks and flames are set to
+Original, and Clearer fog in
 3-4 player races and Sky in 3-4 player races are turned off. It also turns off ray-traced shadows, which are a Debug tab
-option. Restore the four Enhancements choices in Enhancements, and ray-traced
+option. Restore the five Enhancements choices in Enhancements, and ray-traced
 shadows in Debug. After Apply, the selector returns to My settings.
 Window size, controller settings, camera settings and texture packs are kept.
 Launch-time environment overrides still take priority.
@@ -128,10 +132,23 @@ The port adds these keys:
 | camera_distance_scale | 1.0 | Chase-camera distance multiplier. |
 | camera_height_scale | 1.0 | Chase-camera height multiplier. |
 | camera_fov_add | 0 | Extra field-of-view degrees. |
+| camera_dynamic_fov | 0 | Degrees added to the view at top speed, 0 to 20. It rises between 80 and 320 km/h. |
+| camera_chase_dynamics | false | The chase camera follows acceleration, braking and corners. |
+| camera_shake_strength | 0 | Shake from kerbs, rough ground, landings and walls, 0 to 1. |
+| camera_extra_views | false | Add the hood and bumper views to the ones that Select steps through. |
 | show_launcher | false | Show the launcher instead of booting directly into the game. |
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |
 | rt_shadow_rays | 8 | Shadow quality on the Debug tab: 4, 8 or 16 rays per pixel. |
 | rt_shadow_softness | 0.5 | Shadow softness on the Debug tab, in degrees. 0 gives hard shadow edges; the maximum is 5. |
+| dynamic_resolution | "Off" | "On" lowers the resolution while the graphics card is too slow for the frame rate, and raises it again later. See [presets and performance](presets-and-performance.md). |
+| performance_overlay | "Off" | "FPS only" or "Detailed" shows the speed of the game at the bottom of the screen. |
+| engine_sound | "Detailed" | "Original" plays the engines of the N64 game. Restart the game after changing it. |
+| modern_vfx | "Original" | "Modern" has soft smoke and dust, wall sparks, exhaust flames and tire marks that stay. See [modern effects](modern-effects.md). |
+| car_reflections | "Off" | Paint, windows and wheels reflect the sky and the sun in a race: "Off", "Subtle" or "Modern". See [car reflections](car-reflections.md). |
+| post_bloom | "Off" | Glow around lights in a race: "Off", "Low", "Medium" or "High". See [post-processing](post-processing.md). |
+| post_tonemap | "Original" | Colours of the race picture: "Original", "Filmic" or "Vibrant". |
+| post_motion_blur | 0 | Blur at the edges at speed, 0 to 1. Shown as a percentage. |
+| post_vignette | false | Darken the corners of the race picture. |
 | hdr | false | HDR output, experimental. Has an effect only on a display with HDR turned on. See [HDR output](hdr.md). |
 | hdr_highlights | 0.5 | How much of the extra brightness the brightest areas use. Shown as a percentage. |
 | hdr_paper_white | 200 | Brightness of the menus and of normal white, in nits. |
@@ -170,7 +187,7 @@ Known bounds are intentionally small and practical: window size is 320..7680
 by 240..4320; fog scale is clamped to 0..8; positive draw distance is clamped
 to 0.1..100, while zero or a negative value means unlimited; camera distance
 and height scales are clamped to 0.2..3; and the added camera FOV is clamped
-to -20..60 degrees; menu stick sensitivity is clamped to 1..2.5; shadow rays
+to -20..60 degrees, the speed view to 0..20 and the camera shake to 0..1; menu stick sensitivity is clamped to 1..2.5; shadow rays
 snap to 4, 8 or 16 and shadow softness is clamped to 0..5 degrees; HDR
 highlights are clamped to 0..1, HDR paper white to 80..500, and HDR peak
 brightness snaps to 0, 400, 600, 800, 1000, 1500, 2000 or 4000. The per-circuit
@@ -269,7 +286,8 @@ most useful ones are:
 | `LAMBO_INPUT_RECORD`, `LAMBO_INPUT_REPLAY` | Record or replay input. |
 | `LAMBO_INPUT_START_STATE`, `LAMBO_INPUT_START_DELAY`, `LAMBO_INPUT_EXIT_ON_END` | Control replay start and exit. |
 | `LAMBO_CAMERA_ORBIT` | Fix the race camera's angles for a capture: `yaw:pitch` in degrees, such as `60:10`. Positive turns right and looks down. Pitch is clamped to -60..60. Anything else is ignored. |
-| `LAMBO_CAMERA_VIEW` | Fix the race view for a capture: 0 in car, 1 close, 2 far, 3 high, 4 wide. Anything else is ignored. |
+| `LAMBO_CAMERA_VIEW` | Fix the race view for a capture: 0 in car, 1 close, 2 far, 3 high, 4 wide, 5 hood, 6 bumper. Anything else is ignored. |
+| `LAMBO_CAMERA_DYNAMIC_FOV`, `LAMBO_CAMERA_CHASE_DYNAMICS`, `LAMBO_CAMERA_SHAKE_STRENGTH`, `LAMBO_CAMERA_EXTRA_VIEWS` | Override the setting of the same name. |
 | `LAMBO_TRACK_PATCH` | Load a Track Lab correction package. |
 | `LAMBO_ANALOG_THROTTLE`, `LAMBO_ANALOG_BRAKE` | Inject pedal values. |
 | `LAMBO_STEERING_DIRECT` | `1` or `0` forces direct steering response on or off. |
@@ -280,7 +298,7 @@ most useful ones are:
 | `LAMBO_STEERING_ATTACK` | Override smoothing attack rate (1..80). |
 | `LAMBO_STEERING_RELEASE` | Override smoothing centering rate (1..80). |
 | `LAMBO_PHYSICS_RATE` | Override the physics rate for this run: 30, 60 or 120. |
-| `LAMBO_ENGINE_AUDIO` | Procedural engine sound (default on); `0` restores cartridge engines at next launch. See [engine audio](engine-audio.md). |
+| `LAMBO_ENGINE_AUDIO` | Overrides `engine_sound` for one launch: `1` is Detailed and `0` is Original. See [engine audio](engine-audio.md). |
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
 | `LAMBO_STEERING_TRACE` | Write one CSV row per player-one steering update to this path. |
 | `LAMBO_RACE_DL_DUMP`, `LAMBO_MENU_DL_TRACE`, `LAMBO_MENU_DL_DUMP` | Capture display-list diagnostics. |

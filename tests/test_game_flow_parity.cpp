@@ -159,6 +159,10 @@ extern "C" {
 // Natives behind the production switch in src/lambo_game_flow.cpp.
 void lambo_rt_probe_task_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_TASK_BEGIN); }
 void lambo_rain_frame(uint8_t* rdram) { recomp_context none{}; service(42, 0, rdram, &none); }
+// The host's own effects write nothing to the frame that is built here.
+void lambo_vfx_frame(uint8_t*) {}
+void lambo_vfx_view(uint8_t*) {}
+void lambo_vfx_restart(void) {}
 void lambo_ws_split_wide_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_SPLIT_WIDE_BEGIN); }
 void lambo_sky_backdrop_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_SKY_BEGIN); }
 void lambo_sky_backdrop_end(uint8_t* rdram) { seam(rdram, FLOW_SEAM_SKY_END); }
@@ -166,7 +170,7 @@ void lambo_rain_camera(uint8_t* rdram) { seam(rdram, FLOW_SEAM_CAMERA_OVERLAY); 
 void lambo_ws_quad_panel_bg_stretch(uint8_t* rdram) { seam(rdram, FLOW_SEAM_PANEL_BEGIN); }
 void lambo_ws_quad_panel_bg_reset(uint8_t* rdram) { seam(rdram, FLOW_SEAM_PANEL_END); }
 void lambo_field_restart(uint8_t* rdram) { seam(rdram, FLOW_SEAM_RACE_RESTART); }
-unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram) { return field_of_view(rdram, authored); }
+unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram, int) { return field_of_view(rdram, authored); }
 uint32_t lambo_sky_match_1p_guard(uint8_t* rdram, uint32_t authored) { return sky(rdram, authored); }
 
 // Frozen oracle hooks, independent of the production switch.

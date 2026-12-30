@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "name": "preset-low-hardware",
+  "headless": false,
+  "warp": "1:1:0:1",
+  "warp_mode": 0,
+  "max_vis": 9600,
+  "input": {
+    "replay": "../recordings/harness-smoke.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "min_swaps": 60,
+    "min_abs_player_speed": 10,
+    "presentation_mode": "PresentEarly",
+    "log_contains": [
+      "\"res_option\":\"Original2x\"",
+      "\"msaa_option\":\"None\"",
+      "\"modern_vfx\":\"Original\"",
+      "\"post_tonemap\":\"Original\""
+    ]
+  },
+  "graphics": {
+    "res_option": "Original2x",
+    "ds_option": 1,
+    "msaa_option": "None",
+    "rr_option": "Original",
+    "hpfb_option": "Off",
+    "car_reflections": "Off",
+    "post_bloom": "Off",
+    "post_tonemap": "Original",
+    "post_motion_blur": 0.0,
+    "hdr": false,
+    "post_vignette": false,
+    "no_lod": false,
+    "draw_distance": 1.0,
+    "modern_vfx": "Original",
+    "widescreen_fog_match": false,
+    "widescreen_sky_match": false,
+    "rt_shadows": false
+  }
+}

@@ -33,6 +33,7 @@
 #include "lambo_rt64.h"
 #include "lambo_wdc_track.h"
 #include "lambo_config.h"
+#include "lambo_performance.h"
 #include "lambo_mods.h"
 #include "lambo_gpu_advisory.h"
 #include "lambo_hud_widescreen.h"
@@ -41,6 +42,7 @@
 #include "lambo_rt_shadows.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_night.h"
+#include "lambo_scene_effects.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
 #include "lambo_stall_report.h"
@@ -513,7 +515,12 @@ public:
                 }
             }
         }
+        const lambo::scene::Frame frame = lambo::scene::take(task->t.data_ptr);
+        app->state->scenePost = scene_post(frame);
+        app->state->surfaceReflection = car_reflections(frame.paint);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
+        app->state->scenePost = {};
+        app->state->surfaceReflection = {};
         lights = {};
         shadows.finish_task();
         if (RT64::GetRenderEvidenceObserver()) evidence.processed(next_workload, app->state->workloadId);
@@ -565,6 +572,53 @@ public:
         app->state->listProcessEnd();
     }
 
+    // The setting is read once for each display list, so a change applies to whole pictures.
+    static RT64::ScenePostSettings scene_post(const lambo::scene::Frame& frame) {
+        namespace port = lambo::config;
+        static constexpr float kBloom[] = {0.0f, 0.5f, 0.9f, 1.4f}; // Off, Low, Medium, High
+        static constexpr float kFullBlur = 0.11f, kVignette = 0.38f;
+        static constexpr uint32_t kToneMaps[] = {SCENE_POST_TONE_ORIGINAL, SCENE_POST_TONE_FILMIC, SCENE_POST_TONE_VIBRANT};
+        RT64::ScenePostSettings settings;
+        settings.active = frame.race;
+        settings.toneMap = kToneMaps[port::choice(port::Choice::ToneMap)];
+        settings.bloom = kBloom[port::choice(port::Choice::Bloom)];
+        settings.vignette = port::post_vignette() ? kVignette : 0.0f;
+        const float blur = float(port::post_motion_blur()) * kFullBlur;
+        for (size_t view = 0; view < settings.motionBlur.size(); ++view) settings.motionBlur[view] = frame.blur[view] * blur;
+        settings.emissiveMask = lambo::scene::kEmissiveGroupMask;
+        settings.emissiveValue = lambo::scene::kEmissiveGroup;
+        return settings;
+    }
+
+    RT64::SurfaceReflectionSettings car_reflections(const std::shared_ptr<const lambo::paint::Scene>& scene) {
+        static constexpr float kStrength[] = {0.0f, 0.6f, 1.4f}; // Off, Subtle, Modern
+        RT64::SurfaceReflectionSettings settings;
+        if (scene == nullptr) return settings;
+        if (sky_source != scene->panorama) {
+            sky_source = scene->panorama;
+            auto picture = std::make_shared<RT64::SurfaceEnvironment>();
+            picture->width = lambo::paint::Panorama::kWidth;
+            picture->height = lambo::paint::Panorama::kHeight;
+            picture->pixels = sky_source->pixels;
+            sky_picture = std::move(picture);
+        }
+        settings.strength = kStrength[lambo::config::choice(lambo::config::Choice::CarReflections)];
+        settings.sunDirection = scene->sun;
+        settings.environment = sky_picture;
+        settings.classify = [scene](const RT64::SurfaceDraw& draw) {
+            RT64::SurfaceMaterial material;
+            material.surface = uint32_t(lambo::paint::classify({draw.matrixId, draw.matrixOrder, draw.faceCount,
+                draw.otherL, draw.combineL, draw.combineH, draw.geometryMode}));
+            const uint32_t object = draw.matrixId & 0xFFFFu;
+            if (object >= scene->outdoors.size()) return material;
+            material.environmentLight = scene->outdoors[object];
+            material.sunLight = scene->sun_light * scene->outdoors[object];
+            material.axis = {0.0f, 0.0f, 1.0f}; // wheels turn around Z in their own space
+            return material;
+        };
+        return settings;
+    }
+
     // RT64 owns the display query and falls back to the normal output by itself.
     // Render-evidence captures read the swap chain as 8-bit SDR, so they keep it.
     void update_hdr_output() {
@@ -574,6 +628,7 @@ public:
         settings.peakNits = float(lambo::config::hdr_peak_brightness());
         settings.highlights = float(lambo::config::hdr_highlights());
         app->presentQueue->setHdrSettings(settings);
+        app->sharedQueueResources->renderStats.dynamicResolution = lambo::config::choice(lambo::config::Choice::DynamicResolution) != 0;
     }
 
     void update_screen() override {
@@ -626,12 +681,26 @@ public:
 
 private:
     bool ended = false;
+    std::shared_ptr<const lambo::paint::Panorama> sky_source;
+    std::shared_ptr<const RT64::SurfaceEnvironment> sky_picture; // of sky_source
     lambo::rt::RenderEvidence evidence; // Outlives Application and its queue threads.
     lambo::rt::SunShadowProduction shadows; // Likewise; registered until shutdown.
     std::unique_ptr<RT64::Application> app;
 };
 
 } // anonymous namespace
+
+lambo::performance::Sample lambo::performance::latest() {
+    Sample sample;
+    auto* active_app = g_lambo_active_app.load(std::memory_order_acquire);
+    if (active_app == nullptr || !active_app->sharedQueueResources) return sample;
+    const RT64::RenderStats stats = active_app->sharedQueueResources->renderStats.get();
+    sample = {stats.presentedRate, stats.workloadRate, stats.cpuMs, stats.gpuMs,
+              int(stats.width), int(stats.height), stats.resolutionScale, "Vulkan"};
+    if (active_app->chosenGraphicsAPI == RT64::UserConfiguration::GraphicsAPI::D3D12) sample.backend = "Direct3D 12";
+    if (active_app->chosenGraphicsAPI == RT64::UserConfiguration::GraphicsAPI::Metal) sample.backend = "Metal";
+    return sample;
+}
 
 namespace {
 lambo::render::Aspects read_frame_aspects() {

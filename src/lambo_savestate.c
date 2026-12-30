@@ -90,6 +90,7 @@ extern void lambo_wdc_on_savestate_loaded(uint8_t* rdram);
 extern void lambo_rt_probe_invalidate(void);
 // Rain caches decoded track geometry keyed by guest pointers a load may reuse.
 extern void lambo_rain_invalidate(void);
+extern void lambo_vfx_restart(void);
 extern void lambo_slip_rumble_reset(void);
 
 #define STATE_VAR   0x800CE6ACu       // game-state halfword (see lambo_warp.c cluster map)
@@ -286,6 +287,7 @@ static int do_load(uint8_t* rdram, const char* path) {
     lambo_mod_state_restored();
     lambo_rt_probe_invalidate();
     lambo_rain_invalidate();
+    lambo_vfx_restart();
     lambo_slip_rumble_reset();
     lambo_wdc_on_savestate_loaded(rdram);
     // An active package is reapplied idempotently after the wholesale copy;

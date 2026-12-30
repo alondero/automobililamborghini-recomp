@@ -44,6 +44,8 @@ uint32_t night_pixel(int x,int y,int circuit) {
 }
 
 }
+uint32_t sky_color(int x, int y, int circuit) { return night_pixel(x, y, circuit); }
+
 void publish(uint8_t* rdram, int slot) {
     Frame frame;
     frame.active = lambo_night_active(rdram) != 0;

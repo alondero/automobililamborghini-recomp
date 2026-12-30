@@ -354,6 +354,9 @@ namespace lambo::rain {
 const Counters& counters() { return stats; }
 float animation_seconds() { return seconds; }
 const Flow& view_flow(int player) { return flows[size_t(std::clamp(player,0,3))]; }
+int task_slot(uint8_t* ram) { return slot(ram); }
+uint32_t task_storage(uint8_t* ram,uint32_t bytes) { return heap_alloc(ram,bytes); }
+bool append_list(uint8_t* ram,uint32_t list) { return append(ram,list); }
 }
 
 extern "C" void lambo_rain_invalidate(void) { invalidate(); }

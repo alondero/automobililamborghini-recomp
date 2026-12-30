@@ -1,0 +1,273 @@
+diff --git a/src/hle/rt64_dynamic_resolution.h b/src/hle/rt64_dynamic_resolution.h
+new file mode 100644
+--- /dev/null
++++ b/src/hle/rt64_dynamic_resolution.h
+@@ -0,0 +1,135 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include <algorithm>
++#include <atomic>
++#include <cmath>
++#include <cstdint>
++#include <mutex>
++
++namespace RT64 {
++    // Chooses a resolution scale from the GPU time of past frames. It has no clock and no
++    // device, so the same series of times gives the same series of scales.
++    struct DynamicResolution {
++        // Shares of the time between two presented frames.
++        static constexpr double StepDownLoad = 0.85;
++        static constexpr double StepUpLoad = 0.65;
++        static constexpr double AimLoad = 0.75; // What a step down must reach.
++        static constexpr float MinimumScale = 2.0f;
++        static constexpr uint32_t StepDownWorkloads = 10; // A third of a second at 30 Hz.
++        static constexpr uint32_t StepUpWorkloads = 60;
++        static constexpr uint32_t SettleWorkloads = 3; // Ignored after a change.
++
++        float scale = 0.0f; // 0 until the first use.
++        float maximum = 0.0f;
++        uint32_t downsample = 1;
++        double busySum = 0.0;
++        uint32_t busyCount = 0;
++        uint32_t calmCount = 0;
++        double calmPeak = 0.0;
++        uint32_t settle = 0;
++
++        // Whole multiples of the native size, so that the pixels of texture rectangles stay even.
++        // Supersampled targets shrink by a whole factor, which must divide the scale.
++        static float stepSize(uint32_t downsampleMultiplier) {
++            return float(std::max(downsampleMultiplier, 1U));
++        }
++
++        // The player's own scale is the maximum. Returns the scale to use now. Another scale or supersampling starts afresh:
++        // the scale of before may not be a multiple of the new factor.
++        float select(float newMaximum, uint32_t newDownsample) {
++            if ((newMaximum != maximum) || (newDownsample != downsample)) {
++                *this = DynamicResolution();
++                maximum = newMaximum;
++                scale = newMaximum;
++                downsample = newDownsample;
++            }
++
++            return scale;
++        }
++
++        void change(float newScale) {
++            scale = newScale;
++            busySum = calmPeak = 0.0;
++            busyCount = calmCount = 0;
++            settle = SettleWorkloads;
++        }
++
++        // The mean GPU time of the frames of one workload, and the time that each may take.
++        void report(double gpuMs, double budgetMs, uint32_t downsampleMultiplier) {
++            if ((scale <= 0.0f) || !(gpuMs > 0.0) || !(budgetMs > 0.0)) {
++                return;
++            }
++
++            if (settle > 0) {
++                settle--;
++                return;
++            }
++
++            const float step = stepSize(downsampleMultiplier);
++            const float minimum = std::min(MinimumScale * float(std::max(downsampleMultiplier, 1U)), maximum);
++            const double load = gpuMs / budgetMs;
++
++            // One slow frame has no effect: its load is limited, and the mean of the window counts.
++            busySum += std::min(load, 2.0);
++            busyCount++;
++            if (busyCount >= StepDownWorkloads) {
++                const double mean = busySum / busyCount;
++                busySum = 0.0;
++                busyCount = 0;
++                if ((mean > StepDownLoad) && (scale > minimum)) {
++                    // The cost follows the number of pixels.
++                    const double wanted = scale * std::sqrt(AimLoad / mean);
++                    const float steps = std::max(float(std::ceil((scale - wanted) / step)), 1.0f);
++                    change(std::max(scale - steps * step, minimum));
++                    return;
++                }
++            }
++
++            calmCount = (load < StepUpLoad) ? (calmCount + 1) : 0;
++            calmPeak = (load < StepUpLoad) ? std::max(calmPeak, load) : 0.0;
++            if ((calmCount >= StepUpWorkloads) && (scale < maximum)) {
++                const float next = std::min(scale + step, maximum);
++                const double growth = double(next) * double(next) / (double(scale) * double(scale));
++                // Going up must not lead straight back down.
++                if (calmPeak * growth < StepDownLoad) {
++                    change(next);
++                }
++                else {
++                    calmCount = 0;
++                    calmPeak = 0.0;
++                }
++            }
++        }
++    };
++
++    // The last half second, for a host that shows it. Times are for one rendered frame.
++    struct RenderStats {
++        double presentedRate = 0.0;
++        double workloadRate = 0.0;
++        double cpuMs = 0.0;
++        double gpuMs = 0.0;
++        float resolutionScale = 0.0f;
++        uint32_t width = 0;
++        uint32_t height = 0;
++    };
++
++    struct RenderStatsExchange {
++        std::atomic<bool> dynamicResolution = false; // Set by the host, at any time.
++        std::mutex mutex;
++        RenderStats stats;
++
++        RenderStats get() {
++            const std::scoped_lock lock(mutex);
++            return stats;
++        }
++
++        void set(const RenderStats &newStats) {
++            const std::scoped_lock lock(mutex);
++            stats = newStats;
++        }
++    };
++};
+diff --git a/src/hle/rt64_shared_queue_resources.h b/src/hle/rt64_shared_queue_resources.h
+--- a/src/hle/rt64_shared_queue_resources.h
++++ b/src/hle/rt64_shared_queue_resources.h
+@@ -8,6 +8,7 @@
+ #include <mutex>
+ 
+ #include "common/rt64_common.h"
++#include "rt64_dynamic_resolution.h"
+ #include "common/rt64_emulator_configuration.h"
+ #include "common/rt64_enhancement_configuration.h"
+ #include "render/rt64_render_target_manager.h"
+@@ -59,6 +60,7 @@ namespace RT64 {
+         std::condition_variable interpolatedCondition;
+         std::mutex workloadMutex;
+         std::atomic<uint64_t> presentedFrames = 0;
++        RenderStatsExchange renderStats;
+ 
+         void setSwapChainSize(uint32_t width, uint32_t height) {
+             std::scoped_lock<std::mutex> configurationLock(configurationMutex);
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -279,6 +279,15 @@ namespace RT64 {
+ 
+         uint32_t msaaSampleCount = ext.sharedResources->userConfig.msaaSampleCount();
+ 
++        // The chosen scale is the largest one that dynamic resolution uses. Render targets only grow, and
++        // each one keeps the scale it was drawn at, so a change needs no new textures.
++        if (ext.sharedResources->renderStats.dynamicResolution) {
++            resolutionMultiplier = dynamicResolution.select(resolutionMultiplier, uint32_t(ext.sharedResources->userConfig.downsampleMultiplier));
++        }
++        else {
++            dynamicResolution = DynamicResolution();
++        }
++
+         // Build the resolution scale vector from the configuration.
+         workloadConfig.aspectRatioScale = workloadConfig.aspectRatioTarget / workloadConfig.aspectRatioSource;
+         workloadConfig.resolutionScale = { resolutionMultiplier * workloadConfig.aspectRatioScale, resolutionMultiplier };
+@@ -929,6 +938,8 @@ namespace RT64 {
+             renderCost.postMs += (framebufferRenderer->finishScenePost() + framebufferRenderer->finishSurfaces()) / 1000.0;
+             renderCost.gpuMaxMs = std::max(renderCost.gpuMaxMs, gpuMs);
+             renderCost.gpuSamples++;
++            renderStatsWindow.gpuMs += gpuMs;
++            renderStatsWindow.gpuSamples++;
+ 
+             // Indicate to the texture cache it's safe to delete the textures if no locks are active.
+             ext.textureCache->decrementLock();
+@@ -985,6 +996,31 @@ namespace RT64 {
+         renderCost.presentedAtStart = presented;
+     }
+ 
++    void WorkloadQueue::threadReportRenderStats(hlslpp::uint2 viFbSize, const WorkloadConfiguration &workloadConfig) {
++        const double seconds = renderStatsWindow.timer.elapsedSeconds();
++        if (seconds < 0.5) {
++            return;
++        }
++
++        const uint64_t presented = ext.sharedResources->presentedFrames.load();
++        const float scale = workloadConfig.resolutionScale[1];
++        RenderStats stats;
++        stats.presentedRate = (presented - renderStatsWindow.presentedAtStart) / seconds;
++        stats.workloadRate = renderStatsWindow.workloads / seconds;
++        if (renderStatsWindow.gpuSamples > 0) {
++            // The render thread waits for the GPU in each frame, so the rest of its time is the CPU's.
++            stats.gpuMs = renderStatsWindow.gpuMs / renderStatsWindow.gpuSamples;
++            stats.cpuMs = std::max(renderStatsWindow.frameMs / std::max(renderStatsWindow.renderedFrames, 1U) - stats.gpuMs, 0.0);
++        }
++
++        stats.resolutionScale = scale / float(std::max(workloadConfig.downsampleMultiplier, 1U));
++        stats.width = uint32_t(std::lround(viFbSize[0] * float(workloadConfig.resolutionScale[0])));
++        stats.height = uint32_t(std::lround(viFbSize[1] * scale));
++        ext.sharedResources->renderStats.set(stats);
++        renderStatsWindow = RenderCostWindow();
++        renderStatsWindow.presentedAtStart = presented;
++    }
++
+     void WorkloadQueue::threadAdvanceBarrier() {
+         {
+             std::scoped_lock<std::mutex> cursorLock(cursorMutex);
+@@ -1200,6 +1236,8 @@ namespace RT64 {
+                 uint32_t targetIndex = 0;
+                 uint32_t framesRendered = 0;
+                 int64_t renderTimeTotalMicro = 0;
++                const double gpuMsBefore = renderCost.gpuMs;
++                const uint32_t gpuSamplesBefore = renderCost.gpuSamples;
+                 for (uint32_t frame = 0; (frame < displayFrames) && !skipWorkloadNow; frame++) {
+                     // Evaluate if this frame should be skipped. Measure the current time and compare it to what frame is estimated should be have been rendered by now.
+                     if ((frame > 0) && (originalTimeMicro > 0)) {
+@@ -1260,6 +1298,7 @@ namespace RT64 {
+                     const int64_t frameTimeMicro = workloadTimer.elapsedMicroseconds() - renderTimeMicro;
+                     renderTimeTotalMicro += frameTimeMicro;
+                     renderCost.frameMs += frameTimeMicro / 1000.0;
++                    renderStatsWindow.frameMs += frameTimeMicro / 1000.0;
+                     renderCost.frameMaxMs = std::max(renderCost.frameMaxMs, frameTimeMicro / 1000.0);
+ 
+                     // After one frame is rendered, we indicate the workload has been processed so the present thread can start presenting frames as soon as it can.
+@@ -1312,6 +1351,16 @@ namespace RT64 {
+                 workloadProfiler.log();
+                 workloadProfiler.reset();
+ 
++                if (!workload.paused && (renderCost.gpuSamples > gpuSamplesBefore)) {
++                    // A game that is slowed down reports a lower rate. Do not follow it below 30.
++                    const uint32_t presentRate = std::max({ workloadConfig.targetRate, workload.viOriginalRate, 30U });
++                    dynamicResolution.report((renderCost.gpuMs - gpuMsBefore) / (renderCost.gpuSamples - gpuSamplesBefore),
++                        1000.0 / presentRate, workloadConfig.downsampleMultiplier);
++                }
++
++                renderStatsWindow.workloads++;
++                renderStatsWindow.renderedFrames += framesRendered;
++                threadReportRenderStats(workload.viFbSize, workloadConfig);
+                 renderCost.workloads++;
+                 renderCost.displayFrames += displayFrames;
+                 renderCost.renderedFrames += framesRendered;
+diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
+--- a/src/hle/rt64_workload_queue.h
++++ b/src/hle/rt64_workload_queue.h
+@@ -120,6 +120,8 @@ namespace RT64 {
+         ProfilingTimer workloadProfiler = ProfilingTimer(120);
+         bool renderCostEnabled = false;
+         RenderCostWindow renderCost;
++        RenderCostWindow renderStatsWindow;
++        DynamicResolution dynamicResolution;
+         std::array<GameFrame, 2> gameFrames;
+         uint32_t prevFrameIndex = uint32_t(gameFrames.size()) - 1;
+         uint32_t curFrameIndex = 0;
+@@ -142,6 +144,7 @@ namespace RT64 {
+             uint32_t overrideTargetModifier, bool uploadVelocity, bool uploadExtras, bool interpolateTiles, bool interpolateLookAts);
+ 
+         void threadReportRenderCost(hlslpp::uint2 viFbSize, const WorkloadConfiguration &workloadConfig, uint32_t viOriginalRate);
++        void threadReportRenderStats(hlslpp::uint2 viFbSize, const WorkloadConfiguration &workloadConfig);
+         void threadAdvanceBarrier();
+         void threadAdvanceWorkloadId(uint64_t newWorkloadId);
+         void renderThreadLoop();

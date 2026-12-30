@@ -19,6 +19,7 @@ void lambo_camera_control_tick(uint8_t* rdram);
 void lambo_camera_sequence_probe(uint8_t* rdram);
 void lambo_mod_frame(uint8_t* rdram, recomp_context* ctx);
 void lambo_physics_frame(uint8_t* rdram);
+void lambo_settings_steps_tick(uint8_t* rdram);
 void lambo_car_card_draw(uint8_t* rdram);
 }
 
@@ -45,6 +46,7 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     lambo_camera_sequence_probe(rdram);
     lambo_camera_control_tick(rdram);
     lambo_physics_frame(rdram);
+    lambo_settings_steps_tick(rdram);
     lambo_mod_frame(rdram, &host);
     lambo_achievements_game_tick(rdram);
 }

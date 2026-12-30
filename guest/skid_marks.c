@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "host_settings.h"
 #include "track_effects.h"
 
 /* Recovered USA skid marks. Game thread.
@@ -175,6 +176,7 @@ static s32 draw_marks(f32 eye_x, f32 eye_z) {
 
 __attribute__((section(".recomp_patch")))
 void draw_skid_marks(void) {
+    if (!lambo_original_effects()) return;
     lambo_emitter_begin(EMITTER);
     /* The cone of view starts behind the camera's subject. */
     const f32 back = (f32)(camera_distance[viewport] + 1000);

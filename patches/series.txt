@@ -59,6 +59,9 @@
 0084-rt64-exact-storage-formats.patch
 0086-rt64-ps5-platform.patch
 0092-rt64-external-build-targets.patch                          windows linux ps5
+0095-rt64-scene-post-processing.patch
+0096-rt64-surface-reflections.patch
+0097-rt64-dynamic-resolution.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows

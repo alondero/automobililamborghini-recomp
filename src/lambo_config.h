@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 
 #include "ultramodern/config.hpp"
@@ -56,6 +57,10 @@ ultramodern::renderer::GraphicsConfig load_and_apply_graphics(
 // read and edit. The frontend mutex provides this serialization in production
 // so renderer updates and persistence requests follow snapshot publication order.
 ultramodern::renderer::GraphicsConfig current_graphics();
+
+// Changes the settings in a JSON object of graphics.json keys, live and unsaved. For
+// automated captures; throws nlohmann::json::exception when the text is not JSON.
+void merge_settings(const std::string& json);
 void apply_graphics(const ultramodern::renderer::GraphicsConfig& cfg, bool apply_live = true);
 
 // Persist known fields without removing unrelated graphics.json keys. Runtime
@@ -240,6 +245,22 @@ void set_camera_height_scale(double v);
 double camera_fov_add();
 void set_camera_fov_add(double v);
 
+// Camera movement with the car (src/lambo_camera_dynamics.h). All off is the
+// original camera. graphics.json keys have the names of the getters; each has a
+// LAMBO_ override in capitals for capture and tests.
+//   camera_dynamic_fov    -- degrees that top speed adds to the view, 0 to 20
+//   camera_chase_dynamics -- the chase camera gives way to acceleration and drift
+//   camera_shake_strength -- share of the shake from kerbs, landings and walls
+//   camera_extra_views    -- hood and bumper views in the view cycle
+double camera_dynamic_fov();
+void set_camera_dynamic_fov(double degrees);
+bool camera_chase_dynamics();
+void set_camera_chase_dynamics(bool on);
+double camera_shake_strength();
+void set_camera_shake_strength(double share);
+bool camera_extra_views();
+void set_camera_extra_views(bool on);
+
 // Opt-in menu-navigation stick sensitivity (issue #238). Multiplies the parsed
 // pad stick byte inside the ROM's pre-race menu routine func_800427D4 only; the
 // race steering path is a different consumer and never sees it. 1.0 = the ROM's
@@ -303,6 +324,32 @@ int hdr_peak_brightness();
 void set_hdr_peak_brightness(int nits);
 double hdr_highlights();
 void set_hdr_highlights(double strength);
+
+// Settings with named values. graphics.json stores the name. The first value is the
+// default, and an unknown name is the default too. It is also the original game, but for
+// EngineSound: the detailed engines were on before the setting existed (docs/engine-audio.md).
+enum class Choice {
+    ToneMap, // "post_tonemap"
+    Bloom,   // "post_bloom"
+    CarReflections, // "car_reflections"
+    ModernVfx, // "modern_vfx"
+    DynamicResolution, // "dynamic_resolution"
+    PerformanceOverlay, // "performance_overlay"
+    EngineSound, // "engine_sound"; read at launch
+    Count
+};
+std::span<const char* const> choice_names(Choice setting);
+int choice(Choice setting); // An index in choice_names.
+void set_choice(Choice setting, int value);
+
+// Effects on the finished 3D picture (docs/post-processing.md). They leave the HUD and
+// the menus alone. Off by default; changes apply live.
+//   post_motion_blur -- share of the full blur at top speed, 0 to 1
+//   post_vignette    -- darker corners
+double post_motion_blur();
+void set_post_motion_blur(double share);
+bool post_vignette();
+void set_post_vignette(bool on);
 
 } // namespace config
 } // namespace lambo

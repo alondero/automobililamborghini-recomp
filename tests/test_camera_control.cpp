@@ -2,14 +2,19 @@
 // decides whether a controller event belongs to the camera or to the menu.
 #include "lambo_camera_control.h"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "lambo_config.h"
+#include "lambo_log.h"
+#include "lambo_physics.h"
 #include "lambo_race_field.h"
 #include "../guest/camera_orbit.h"
 
@@ -17,6 +22,24 @@ using namespace lambo::camera;
 extern "C" void lambo_camera_control_tick(uint8_t*);
 extern "C" int lambo_camera_control_view(uint8_t*, int, int);
 extern "C" float lambo_camera_control_orbit(uint8_t*, int, int);
+
+namespace {
+double dynamic_fov = 0.0, shake_strength = 0.0;
+bool chase_dynamics = false, extra_views = false;
+std::optional<LamboVehicleTelemetry> sample; // of player 1
+}
+namespace lambo::config {
+double camera_dynamic_fov() { return dynamic_fov; }
+bool camera_chase_dynamics() { return chase_dynamics; }
+double camera_shake_strength() { return shake_strength; }
+bool camera_extra_views() { return extra_views; }
+}
+namespace lambo::physics {
+std::optional<LamboVehicleTelemetry> latest_sample(int player) { return player == 1 ? sample : std::nullopt; }
+}
+volatile int g_log_threshold = -1;
+extern "C" void lambo_log_write(LamboLogLevel, const char*, const char*, ...) {}
+extern "C" float lambo_camera_speed_fov(int view);
 
 namespace {
 void require(bool condition, const char* message) {
@@ -255,6 +278,92 @@ void test_cockpit_limit() {
     publish_stick(0, {});
 }
 
+float part(int which, int channel = 1) { return lambo_camera_control_orbit(ram.data(), channel, which); }
+
+// The hood and bumper come after the wide view, and only with the setting on.
+void test_extra_views() {
+    View current{1, false};
+    const View full[] = {{2, false}, {3, false}, {2, true}, {0, false, kHoodMount}, {0, false, kBumperMount}, {0, false}, {1, false}};
+    for (const View& expected : full) require((current = next_view(current, 1, true)) == expected, "the longer view order");
+    require(next_view({0, false, kHoodMount}, 1, false) == View{0, false}, "a hood view ends with the setting");
+
+    half(0x800CE6AC, 6);
+    ticks(1);
+    race();
+    extra_views = true;
+    require(view(3) == 3, "high view");
+    request_view(0);
+    request_view(0);
+    require(view(3) == 0 && part(CAMERA_MOUNT) == CAMERA_MOUNT_HOOD, "two presses reach the hood");
+    ticks(5);
+    require(view(0) == 0 && part(CAMERA_MOUNT) == CAMERA_MOUNT_HOOD, "it lasts");
+    request_view(0);
+    require(view(0) == 0 && part(CAMERA_MOUNT) == CAMERA_MOUNT_BUMPER, "then the bumper");
+    require(view(1) == 1 && part(CAMERA_MOUNT) == CAMERA_MOUNT_DRIVER, "the game's own buttons leave it");
+    for (int i = 0; i < 7 * 3; ++i) request_view(0);
+    require(view(1) == 1, "seven presses are a whole cycle");
+    for (int i = 0; i < 4; ++i) request_view(0);
+    require(view(1) == 0 && part(CAMERA_MOUNT) == CAMERA_MOUNT_HOOD, "back to the hood");
+    extra_views = false;
+    ticks(1);
+    require(view(0) == 0 && part(CAMERA_MOUNT) == CAMERA_MOUNT_DRIVER, "turning the setting off goes back into the car");
+}
+
+// The movement with the car starts and stops with the race.
+void test_movement() {
+    half(0x800CE6AC, 6);
+    ticks(1);
+    race(2);
+    view(1);
+    LamboVehicleTelemetry car{};
+    car.gear = 1;
+    const auto drive = [&](int updates) {
+        for (int i = 0; i < updates; ++i) {
+            ++car.update;
+            car.forward_speed = static_cast<float>(car.speed = car.speed < 300 ? car.speed + 3 : 300);
+            car.side_speed = 20.0f;
+            for (auto& wheel : car.wheel) { wheel.grounded = 1; wheel.surface = 2; }
+            sample = car;
+            ticks(1);
+        }
+    };
+    drive(60);
+    require(lambo_camera_speed_fov(1) == 0.0f && zoom() == 0.0f && part(CAMERA_SWAY) == 0.0f && part(CAMERA_SHAKE_Y) == 0.0f,
+            "with the settings off a drive leaves the original camera exactly");
+    dynamic_fov = 12.0;
+    chase_dynamics = true;
+    shake_strength = 1.0;
+    car.speed = 0;
+    drive(80);
+    require(lambo_camera_speed_fov(1) > 3.0f && zoom() > 0.0f && part(CAMERA_SWAY) < 0.0f && part(CAMERA_SHAKE_X) != 0.0f,
+            "with them on it moves the camera");
+    require(lambo_camera_speed_fov(2) == 0.0f && zoom(2) == 0.0f, "only that player's");
+    require(lambo_camera_speed_fov(0) == 0.0f && lambo_camera_speed_fov(5) == 0.0f, "a shared or unknown view stays");
+    const float pull = zoom(), fov = lambo_camera_speed_fov(1);
+    half(0x800CE808, 1);
+    ticks(10);
+    require(zoom() == pull && lambo_camera_speed_fov(1) == fov, "pause holds the picture");
+    half(0x800CE808, 0);
+    half(LAMBO_RACER_FIELD(1, pit_view), 1);
+    ticks(1);
+    require(zoom() == 0.0f && lambo_camera_speed_fov(1) == 0.0f, "the pit keeps its own framing");
+    half(LAMBO_RACER_FIELD(1, pit_view), 0);
+    for (const auto& scene : {std::array{8, 3, 4}, std::array{8, 1, 0}, std::array{6, -1, 0}}) {
+        race();
+        car.speed = 0;
+        drive(80);
+        require(lambo_camera_speed_fov(1) > 0.0f, "racing again");
+        half(0x800CE6AC, scene[0]);
+        half(0x800CE6B0, scene[1]);
+        half(0x800CE6B4, scene[2]);
+        ticks(1);
+        require(lambo_camera_speed_fov(1) == 0.0f && zoom() == 0.0f, "the demo, the intro and the menus keep theirs");
+    }
+    dynamic_fov = shake_strength = 0.0;
+    chase_dynamics = false;
+    sample.reset();
+}
+
 void test_parse() {
     const auto angles = parse_orbit("-30:12.5");
     require(angles && angles->yaw == -30.0f && angles->pitch == 12.5f, "a fixed orbit");
@@ -264,7 +373,8 @@ void test_parse() {
     require(!parse_orbit(nullptr) && !parse_view(nullptr), "no override");
     require(*parse_view("0") == View{0, false} && *parse_view("3") == View{3, false} && *parse_view("4") == View{2, true},
             "a fixed view");
-    for (const char* bad : {"", "5", "-1", "1x", "wide"}) require(!parse_view(bad), "a malformed view is ignored");
+    require(*parse_view("5") == View{0, false, kHoodMount} && *parse_view("6") == View{0, false, kBumperMount}, "the low views");
+    for (const char* bad : {"", "7", "-1", "1x", "wide"}) require(!parse_view(bad), "a malformed view is ignored");
 }
 
 // Run with LAMBO_CAMERA_ORBIT=30:10 and LAMBO_CAMERA_VIEW=4.
@@ -289,5 +399,7 @@ int main(int argc, char** argv) {
     test_race();
     test_game_view_buttons();
     test_cockpit_limit();
+    test_extra_views();
+    test_movement();
     test_parse();
 }

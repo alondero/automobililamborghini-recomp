@@ -108,6 +108,13 @@ struct Counters {
 const Counters& counters();
 float animation_seconds(); // wrapped at cycle_seconds
 const Flow& view_flow(int player);
+
+// For other effects that draw in the scene; game thread only.
+int task_slot(uint8_t* ram); // 0 or 1, or -1 outside a graphics task
+uint32_t task_storage(uint8_t* ram, uint32_t bytes); // stays allocated; 0 when the heap is full
+// Runs a finished list, which must stay unchanged until this slot's next task, at this
+// point of the frame. It ends with the state it began with.
+bool append_list(uint8_t* ram, uint32_t list);
 }
 
 extern "C" void lambo_rain_frame(uint8_t* ram);

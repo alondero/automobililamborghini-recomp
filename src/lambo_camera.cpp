@@ -19,6 +19,8 @@
 // With all knobs at their defaults (1.0 / 1.0 / +0) every shim returns exactly
 // what the ROM computed, so stock presentation is untouched.
 #include <atomic>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "lambo_camera_projection.h"
@@ -85,17 +87,30 @@ unsigned int scaled_bits(unsigned int authored_bits, double scale, const char* t
 
 double g_dist_last = -1.0;
 double g_height_last = -1.0;
-std::atomic<float> g_sky_vertical_fov{40.0f};
-std::atomic<float> g_authored_sky_vertical_fov{40.0f};
 // Bits of the scene-builder forward-view-cone cosine (a full double, NOT a
 // float round-trip: stock must restore the ROM double bit-for-bit), recomputed
 // alongside each guPerspective FOV so the cull cone tracks the rendered frustum
 // (see lambo_view_cone_cos in lambo_camera_projection.h).
 //
-// Last-writer-wins across the five guPerspective call sites: within a frame the camera
-// layout's projection is computed immediately before its scene build, so the
-// bits that the scene builder asks for belong to that viewport.
-std::atomic<unsigned long long> g_view_cone_cos_bits{0x3FEC5A1CAC083127ull};
+// One entry for each view, 1 to 4, because the view of each player widens with
+// their own speed. Entry 0 is the last projection of any view.
+struct Projection {
+    std::atomic<float> sky_vertical_fov{40.0f};
+    std::atomic<float> authored_sky_vertical_fov{40.0f};
+    std::atomic<unsigned long long> view_cone_cos_bits{0x3FEC5A1CAC083127ull};
+};
+constexpr int kViews = 4;
+Projection g_projections[kViews + 1];
+
+// The view being built. USA ROM s16 at 0x800CE6A6, `viewport` in
+// guest/guest_globals.h: 1 to 4 while the race draws a view. Read on the game
+// thread at the time of the question, never cached; big-endian halfword through
+// MEM_H. Missing RAM or any other value selects the last projection. Replacement:
+// an argument on the guest calls that end here.
+const Projection& current_projection(uint8_t* rdram) {
+    const int view = rdram ? MEM_H(0, (gpr)(int32_t)0x800CE6A6u) : 0;
+    return g_projections[view >= 1 && view <= kViews ? view : 0];
+}
 
 } // namespace
 
@@ -114,16 +129,20 @@ extern "C" unsigned int lambo_camera_height_bits(unsigned int authored_bits, uin
                        "height scale", g_height_last);
 }
 
-extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_t* rdram) {
+// Degrees that the speed of this view's car adds to a 40 degree view; 0 with the
+// setting off, outside a race and for a projection that several views share.
+extern "C" float lambo_camera_speed_fov(int view);
+
+// `view` is 1 to 4, or 0 for one projection that every view uses.
+extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_t* rdram, int view) {
     float authored;
     std::memcpy(&authored, &authored_bits, sizeof(authored));
     const bool allowed = overrides_allowed(rdram);
     const double out = allowed ? lambo_clamp_vertical_fov(
-        static_cast<double>(authored) + lambo::config::camera_fov_add()) : authored;
+        static_cast<double>(authored) + lambo::config::camera_fov_add() +
+        static_cast<double>(lambo_camera_speed_fov(view)) * authored / 40.0) : authored;
     // Always refresh projection companions, even when overrides are disabled:
     // the first scripted projection after racing must restore authored values.
-    g_authored_sky_vertical_fov.store(authored, std::memory_order_release);
-    g_sky_vertical_fov.store(static_cast<float>(out), std::memory_order_release);
     // Keep the scene builder's view-cone cosine in step with the rendered FOV
     // (lambo_scene_cone in lambo_scene_seams.cpp returns it). Stored as full
     // double bits: at stock the identity path returns kAuthoredViewConeCos, the
@@ -132,7 +151,13 @@ extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_
         kAuthoredViewConeCos, static_cast<double>(authored), out);
     unsigned long long dbits;
     std::memcpy(&dbits, &cone_cos, sizeof(dbits));
-    g_view_cone_cos_bits.store(dbits, std::memory_order_release);
+    for (int entry = 0; entry <= kViews; ++entry) {
+        if (entry != 0 && view >= 1 && view <= kViews && entry != view) continue;
+        Projection& projection = g_projections[entry];
+        projection.authored_sky_vertical_fov.store(authored, std::memory_order_release);
+        projection.sky_vertical_fov.store(static_cast<float>(out), std::memory_order_release);
+        projection.view_cone_cos_bits.store(dbits, std::memory_order_release);
+    }
     if (out != (double)authored) {
         static int remaining = 5;
         if (cam_trace() && remaining > 0) {
@@ -147,23 +172,31 @@ extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_
 // dispatcher may never call the FOV hooks. Strip the configured contribution
 // without requiring a new projection, retaining the last authored sky FOV.
 extern "C" float lambo_camera_sky_vertical_fov(uint8_t* rdram) {
+    const Projection& projection = current_projection(rdram);
     if (!overrides_allowed(rdram)) {
-        return g_authored_sky_vertical_fov.load(std::memory_order_acquire);
+        return projection.authored_sky_vertical_fov.load(std::memory_order_acquire);
     }
-    return g_sky_vertical_fov.load(std::memory_order_acquire);
+    return projection.sky_vertical_fov.load(std::memory_order_acquire);
 }
 
 // Double bits of the widened forward-view-cone cosine for the scene builder's
 // segment cull (the answer of lambo_scene_cone in lambo_scene_seams.cpp).
 extern "C" unsigned long long lambo_camera_view_cone_cos_bits(uint8_t* rdram) {
     if (!overrides_allowed(rdram)) return 0x3FEC5A1CAC083127ull;
-    const unsigned long long bits = g_view_cone_cos_bits.load(std::memory_order_acquire);
-    static int remaining = 5;
-    if (cam_trace() && remaining > 0) {
-        --remaining;
-        double v;
+    const unsigned long long bits = current_projection(rdram).view_cone_cos_bits.load(std::memory_order_acquire);
+    static unsigned long long traced = 0;
+    static int remaining = 400;
+    if (cam_trace() && remaining > 0 && bits != traced) {
+        // The FOV and the cone that go with it, for tools/run_game_scenario.py.
+        double v, before;
         std::memcpy(&v, &bits, sizeof(v));
-        LAMBO_LOG("camera", "view cone cos %.6f\n", v);
+        std::memcpy(&before, &traced, sizeof(before));
+        if (std::abs(v - before) >= 0.002) {
+            traced = bits;
+            --remaining;
+            LAMBO_LOG("camera", "view cone cos=%.6f fov=%.3f\n", v,
+                      double(current_projection(rdram).sky_vertical_fov.load(std::memory_order_acquire)));
+        }
     }
     return bits;
 }

@@ -7,6 +7,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -22,6 +23,22 @@ from check_rt_render_capture import inspect as inspect_render_capture
 SCHEMA_VERSION = 1
 DEFAULT_TIMEOUT_SECONDS = 90.0
 DEFAULT_MAX_VIS = 3600
+# Settings of graphics.json that any scenario may choose. The game limits the numbers.
+GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
+    "camera_dynamic_fov": (int, float), "camera_chase_dynamics": (bool,),
+    "camera_shake_strength": (int, float), "camera_extra_views": (bool,),
+    "res_option": (str,), "ar_option": (str,), "hr_option": (str,), "rr_option": (str,), "ds_option": (int,),
+    "no_lod": (bool,), "no_lod_circuit": (list,), "draw_distance": (int, float), "fog_scale": (int, float),
+    "widescreen_fog_match": (bool,), "widescreen_sky_match": (bool,), "hdr": (bool,),
+    "camera_distance_scale": (int, float), "camera_height_scale": (int, float), "camera_fov_add": (int, float),
+    "car_select_info": (bool,), "tire_display": (bool,), "remove_blue_hud_bar": (bool,),
+    "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
+    "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
+}
+# How a later picture may differ from an earlier one; tools/show_feature.py measures it.
+FRAME_CHECKS = ("identical", "changed_at_least", "changed_at_most", "detail_at_least", "detail_at_most", "warmer_at_least",
+                "brighter_at_least")
+LOG_VALUE_CHECKS = ("max_at_least", "max_at_most", "min_at_least", "min_at_most", "last_at_least", "last_at_most")
 
 
 class ScenarioError(ValueError):
@@ -60,6 +77,77 @@ def _warp(value: Any) -> str:
     if not 1 <= players <= 4 or (players >= 3 and circuit > 3):
         raise ScenarioError("scenario.warp has an unsupported player/track combination")
     return text
+
+
+def check_graphics_values(graphics: dict[str, Any], where: str) -> None:
+    for key, kinds in GRAPHICS_VALUES.items():
+        if key in graphics and type(graphics[key]) not in kinds:
+            raise ScenarioError(f"{where}.{key} must be {' or '.join(kind.__name__ for kind in kinds)}")
+
+
+def check_steps(steps: Any, comparisons: Any) -> None:
+    """settings_steps change settings during a race; compare_frames checks the pictures (show_feature.py)."""
+    if not isinstance(steps, list) or not isinstance(comparisons, list):
+        raise ScenarioError("scenario.settings_steps and scenario.compare_frames must be lists")
+    last = 0
+    for step in steps:
+        step = _dict(step, "scenario.settings_steps entry")
+        values = _dict(step.get("set"), "scenario.settings_steps set")
+        if not {"frame", "set"} <= set(step) <= {"frame", "set", "orbit", "hold_ms"} or type(step["frame"]) is not int or step["frame"] <= last:
+            raise ScenarioError("a settings step needs a rising frame number and set")
+        if set(values) - set(GRAPHICS_VALUES):
+            raise ScenarioError("unsupported setting in scenario.settings_steps")
+        check_graphics_values(values, "scenario.settings_steps set")
+        if not re.fullmatch(r"-?\d+:-?\d+", step.get("orbit", "0:0")):
+            raise ScenarioError("a settings step's orbit needs yaw:pitch in whole degrees")
+        hold = step.get("hold_ms", 0)
+        if type(hold) is not int or not 0 <= hold <= 10000:
+            raise ScenarioError("a settings step's hold_ms must be 0 through 10000")
+        last = step["frame"]
+    for comparison in comparisons:
+        comparison = _dict(comparison, "scenario.compare_frames entry")
+        if set(comparison) - {"steps", "box", *FRAME_CHECKS} or not set(comparison) & set(FRAME_CHECKS):
+            raise ScenarioError(f"a frame comparison needs steps and one of: {', '.join(FRAME_CHECKS)}")
+        pair = comparison.get("steps")
+        if not isinstance(pair, list) or len(pair) != 2 or any(
+                type(step) is not int or not 1 <= step <= len(steps) for step in pair):
+            raise ScenarioError("a frame comparison needs two step numbers")
+
+
+def check_log_values(values: Any) -> None:
+    """Each entry reads one number per matching log line and limits those numbers."""
+    if not isinstance(values, list):
+        raise ScenarioError("scenario.expect.log_values must be a list")
+    for value in values:
+        value = _dict(value, "scenario.expect.log_values entry")
+        try:
+            groups = re.compile(value["pattern"]).groups
+        except (KeyError, TypeError, re.error) as error:
+            raise ScenarioError(f"log_values needs a regular expression in pattern: {error}") from error
+        limits = {key: limit for key, limit in value.items() if key != "pattern"}
+        if groups != 1:
+            raise ScenarioError("a log_values pattern needs exactly one group, around the number")
+        if not limits or set(limits) - set(LOG_VALUE_CHECKS) or any(type(n) not in (int, float) for n in limits.values()):
+            raise ScenarioError(f"a log_values entry needs numbers for: {', '.join(LOG_VALUE_CHECKS)}")
+
+
+def failed_log_values(values: list[dict[str, Any]], log: str) -> list[str]:
+    failures = []
+    for value in values:
+        # float() also reads nan and inf, which no limit accepts.
+        numbers = [float(match) for match in re.findall(value["pattern"], log)]
+        if not numbers:
+            failures.append(f"no log line matches {value['pattern']}")
+            continue
+        observed = {"max": max(numbers), "min": min(numbers), "last": numbers[-1]}
+        for key in LOG_VALUE_CHECKS:
+            if key not in value:
+                continue
+            name, sense = key.split("_at_")
+            good = observed[name] >= value[key] if sense == "least" else observed[name] <= value[key]
+            if not good or any(number != number for number in numbers):
+                failures.append(f"{name} of {value['pattern']} was {observed[name]}, expected at {sense} {value[key]}")
+    return failures
 
 
 def load_scenario(path: Path) -> dict[str, Any]:
@@ -115,8 +203,10 @@ def load_scenario(path: Path) -> dict[str, Any]:
     scenario["expect"] = _dict(scenario.get("expect", {}), "scenario.expect")
     graphics = _dict(scenario.get("graphics", {}), "scenario.graphics")
     if set(graphics) - {"rt_shadows", "rt_shadow_rays", "rt_shadow_softness", "msaa_option",
-                         "hpfb_option"}:
+                         "hpfb_option", *GRAPHICS_VALUES}:
         raise ScenarioError("unsupported scenario graphics setting")
+    check_graphics_values(graphics, "scenario.graphics")
+    check_steps(scenario.get("settings_steps", []), scenario.get("compare_frames", []))
     if "rt_shadows" in graphics and type(graphics["rt_shadows"]) is not bool:
         raise ScenarioError("scenario.graphics.rt_shadows must be boolean")
     if "rt_shadow_rays" in graphics and graphics["rt_shadow_rays"] not in (4, 8, 16):
@@ -135,7 +225,8 @@ def load_scenario(path: Path) -> dict[str, Any]:
                          "LAMBO_RT_SHADOW_SKY_DISTANCE", "LAMBO_RT_SHADOW_SKY_OPEN", "LAMBO_RT_SHADOW_CACHE",
                          "LAMBO_UI_ACCEPTANCE", "LAMBO_LAUNCHER",
                          "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_WDC_COURSE",
-                         "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE"}:
+                         "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
+                         "LAMBO_CAM_TRACE"}:
         raise ScenarioError("unsupported scenario developer variable")
     if any(type(value) is not str for value in developer.values()):
         raise ScenarioError("scenario.developer_env values must be a string")
@@ -147,6 +238,7 @@ def load_scenario(path: Path) -> dict[str, Any]:
     logs = scenario["expect"].get("log_contains", [])
     if not isinstance(logs, list) or any(not isinstance(value, str) or not value for value in logs):
         raise ScenarioError("scenario.expect.log_contains must be a list of nonempty strings")
+    check_log_values(scenario["expect"].get("log_values", []))
     diagnostics = _dict(scenario.get("diagnostics", {}), "scenario.diagnostics")
     if set(diagnostics) - {"rt_sun_probe", "rt_task_capture", "rt_render_capture", "rt_drop_overlay", "rt_owner_buffer",
                            "rt_native_alpha_check", "rt_native_alpha_exact_pixels", "rt_native_alpha_double_uv"}:
@@ -262,6 +354,8 @@ def build_environment(scenario: dict[str, Any], runtime: dict[str, Any], artifac
         "XDG_CONFIG_HOME": str(artifact / "user-config"),
     })
     environment.update(scenario.get("developer_env", {}))
+    if scenario.get("settings_steps"):
+        environment["LAMBO_SETTINGS_STEPS"] = json.dumps(scenario["settings_steps"])
     if "warp" in runtime:
         environment["LAMBO_WARP"] = runtime["warp"]
     if "warp_mode" in runtime:
@@ -361,6 +455,7 @@ def evaluate(scenario: dict[str, Any], result: dict[str, Any], returncode: int |
     for expected in scenario["expect"].get("log_contains", []):
         if expected not in stderr:
             failures.append(f"missing log evidence: {expected}")
+    failures += failed_log_values(scenario["expect"].get("log_values", []), stderr)
     if returncode != 0:
         failures.append(f"process exited {returncode}")
     if result.get("exit_code") != returncode:

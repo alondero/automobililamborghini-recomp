@@ -66,6 +66,7 @@ void lambo_scene_object_end(uint8_t* rdram, recomp_context*) { lambo_interpolati
 void lambo_scene_object_distance(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
 void lambo_scene_radius(uint8_t*, recomp_context* ctx) { ctx->f0.fl = ctx->f12.fl; }
 void lambo_scene_cone(uint8_t*, recomp_context* ctx) { ctx->f0.d = ctx->f12.d; }
+void lambo_race_camera_orbit(uint8_t*, recomp_context* ctx) { ctx->f0.fl = 0.0f; }
 void lambo_scene_road(uint8_t*, recomp_context*) {}
 void lambo_scene_scenery(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
 void lambo_scene_row_entry(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
@@ -257,6 +258,9 @@ static void lamp_keeps_the_car_matched(const std::vector<uint8_t>& base) {
     race.run(kBrakeButton, 0, 1);
     const Groups next = race.draw();
     expect(next == lit, "the lamp's own group changed between frames");
+    size_t reflecting = 0;
+    for (const auto& group : lit) reflecting += (group.first & 0x80000u) != 0;
+    expect(reflecting == lit.size() - 1, "every group of the car but the lamp reflects");
     for (const auto& group : lit)
         expect((group.first & 0xfff0ffffu) == (0x10000000u | kCar), "RT shadows cannot tell which car the lamp belongs to");
     race.run(0, 0, 10);

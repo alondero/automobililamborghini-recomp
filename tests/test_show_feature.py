@@ -35,6 +35,30 @@ class ShowFeatureTests(unittest.TestCase):
             self.assertTrue(Path(document["input"]["replay"]).is_file())
             show_feature.run_game_scenario.load_scenario(path)
 
+    def test_each_settings_step_has_its_own_time(self):
+        log = "\n".join(f"[2026-12-25 12:00:{second}] [info] [steps] step={step} frame=1 set={{}}"
+                        for second, step in ((10, 1), (14, 2)))
+        spans = show_feature.step_intervals(log)
+        self.assertEqual(list(spans), ["step 1", "step 2"])
+        self.assertEqual(spans["step 1"][1] + 1, spans["step 2"][0])
+
+    @unittest.skipUnless(Image, "Pillow is not installed")
+    def test_frame_comparisons_see_what_changed_and_where(self):
+        with tempfile.TemporaryDirectory() as temp:
+            frames = {}
+            for step, light in ((1, 0), (2, 0), (3, 90)):
+                picture = Image.new("RGB", (40, 20), (20, 20, 20))
+                picture.paste((20 + light,) * 3, (0, 0, 20, 20))
+                frames[f"step {step}"] = Path(temp) / f"{step}.png"
+                picture.save(frames[f"step {step}"])
+            good = [{"steps": [1, 2], "identical": True},
+                    {"steps": [1, 3], "box": [0, 0, 0.5, 1], "changed_at_least": 1, "brighter_at_least": 89},
+                    {"steps": [1, 3], "box": [0.5, 0, 1, 1], "identical": True, "changed_at_most": 0}]
+            self.assertEqual(show_feature.failed_comparisons(good, frames), [])
+            bad = [{"steps": [1, 3], "identical": True}, {"steps": [1, 2], "changed_at_least": 0.1},
+                   {"steps": [1, 3], "detail_at_most": 1}, {"steps": [1, 4], "identical": True}]
+            self.assertEqual(len(show_feature.failed_comparisons(bad, frames)), len(bad))
+
     def test_frames_come_from_the_settled_part_of_each_screen(self):
         log = "\n".join((
             "[2026-12-25 12:00:10] [debug] [menu] vi=1  screen=32 sub=4 (was 4/4)",

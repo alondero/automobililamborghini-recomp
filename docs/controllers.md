@@ -29,6 +29,20 @@ inside it. It goes back behind the car a second after you let go. **Select**
 steps through five views: in car, close, far, high and wide. On a keyboard, press
 **V**. The D-pad still steps through the game's own four views.
 
+Two more views, on the hood and on the bumper, are off by default. Turn on
+**Enhancements**, **Camera**, **Hood and bumper views** and they come after the wide
+view.
+
+To look back, hold the right stick button. It works in every view.
+
+The same section can make the camera move with the car. All of it is off by default:
+
+| Option | What it does |
+| --- | --- |
+| Speed view | The view widens as you go faster. Set how many degrees it adds at top speed. |
+| Camera follows the car's weight | The camera falls back when you accelerate, closes up when you brake, and leans in corners. |
+| Camera shake | Kerbs, rough ground, landings and walls shake the camera. |
+
 Select opens Settings everywhere else. To open Settings from a race, pause first
 and then press Select, or press Esc.
 
