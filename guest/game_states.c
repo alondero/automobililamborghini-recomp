@@ -49,6 +49,14 @@ static void play_song_at_volume(f64 scale) {
 
 static __attribute__((noinline)) void step_state(void) {
     if (game_state != STATE_RACE + RUNNING) stop_used_race_sounds();
+    /* The copyright screen only loads the license text and waits. When the
+     * port asks to skip it, open the title screen in this update instead; its
+     * own setup loads the menu data, scene and timers. */
+    if (game_state == STATE_TITLE && lambo_skip_copyright_screen()) {
+        stop_music();
+        race_circuit = 0;
+        game_state = STATE_MENU;
+    }
     switch (game_state) {
     case STATE_LOGO:
         stop_music();

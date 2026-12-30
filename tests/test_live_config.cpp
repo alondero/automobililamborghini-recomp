@@ -476,6 +476,18 @@ int main() {
     expect(lambo::config::show_launcher() == true, "show_launcher toggle updates snapshot");
     expect(read_json(path).at("show_launcher") == true, "show_launcher persists to json");
 
+    expect(!lambo::config::skip_copyright_screen(), "skip copyright screen defaults off");
+    lambo::config::set_skip_copyright_screen(true);
+    expect(lambo::config::skip_copyright_screen(), "skip copyright screen updates live");
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("skip_copyright_screen") == true, "skip copyright screen persists");
+    lambo::config::load_and_apply_graphics();
+    expect(lambo::config::skip_copyright_screen(), "skip copyright screen reloads");
+    lambo::config::set_skip_copyright_screen(false);
+    lambo::config::flush_pending_graphics_updates();
+    lambo::config::load_and_apply_graphics();
+    expect(!lambo::config::skip_copyright_screen(), "skip copyright screen can be restored persistently");
+
     std::vector<uint8_t> memory(0x800000);
     uint8_t* rdram = memory.data();
     const gpr driver_index = (gpr)(int32_t)0x800CE6A6u;
@@ -647,7 +659,7 @@ int main() {
     namespace port = lambo::config;
 #define CHECK_SET(name, value) check_revision([] { port::set_##name(value); })
 #define CHECK_BOOL(name) CHECK_SET(name, !port::name())
-    CHECK_BOOL(developer_mode); CHECK_BOOL(show_launcher);
+    CHECK_BOOL(developer_mode); CHECK_BOOL(show_launcher); CHECK_BOOL(skip_copyright_screen);
     CHECK_BOOL(widescreen_fog_match); CHECK_BOOL(widescreen_sky_match);
     CHECK_BOOL(automatic_pit_stops); CHECK_BOOL(remove_blue_hud_bar);
     CHECK_BOOL(tire_display); CHECK_BOOL(car_select_info); CHECK_BOOL(no_lod); CHECK_BOOL(rt_shadows);

@@ -8,6 +8,8 @@
 namespace lambo::config {
 double menu_stick_sensitivity() { return 1.5; }
 int arcade_checkpoint_bonus() { return 4; }
+bool skip_copyright = true;
+bool skip_copyright_screen() { return skip_copyright; }
 }
 static uint32_t sample;
 static std::array<uint32_t, 3> observed;
@@ -35,6 +37,13 @@ int main() {
     ctx.r4 = 0x33;
     lambo_arcade_checkpoint_bonus(nullptr, &ctx);
     if (ctx.r2 != 4 || ctx.r4 != 0x33) return EXIT_FAILURE;
+    for (const bool enabled : {true, false}) {
+        lambo::config::skip_copyright = enabled;
+        ctx.r2 = -1;
+        ctx.r4 = 0x44;
+        lambo_skip_copyright_screen(nullptr, &ctx);
+        if (ctx.r2 != static_cast<gpr>(enabled ? 1 : 0) || ctx.r4 != 0x44) return EXIT_FAILURE;
+    }
     ctx.r4 = 2; ctx.r5 = static_cast<int32_t>(-17); ctx.r6 = 0x80001234;
     lambo_vehicle_observe(nullptr, &ctx);
     if (observed != std::array<uint32_t, 3>{2, static_cast<uint32_t>(-17), 0x80001234})

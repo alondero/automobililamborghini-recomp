@@ -295,6 +295,8 @@ bool refresh_frontend_settings(bool force) {
     }
     if (!option_pending_edit(general, "show_launcher"))
         sync_value(general, "show_launcher", port::show_launcher());
+    if (!option_pending_edit(general, "skip_copyright_screen"))
+        sync_value(general, "skip_copyright_screen", port::skip_copyright_screen());
     if (!option_pending_edit(general, "slip_rumble"))
         sync_value(general, "slip_rumble", port::slip_rumble());
     if (!option_pending_edit(general, "menu_stick_sensitivity"))
@@ -349,6 +351,9 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     boolean(general, "show_launcher", "Show launcher at startup",
         "Open the launcher first instead of going straight into the game.",
         port::show_launcher(), port::set_show_launcher);
+    boolean(general, "skip_copyright_screen", "Skip copyright screen",
+        "Go straight to the PRESS START screen when the game starts, without the copyright screen. Off is the original game.",
+        port::skip_copyright_screen(), port::set_skip_copyright_screen);
     boolean(general, "slip_rumble", "Slip rumble (experimental)",
         "Pulse the controller when the car slides. Uses the Rumble strength above.",
         port::slip_rumble(), port::set_slip_rumble);
@@ -360,7 +365,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Player", {{"name"}}},
         {"Controller", {{"rumble_strength", "Rumble strength"}, {"slip_rumble"},
                         {"joystick_deadzone", "Stick deadzone"}}},
-        {"Startup", {{"show_launcher"}}},
+        {"Startup", {{"show_launcher"}, {"skip_copyright_screen"}}},
         {"advanced settings", {{"menu_stick_sensitivity"},
                                {"background_input_mode", "Controller input in background"}}, true},
     }});
