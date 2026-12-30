@@ -2,9 +2,9 @@
 
 /* Timers that send a message, once or repeatedly.
  *   osSetTimer     runtime 0x80082420  starts a timer
- *   func_8008619C  runtime 0x8008559C  handles a timer interrupt
- *   func_80086314  runtime 0x80085714  sets the next timer interrupt
- *   func_80086388  runtime 0x80085788  puts a timer in the list
+ *   handle_timer_interrupt  runtime 0x8008559C  handles a timer interrupt
+ *   set_timer_wait  runtime 0x80085714  sets the next timer interrupt
+ *   insert_timer  runtime 0x80085788  puts a timer in the list
  * Times are in units of the processor's counter, 46.875 MHz.
  * Evidence: docs/system-library-source.md. The host runs its own timers, so the
  * game does not use this copy. */
@@ -25,10 +25,10 @@ _Static_assert(sizeof(Timer) == 0x20, "timer layout");
 
 enum { NO_WAIT = 0 };
 
-u32 func_80086520(void);                        /* reads the counter */
-void func_80087680(u32 count);                  /* interrupt when the counter gets there */
-void func_80086314(u64 wait);
-u64 func_80086388(Timer *timer);
+u32 read_cycle_counter(void);                        /* reads the counter */
+void set_timer_compare(u32 count);                  /* interrupt when the counter gets there */
+void set_timer_wait(u64 wait);
+u64 insert_timer(Timer *timer);
 
 s32 osSetTimer(Timer *timer, u64 delay, u64 interval, MessageQueue *queue, u32 message) {
     timer->next = 0;
@@ -39,26 +39,26 @@ s32 osSetTimer(Timer *timer, u64 delay, u64 interval, MessageQueue *queue, u32 m
     timer->message = message;
     /* The time the first timer has already waited is not taken into account: a new
      * first timer makes the others late by it, and any other new timer comes early. */
-    u64 wait = func_80086388(timer);
-    if (timers->next == timer) func_80086314(wait);
+    u64 wait = insert_timer(timer);
+    if (timers->next == timer) set_timer_wait(wait);
     return 0;
 }
 
-void func_8008619C(void) {
+void handle_timer_interrupt(void) {
     if (timers->next == timers) return;
     for (;;) {
         Timer *timer = timers->next;
         if (timer == timers) {          /* the last one ended */
-            func_80087680(0);
+            set_timer_compare(0);
             last_count = 0;
             return;
         }
-        u32 now = func_80086520();
+        u32 now = read_cycle_counter();
         u32 passed = now - last_count;
         last_count = now;
         if (passed < timer->wait) {
             timer->wait -= passed;
-            func_80086314(timer->wait);
+            set_timer_wait(timer->wait);
             return;
         }
         timer->previous->next = timer->next;
@@ -68,23 +68,23 @@ void func_8008619C(void) {
         if (timer->queue != 0) osSendMesg(timer->queue, timer->message, NO_WAIT);
         if (timer->interval != 0) {
             timer->wait = timer->interval;
-            func_80086388(timer);
+            insert_timer(timer);
         }
     }
 }
 
 /* A wait longer than the 32-bit counter can hold ends early. The handler then
  * finds time left and calls this again. */
-void func_80086314(u64 wait) {
-    u32 enable = func_8007E0E0();
-    last_count = func_80086520();
-    func_80087680((u32)(last_count + wait));
-    func_8007E100(enable);
+void set_timer_wait(u64 wait) {
+    u32 enable = disable_interrupts();
+    last_count = read_cycle_counter();
+    set_timer_compare((u32)(last_count + wait));
+    restore_interrupts(enable);
 }
 
 /* Returns the wait after the timer before it. */
-u64 func_80086388(Timer *timer) {
-    u32 enable = func_8007E0E0();
+u64 insert_timer(Timer *timer) {
+    u32 enable = disable_interrupts();
     Timer *after = timers->next;
     u64 wait = timer->wait;
     while (after != timers && wait > after->wait) {
@@ -97,6 +97,6 @@ u64 func_80086388(Timer *timer) {
     timer->previous = after->previous;
     after->previous->next = timer;
     after->previous = timer;
-    func_8007E100(enable);
+    restore_interrupts(enable);
     return wait;
 }

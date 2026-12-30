@@ -1,9 +1,10 @@
 #include "race_world.h"
+#include "serial_buffers.h"
 
 /* Recovered USA serial port driver: the lock around serial transfers, the
  * power-on query of the four ports and the query for an accessory in a pad.
  * Runtime 0x80079570..0x80079C9C, 0x8007EAC0..0x8007EB80 and
- * 0x80082500..0x8008260C. The transfer itself, func_8007F780, is a host
+ * 0x80082500..0x8008260C. The transfer itself, start_serial_transfer, is a host
  * function in the port. Evidence: docs/device-code-source.md. */
 
 #define SERIAL __attribute__((noinline, section(".recomp_patch")))
@@ -26,8 +27,6 @@ enum { REQUEST_STATUS = 0 };
 #define RUN_REQUESTS 1
 #define END_OF_REQUESTS 0xfe
 #define FILLER 0xff
-#define PAD_BUFFER 0x8011c640u
-#define ACCESSORY_BUFFER 0x8011c6d0u
 enum { FETCH_ANSWERS = 0, SEND_REQUESTS = 1 };
 
 #define lock_ready S32_AT(0x8008d200u)
@@ -62,27 +61,27 @@ void osCreateMesgQueue_recomp(void *queue, void *messages, s32 count);
 s32 osSendMesg_recomp(void *queue, u32 message, s32 wait);
 s32 osRecvMesg_recomp(void *queue, u32 *message, s32 wait);
 
-u64 func_80082F90(void);                        /* counts since power-on */
-u64 func_8007DEE8(u64 left, u64 right);         /* product */
-u64 func_8007DDE8(u64 dividend, u64 divisor);   /* quotient */
-s32 func_8007F780(s32 direction, u32 buffer);   /* starts one transfer */
+u64 read_clock(void);                        /* counts since power-on */
+u64 product_64(u64 left, u64 right);         /* product */
+u64 quotient_64(u64 dividend, u64 divisor);   /* quotient */
+s32 start_serial_transfer(s32 direction, u32 buffer);   /* starts one transfer */
 
 /* Makes the lock: a queue that holds one message while nobody uses the port. */
-SERIAL void func_8007F6C0(void) {
+SERIAL void create_serial_lock(void) {
     lock_ready = 1;
     osCreateMesgQueue_recomp((void *)LOCK_QUEUE, (void *)LOCK_MESSAGES, 1);
     osSendMesg_recomp((void *)LOCK_QUEUE, 0, NO_WAIT);
 }
 
 /* Takes the lock. */
-SERIAL void func_8007F710(void) {
+SERIAL void take_serial_lock(void) {
     u32 message;
-    if (lock_ready == 0) func_8007F6C0();
+    if (lock_ready == 0) create_serial_lock();
     osRecvMesg_recomp((void *)LOCK_QUEUE, &message, WAIT);
 }
 
 /* Gives it back. */
-SERIAL void func_8007F754(void) {
+SERIAL void release_serial_lock(void) {
     osSendMesg_recomp((void *)LOCK_QUEUE, 0, NO_WAIT);
 }
 
@@ -115,44 +114,44 @@ static void read_status_answers(u32 buffer, u8 *connected, PortStatus *ports) {
 }
 
 /* The power-on query. */
-SERIAL void func_8007A438(s32 command) {
+SERIAL void pack_first_port_requests(s32 command) {
     stage_status_requests(PAD_BUFFER, command);
 }
-SERIAL void func_8007A368(u8 *connected, PortStatus *ports) {
+SERIAL void read_first_port_answers(u8 *connected, PortStatus *ports) {
     read_status_answers(PAD_BUFFER, connected, ports);
 }
 
 /* The accessory query. */
-SERIAL void func_8007A6D0(s32 command) {
+SERIAL void pack_accessory_requests(s32 command) {
     last_request = (u8)command;
     stage_status_requests(ACCESSORY_BUFFER, command);
 }
-SERIAL void func_8007A7CC(u8 *connected, PortStatus *ports) {
+SERIAL void read_accessory_answers(u8 *connected, PortStatus *ports) {
     read_status_answers(ACCESSORY_BUFFER, connected, ports);
 }
 
 /* Both halves of a transfer; the end of each arrives as a message. */
 static s32 exchange(void *queue, u32 buffer) {
     u32 message;
-    func_8007F780(SEND_REQUESTS, buffer);
+    start_serial_transfer(SEND_REQUESTS, buffer);
     osRecvMesg_recomp(queue, &message, WAIT);
-    const s32 result = func_8007F780(FETCH_ANSWERS, buffer);
+    const s32 result = start_serial_transfer(FETCH_ANSWERS, buffer);
     osRecvMesg_recomp(queue, &message, WAIT);
     return result;
 }
 
 /* Half a second after power-on in clock counts. */
 static u64 pads_ready_time(void) {
-    return func_8007DDE8(func_8007DEE8(500000, clock_rate), 1000000);
+    return quotient_64(product_64(500000, clock_rate), 1000000);
 }
 
 /* Starts the ports once: waits until the pads can answer, then asks what is
  * connected. */
-SERIAL s32 func_8007A170(void *queue, u8 *connected, PortStatus *ports) {
+SERIAL s32 start_serial_ports(void *queue, u8 *connected, PortStatus *ports) {
     if (ports_started != 0) return 0;
     ports_started = 1;
 
-    const u64 now = func_80082F90();
+    const u64 now = read_clock();
     if (now < pads_ready_time()) {
         MessageQueue wake_queue;
         Timer timer;
@@ -163,11 +162,11 @@ SERIAL s32 func_8007A170(void *queue, u8 *connected, PortStatus *ports) {
     }
 
     pad_port_count = PORTS;
-    func_8007A438(REQUEST_STATUS);
+    pack_first_port_requests(REQUEST_STATUS);
     const s32 result = exchange(queue, PAD_BUFFER);
-    func_8007A368(connected, ports);
+    read_first_port_answers(connected, ports);
     last_request = REQUEST_STATUS;
-    func_8007F6C0();
+    create_serial_lock();
     osCreateMesgQueue_recomp((void *)TIMER_QUEUE, (void *)TIMER_MESSAGES, 1);
     return result;
 }
@@ -175,17 +174,17 @@ SERIAL s32 func_8007A170(void *queue, u8 *connected, PortStatus *ports) {
 /* Finds the ports with an accessory, one bit each. Up to three queries: it
  * asks again until every port reports an address error, so the usual pads are
  * asked three times. The answers to the last query count. */
-SERIAL s32 func_8007A530(void *queue, u8 *accessories) {
+SERIAL s32 find_port_accessories(void *queue, u8 *accessories) {
     PortStatus ports[PORTS];
     u8 connected, found = 0;
     s32 result, port, tries = 3;
     LEFT_UNSET(ports);
 
-    func_8007F710();
+    take_serial_lock();
     do {
-        func_8007A6D0(REQUEST_STATUS);
+        pack_accessory_requests(REQUEST_STATUS);
         result = exchange(queue, ACCESSORY_BUFFER);
-        func_8007A7CC(&connected, ports);
+        read_accessory_answers(&connected, ports);
         for (port = 0; port < pad_port_count; ++port) {
             if (ports[port].status & ADDRESS_ERROR) continue;
             --tries;
@@ -196,21 +195,21 @@ SERIAL s32 func_8007A530(void *queue, u8 *accessories) {
 
     for (port = 0; port < pad_port_count; ++port)
         if (ports[port].error == 0 && (ports[port].status & ACCESSORY_PRESENT)) found |= (u8)(1 << port);
-    func_8007F754();
+    release_serial_lock();
     *accessories = found;
     return result;
 }
 
 /* Asks one port for its accessory. The caller holds the lock. The status comes
  * before the error, so a silent port is judged by unset bits first. */
-SERIAL s32 func_80083100(void *queue, s32 port) {
+SERIAL s32 port_accessory_status(void *queue, s32 port) {
     PortStatus ports[PORTS];
     u8 connected;
     LEFT_UNSET(ports);
 
-    func_8007A6D0(REQUEST_STATUS);
+    pack_accessory_requests(REQUEST_STATUS);
     const s32 result = exchange(queue, ACCESSORY_BUFFER);
-    func_8007A7CC(&connected, ports);
+    read_accessory_answers(&connected, ports);
 
     const PortStatus *const asked = &ports[port];
     if ((asked->status & ACCESSORY_PRESENT) && (asked->status & ACCESSORY_CHANGED)) return NEW_ACCESSORY;

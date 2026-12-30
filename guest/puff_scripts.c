@@ -1,17 +1,17 @@
 #include "track_effects.h"
 
 /* Recovered USA puffs of smoke and spray. guest/smoke.c draws them.
- *   func_800139DC  runtime 0x80012DDC  starts a puff
- *   func_80013F88  runtime 0x80013388  frees a puff
- *   func_80031960  runtime 0x80030D60  updates the three lists, once an update
- *   func_80031998  runtime 0x80030D98  updates one list
+ *   start_puff  runtime 0x80012DDC  starts a puff
+ *   free_puff  runtime 0x80013388  frees a puff
+ *   update_puff_lists  runtime 0x80030D60  updates the three lists, once an update
+ *   update_puff_list  runtime 0x80030D98  updates one list
  * A small script in ROM data changes the image and size of each puff.
  * Evidence and contracts: docs/track-geometry-source.md. */
 
 #define NONE (-1)
 #define LISTS 3
 
-#define free_puff free_links                    /* by list, as is the next */
+#define first_free_puff free_links                    /* by list, as is the next */
 #define newest_puff used_links
 
 #define puff_index scratch_vehicle
@@ -31,13 +31,13 @@ enum {
 
 /* Takes a free puff, or the oldest one, and returns its index. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_800139DC(s32 list_argument, s32 script, s32 field_14, s32 image, u32 palette,
+s32 start_puff(s32 list_argument, s32 script, s32 unknown_14, s32 image, u32 palette,
                   s32 x, s32 y, s32 z, f32 scale_x, f32 scale_y, f32 scale_z) {
     const s16 list = (s16)list_argument;
     Puff *const all = puffs(list);
-    puff_index = free_puff[list];
+    puff_index = first_free_puff[list];
     if (puff_index >= 0) {
-        free_puff[list] = all[puff_index].older;
+        first_free_puff[list] = all[puff_index].older;
         newer_puff = newest_puff[list];
         if (newer_puff >= 0) all[newer_puff].newer = puff_index;
         all[puff_index].older = newer_puff;
@@ -56,7 +56,7 @@ s32 func_800139DC(s32 list_argument, s32 script, s32 field_14, s32 image, u32 pa
     }
     Puff *const puff = &all[puff_index];
     puff->script = (s16)script;
-    puff->field_14 = field_14;
+    puff->unknown_14 = unknown_14;
     puff->image = (s16)image;
     puff->palette = palette;
     puff->x = x;
@@ -72,14 +72,14 @@ s32 func_800139DC(s32 list_argument, s32 script, s32 field_14, s32 image, u32 pa
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80013F88(s32 list_argument, s32 index_argument) {
+void free_puff(s32 list_argument, s32 index_argument) {
     const s16 list = (s16)list_argument, index = (s16)index_argument;
     Puff *const all = puffs(list);
     older_puff = all[index].older;
     newer_puff = all[index].newer;
-    all[index].older = free_puff[list];
+    all[index].older = first_free_puff[list];
     all[index].newer = NONE;
-    free_puff[list] = index;
+    first_free_puff[list] = index;
     if (newer_puff == NONE) newest_puff[list] = older_puff;
     else all[newer_puff].older = older_puff;
     if (older_puff != NONE) all[older_puff].newer = newer_puff;
@@ -98,7 +98,7 @@ static s32 run_command(s16 list) {
     Puff *const puff = &puffs(list)[puff_index];
     switch (command) {
     case PUFF_FREE:
-        func_80013F88(list, puff_index);
+        free_puff(list, puff_index);
         puff_index = older_puff;
         return 1;
     case PUFF_HOLD:
@@ -147,7 +147,7 @@ static s32 run_command(s16 list) {
 /* The loop goes on with the same puff until its wait is over, so a wait passes
  * within one update. It only repeats the drift. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80031998(s32 list_argument) {
+void update_puff_list(s32 list_argument) {
     const s16 list = (s16)list_argument;
     puff_index = newest_puff[list];
     while (puff_index != NONE) {
@@ -176,6 +176,6 @@ void func_80031998(s32 list_argument) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80031960(void) {
-    for (s32 list = 0; list < LISTS; ++list) func_80031998(list);
+void update_puff_lists(void) {
+    for (s32 list = 0; list < LISTS; ++list) update_puff_list(list);
 }

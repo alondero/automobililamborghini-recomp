@@ -16,7 +16,7 @@ typedef struct {
     u32 program;
     u8 unknown_10[2];
     s16 image;
-    s32 field_14;
+    s32 unknown_14;
     u32 palette;
     s32 x, y, z;
     s32 drift[3];           /* units times 65536, for each tick */

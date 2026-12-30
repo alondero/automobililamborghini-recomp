@@ -68,9 +68,9 @@ static void cross_forward(s16 reached) {
     Racer *racer = &racers[now_channel];
     if (racer->next_waypoint == racer->waypoint) {
         racer->next_waypoint = reached;
-        func_8002AE94(waypoints[from_waypoint].event, 1);
+        handle_track_trigger(waypoints[from_waypoint].event, 1);
     } else {
-        func_8002AE94(waypoints[from_waypoint].event, 0);
+        handle_track_trigger(waypoints[from_waypoint].event, 0);
     }
 }
 
@@ -201,7 +201,7 @@ static void find_pit_route(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80028250(void) {
+void update_waypoint_progress(void) {
     viewport_port = (s16)(now_channel - 1);
     this_route = racers[now_channel].route;
     from_waypoint = racers[now_channel].waypoint;

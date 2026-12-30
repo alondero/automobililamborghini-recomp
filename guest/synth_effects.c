@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "mixer.h"
 
 /* Recovered USA audio synthesizer, echo effect: runtime 0x80080040..0x8008051C
  * and 0x80085E30..0x80086A7C. The echo keeps the past of the echo buffers in a
@@ -119,13 +120,19 @@ typedef struct {
 enum { SMALL_ROOM = 1, BIG_ROOM = 2, CHORUS = 3, FLANGE = 4, ECHO = 5, OWN = 6 };
 #define SETUP_AT(address) ((const EffectSetup *)(address))
 
+#define SMALL_ROOM_SETUP ((const EffectSetup *)0x8008d210u)
+#define BIG_ROOM_SETUP ((const EffectSetup *)0x8008d278u)
+#define ECHO_SETUP ((const EffectSetup *)0x8008d300u)
+#define CHORUS_SETUP ((const EffectSetup *)0x8008d328u)
+#define FLANGE_SETUP ((const EffectSetup *)0x8008d350u)
+#define EMPTY_SETUP ((const EffectSetup *)0x8008d378u)       /* no taps */
+
 void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
-u32 func_80079950(const void *address);                                                 /* physical address */
-void func_80086A10(Stage *stage, Run *run, Set *set, s32 kind);                         /* new stage */
-#define now_sample_rate S32_AT(mixer_address + 0x44)
+u32 physical_address_of(const void *address);                                                 /* physical address */
+void set_up_stage(Stage *stage, Run *run, Set *set, s32 kind);                         /* new stage */
 
 /* Fills in a low-pass filter from its cutoff. */
-SYNTH void func_80080C40(LowPass *filter) {
+SYNTH void set_low_pass_filter(LowPass *filter) {
     const s16 cutoff = (s16)(filter->cutoff >> 1);
     filter->gain = (s16)(0x4000 - cutoff);
     filter->fresh = 1;
@@ -153,13 +160,13 @@ static f32 chorus_depth(s32 depth, f64 unit, const Tap *tap) {
 
 static const EffectSetup *effect_setup(const Settings *settings) {
     switch (settings->effect) {
-    case SMALL_ROOM: return SETUP_AT(0x8008d210u);
-    case BIG_ROOM: return SETUP_AT(0x8008d278u);
-    case ECHO: return SETUP_AT(0x8008d300u);
-    case CHORUS: return SETUP_AT(0x8008d328u);
-    case FLANGE: return SETUP_AT(0x8008d350u);
+    case SMALL_ROOM: return SMALL_ROOM_SETUP;
+    case BIG_ROOM: return BIG_ROOM_SETUP;
+    case ECHO: return ECHO_SETUP;
+    case CHORUS: return CHORUS_SETUP;
+    case FLANGE: return FLANGE_SETUP;
     case OWN: return (const EffectSetup *)settings->own_effect;
-    default: return SETUP_AT(0x8008d378u);  /* no taps */
+    default: return EMPTY_SETUP;
     }
 }
 
@@ -185,14 +192,14 @@ static void new_tap(Tap *tap, const TapSetup *setup, s32 sample_rate, void *pool
         tap->low_pass = pool_allocate(0, 0, pool, 1, sizeof(LowPass));
         tap->low_pass->state = pool_allocate(0, 0, pool, 1, FILTER_STATE_BYTES);
         tap->low_pass->cutoff = (s16)setup->cutoff;
-        func_80080C40(tap->low_pass);
+        set_low_pass_filter(tap->low_pass);
     } else {
         tap->low_pass = 0;
     }
 }
 
-SYNTH void func_80080CE0(Effect *effect, const Settings *settings, void *pool) {
-    func_80086A10(&effect->stage, 0, SET_EFFECT, KIND_EFFECT);
+SYNTH void set_up_effect(Effect *effect, const Settings *settings, void *pool) {
+    set_up_stage(&effect->stage, 0, SET_EFFECT, KIND_EFFECT);
     effect->stage.run = RUN_EFFECT;
     effect->change = CHANGE_EFFECT;
     const EffectSetup *setup = effect_setup(settings);
@@ -207,13 +214,13 @@ SYNTH void func_80080CE0(Effect *effect, const Settings *settings, void *pool) {
         new_tap(&effect->taps[i], &setup->taps[i], settings->sample_rate, pool);
 }
 
-SYNTH s32 func_80087324(Effect *effect, s32 parameter, Stage *source) {
+SYNTH s32 set_effect_source(Effect *effect, s32 parameter, Stage *source) {
     if (parameter == SET_SOURCE) effect->stage.source = source;
     return 0;
 }
 
 /* Changes one number of a tap. Numbers count from 2, eight for each tap. */
-SYNTH s32 func_800870C8(Effect *effect, s32 number, const s32 *setting) {
+SYNTH s32 change_effect_setting(Effect *effect, s32 number, const s32 *setting) {
     enum { INPUT, OUTPUT, BACK, FORWARD, GAIN, CHORUS_RATE, CHORUS_DEPTH, CUTOFF };
     const s32 value = *setting;
     number -= 2;
@@ -224,12 +231,12 @@ SYNTH s32 func_800870C8(Effect *effect, s32 number, const s32 *setting) {
     case BACK: tap->back = (s16)value; break;
     case FORWARD: tap->forward = (s16)value; break;
     case GAIN: tap->gain = (s16)value; break;
-    case CHORUS_RATE: tap->chorus_step = chorus_step(value, now_sample_rate); break;
+    case CHORUS_RATE: tap->chorus_step = chorus_step(value, mixer->sample_rate); break;
     case CHORUS_DEPTH: tap->chorus_depth = chorus_depth(value, DEPTH_UNIT_COPY, tap); break;
     case CUTOFF:
         if (!tap->low_pass) break;
         tap->low_pass->cutoff = (s16)value;
-        func_80080C40(tap->low_pass);
+        set_low_pass_filter(tap->low_pass);
         break;
     }
     return 0;
@@ -237,7 +244,7 @@ SYNTH s32 func_800870C8(Effect *effect, s32 number, const s32 *setting) {
 
 /* Moves the chorus on by `samples` and returns its distance from the middle.
  * The phase runs from -2 to 2, and its size makes a triangle wave. */
-SYNTH f32 func_80086A30(Tap *tap, s32 samples) {
+SYNTH f32 advance_chorus(Tap *tap, s32 samples) {
     tap->chorus_phase += tap->chorus_step * (f32)samples;
     const f64 phase = tap->chorus_phase;
     tap->chorus_phase = (f32)(phase > 2.0 ? phase - 4.0 : phase);
@@ -246,11 +253,11 @@ SYNTH f32 func_80086A30(Tap *tap, s32 samples) {
     return tap->chorus_depth * (f32)(size - 1.0);
 }
 
-SYNTH Command *func_80086AD8(LowPass *filter, s32 buffer, s32 samples, Command *commands) {
+SYNTH Command *run_low_pass_filter(LowPass *filter, s32 buffer, s32 samples, Command *commands) {
     commands = put(commands, OPERATION(SET_BUFFERS) | LOW_16(buffer), PAIR(buffer, samples * 2));
-    commands = put(commands, OPERATION(LOAD_BOOK) | sizeof filter->coefficients, func_80079950(filter->coefficients));
+    commands = put(commands, OPERATION(LOAD_BOOK) | sizeof filter->coefficients, physical_address_of(filter->coefficients));
     commands = put(commands, OPERATION(FILTER) | (filter->fresh & 0xff) << 16 | LOW_16(filter->gain),
-                   func_80079950(filter->state));
+                   physical_address_of(filter->state));
     filter->fresh = 0;
     return commands;
 }
@@ -259,44 +266,44 @@ static s16 *line_end(const Effect *effect) { return effect->line + effect->lengt
 /* Ages reach back over the start of the ring. */
 static s16 *in_line(const Effect *effect, s16 *place) { return place < effect->line ? place + effect->length : place; }
 
-SYNTH Command *func_80086B90(Effect *effect, s16 *place, s32 buffer, s32 samples, Command *commands) {
+SYNTH Command *save_to_delay_line(Effect *effect, s16 *place, s32 buffer, s32 samples, Command *commands) {
     s16 *const end = line_end(effect);
     place = in_line(effect, place);
     if (end < place + samples) {
         const s32 before = (s32)(end - place), after = (s32)(place + samples - end);
         commands = put(commands, OPERATION(SET_BUFFERS), PAIR(buffer, before * 2));
-        commands = put(commands, OPERATION(SAVE), func_80079950(place));
+        commands = put(commands, OPERATION(SAVE), physical_address_of(place));
         commands = put(commands, OPERATION(SET_BUFFERS), PAIR(buffer + before * 2, after * 2));
-        commands = put(commands, OPERATION(SAVE), func_80079950(effect->line));
+        commands = put(commands, OPERATION(SAVE), physical_address_of(effect->line));
         return put(commands, OPERATION(SET_BUFFERS), LOW_16(samples * 2));
     }
     commands = put(commands, OPERATION(SET_BUFFERS), PAIR(buffer, samples * 2));
-    return put(commands, OPERATION(SAVE), func_80079950(place));
+    return put(commands, OPERATION(SAVE), physical_address_of(place));
 }
 
-SYNTH Command *func_80086D18(Effect *effect, s16 *place, s32 buffer, s32 samples, Command *commands) {
+SYNTH Command *load_from_delay_line(Effect *effect, s16 *place, s32 buffer, s32 samples, Command *commands) {
     s16 *const end = line_end(effect);
     place = in_line(effect, place);
     if (end < place + samples) {
         const s32 before = (s32)(end - place), after = (s32)(place + samples - end);
         commands = put(commands, OPERATION(SET_BUFFERS) | LOW_16(buffer), LOW_16(before * 2));
-        commands = put(commands, OPERATION(LOAD), func_80079950(place));
+        commands = put(commands, OPERATION(LOAD), physical_address_of(place));
         commands = put(commands, OPERATION(SET_BUFFERS) | LOW_16(buffer + before * 2), LOW_16(after * 2));
-        commands = put(commands, OPERATION(LOAD), func_80079950(effect->line));
+        commands = put(commands, OPERATION(LOAD), physical_address_of(effect->line));
     } else {
         commands = put(commands, OPERATION(SET_BUFFERS) | LOW_16(buffer), LOW_16(samples * 2));
-        commands = put(commands, OPERATION(LOAD), func_80079950(place));
+        commands = put(commands, OPERATION(LOAD), physical_address_of(place));
     }
     return put(commands, OPERATION(SET_BUFFERS), LOW_16(samples * 2));
 }
 
 /* Loads a tap's output. With a chorus it is read a little faster or slower, so
  * its age swings around the set one. */
-SYNTH Command *func_80086EA4(Effect *effect, Tap *tap, s32 buffer, s32 samples, Command *commands) {
+SYNTH Command *load_delay_tap(Effect *effect, Tap *tap, s32 buffer, s32 samples, Command *commands) {
     ChorusResampler *resampler = tap->resampler;
-    if (!resampler) return func_80086D18(effect, effect->now - tap->output, buffer, samples, commands);
+    if (!resampler) return load_from_delay_line(effect, effect->now - tap->output, buffer, samples, commands);
     const s32 span = tap->output - tap->input;
-    f32 swing = func_80086A30(tap, samples) / (f32)span;
+    f32 swing = advance_chorus(tap, samples) / (f32)span;
     swing = (f32)(s32)(swing * 32768.0f) / 32768.0f;    /* the microcode's precision */
     const f32 pitch = (f32)(1.0 - swing);
     const f32 position = resampler->fraction + pitch * (f32)samples;
@@ -305,10 +312,10 @@ SYNTH Command *func_80086EA4(Effect *effect, Tap *tap, s32 buffer, s32 samples, 
     s16 *const place = effect->now - (tap->output - tap->chorus_offset);
     /* Loads begin at a multiple of 8 bytes. */
     const s32 skew = (s32)((u32)place & 7) >> 1;
-    commands = func_80086D18(effect, place - skew, CHORUS_INPUT, needed + skew, commands);
+    commands = load_from_delay_line(effect, place - skew, CHORUS_INPUT, needed + skew, commands);
     commands = put(commands, OPERATION(SET_BUFFERS) | LOW_16(CHORUS_INPUT + skew * 2), PAIR(buffer, samples * 2));
     commands = put(commands, OPERATION(RESAMPLE) | (resampler->fresh & 0xff) << 16 | LOW_16((s32)(pitch * 32768.0f)),
-                   func_80079950(resampler->state));
+                   physical_address_of(resampler->state));
     resampler->fresh = 0;
     tap->chorus_offset += needed - samples;
     return commands;
@@ -318,7 +325,7 @@ static Command *mix(Command *commands, s32 gain, s32 from, s32 into) {
     return put(commands, OPERATION(MIX) | LOW_16(gain), PAIR(from, into));
 }
 
-SYNTH Command *func_8008733C(Effect *effect, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_effect(Effect *effect, s16 *buffer, s32 samples, s32 time, Command *commands) {
     Stage *source = effect->stage.source;
     commands = source->run(source, buffer, samples, time, commands);
 
@@ -326,7 +333,7 @@ SYNTH Command *func_8008733C(Effect *effect, s16 *buffer, s32 samples, s32 time,
     commands = put(commands, OPERATION(SET_BUFFERS), LOW_16(samples * 2));
     commands = mix(commands, 0xda83, ECHO_LEFT, ECHO_LEFT);
     commands = mix(commands, 0x5a82, ECHO_RIGHT, ECHO_LEFT);
-    commands = func_80086B90(effect, effect->now, ECHO_LEFT, samples, commands);
+    commands = save_to_delay_line(effect, effect->now, ECHO_LEFT, samples, commands);
     commands = put(commands, OPERATION(CLEAR) | ECHO_RIGHT, (u32)samples * 2);
 
     s32 input = WORK_A, output = WORK_B;
@@ -340,20 +347,20 @@ SYNTH Command *func_8008733C(Effect *effect, s16 *buffer, s32 samples, s32 time,
             output = input;
             input = loaded;
         } else {
-            commands = func_80086D18(effect, input_place, input, samples, commands);
+            commands = load_from_delay_line(effect, input_place, input, samples, commands);
         }
-        commands = func_80086EA4(effect, tap, output, samples, commands);
+        commands = load_delay_tap(effect, tap, output, samples, commands);
         if (tap->forward) {
             commands = mix(commands, tap->forward, input, output);
             if (!tap->resampler && !tap->low_pass)
-                commands = func_80086B90(effect, output_place, output, samples, commands);
+                commands = save_to_delay_line(effect, output_place, output, samples, commands);
         }
         if (tap->back) {
             commands = mix(commands, tap->back, output, input);
-            commands = func_80086B90(effect, input_place, input, samples, commands);
+            commands = save_to_delay_line(effect, input_place, input, samples, commands);
         }
-        if (tap->low_pass) commands = func_80086AD8(tap->low_pass, output, samples, commands);
-        if (!tap->resampler) commands = func_80086B90(effect, output_place, output, samples, commands);
+        if (tap->low_pass) commands = run_low_pass_filter(tap->low_pass, output, samples, commands);
+        if (!tap->resampler) commands = save_to_delay_line(effect, output_place, output, samples, commands);
         if (tap->gain) commands = mix(commands, tap->gain, output, ECHO_RIGHT);
         /* The original adds the age here and subtracts it above, so the two
          * places almost never match and the input is loaded again. */

@@ -1,7 +1,7 @@
 #include "vehicle_physics.h"
 
 /* Recovered USA vehicle physics body, runtime 0x8001E01C..0x80024AC0 (ROM
- * 0x1EC1C..0x256C0). func_8002622C calls it on the game thread with one
+ * 0x1EC1C..0x256C0). update_engine calls it on the game thread with one
  * vehicle index. One call distributes load, moves the suspension, resolves
  * the two steered and the two driven wheels, applies tire wear, tire sounds,
  * smoke and rumble, and integrates yaw and velocity.
@@ -29,9 +29,9 @@ static s32 is_player(const Vehicle *vehicle) {
 /* Front/rear and left/right weight shares from the leaning ground normal and
  * the previous update's velocity change. */
 static void distribute_load(Vehicle *vehicle) {
-    tangent_x = (f32)((f64)vehicle->field_78 + (f64)vehicle->field_20 * LEAN_X);
-    tangent_z = (f32)((f64)vehicle->field_80 + (f64)vehicle->field_28 * LEAN_Z);
-    tangent_y = (f32)((f64)vehicle->field_7c + (f64)vehicle->field_24 * LEAN_Y);
+    tangent_x = (f32)((f64)vehicle->velocity_change_x + (f64)vehicle->ground_normal_neg_x * LEAN_X);
+    tangent_z = (f32)((f64)vehicle->velocity_change_z + (f64)vehicle->ground_normal_z * LEAN_Z);
+    tangent_y = (f32)((f64)vehicle->velocity_change_y + (f64)vehicle->ground_normal_y * LEAN_Y);
     entry_facing_x = vehicle->facing_x;
     entry_facing_z = vehicle->facing_z;
     tangent_y = tangent_y * tangent_y;
@@ -59,7 +59,7 @@ static void distribute_load(Vehicle *vehicle) {
  * bump the remaining wheels of this update move as if airborne. That is the
  * original behavior. */
 static void bump_stop_rumble(Vehicle *vehicle) {
-    if ((f64)work < -0.5 && racers[now_channel].status != 1) {
+    if ((f64)work < -0.5 && racers[now_channel].status != RACER_FINISHED) {
         scratch_half = (s16)(vehicle->channel - 1);
         if (scratch_half < 4) {
             if (rumble_intensity(scratch_half) < 50) rumble_intensity(scratch_half) = 50;
@@ -117,9 +117,9 @@ static void update_suspension(Vehicle *vehicle) {
 /* Remove the part of the velocity along the ground normal and apply a small
  * drag to the rest. integrate_velocity adds the normal part back. */
 static void split_velocity(Vehicle *vehicle) {
-    normal_x = -vehicle->field_20;
-    normal_y = vehicle->field_24;
-    normal_z = vehicle->field_28;
+    normal_x = -vehicle->ground_normal_neg_x;
+    normal_y = vehicle->ground_normal_y;
+    normal_z = vehicle->ground_normal_z;
     plane_x = start_x = vehicle->velocity_x;
     plane_y = start_y = vehicle->velocity_y;
     plane_z = start_z = vehicle->velocity_z;
@@ -148,7 +148,7 @@ static void face_forward(s16 car) {
     local_x = 0.0f;
     local_y = 0.0f;
     local_z = 1.0f;
-    func_80037780(car);
+    turn_point_with_car(car);
 }
 
 /* Place the current wheel around the car and derive its yaw velocity:
@@ -160,7 +160,7 @@ static void place_wheel(s16 car, Vehicle *vehicle, s32 grounded) {
     local_y = 0.0f;
     local_z = wheel_offset_z[wheel];
     work_b = square_root(local_x * local_x + local_z * local_z);
-    func_80037780(car);
+    turn_point_with_car(car);
     if (grounded) {
         wheels[wheel].offset_x = local_x;
         wheels[wheel].offset_y = local_y;
@@ -243,7 +243,7 @@ static void end_slide(const Vehicle *vehicle, f64 quiet) {
 }
 
 static void emit_smoke(const Vehicle *vehicle) {
-    slot = func_800139DC(now_channel, 0, 0, 1, 0,
+    slot = start_puff(now_channel, 0, 0, 1, 0,
                          (s32)(wheels[wheel].offset_x + vehicle->position_x),
                          (s32)(wheels[wheel].offset_y + vehicle->position_y - 5.0f),
                          (s32)(wheels[wheel].offset_z + vehicle->position_z),
@@ -252,7 +252,7 @@ static void emit_smoke(const Vehicle *vehicle) {
 }
 
 /* Wear down to a difficulty-dependent share of the new value. Players get a
- * worn-tire notice and sound; computer cars get field_52. */
+ * worn-tire notice and sound; computer cars get pit_wanted. */
 static void wear_tire(Vehicle *vehicle, f32 loss, f32 fresh, f64 warning, f64 worn, s32 announce) {
     work_c = vehicle->tire_grip[wheel] - loss;
     work_b = fresh;
@@ -267,7 +267,7 @@ static void wear_tire(Vehicle *vehicle, f32 loss, f32 fresh, f64 warning, f64 wo
                 racers[now_channel].fuel_warning_delay += 150;
                 notice[now_channel] = NOTICE_WORN_TIRES;
                 notice_ticks[now_channel] = 45;
-                play_sound(SOUND_WORN_TIRES, 0.5f, 0x7fff, 0x40, 0);
+                play_sound(SOUND_WORN_TIRES, 0.5f, 0x7fff, CENTER_PAN, 0);
             }
         }
     } else if ((f64)work_c < (f64)work_b * worn) {
@@ -277,7 +277,7 @@ static void wear_tire(Vehicle *vehicle, f32 loss, f32 fresh, f64 warning, f64 wo
 }
 
 static s32 tires_wear(void) {
-    return pit_stops_enabled != 0 && racers[now_channel].status != 1;
+    return pit_stops_enabled != 0 && racers[now_channel].status != RACER_FINISHED;
 }
 
 /* Demand 16 below rate 2000 locks the wheel. */
@@ -347,7 +347,7 @@ static void reduce_slide(void) {
 
 static void mark_slide(const Vehicle *vehicle, f64 rumble) {
     if (rumble < (f64)work && rumble_intensity(now_channel - 1) < 32 &&
-        racers[now_channel].status != 1) {
+        racers[now_channel].status != RACER_FINISHED) {
         rumble_intensity(now_channel - 1) = 28;
         rumble_ticks(now_channel - 1) = 20;
     }
@@ -792,9 +792,9 @@ static void add_velocity_change(const Vehicle *vehicle) {
     const f32 turned_cosine = (old_facing_x * held_facing_x + old_facing_z * held_facing_z) / squared;
     const f32 x = tangent_x * turned_cosine - tangent_z * turned_sine;
     const f32 z = tangent_z * turned_cosine + tangent_x * turned_sine;
-    tangent_x = vehicle->field_78 + x;
-    tangent_y = vehicle->field_7c + tangent_y;
-    tangent_z = vehicle->field_80 + z;
+    tangent_x = vehicle->velocity_change_x + x;
+    tangent_y = vehicle->velocity_change_y + tangent_y;
+    tangent_z = vehicle->velocity_change_z + z;
 }
 
 /* The mean wheel velocity becomes the car's. Vertical velocity is computed
@@ -827,16 +827,16 @@ static void integrate_velocity(Vehicle *vehicle) {
     tangent_y = (f32)((f64)(start_y - plane_y) * CHANGE_Y);
     tangent_z = (f32)((f64)(start_z - plane_z) * CHANGE_Z);
     if (!is_first_step()) add_velocity_change(vehicle);
-    vehicle->field_78 = tangent_x;
-    vehicle->field_7c = tangent_y;
-    vehicle->field_80 = tangent_z;
+    vehicle->velocity_change_x = tangent_x;
+    vehicle->velocity_change_y = tangent_y;
+    vehicle->velocity_change_z = tangent_z;
     vehicle->velocity_x = plane_x;
     vehicle->velocity_z = plane_z;
     vehicle->driven_rate = (f32)((vehicle->wheel_rate[3] + vehicle->wheel_rate[2]) >> 1);
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8001EC1C(s16 car) {
+void update_vehicle_physics(s16 car) {
     Vehicle *vehicle = &vehicles[car];
     if (is_first_step()) {
         distribute_load(vehicle);
@@ -851,5 +851,5 @@ void func_8001EC1C(s16 car) {
     update_rear_wheels(car, vehicle);
     integrate_yaw(vehicle);
     integrate_velocity(vehicle);
-    if (is_player(vehicle) && is_last_step()) func_80025834(car);
+    if (is_player(vehicle) && is_last_step()) update_player_tire_sounds(car);
 }

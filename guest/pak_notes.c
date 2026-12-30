@@ -80,32 +80,32 @@ _Static_assert(__builtin_offsetof(NoteState, name) == 14, "name");
 
 enum { READ = 0, WRITE = 1 };
 
-s32 func_80083210(const u8 *data, s32 size);                                /* byte sum */
-s32 func_80083AE0(Pak *pak);                                                /* PAK_CHANGED for another Pak */
-s32 func_80083BDC(Pak *pak, PageTable *table, s32 write, s32 bank);         /* a bank's page table */
-s32 func_80083EFC(Pak *pak);                                                /* switches pak->bank in */
-s32 func_80083F70(void *queue, s32 port, s32 block, void *data);            /* reads a block */
-s32 func_80084EE0(void *queue, s32 port, s32 block, const void *data, s32 force);   /* writes one */
+s32 byte_sum(const u8 *data, s32 size);                                /* byte sum */
+s32 check_pak_changed(Pak *pak);                                                /* PAK_CHANGED for another Pak */
+s32 transfer_page_table(Pak *pak, PageTable *table, s32 write, s32 bank);         /* a bank's page table */
+s32 switch_pak_bank(Pak *pak);                                                /* switches pak->bank in */
+s32 read_pak_block(void *queue, s32 port, s32 block, void *data);            /* reads a block */
+s32 write_pak_block(void *queue, s32 port, s32 block, const void *data, s32 force);   /* writes one */
 
 /* Leaves the calling function with the result of a step that failed. */
 #define TRY(step) do { const s32 failed = (step); if (failed != PAK_OK) return failed; } while (0)
 /* Every request starts so. Only another Pak stops it here; a Pak that does not
  * answer is left to the next transfer. */
-#define CHECK_SAME_PAK(pak) do { if (func_80083AE0(pak) == PAK_CHANGED) return PAK_CHANGED; } while (0)
+#define CHECK_SAME_PAK(pak) do { if (check_pak_changed(pak) == PAK_CHANGED) return PAK_CHANGED; } while (0)
 #define CHECK_OPEN(pak) do { if (!((pak)->status & STATUS_OPEN)) return PAK_BAD_REQUEST; } while (0)
 
 static s32 switch_bank(Pak *pak, s32 bank) {
     pak->bank = (u8)bank;
-    return func_80083EFC(pak);
+    return switch_pak_bank(pak);
 }
 static s32 select_first_bank(Pak *pak) {
     return pak->bank != 0 ? switch_bank(pak, 0) : PAK_OK;
 }
 static s32 read_entry(const Pak *pak, s32 index, NoteEntry *entry) {
-    return func_80083F70(pak->queue, pak->port, pak->notes_block + index, entry);
+    return read_pak_block(pak->queue, pak->port, pak->notes_block + index, entry);
 }
 static s32 write_entry(const Pak *pak, s32 index, const NoteEntry *entry) {
-    return func_80084EE0(pak->queue, pak->port, pak->notes_block + index, entry, 0);
+    return write_pak_block(pak->queue, pak->port, pak->notes_block + index, entry, 0);
 }
 static s32 first_note_page(const Pak *pak, s32 bank) {
     return bank > 0 ? 1 : pak->first_page;
@@ -115,7 +115,7 @@ static s32 is_note_page(const Pak *pak, PageLink link) {
 }
 
 /* Copies the label up to its first zero, without an end mark. */
-PAK s32 func_8007B130(Pak *pak, u8 *label, s32 *length) {
+PAK s32 read_pak_label(Pak *pak, u8 *label, s32 *length) {
     s32 i;
     if (label == 0) return PAK_BAD_REQUEST;
     CHECK_SAME_PAK(pak);
@@ -128,7 +128,7 @@ PAK s32 func_8007B130(Pak *pak, u8 *label, s32 *length) {
 }
 
 /* Counts the notes. */
-PAK s32 func_8007B1F0(Pak *pak, s32 *most, s32 *used) {
+PAK s32 count_pak_notes(Pak *pak, s32 *most, s32 *used) {
     s32 count = 0;
     CHECK_OPEN(pak);
     CHECK_SAME_PAK(pak);
@@ -144,13 +144,13 @@ PAK s32 func_8007B1F0(Pak *pak, s32 *most, s32 *used) {
 }
 
 /* Free space in bytes. */
-PAK s32 func_8007B340(Pak *pak, s32 *bytes) {
+PAK s32 pak_free_space(Pak *pak, s32 *bytes) {
     PageTable table;
     s32 pages = 0;
     CHECK_OPEN(pak);
     CHECK_SAME_PAK(pak);
     for (u8 bank = 0; bank < pak->banks; ++bank) {
-        TRY(func_80083BDC(pak, &table, 0, bank));
+        TRY(transfer_page_table(pak, &table, 0, bank));
         for (s32 page = first_note_page(pak, bank); page < PAGES; ++page)
             if (table.next[page].value == FREE_PAGE) ++pages;
     }
@@ -162,7 +162,7 @@ PAK s32 func_8007B340(Pak *pak, s32 *bytes) {
  * walk checks for another bank only after the second link of a table, so a page
  * whose first link leaves the bank is followed through the wrong table. A chain
  * that ends in anything but LAST_PAGE is asked for again without end. */
-PAK s32 func_8007B490(Pak *pak, s32 index, NoteState *state) {
+PAK s32 read_note_state(Pak *pak, s32 index, NoteState *state) {
     PageTable table;
     NoteEntry entry;
     PageLink link;
@@ -178,7 +178,7 @@ PAK s32 func_8007B490(Pak *pak, s32 index, NoteState *state) {
 
     PageLink at = entry.first;
     while (at.bank < pak->banks) {
-        TRY(func_80083BDC(pak, &table, 0, at.bank));
+        TRY(transfer_page_table(pak, &table, 0, at.bank));
         link = table.next[at.page];
         ++pages;
         while (link.value >= pak->first_page) {
@@ -209,7 +209,7 @@ static s32 same_text(const u8 *wanted, const u8 *stored, s32 length) {
 
 /* Finds a note by its owner and, when given, its name and extension. With all
  * of them zero it finds a free entry. */
-PAK s32 func_8007BDE0(Pak *pak, s32 company, u32 game, const u8 *name, const u8 *extension, s32 *index) {
+PAK s32 search_pak_note(Pak *pak, s32 company, u32 game, const u8 *name, const u8 *extension, s32 *index) {
     CHECK_SAME_PAK(pak);
     for (s32 i = 0; i < pak->notes; ++i) {
         NoteEntry entry;
@@ -225,10 +225,10 @@ PAK s32 func_8007BDE0(Pak *pak, s32 company, u32 game, const u8 *name, const u8 
 }
 
 /* Clears a page. A failed write ends the loop, but its result is lost. */
-PAK s32 func_8007C688(Pak *pak, s32 page, const u8 *zeros, s32 bank) {
+PAK s32 clear_pak_page(Pak *pak, s32 page, const u8 *zeros, s32 bank) {
     TRY(switch_bank(pak, bank));
     for (s32 i = 0; i < BLOCKS_PER_PAGE; ++i)
-        if (func_80084EE0(pak->queue, pak->port, page * BLOCKS_PER_PAGE + i, zeros, 0) != PAK_OK) break;
+        if (write_pak_block(pak->queue, pak->port, page * BLOCKS_PER_PAGE + i, zeros, 0) != PAK_OK) break;
     return switch_bank(pak, 0);
 }
 
@@ -236,7 +236,7 @@ PAK s32 func_8007C688(Pak *pak, s32 page, const u8 *zeros, s32 bank) {
  * clears them. Gives the first one or NO_PAGE, and how many. When the bank ran
  * out, `open_end` is the page whose link is still to be set, and that page is
  * not cleared; otherwise the chain is ended and `open_end` is 0. */
-PAK s32 func_8007C424(Pak *pak, PageTable *table, s32 wanted, s32 *first, s32 bank, s32 *taken, s32 *open_end) {
+PAK s32 allocate_pak_pages(Pak *pak, PageTable *table, s32 wanted, s32 *first, s32 bank, s32 *taken, s32 *open_end) {
     u8 zeros[BLOCK_SIZE];
     s32 page = first_note_page(pak, (u8)bank), last;
     while (page < PAGES && table->next[page].value != FREE_PAGE) ++page;
@@ -253,7 +253,7 @@ PAK s32 func_8007C424(Pak *pak, PageTable *table, s32 wanted, s32 *first, s32 ba
         if (table->next[page].value == FREE_PAGE) {
             table->next[last].bank = (u8)bank;
             table->next[last].page = (u8)page;
-            TRY(func_8007C688(pak, last, zeros, (u8)bank));
+            TRY(clear_pak_page(pak, last, zeros, (u8)bank));
             last = page;
             ++*taken;
         }
@@ -265,7 +265,7 @@ PAK s32 func_8007C424(Pak *pak, PageTable *table, s32 wanted, s32 *first, s32 ba
         return PAK_OK;
     }
     table->next[last].value = LAST_PAGE;
-    const s32 result = func_8007C688(pak, last, zeros, (u8)bank);
+    const s32 result = clear_pak_page(pak, last, zeros, (u8)bank);
     *open_end = 0;
     return result;
 }
@@ -273,7 +273,7 @@ PAK s32 func_8007C424(Pak *pak, PageTable *table, s32 wanted, s32 *first, s32 ba
 /* Makes a note with room for `size` bytes and gives its index. The state byte
  * and the one after it are never set, so whether a read before the first write
  * is refused depends on what the stack held. */
-PAK s32 func_8007BFA0(Pak *pak, s32 company, u32 game, const u8 *name, const u8 *extension, s32 size, s32 *index) {
+PAK s32 create_pak_note(Pak *pak, s32 company, u32 game, const u8 *name, const u8 *extension, s32 size, s32 *index) {
     PageTable table, previous;          /* of this bank, and of the last bank used */
     NoteEntry entry;
     PageLink start;
@@ -293,20 +293,20 @@ PAK s32 func_8007BFA0(Pak *pak, s32 company, u32 game, const u8 *name, const u8 
     s32 pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
     CHECK_OPEN(pak);
     CHECK_SAME_PAK(pak);
-    result = func_8007BDE0(pak, (u16)company, game, name, extension, index);
+    result = search_pak_note(pak, (u16)company, game, name, extension, index);
     if (result != PAK_OK && result != PAK_BAD_REQUEST) return result;
     if (*index != NO_NOTE) return PAK_NOTE_EXISTS;
     LEFT_UNSET(free_bytes);
-    func_8007B340(pak, &free_bytes);
+    pak_free_space(pak, &free_bytes);
     if (size > free_bytes) return PAK_FULL;
     if (pages == 0) return PAK_BAD_REQUEST;
-    result = func_8007BDE0(pak, 0, 0, 0, 0, index);
+    result = search_pak_note(pak, 0, 0, 0, 0, index);
     if (result != PAK_OK && result != PAK_BAD_REQUEST) return result;
     if (*index == NO_NOTE) return PAK_LIST_FULL;
 
     for (bank = 0; bank < pak->banks; ++bank) {
-        TRY(func_80083BDC(pak, &table, 0, bank));
-        TRY(func_8007C424(pak, &table, pages, &first, bank, &taken, &open_end));
+        TRY(transfer_page_table(pak, &table, 0, bank));
+        TRY(allocate_pak_pages(pak, &table, pages, &first, bank, &taken, &open_end));
         if (first == NO_PAGE) continue;
         if (runs == 0) {
             start.bank = bank;
@@ -314,7 +314,7 @@ PAK s32 func_8007BFA0(Pak *pak, s32 company, u32 game, const u8 *name, const u8 
         } else {
             previous.next[previous_end].bank = bank;
             previous.next[previous_end].page = (u8)first;
-            TRY(func_80083BDC(pak, &previous, 1, previous_bank));
+            TRY(transfer_page_table(pak, &previous, 1, previous_bank));
         }
         for (s32 i = 0; i < PAGES; ++i) previous.next[i] = table.next[i];
         ++runs;
@@ -331,7 +331,7 @@ PAK s32 func_8007BFA0(Pak *pak, s32 company, u32 game, const u8 *name, const u8 
      * replaces the page. The bank stays there and does no harm. */
     previous.next[previous_end].bank = bank;
     previous.next[previous_end].page = (u8)first;
-    TRY(func_80083BDC(pak, &previous, 1, previous_bank));
+    TRY(transfer_page_table(pak, &previous, 1, previous_bank));
 
     entry.unknown_0a = 0;
     entry.first = start;
@@ -343,10 +343,10 @@ PAK s32 func_8007BFA0(Pak *pak, s32 company, u32 game, const u8 *name, const u8 
 }
 
 /* Steps `link` to the page after it. `bank` is the one that `table` holds. */
-PAK s32 func_8007C750(Pak *pak, u8 *bank, PageTable *table, PageLink *link) {
+PAK s32 next_note_page(Pak *pak, u8 *bank, PageTable *table, PageLink *link) {
     if (*bank != link->bank) {
         *bank = link->bank;
-        TRY(func_80083BDC(pak, table, 0, *bank));
+        TRY(transfer_page_table(pak, table, 0, *bank));
     }
     *link = table->next[link->page];
     if (is_note_page(pak, *link)) return PAK_OK;
@@ -355,7 +355,7 @@ PAK s32 func_8007C750(Pak *pak, u8 *bank, PageTable *table, PageLink *link) {
 
 /* Reads or writes whole blocks of a note. The first write marks the note as
  * written; a note without the mark cannot be read. */
-PAK s32 func_8007C84C(Pak *pak, s32 index, s32 write, s32 offset, s32 size, u8 *data) {
+PAK s32 transfer_pak_note(Pak *pak, s32 index, s32 write, s32 offset, s32 size, u8 *data) {
     PageTable table;
     NoteEntry entry;
     u8 table_bank = 0xff;
@@ -373,17 +373,17 @@ PAK s32 func_8007C84C(Pak *pak, s32 index, s32 write, s32 offset, s32 size, u8 *
     PageLink at = entry.first;
     s32 block = offset / BLOCK_SIZE;    /* inside the page */
     for (; block >= BLOCKS_PER_PAGE; block -= BLOCKS_PER_PAGE)
-        TRY(func_8007C750(pak, &table_bank, &table, &at));
+        TRY(next_note_page(pak, &table_bank, &table, &at));
 
     for (s32 left = size / BLOCK_SIZE; left > 0; --left, ++block, data += BLOCK_SIZE) {
         if (block == BLOCKS_PER_PAGE) {
-            TRY(func_8007C750(pak, &table_bank, &table, &at));
+            TRY(next_note_page(pak, &table_bank, &table, &at));
             block = 0;
         }
         if (pak->bank != at.bank) TRY(switch_bank(pak, at.bank));
         const u16 position = (u16)(at.page * BLOCKS_PER_PAGE + block);
-        if ((u8)write == READ) TRY(func_80083F70(pak->queue, pak->port, position, data));
-        else TRY(func_80084EE0(pak->queue, pak->port, position, data, 0));
+        if ((u8)write == READ) TRY(read_pak_block(pak->queue, pak->port, position, data));
+        else TRY(write_pak_block(pak->queue, pak->port, position, data, 0));
     }
 
     if ((u8)write == WRITE && !(entry.state & STATE_WRITTEN)) {
@@ -395,16 +395,16 @@ PAK s32 func_8007C84C(Pak *pak, s32 index, s32 write, s32 offset, s32 size, u8 *
 }
 
 /* Adds the bytes of a page to `sum`. */
-PAK s32 func_8007D168(Pak *pak, s32 page, u16 *sum, s32 bank) {
+PAK s32 sum_pak_page(Pak *pak, s32 page, u16 *sum, s32 bank) {
     u8 data[BLOCK_SIZE];
     TRY(switch_bank(pak, bank));
     for (s32 i = 0; i < BLOCKS_PER_PAGE; ++i) {
-        const s32 result = func_80083F70(pak->queue, pak->port, (u8)page * BLOCKS_PER_PAGE + i, data);
+        const s32 result = read_pak_block(pak->queue, pak->port, (u8)page * BLOCKS_PER_PAGE + i, data);
         if (result != PAK_OK) {
             switch_bank(pak, 0);
             return result;
         }
-        *sum += (u16)func_80083210(data, BLOCK_SIZE);
+        *sum += (u16)byte_sum(data, BLOCK_SIZE);
     }
     return switch_bank(pak, 0);
 }
@@ -413,20 +413,20 @@ PAK s32 func_8007D168(Pak *pak, s32 page, u16 *sum, s32 bank) {
  * `release` 1 frees the first page too. Gives the link that left the bank
  * or ended the chain. For a link into another bank the page with the same
  * number in this bank is freed as well, whoever owns it. */
-PAK s32 func_8007CF30(Pak *pak, PageTable *table, s32 page, u16 *sum, s32 bank, PageLink *next, s32 release) {
+PAK s32 release_page_chain(Pak *pak, PageTable *table, s32 page, u16 *sum, s32 bank, PageLink *next, s32 release) {
     PageLink link = table->next[(u8)page];
     const s32 lowest = first_note_page(pak, link.value == LAST_PAGE ? (u8)bank : link.bank);
     if (link.page < lowest && link.value != LAST_PAGE) return PAK_INCONSISTENT;
     *next = link;
     if (release == 1) table->next[(u8)page].value = FREE_PAGE;
-    TRY(func_8007D168(pak, (u8)page, sum, (u8)bank));
+    TRY(sum_pak_page(pak, (u8)page, sum, (u8)bank));
     if (link.value == LAST_PAGE) return PAK_OK;
 
     while (link.value >= pak->first_page) {
         const u8 here = link.page;
         link = table->next[here];
         table->next[here].value = FREE_PAGE;
-        TRY(func_8007D168(pak, here, sum, (u8)bank));
+        TRY(sum_pak_page(pak, here, sum, (u8)bank));
         if (link.bank != (u8)bank) break;
     }
     if (link.value >= pak->first_page) table->next[link.page].value = FREE_PAGE;
@@ -435,7 +435,7 @@ PAK s32 func_8007CF30(Pak *pak, PageTable *table, s32 page, u16 *sum, s32 bank, 
 }
 
 /* Deletes a note. It reads every page for a sum that nothing uses. */
-PAK s32 func_8007CC50(Pak *pak, s32 company, u32 game, const u8 *name, const u8 *extension) {
+PAK s32 remove_pak_note(Pak *pak, s32 company, u32 game, const u8 *name, const u8 *extension) {
     PageTable table;
     NoteEntry entry;
     PageLink next;
@@ -445,15 +445,15 @@ PAK s32 func_8007CC50(Pak *pak, s32 company, u32 game, const u8 *name, const u8 
     CHECK_OPEN(pak);
     CHECK_SAME_PAK(pak);
     TRY(select_first_bank(pak));
-    TRY(func_8007BDE0(pak, (u16)company, game, name, extension, &index));
+    TRY(search_pak_note(pak, (u16)company, game, name, extension, &index));
     if (index == NO_NOTE) return PAK_BAD_REQUEST;
     TRY(read_entry(pak, index, &entry));
 
     PageLink at = entry.first;
     while (at.bank < pak->banks) {
-        TRY(func_80083BDC(pak, &table, 0, at.bank));
-        TRY(func_8007CF30(pak, &table, at.page, &sum, at.bank, &next, 1));
-        TRY(func_80083BDC(pak, &table, 1, at.bank));
+        TRY(transfer_page_table(pak, &table, 0, at.bank));
+        TRY(release_page_chain(pak, &table, at.page, &sum, at.bank, &next, 1));
+        TRY(transfer_page_table(pak, &table, 1, at.bank));
         if (next.value == LAST_PAGE) break;
         at = next;
     }

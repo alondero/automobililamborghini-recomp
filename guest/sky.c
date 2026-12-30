@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA sky, func_800102D8, runtime 0x8000F6D8..0x800102D4
+/* Recovered USA sky, draw_sky, runtime 0x8000F6D8..0x800102D4
  * (ROM 0x102D8..0x10ED4). Drawn before the world, once a view: three tiles wide
  * and two high, out of the eight around the horizon that the camera faces.
  * Evidence and contracts: docs/race-helpers-source.md. */
@@ -23,39 +23,39 @@
 #define MIRRORED_VERTICES 0x8011f5d0u
 
 static void place_sky(void) {
-    sky_heading = 360.0f - func_80037F5C(camera_forward_z[viewport], camera_forward_x[viewport]);
+    sky_heading = 360.0f - direction_degrees(camera_forward_z[viewport], camera_forward_x[viewport]);
     if (sky_heading == 360.0f) sky_heading = 0.0f;
     sky_heading = (f32)((f64)sky_heading * UNITS_PER_DEGREE);
     tile_offset = sky_heading;
     while (TILE_UNITS <= tile_offset) tile_offset = tile_offset - TILE_UNITS;
     while (tile_offset < 0.0f) tile_offset = tile_offset + TILE_UNITS;
-    func_80076024(matrix_at(matrix_index), sky_roll, 0.0f, 0.0f, 1.0f);
+    make_turn_matrix(matrix_at(matrix_index), sky_roll, 0.0f, 0.0f, 1.0f);
     draw_command(PUSH_LOAD_MATRIX, matrix_physical(matrix_index));
     ++matrix_index;
-    func_80075278(matrix_at(matrix_index), -tile_offset, sky_pitch, 0.0f);
+    make_move_matrix(matrix_at(matrix_index), -tile_offset, sky_pitch, 0.0f);
     draw_command(MULTIPLY_MATRIX, matrix_physical(matrix_index));
     ++matrix_index;
 }
 
 static void draw_tile(s32 tile, s32 column) {
-    draw_command(0xfd100000u, track_header->sky_textures[counter][tile]);
-    draw_command(0xf5100000u, 0x07094060u);
+    draw_command(SET_PICTURE | PIXELS_COLOR_16, track_header->sky_textures[counter][tile]);
+    draw_command(SET_TILE | PIXELS_COLOR_16, 0x07094060u);
     load_sync();
-    draw_command(0xf3000000u, 0x077ff080u);
+    draw_command(LOAD_BLOCK, 0x077ff080u);
     pipe_sync();
-    draw_command(0xf5102000u, 0x00094060u);
-    draw_command(0xf2000000u, 0x000fc07cu);
+    draw_command(SET_TILE | PIXELS_COLOR_16 | TILE_LINE(16), 0x00094060u);
+    draw_command(SET_TILE_SIZE, 0x000fc07cu);
     const u32 vertices = mirrored_tiles(counter) & (1u << tile) ? MIRRORED_VERTICES : TILE_VERTICES;
     draw_command(LOAD_FOUR_VERTICES + (u32)column * 0x00080000u,
                  vertices + (u32)((first_vertex + column * 4) * 16));
-    draw_command(0xb1000204u + (u32)column * 0x00080808u, 0x00040600u + (u32)column * 0x00080808u);
+    draw_command(TWO_TRIANGLES | 0x000204 + (u32)column * 0x00080808u, 0x00040600u + (u32)column * 0x00080808u);
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800102D8(void) {
+void draw_sky(void) {
     lambo_emitter_begin(EMITTER);
     place_sky();
-    draw_command(0x06000000u, SKY_STATE_LIST);
+    draw_command(RUN_LIST, SKY_STATE_LIST);
     lambo_race_seam(RACE_SEAM_SKY_BEGIN);
     middle_tile = (s16)(s32)((f64)sky_heading * (1.0 / 128.0));
     left_tile = (s16)(middle_tile - 1);

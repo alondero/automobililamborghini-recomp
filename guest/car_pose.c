@@ -1,14 +1,9 @@
 #include "race_world.h"
 
 /* Recovered USA pose helpers, called from the game thread:
- *   func_80037780  runtime 0x80036B80  turn local_x/y/z from car to world axes
- *   func_80037BC0  runtime 0x80036FC0  pitch and roll from the ground normal
+ *   turn_point_with_car  runtime 0x80036B80  turn local_x/y/z from car to world axes
+ *   pose_car_on_ground  runtime 0x80036FC0  pitch and roll from the ground normal
  * Evidence and contracts: docs/race-helpers-source.md. */
-
-/* Bits of turns: the sine and cosine pair to use instead of the angle. */
-#define PAIR_PITCH 0x08
-#define PAIR_FACING 0x10
-#define PAIR_ROLL 0x20
 
 /* Degrees times 64, less the fraction, to radians; one constant for each. */
 #define YAW_RADIANS F64_AT(0x8008dfd0u)     /* 0.017453292 */
@@ -29,7 +24,7 @@ static void set_turn(s32 use_pair, f32 pair_sine, f32 pair_cosine, s16 rotation,
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80037780(s32 index) {
+void turn_point_with_car(s32 index) {
     const Vehicle *car = &vehicles[(s16)index];
     scratch = car->turns;
     set_turn(scratch & PAIR_FACING, car->facing_x, car->facing_z, car->rotation_y, YAW_RADIANS);
@@ -44,11 +39,11 @@ void func_80037780(s32 index) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80037BC0(s32 index) {
+void pose_car_on_ground(s32 index) {
     Vehicle *car = &vehicles[(s16)index];
-    near_x = car->field_20;
-    near_y = car->field_24;
-    near_z = car->field_28;
+    near_x = car->ground_normal_neg_x;
+    near_y = car->ground_normal_y;
+    near_z = car->ground_normal_z;
     car->turns |= PAIR_PITCH | PAIR_ROLL;
     upright = square_root(near_z * near_z + near_y * near_y);
     work = upright;

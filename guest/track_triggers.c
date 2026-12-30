@@ -21,8 +21,6 @@ enum {
     EVENT_PIT_SIGN_LAST = 27
 };
 
-#define D_80098716 S16S(0x80098716u)
-#define D_80098726 S16S(0x80098726u)
 
 /* Channels of the computer cars that hold the two pit boxes; 0 is free. */
 #define pit_box_a pit_box_channel[0]
@@ -35,22 +33,22 @@ enum {
 #define REVERSE_X_SCALE F64_AT(0x8008dd68u) /* 0.01 */
 #define REVERSE_Z_SCALE F64_AT(0x8008dd70u) /* 0.01 */
 
-void func_8002A228(s16 vehicle);
-void func_8005482C(s32 racer_index);
-void func_8006AB20(s32 racer_index);
+void complete_lap(s16 vehicle);
+void total_race_time(s32 racer_index);
+void start_pit_stop(s32 racer_index);
 
 static s32 is_player(void) {
     return vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL;
 }
 
 static void end_race(s16 updates) {
-    race_phase = 5;
+    race_phase = PHASE_FINISHED;
     phase_timer = updates;
 }
 
 /* Stop the clock for the current channel and file its time. */
 static void file_time(s32 round) {
-    func_8005482C(now_channel - 1);
+    total_race_time(now_channel - 1);
     *round_time(now_channel - 1, round) = race_times[now_channel - 1];
 }
 
@@ -62,9 +60,9 @@ static void take_place(void) {
 }
 
 static void clear_signs(void) {
-    racers[now_channel].field_2e = 2000;
-    D_80098716[now_channel] = 0;
-    D_80098726[now_channel] = 0;
+    racers[now_channel].mistake_delay = 2000;
+    banner_phase[now_channel - 1] = 0;
+    banner_clock[now_channel - 1] = 0;
 }
 
 static void announce_checkpoint(void) {
@@ -135,13 +133,13 @@ static void cross_lap_line(void) {
         file_time(race_round - 1);
         end_when_players_finish();
     } else if (racer->lap == lap_count && notice[now_channel] == 0) {
-        notice[now_channel] = NOTICE_FINAL_LAP;
+        notice[now_channel] = NOTICE_LAST_LAP;
         notice_ticks[now_channel] = 60;
     }
 }
 
 static void cross_finish_line(void) {
-    func_8002A228(now_vehicle);
+    complete_lap(now_vehicle);
     if (is_player()) {
         if (race_mode == MODE_ARCADE) cross_arcade_line();
         else if (race_mode == MODE_SINGLE_RACE || race_mode == MODE_CHAMPIONSHIP) cross_lap_line();
@@ -215,8 +213,8 @@ static void stop_in_pit(s32 reversed) {
     work = square_root(delta_x * delta_x + delta_z * delta_z);
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL) {
         if ((f64)waypoints[from_waypoint].width * 0.5 < (f64)work) return;
-        func_8006AB20(now_channel - 1);
-        racer->field_2e = 20;
+        start_pit_stop(now_channel - 1);
+        racer->mistake_delay = 20;
         counter = reversed ? (s16)(2 - now_channel) : now_channel;
     } else {
         racer->status = RACER_RUNNING;
@@ -267,9 +265,9 @@ static void consider_pit_entry(s32 reversed) {
 
     if (is_player()) return;
     if (racer->pit_wanted == 0) {
-        racer->field_30 = 0;
-        if (racer->field_2e > 0) racer->field_2e += 500;
-        else racer->field_2e = 500;
+        racer->mistake_ticks = 0;
+        if (racer->mistake_delay > 0) racer->mistake_delay += 500;
+        else racer->mistake_delay = 500;
         return;
     }
     if (racer->lap == lap_count) return;
@@ -280,13 +278,13 @@ static void consider_pit_entry(s32 reversed) {
     part_index = racer->route;
     follow_pit_route(racer, reversed);
     racer->waypoint = racer->next_waypoint;
-    racer->field_30 = 0;
-    racer->field_2e += 500;
+    racer->mistake_ticks = 0;
+    racer->mistake_delay += 500;
     racer->status = RACER_ENTERING_PIT;
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002AE94(s32 event_argument, s32 crossed_argument) {
+void handle_track_trigger(s32 event_argument, s32 crossed_argument) {
     const s16 event = (s16)event_argument;
     const s16 crossed = (s16)crossed_argument;
 
@@ -310,7 +308,7 @@ void func_8002AE94(s32 event_argument, s32 crossed_argument) {
         if (crossed && pit_stops_enabled != 0 && race_reversed != 0) stop_in_pit(1);
         break;
     case EVENT_TURN_SIGN_FIRST ... EVENT_TURN_SIGN_LAST:
-        if (D_800CE7B8 == 0 && race_reversed == 0 && is_player() && vehicles[now_vehicle].speed >= 61) {
+        if (turn_signs_off == 0 && race_reversed == 0 && is_player() && vehicles[now_vehicle].speed >= 61) {
             turn_sign[now_channel] = (s16)(event - EVENT_TURN_SIGN_FIRST);
             turn_sign_ticks[now_channel] = 45;
         }

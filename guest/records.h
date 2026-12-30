@@ -10,8 +10,7 @@
 #define NAME_LETTERS 13
 #define SECONDS_PER_MINUTE 60
 #define TICKS_PER_SECOND 60
-#define player_letter(player, letter) \
-    U8_AT(0x800a4826u + (u32)((s32)(player) * NAME_LETTERS + (s32)(letter)))
+#define player_letter(player, letter) player_name((player) + 1)[letter]
 
 /* Lap records of single races or time trials, by difficulty. */
 #define DIRECTIONS 2
@@ -36,7 +35,7 @@ _Static_assert(sizeof(BestRaces) == 0x6e, "BestRaces stride");
 #define best_races ((BestRaces (*)[2])0x800a4382u)
 
 static inline s32 ticks(const RaceTime *time) {
-    return (time->field[1] * SECONDS_PER_MINUTE + time->field[2]) * TICKS_PER_SECOND + time->field[3];
+    return (time->part[MINUTES] * SECONDS_PER_MINUTE + time->part[SECONDS]) * TICKS_PER_SECOND + time->part[TICKS];
 }
 
 #endif

@@ -5,10 +5,10 @@
  *   osSpTaskStartGo   runtime 0x8007E9AC  runs it
  *   osSpTaskYield     runtime 0x8007EAA0  asks the running task to stop early
  *   osSpTaskYielded   runtime 0x8007E580  tells whether it did
- *   func_8007F300     runtime 0x8007E700  copies a task with physical addresses
- *   func_8007F5F0     runtime 0x8007E9F0  gives the RDP a list
- *   func_80086530, func_80086850, func_80086860, func_800868A0, func_80086930,
- *   func_80086960     runtime 0x80085930..0x80085D8C  single registers
+ *   copy_task_with_physical_addresses     runtime 0x8007E700  copies a task with physical addresses
+ *   start_rdp_list     runtime 0x8007E9F0  gives the RDP a list
+ *   read_rsp_status, write_rsp_status, set_rsp_program_counter, start_rsp_transfer, rsp_transfer_busy,
+ *   rdp_transfer_busy     runtime 0x80085930..0x80085D8C  single registers
  * Evidence: docs/system-library-source.md. The host runs the tasks itself, so
  * the game does not use this copy. */
 
@@ -51,22 +51,22 @@ enum { TASK_RESUMES = 0x1, TASK_UNKNOWN_2 = 0x2, TASK_PROGRAM_IN_YIELDED = 0x4 }
 #define YIELDED_PROGRAM 0xbfcu                  /* where a yielding task keeps its program's address */
 #define loaded_task ((RspTask *)0x8011dc90u)
 
-void *func_80086540(const void *from, void *to, s32 size);
-RspTask *func_8007F300(const RspTask *task);
-u32 func_80086530(void);
-void func_80086850(u32 bits);
-s32 func_80086860(u32 address);
-s32 func_800868A0(s32 direction, u32 rsp_address, u32 ram_address, u32 size);
-s32 func_80086930(void);
-s32 func_80086960(void);
+void *copy_memory(const void *from, void *to, s32 size);
+RspTask *copy_task_with_physical_addresses(const RspTask *task);
+u32 read_rsp_status(void);
+void write_rsp_status(u32 bits);
+s32 set_rsp_program_counter(u32 address);
+s32 start_rsp_transfer(s32 direction, u32 rsp_address, u32 ram_address, u32 size);
+s32 rsp_transfer_busy(void);
+s32 rdp_transfer_busy(void);
 
 static inline void make_physical(u32 *address) {
-    if (*address) *address = func_80079950(*address);
+    if (*address) *address = physical_address_of(*address);
 }
 
-RspTask *func_8007F300(const RspTask *task) {
+RspTask *copy_task_with_physical_addresses(const RspTask *task) {
     RspTask *const copy = loaded_task;
-    func_80086540(task, copy, sizeof(RspTask));
+    copy_memory(task, copy, sizeof(RspTask));
     make_physical(&copy->program);
     make_physical(&copy->data);
     make_physical(&copy->stack);
@@ -78,34 +78,34 @@ RspTask *func_8007F300(const RspTask *task) {
 }
 
 void osSpTaskLoad(RspTask *task) {
-    RspTask *const copy = func_8007F300(task);
+    RspTask *const copy = copy_task_with_physical_addresses(task);
     if (copy->flags & TASK_RESUMES) {
         copy->data = copy->yielded;
         copy->data_size = copy->yielded_size;
         task->flags &= ~(u32)TASK_RESUMES;
         if (copy->flags & TASK_PROGRAM_IN_YIELDED) copy->program = UNCACHED(task->yielded + YIELDED_PROGRAM);
     }
-    func_80075A60(copy, sizeof(RspTask));
-    func_80086850(CLEAR_SIGNAL_0 | CLEAR_SIGNAL_1 | CLEAR_SIGNAL_2 | SET_BREAK_INTERRUPT);
-    while (func_80086860(RSP_PROGRAM) == BUSY) {}
-    while (func_800868A0(TO_RSP, RSP_DATA_END, (u32)copy, sizeof(RspTask)) == BUSY) {}
-    while (func_80086930()) {}
-    while (func_800868A0(TO_RSP, RSP_PROGRAM, copy->boot, copy->boot_size) == BUSY) {}
+    write_back_data_cache(copy, sizeof(RspTask));
+    write_rsp_status(CLEAR_SIGNAL_0 | CLEAR_SIGNAL_1 | CLEAR_SIGNAL_2 | SET_BREAK_INTERRUPT);
+    while (set_rsp_program_counter(RSP_PROGRAM) == BUSY) {}
+    while (start_rsp_transfer(TO_RSP, RSP_DATA_END, (u32)copy, sizeof(RspTask)) == BUSY) {}
+    while (rsp_transfer_busy()) {}
+    while (start_rsp_transfer(TO_RSP, RSP_PROGRAM, copy->boot, copy->boot_size) == BUSY) {}
 }
 
 void osSpTaskStartGo(RspTask *task) {
     (void)task;
-    while (func_80086930()) {}
-    func_80086850(CLEAR_HALT | CLEAR_BROKE | CLEAR_STEP | SET_BREAK_INTERRUPT);
+    while (rsp_transfer_busy()) {}
+    write_rsp_status(CLEAR_HALT | CLEAR_BROKE | CLEAR_STEP | SET_BREAK_INTERRUPT);
 }
 
 void osSpTaskYield(void) {
-    func_80086850(SET_SIGNAL_0);
+    write_rsp_status(SET_SIGNAL_0);
 }
 
 /* A task that yielded is marked, so that the next load resumes it. */
 u32 osSpTaskYielded(RspTask *task) {
-    const u32 status = func_80086530();
+    const u32 status = read_rsp_status();
     const u32 yielded = (status & YIELDED) != 0;
     if (status & YIELD_ASKED) {
         task->flags |= yielded;
@@ -114,42 +114,42 @@ u32 osSpTaskYielded(RspTask *task) {
     return yielded;
 }
 
-s32 func_8007F5F0(u32 list, u64 size) {
-    if (func_80086960()) return BUSY;
+s32 start_rdp_list(u32 list, u64 size) {
+    if (rdp_transfer_busy()) return BUSY;
     DP_STATUS = CLEAR_LIST_IN_RSP_MEMORY;
     while (DP_STATUS & LIST_IN_RSP_MEMORY) {}
-    DP_START = func_80079950(list);
-    DP_END = func_80079950(list) + (u32)size;
+    DP_START = physical_address_of(list);
+    DP_END = physical_address_of(list) + (u32)size;
     return DONE;
 }
 
-u32 func_80086530(void) {
+u32 read_rsp_status(void) {
     return SP_STATUS;
 }
 
-void func_80086850(u32 bits) {
+void write_rsp_status(u32 bits) {
     SP_STATUS = bits;
 }
 
-s32 func_80086860(u32 address) {
+s32 set_rsp_program_counter(u32 address) {
     if (!(SP_STATUS & HALTED)) return BUSY;
     SP_PROGRAM_COUNTER = address;
     return DONE;
 }
 
-s32 func_800868A0(s32 direction, u32 rsp_address, u32 ram_address, u32 size) {
-    if (func_80086930()) return BUSY;
+s32 start_rsp_transfer(s32 direction, u32 rsp_address, u32 ram_address, u32 size) {
+    if (rsp_transfer_busy()) return BUSY;
     SP_ADDRESS = rsp_address;
-    SP_RAM_ADDRESS = func_80079950(ram_address);
+    SP_RAM_ADDRESS = physical_address_of(ram_address);
     if (direction == TO_RAM) SP_STORE_LENGTH = size - 1;
     else SP_LOAD_LENGTH = size - 1;
     return DONE;
 }
 
-s32 func_80086930(void) {
+s32 rsp_transfer_busy(void) {
     return (SP_STATUS & TRANSFERRING) != 0;
 }
 
-s32 func_80086960(void) {
+s32 rdp_transfer_busy(void) {
     return (DP_STATUS & DP_TRANSFERRING) != 0;
 }

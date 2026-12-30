@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "sound_bank.h"
 
 /* Recovered USA audio library, song and instrument data: runtime
  * 0x80076430..0x8007651C, 0x80076628..0x80076668 and 0x800783A0..0x800789C0.
@@ -20,14 +21,6 @@ typedef struct {
     u32 envelope, key_range, wave;
     u8 pan, volume, located;
 } Sound;
-
-typedef struct {
-    u8 volume, pan, priority, located;
-    u8 unknown_04[8];           /* vibrato and tremolo, guest/song_player.c */
-    s16 bend_range;
-    s16 sound_count;
-    u32 sounds[1];
-} Instrument;
 
 typedef struct {
     s16 unknown_00;
@@ -71,13 +64,13 @@ typedef struct {
 #define FILE_MAGIC 0x4d546864u      /* "MThd" */
 #define TRACK_MAGIC 0x4d54726bu     /* "MTrk" */
 
-u32 func_80078FE8(Track *track);    /* reads a number of any length */
-u32 func_80079468(Track *track);    /* reads 32 bits */
-s32 func_800794B8(Track *track);    /* reads 16 bits */
+u32 read_midi_number(Track *track);    /* reads a number of any length */
+u32 read_midi_u32(Track *track);    /* reads 32 bits */
+s32 read_midi_s16(Track *track);    /* reads 16 bits */
 
 /* The third argument is not used; the original leaves its register unset. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077030(Instrument *instrument, u32 file, u32 unused, u32 sample_data) {
+void relocate_instrument(Instrument *instrument, u32 file, u32 unused, u32 sample_data) {
     s32 i;
     (void)unused;
     if (instrument->located) return;
@@ -106,27 +99,27 @@ void func_80077030(Instrument *instrument, u32 file, u32 unused, u32 sample_data
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077228(SongFile *file, u32 address) {
+void relocate_song_file(SongFile *file, u32 address) {
     s32 i;
     for (i = 0; i < file->song_count; ++i) file->songs[i].data += address;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80078FA0(const Track *track, Marker *marker) {
+void mark_track_place(const Track *track, Marker *marker) {
     marker->cursor = track->cursor;
     marker->running_status = track->running_status;
     marker->ticks = track->ticks;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80078FBC(Track *track, const Marker *marker) {
+void go_to_track_place(Track *track, const Marker *marker) {
     track->cursor = marker->cursor;
     track->running_status = marker->running_status;
     track->ticks = marker->ticks;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-u32 func_80078FD8(const Track *track) {
+u32 track_ticks(const Track *track) {
     return track->ticks;
 }
 
@@ -134,8 +127,8 @@ u32 func_80078FD8(const Track *track) {
  * track are known. Any other leaves the event as it was, and its length and
  * data would be read as the next events. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80079034(Track *track, TrackEvent *event) {
-    const u32 ticks = func_80078FE8(track);
+void read_track_event(Track *track, TrackEvent *event) {
+    const u32 ticks = read_midi_number(track);
     u32 status, kind, i;
     track->ticks += ticks;
     status = *track->cursor++;
@@ -173,7 +166,7 @@ void func_80079034(Track *track, TrackEvent *event) {
 
 /* Finds the first event at or after a time, or the last event of the track. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_800791B8(Track *track, Marker *marker, u32 ticks) {
+void find_track_time(Track *track, Marker *marker, u32 ticks) {
     u8 *const old_cursor = track->cursor;
     const s16 old_status = track->running_status;
     const u32 old_ticks = track->ticks;
@@ -191,10 +184,10 @@ void func_800791B8(Track *track, Marker *marker, u32 ticks) {
     track->ticks = 0;
     event.type = EVENT_MIDI;    /* the original leaves it unset, which an unknown first event would show */
     do {
-        func_80078FA0(track, &place);
-        func_80079034(track, &event);
+        mark_track_place(track, &place);
+        read_track_event(track, &event);
         if (event.type == EVENT_END) {
-            func_80078FA0(track, &place);
+            mark_track_place(track, &place);
             break;
         }
     } while (track->ticks < ticks);
@@ -217,13 +210,13 @@ static u32 as_unsigned(f64 value) {
 
 /* Seconds to ticks at a tempo in microseconds a beat. */
 __attribute__((noinline, section(".recomp_patch")))
-u32 func_800792D8(const Track *track, f32 seconds, u32 tempo) {
+u32 seconds_to_ticks(const Track *track, f32 seconds, u32 tempo) {
     return as_unsigned((f64)seconds * 1000000.0 * (f64)track->ticks_per_beat / (f64)tempo);
 }
 
 /* Ticks to seconds. */
 __attribute__((noinline, section(".recomp_patch")))
-f32 func_800793BC(const Track *track, s32 ticks, u32 tempo) {
+f32 ticks_to_seconds(const Track *track, s32 ticks, u32 tempo) {
     f32 beat = (f32)(s32)tempo;
     if ((s32)tempo < 0) beat += 4294967296.0f;
     return (f32)((f64)((f32)ticks * beat) / ((f64)(f32)track->ticks_per_beat * 1000000.0));
@@ -232,10 +225,10 @@ f32 func_800793BC(const Track *track, s32 ticks, u32 tempo) {
 /* Tells how many ticks pass before the next event without reading it. Returns
  * 0 at the end of the data. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_80079410(Track *track, u32 *ticks) {
+s32 ticks_to_next_event(Track *track, u32 *ticks) {
     u8 *const cursor = track->cursor;
     if ((u32)cursor >= (u32)track->data + track->length) return 0;
-    *ticks = func_80078FE8(track);
+    *ticks = read_midi_number(track);
     track->cursor = cursor;
     return 1;
 }
@@ -243,20 +236,20 @@ s32 func_80079410(Track *track, u32 *ticks) {
 /* Opens a MIDI file of format 0 with one track. On any other file it stops
  * early and leaves `first_event` as it was. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_800794E8(Track *track, u8 *data, u32 length) {
+void open_midi_track(Track *track, u8 *data, u32 length) {
     track->data = data;
     track->length = length;
     track->running_status = 0;
     track->ticks = 0;
     track->cursor = data;
-    if (func_80079468(track) != FILE_MAGIC) return;
-    func_80079468(track);                               /* length of the header */
-    if (func_800794B8(track) != 0) return;              /* format */
-    if (func_800794B8(track) != 1) return;              /* tracks */
-    track->ticks_per_beat = (s16)func_800794B8(track);
+    if (read_midi_u32(track) != FILE_MAGIC) return;
+    read_midi_u32(track);                               /* length of the header */
+    if (read_midi_s16(track) != 0) return;              /* format */
+    if (read_midi_s16(track) != 1) return;              /* tracks */
+    track->ticks_per_beat = (s16)read_midi_s16(track);
     if ((track->ticks_per_beat & 0x8000) != 0) return;  /* time code, not beats */
     track->beat_per_tick = (f32)(1.0 / (f64)(f32)track->ticks_per_beat);
-    if (func_80079468(track) != TRACK_MAGIC) return;
-    func_80079468(track);                               /* length of the track */
+    if (read_midi_u32(track) != TRACK_MAGIC) return;
+    read_midi_u32(track);                               /* length of the track */
     track->first_event = track->cursor;
 }

@@ -1,4 +1,6 @@
+#include "message_queues.h"
 #include "race_world.h"
+#include "pak_state.h"
 
 /* Recovered USA Controller Pak menus, runtime 0x8004E098..0x8004FC60. The
  * buttons of the note list (screens 18 to 20) and of the messages in the menus
@@ -19,22 +21,9 @@ enum {
 /* The question on a save_prompt screen, answered by the Yes and No buttons. */
 enum { ASK_NOTHING = 0, ASK_DELETE = 1, ASK_REPAIR = 2, ASK_CREATE = 4, ASK_LOAD = 5, ASK_SAVE = 6 };
 
-/* The pak_message shown, an index into the strings at 0x801E9EB0. */
-enum {
-    NO_MESSAGE = 0,
-    PAK_NONE = 1, PAK_DAMAGED = 2, REPAIR_FAILED = 4, DELETE_FAILED = 13, PAK_REMOVED = 15, PAK_CHANGED = 16,
-    PAK_NEEDS_PAGES = 19, PAK_FULL = 21, RECORDS_NOT_SAVED = 24, RECORDS_BAD = 25,
-    RECORDS_SAVED = 27, RUMBLE_PAK_FOUND = 29, REINSERT_PAK = 30, INSERT_RUMBLE_PAKS = 31, NOT_A_PAK = 33,
-};
-
-/* What the next pak_search for the Pak does with its result. */
-enum { SEARCH_NONE = 0, SEARCH_REPORT = 1, SEARCH_CONTINUE = 2, SEARCH_ONLY = 3 };
-
 /* Ports count from 0; -1 is none. */
 #define PORTS 4
-#define rumble_pak(port) S32_AT(0x80110f08u + (u32)((s32)(port) * 4))
 
-enum { PAK_READY = 0, PAK_MISSING = -1, PAK_UNREADABLE = -2 };
 #define pak_result scratch_word
 
 /* The save file. */
@@ -47,51 +36,28 @@ typedef struct {
 } SaveFile;
 _Static_assert(sizeof(SaveFile) == 1792, "save file size");
 #define loaded (*(SaveFile *)0x800a3a60u)
-#define records (*(SaveFile *)0x800a4160u)
+#define records (*(SaveFile *)saved_words)
 #define save_title ((const u8 *)0x80089b20u)        /* "TITUS LAM64" */
 #define summed unsigned_index
-#define SAVE_NAME U32_AT(0x80088db0u)
-#define SAVE_EXTENSION U32_AT(0x80088db4u)
-#define COMPANY_CODE 0x3630                         /* "60" */
-#define GAME_CODE 0x4e4c4345u                       /* "NLCE" */
 
-/* The notes on the Pak, listed by the last pak_search. */
-#define NOTES 16
-typedef struct {
-    u8 shown_name[17], shown_extension[5];
-    u8 name[17], extension[5];                      /* in the Pak's characters */
-    s32 size;
-    u16 company;
-    u32 game;
-} Note;
-_Static_assert(sizeof(Note) == 56, "Note stride");
-_Static_assert(__builtin_offsetof(Note, name) == 0x16, "note name");
-_Static_assert(__builtin_offsetof(Note, company) == 0x30, "note company");
-#define notes ((const Note *)0x80111850u)
-#define PAGE_SHIFT 8
-#define SAVE_PAGES 7
 
-#define notice_line(line) S16_AT(0x800986b0u + (u32)((line) * 2))   /* messages of the logo screen */
-
-#define OS_EVENT_SI 5
-#define PAK_MESSAGES 0x80098278u
 void osSetEventMesg_recomp(s32 event, u32 queue, s32 value);
-void func_8000A520(void);                   /* gives the ports back to the controllers */
-s32 func_80069710(s32 mode);
+void empty_scheduler_messages(void);                   /* gives the ports back to the controllers */
+s32 scan_paks(s32 mode);
 enum { SCAN_ALL = 0, SCAN_NEXT = 2 };
-s32 func_80069E7C(void);                    /* repair */
-s32 func_8006A0D4(u32 name, u32 extension, s32 company, u32 game, s32 plain_text);
-s32 func_8006A22C(u32 name, u32 extension, s32 company, u32 game, void *data, u32 size);
-s32 func_8006A4BC(u32 name, u32 extension, s32 company, u32 game, void *data, u32 size);
-s32 func_8006A684(u32 name, u32 extension, s32 company, u32 game, s32 plain_text);
+s32 repair_pak(void);                    /* repair */
+s32 find_pak_note(u32 name, u32 extension, s32 company, u32 game, s32 plain_text);
+s32 save_pak_file(u32 name, u32 extension, s32 company, u32 game, void *data, u32 size);
+s32 load_pak_file(u32 name, u32 extension, s32 company, u32 game, void *data, u32 size);
+s32 delete_pak_note(u32 name, u32 extension, s32 company, u32 game, s32 plain_text);
 
-void func_8004FBDC(void);
-void func_8004FE54(void);
-void func_80050274(void);
-s32 func_800506C8(u16 *file);
-s32 func_80050778(void);
+void find_save_file(void);
+void find_controller_pak(void);
+void save_records_and_leave(void);
+s32 save_file_checksum(u16 *file);
+s32 check_loaded_save_file(void);
 
-static void take_ports(void) { osSetEventMesg_recomp(OS_EVENT_SI, PAK_MESSAGES, S32_AT(0x80112670u)); }
+static void take_ports(void) { osSetEventMesg_recomp(OS_EVENT_SI, SERIAL_MESSAGES, (s32)pak_event_message); }
 
 static void reach_save_port(void) {
     take_ports();
@@ -116,14 +82,14 @@ static void set_message(s32 text, s32 next_search) {
 }
 
 /* The note list: Done, Remove, and the two arrows. */
-PAK void func_8004EC98(void) {
+PAK void leave_note_list_button(void) {
     counter = 0;
     do {
-        if (rumble_pak(counter) != 0) {
-            notice_line(0) = RUMBLE_PAK_FOUND;
-            notice_line(3) = -1;
-            notice_line(2) = -1;
-            notice_line(1) = -1;
+        if (rumble_pak[counter] != 0) {
+            pak_notice[0] = RUMBLE_PAK_FOUND;
+            pak_notice[3] = -1;
+            pak_notice[2] = -1;
+            pak_notice[1] = -1;
             change_screen(LEAVE_FOR_LOGO);
             return;
         }
@@ -132,31 +98,31 @@ PAK void func_8004EC98(void) {
     change_screen(LEAVE_FOR_TITLE);
 }
 
-PAK void func_8004EE54(void) {
+PAK void remove_note_button(void) {
     save_prompt = ASK_DELETE;
     change_screen(SCREEN_NOTES_PROMPT);
     menu_next_item = 0;
 }
 
-PAK void func_8004EE90(void) {
+PAK void note_list_up_button(void) {
     --selected_note;
     if (selected_note < 0) selected_note = 0;
 }
 
-PAK void func_8004EEC8(void) {
+PAK void note_list_down_button(void) {
     ++selected_note;
     if (selected_note >= NOTES) selected_note = NOTES - 1;
 }
 
 /* Next Pak. */
-PAK void func_8004ED64(void) {
+PAK void next_pak_button(void) {
     reach_save_port();
-    pak_state = func_80069710(SCAN_NEXT);
+    pak_state = scan_paks(SCAN_NEXT);
     save_port = (s16)pak_port;
-    func_8000A520();
+    empty_scheduler_messages();
     switch (pak_state) {
     case PAK_READY:
-        func_8004FBDC();
+        find_save_file();
         break;
     case PAK_MISSING:
         pak_message = PAK_NONE;
@@ -178,10 +144,10 @@ static void use_loaded_records(void) {
 
 static void load_records(void) {
     reach_save_port();
-    pak_result = func_8006A4BC(SAVE_NAME, SAVE_EXTENSION, COMPANY_CODE, GAME_CODE, &loaded, sizeof loaded);
+    pak_result = load_pak_file(save_note_name, save_note_extension, COMPANY_CODE, GAME_CODE, &loaded, sizeof loaded);
     switch (pak_result) {
     case 0:
-        if (func_80050778() == 0) {
+        if (check_loaded_save_file() == 0) {
             use_loaded_records();
             records_settled = 1;
             save_needed = 0;
@@ -201,7 +167,7 @@ static void load_records(void) {
         break;
     case -4: case -5:
         set_message(NO_MESSAGE, SEARCH_REPORT);
-        func_8004FE54();
+        find_controller_pak();
         if (pak_message == NO_MESSAGE) pak_message = PAK_DAMAGED;
         change_screen(SCREEN_MESSAGE);
         break;
@@ -210,13 +176,13 @@ static void load_records(void) {
         change_screen(SCREEN_MESSAGE);
         break;
     }
-    func_8000A520();
+    empty_scheduler_messages();
 }
 
 /* The chosen note is no longer there: is it still the same Pak? */
 static void explain_missing_note(void) {
     pak_search = SEARCH_REPORT;
-    pak_state = func_80069710(SCAN_ALL);
+    pak_state = scan_paks(SCAN_ALL);
     switch (pak_state) {
     case PAK_READY: set_message(PAK_CHANGED, SEARCH_CONTINUE); break;
     case PAK_MISSING: pak_message = PAK_REMOVED; break;
@@ -229,18 +195,18 @@ static void explain_missing_note(void) {
 static void delete_note(void) {
     reach_save_port();
     const Note *const note = &notes[selected_note];
-    pak_result = func_8006A0D4((u32)note->name, (u32)note->extension, note->company, note->game, 0);
+    pak_result = find_pak_note((u32)note->name, (u32)note->extension, note->company, note->game, 0);
     switch (pak_result) {
     case 1:
-        pak_result = func_8006A684((u32)note->name, (u32)note->extension, note->company, note->game, 0);
+        pak_result = delete_pak_note((u32)note->name, (u32)note->extension, note->company, note->game, 0);
         if (pak_result == -1) {
             set_message(DELETE_FAILED, SEARCH_CONTINUE);
             change_screen(SCREEN_NOTES_MESSAGE);
         } else {
             change_screen(SCREEN_NOTES);
         }
-        func_8000A520();
-        func_8004FBDC();
+        empty_scheduler_messages();
+        find_save_file();
         break;
     case 0:
         explain_missing_note();
@@ -264,37 +230,37 @@ static void delete_note(void) {
         change_screen(SCREEN_NOTES_MESSAGE);
         break;
     }
-    func_8000A520();
+    empty_scheduler_messages();
 }
 
-static void repair_pak(void) {
+static void repair_searched_pak(void) {
     reach_save_port();
-    pak_result = func_80069E7C();
-    func_8000A520();
+    pak_result = repair_pak();
+    empty_scheduler_messages();
     switch (pak_result) {
     case 0:
         open_start();
         pak_state = PAK_READY;
         pak_message = NO_MESSAGE;
-        func_8004FBDC();
+        find_save_file();
         return;
     case 1: set_message(PAK_REMOVED, SEARCH_CONTINUE); break;
     case 2: set_message(PAK_CHANGED, SEARCH_CONTINUE); break;
     case 4: pak_message = PAK_DAMAGED; break;
-    case 10: pak_message = rumble_pak(save_port) != 0 ? NOT_A_PAK : REPAIR_FAILED; break;
+    case 10: pak_message = rumble_pak[save_port] != 0 ? NOT_A_PAK : REPAIR_FAILED; break;
     case 11: set_message(NOT_A_PAK, SEARCH_CONTINUE); break;
     }
     open_message();
 }
 
 /* The Yes button. */
-PAK void func_8004EF0C(void) {
+PAK void pak_question_yes_button(void) {
     switch (save_prompt) {
     case ASK_DELETE: delete_note(); break;
-    case ASK_REPAIR: repair_pak(); break;
+    case ASK_REPAIR: repair_searched_pak(); break;
     case ASK_CREATE: case ASK_SAVE:
         save_needed = 1;
-        func_80050274();
+        save_records_and_leave();
         break;
     case ASK_LOAD: load_records(); break;
     }
@@ -348,16 +314,16 @@ static void leave_message(void) {
     } else if (save_needed == 0) {
         change_screen(SCREEN_PLAYERS);
     } else {
-        func_8004FBDC();
+        find_save_file();
         if (pak_message == NO_MESSAGE) offer_records(ASK_SAVE);
     }
 }
 
 static void accept_changed_pak(void) {
     pak_search = SEARCH_CONTINUE;
-    func_8004FE54();
+    find_controller_pak();
     save_port = (s16)pak_port;
-    func_8004FBDC();
+    find_save_file();
     if (pak_message != NO_MESSAGE) return;
     if (menu_screen < FIRST_MENU_MESSAGE) change_screen(SCREEN_NOTES);
     else if (save_possible == 0) change_screen(SCREEN_PLAYERS);
@@ -378,7 +344,7 @@ static void accept_lost_pak(void) {
 }
 
 /* The No button of a question and the OK button of a pak_message. */
-PAK void func_8004F5F0(void) {
+PAK void pak_question_no_button(void) {
     if (save_prompt != ASK_NOTHING) {
         refuse();
     } else {
@@ -401,9 +367,9 @@ PAK void func_8004F5F0(void) {
             break;
         case REINSERT_PAK:
             set_message(NO_MESSAGE, SEARCH_CONTINUE);
-            func_8004FE54();
+            find_controller_pak();
             if (pak_message != NO_MESSAGE || pak_state != PAK_READY) return;
-            func_80050274();
+            save_records_and_leave();
             break;
         case INSERT_RUMBLE_PAKS:
             pak_message = NO_MESSAGE;
@@ -413,11 +379,11 @@ PAK void func_8004F5F0(void) {
         }
     }
     menu_next_item = 0;
-    if (pak_search != SEARCH_NONE) func_8004FE54();
+    if (pak_search != SEARCH_NONE) find_controller_pak();
 }
 
 /* Looks for the save file, and for room when there is none. */
-PAK void func_8004FBDC(void) {
+PAK void find_save_file(void) {
     if (pak_state != PAK_READY) return;
     save_file_exists = 0;
     save_possible = 0;
@@ -426,10 +392,10 @@ PAK void func_8004FBDC(void) {
     reach_save_port();
     if (save_port < 0) {
         pak_search = SEARCH_CONTINUE;
-        func_8004FE54();
+        find_controller_pak();
         if (pak_message != NO_MESSAGE || pak_state != PAK_READY) return;
     }
-    pak_result = func_8006A0D4(SAVE_NAME, SAVE_EXTENSION, COMPANY_CODE, GAME_CODE, 1);
+    pak_result = find_pak_note(save_note_name, save_note_extension, COMPANY_CODE, GAME_CODE, 1);
     switch (pak_result) {
     case 1:
         ++save_possible;
@@ -450,7 +416,7 @@ PAK void func_8004FBDC(void) {
     case -3: case -4: set_message(PAK_REMOVED, SEARCH_CONTINUE); break;
     }
     if (pak_message != NO_MESSAGE) open_message();
-    func_8000A520();
+    empty_scheduler_messages();
 }
 
 static void use_found_pak(void) {
@@ -463,7 +429,7 @@ static void use_found_pak(void) {
     case SEARCH_CONTINUE:
         save_prompt = ASK_NOTHING;
         pak_message = NO_MESSAGE;
-        func_8004FBDC();
+        find_save_file();
         if (pak_message != NO_MESSAGE && pak_message != PAK_CHANGED) {
             save_prompt = ASK_NOTHING;
             open_message();
@@ -477,21 +443,21 @@ static void use_found_pak(void) {
 }
 
 /* Looks for a Pak, starting at the save port. */
-PAK void func_8004FE54(void) {
+PAK void find_controller_pak(void) {
     reach_save_port();
     if (pak_search == SEARCH_ONLY) {
-        pak_state = func_80069710(SCAN_ALL);
+        pak_state = scan_paks(SCAN_ALL);
         return;
     }
     pak_port = save_port - 1;               /* the scan starts at the port after it */
     if (pak_port < 0) pak_port = PORTS - 1;
-    pak_state = func_80069710(SCAN_NEXT);
+    pak_state = scan_paks(SCAN_NEXT);
     if (pak_state == PAK_READY && pak_port >= 0 && save_port != pak_port) {
         pak_message = PAK_CHANGED;
         save_prompt = ASK_NOTHING;
         pak_search = SEARCH_NONE;
         change_screen(SCREEN_MESSAGE);
-        func_8000A520();
+        empty_scheduler_messages();
         return;
     }
     switch (pak_state) {
@@ -515,7 +481,7 @@ PAK void func_8004FE54(void) {
         break;
     }
     pak_search = SEARCH_NONE;
-    func_8000A520();
+    empty_scheduler_messages();
 }
 
 /* Finds a port to save to. False when a screen was opened instead. */
@@ -525,7 +491,7 @@ static s32 find_save_port(void) {
         return 1;
     }
     pak_search = SEARCH_CONTINUE;
-    func_8004FE54();
+    find_controller_pak();
     if (pak_port < 0) {
         if (pak_state == PAK_MISSING) {     /* play on without saving */
             pak_state = PAK_READY;
@@ -545,11 +511,11 @@ static s32 find_save_port(void) {
 }
 
 static void write_records(void) {
-    summed = (u16)func_800506C8((u16 *)&records);
+    summed = (u16)save_file_checksum((u16 *)&records);
     records.checksum = summed;
     records.checksum_inverse = summed ^ 0xffff;
     take_ports();
-    pak_result = func_8006A22C(SAVE_NAME, SAVE_EXTENSION, COMPANY_CODE, GAME_CODE, &records, sizeof records);
+    pak_result = save_pak_file(save_note_name, save_note_extension, COMPANY_CODE, GAME_CODE, &records, sizeof records);
     switch (pak_result) {
     case 0:
         save_file_exists = 1;
@@ -571,7 +537,7 @@ static void write_records(void) {
     case -5: case -6:
         save_file_exists = 0;
         pak_message = NO_MESSAGE;
-        func_8004FE54();
+        find_controller_pak();
         if (pak_message == NO_MESSAGE) pak_message = PAK_DAMAGED;
         change_screen(SCREEN_MESSAGE);
         break;
@@ -580,18 +546,18 @@ static void write_records(void) {
         change_screen(SCREEN_MESSAGE);
         break;
     }
-    func_8000A520();
+    empty_scheduler_messages();
 }
 
 /* Saves the records and leaves the menus, or explains why it cannot. */
-PAK void func_80050274(void) {
+PAK void save_records_and_leave(void) {
     save_prompt = ASK_NOTHING;
     pak_message = NO_MESSAGE;
     if (save_needed == 0 && records_settled == 0 && save_port < 0) {
         change_screen(LEAVE_MENUS);
         return;
     }
-    if (save_port >= 0 && rumble_pak(save_port) != 0) {
+    if (save_port >= 0 && rumble_pak[save_port] != 0) {
         set_message(REINSERT_PAK, SEARCH_CONTINUE);
         change_screen(SCREEN_MESSAGE);
         return;
@@ -607,7 +573,7 @@ PAK void func_80050274(void) {
 }
 
 /* The checksum of a save file, with its own two fields at their empty values. */
-PAK s32 func_800506C8(u16 *file) {
+PAK s32 save_file_checksum(u16 *file) {
     SaveFile *const save = (SaveFile *)file;
     const u16 checksum = save->checksum, inverse = save->checksum_inverse;
     u16 sum = 0x4321;
@@ -624,13 +590,13 @@ PAK s32 func_800506C8(u16 *file) {
 }
 
 /* Checks the file just loaded; 0 when it is good. */
-PAK s32 func_80050778(void) {
+PAK s32 check_loaded_save_file(void) {
     counter = 0;
     do {
         if (save_title[counter] != loaded.title[counter]) return 1;
         ++counter;
     } while (counter < 12);
     if (loaded.checksum != (loaded.checksum_inverse ^ 0xffff)) return 1;
-    summed = (u16)func_800506C8((u16 *)&loaded);
+    summed = (u16)save_file_checksum((u16 *)&loaded);
     return loaded.checksum != summed;
 }

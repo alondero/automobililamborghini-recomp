@@ -24,6 +24,7 @@
         .section .text.func_8007E0E0, "ax"
         .globl  func_8007E0E0
 func_8007E0E0:
+disable_interrupts:
         mfc0    $t0, $12
         addiu   $at, $zero, ~STATUS_IE
         and     $t1, $t0, $at
@@ -37,6 +38,7 @@ func_8007E0E0:
         .section .text.func_8007E100, "ax"
         .globl  func_8007E100
 func_8007E100:
+restore_interrupts:
         mfc0    $t0, $12
         or      $t0, $t0, $a0
         mtc0    $t0, $12

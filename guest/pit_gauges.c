@@ -1,25 +1,14 @@
 #include "display_list.h"
+#include "pit_state.h"
 
 /* Recovered USA pit stop gauges, drawn over the pit scene. Game thread.
- *   func_800717E0  runtime 0x80070BE0  the gauge of the current stage
- *   func_8006FC68  runtime 0x8006F068  fuel gauge
- *   func_8006EC64  runtime 0x8006E064  tire gauge, one bar for each tire
+ *   draw_pit_gauges  runtime 0x80070BE0  the gauge of the current stage
+ *   draw_pit_fuel_gauge  runtime 0x8006F068  fuel gauge
+ *   draw_pit_tire_gauge  runtime 0x8006E064  tire gauge, one bar for each tire
  * Evidence and contracts: docs/pit-scene-source.md. */
 
-/* State of the pit stop, owned by pit_stop.c. One entry for each player. */
 #define of_player(type, address, player) (*(type *)((address) + (player) * sizeof(type)))
-#define pit_stage_order(index) (*(const s8 *)(u32)(0x8020fbc0u + (u32)(index)))
-#define pit_stage_index(player) of_player(s8, 0x8020fbc8u, player)
-#define pit_turns(player) of_player(s32, 0x8020fba0u, player)
-#define pit_pressure(player) of_player(s32, 0x8020fc9cu, player)
-#define pit_pressure_limit(player) of_player(s32, 0x80229ca8u, player)
-#define pit_spill_ticks(player) of_player(s16, 0x80229cb0u, player)
-#define pit_fuel(player) of_player(s32, 0x8020fca4u, player)
-#define pit_tire_fitted(player, tire) U8_AT(0x8020fb38u + (player) * 4 + (tire))
-/* Empty pixels above each bar. pit_wheels.c starts them at 46. */
-#define pit_tire_bars(player) ((s8 *)(0x8020fb40u + (player) * 4))
 
-enum { STAGE_WAIT_FOR_FUEL = 1, STAGE_FUEL = 2, STAGE_TIRES = 3 };
 
 /* Places of the gauges with two players, in pixels. */
 #define fuel_gauge_y(player) of_player(s32, 0x8020fb18u, player)
@@ -37,18 +26,32 @@ typedef struct {
     u16 mirrored;       /* across, when drawn wider than it is */
 } Picture;
 
-static const Picture tire_panel_left = {0x801f6cb8u, 32, 64, 16, 0};
-static const Picture tire_panel_right = {0x801f7cc0u, 32, 64, 16, 0};
-static const Picture tire_panel_label = {0x801f8cc8u, 32, 8, 16, 0};
-static const Picture tire_panel_picture = {0x801f5b38u, 32, 32, 32, 0};
-static const Picture tire_bar = {0x801f6b40u, 4, 46, 16, 0};
-static const Picture fuel_panel = {0x801f3a20u, 32, 64, 16, 1};
-static const Picture fuel_panel_picture = {0x801f4b30u, 32, 32, 32, 0};
-static const Picture fuel_label_left = {0x801f8fd8u, 16, 8, 16, 0};
-static const Picture fuel_label_right = {0x801f8ed0u, 16, 8, 16, 0};
-static const Picture pressure_scale = {0x801f35b8u, 8, 70, 16, 0};
-static const Picture pressure_mark = {0x801f4a28u, 16, 8, 16, 0};
-static const Picture fuel_bar = {0x801f32d0u, 8, 46, 16, 0};
+/* In the race data. */
+#define TIRE_PANEL_LEFT 0x801f6cb8u
+#define TIRE_PANEL_RIGHT 0x801f7cc0u
+#define TIRE_PANEL_LABEL 0x801f8cc8u
+#define TIRE_PANEL_PICTURE 0x801f5b38u
+#define TIRE_BAR 0x801f6b40u
+#define FUEL_PANEL 0x801f3a20u
+#define FUEL_PANEL_PICTURE 0x801f4b30u
+#define FUEL_LABEL_LEFT 0x801f8fd8u
+#define FUEL_LABEL_RIGHT 0x801f8ed0u
+#define PRESSURE_SCALE 0x801f35b8u
+#define PRESSURE_MARK 0x801f4a28u
+#define FUEL_BAR 0x801f32d0u
+#define LIST_GAUGE_MODES 0x8020fb48u
+static const Picture tire_panel_left = {TIRE_PANEL_LEFT, 32, 64, 16, 0};
+static const Picture tire_panel_right = {TIRE_PANEL_RIGHT, 32, 64, 16, 0};
+static const Picture tire_panel_label = {TIRE_PANEL_LABEL, 32, 8, 16, 0};
+static const Picture tire_panel_picture = {TIRE_PANEL_PICTURE, 32, 32, 32, 0};
+static const Picture tire_bar = {TIRE_BAR, 4, 46, 16, 0};
+static const Picture fuel_panel = {FUEL_PANEL, 32, 64, 16, 1};
+static const Picture fuel_panel_picture = {FUEL_PANEL_PICTURE, 32, 32, 32, 0};
+static const Picture fuel_label_left = {FUEL_LABEL_LEFT, 16, 8, 16, 0};
+static const Picture fuel_label_right = {FUEL_LABEL_RIGHT, 16, 8, 16, 0};
+static const Picture pressure_scale = {PRESSURE_SCALE, 8, 70, 16, 0};
+static const Picture pressure_mark = {PRESSURE_MARK, 16, 8, 16, 0};
+static const Picture fuel_bar = {FUEL_BAR, 8, 46, 16, 0};
 
 /* Smallest power of two that holds the size. */
 static inline u32 size_bits(u32 size) {
@@ -65,21 +68,21 @@ static inline void load_picture(const Picture *picture) {
     /* Texture memory splits a 32-bit pixel in two halves. */
     const u32 line = width * 16 / 64;
     const u32 wrap = size_bits(height) << 14 | size_bits(width) << 4 | (u32)picture->mirrored << 8;
-    draw_command(0xfd000000u | format, picture->address);
-    draw_command(0xf5000000u | format, 0x07000000u | wrap);
+    draw_command(SET_PICTURE | format, picture->address);
+    draw_command(SET_TILE | format, 0x07000000u | wrap);
     load_sync();
-    draw_command(0xf3000000u, 0x07000000u | (width * height - 1) << 12 | 2048 / row_words);
+    draw_command(LOAD_BLOCK, 0x07000000u | (width * height - 1) << 12 | 2048 / row_words);
     pipe_sync();
-    draw_command(0xf5000000u | format | line << 9, wrap);
-    draw_command(0xf2000000u, (width - 1) << 14 | (height - 1) << 2);
+    draw_command(SET_TILE | format | line << 9, wrap);
+    draw_command(SET_TILE_SIZE, (width - 1) << 14 | (height - 1) << 2);
 }
 
 /* Draws the loaded picture from one of its rows down, one texel to a pixel. */
 static void draw_loaded(s32 left, s32 top, s32 right, s32 bottom, s32 first_row) {
-    draw_command(0xe4000000u | (((u32)right << 2) & 0xfff) << 12 | (((u32)bottom << 2) & 0xfff),
+    draw_command(TEXTURED_RECTANGLE | (((u32)right << 2) & 0xfff) << 12 | (((u32)bottom << 2) & 0xfff),
                  (((u32)left << 2) & 0xfff) << 12 | (((u32)top << 2) & 0xfff));
-    draw_command(0xb4000000u, ((u32)first_row << 5) & 0xffff);
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(RECTANGLE_TEXEL, ((u32)first_row << 5) & 0xffff);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 static void draw_picture(const Picture *picture, s32 left, s32 top) {
@@ -91,8 +94,8 @@ static void draw_picture(const Picture *picture, s32 left, s32 top) {
 static void draw_panel(s32 x, s32 y, u32 color) {
     pipe_sync();
     set_combine(0xfffdf6fbu);
-    draw_command(0xfa000000u, color);
-    draw_command(0xf6000000u | ((u32)(x + PANEL_SIZE) & 0x3ff) << 14 | ((u32)(y + PANEL_SIZE) & 0x3ff) << 2,
+    draw_command(SET_PRIMITIVE_COLOR, color);
+    draw_command(FILL_RECTANGLE | ((u32)(x + PANEL_SIZE) & 0x3ff) << 14 | ((u32)(y + PANEL_SIZE) & 0x3ff) << 2,
                  ((u32)x & 0x3ff) << 14 | ((u32)y & 0x3ff) << 2);
     pipe_sync();
     set_combine(0xfffcf279u);
@@ -119,7 +122,7 @@ static void move_tire_bar(s8 *bar, s32 fitted, s32 target) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006EC64(s32 player_argument, s32 x_argument, s32 y_argument) {
+void draw_pit_tire_gauge(s32 player_argument, s32 x_argument, s32 y_argument) {
     const u32 player = (u8)player_argument;
     const s32 x = (s16)x_argument, y = (s16)y_argument;
     draw_panel(x, y, 0xebf29532u);
@@ -128,12 +131,12 @@ void func_8006EC64(s32 player_argument, s32 x_argument, s32 y_argument) {
     draw_picture(&tire_panel_label, x + 32, y + 10);
     draw_picture(&tire_panel_picture, x + 29, y + 23);
 
-    const s32 turned = (s32)((u32)pit_turns(player) * BAR_HEIGHT) / TURNS_PER_TIRE_SET;
+    const s32 turned = (s32)((u32)pit_turns[player] * BAR_HEIGHT) / TURNS_PER_TIRE_SET;
     const s32 target = clamp_to_bar(BAR_HEIGHT - turned);
-    s8 *const bars = pit_tire_bars(player);
+    s8 *const bars = pit_tire_bars[player];
     load_picture(&tire_bar);
     for (s32 i = 0; i < TIRES; ++i) {
-        move_tire_bar(&bars[i], pit_tire_fitted(player, i), target);
+        move_tire_bar(&bars[i], pit_tires_fitted[player][i], target);
         const s32 left = x + 9 + i * 5, top = y + 9;
         draw_loaded(left, top + bars[i], left + 2, top + BAR_HEIGHT, bars[i]);
     }
@@ -142,7 +145,7 @@ void func_8006EC64(s32 player_argument, s32 x_argument, s32 y_argument) {
 #define FUEL_PER_PIXEL_BITS 6
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8006FC68(s32 player_argument, s32 x_argument, s32 y_argument) {
+void draw_pit_fuel_gauge(s32 player_argument, s32 x_argument, s32 y_argument) {
     const u32 player = (u8)player_argument;
     const s32 x = (s16)x_argument, y = (s16)y_argument;
     draw_panel(x, y, 0xbbc07632u);
@@ -154,35 +157,35 @@ void func_8006FC68(s32 player_argument, s32 x_argument, s32 y_argument) {
 
     /* The scale slides with the highest safe pressure. */
     load_picture(&pressure_scale);
-    draw_loaded(x + 10, y + 12, x + 18, y + 12 + BAR_HEIGHT, pit_pressure_limit(player) - 20);
+    draw_loaded(x + 10, y + 12, x + 18, y + 12 + BAR_HEIGHT, pit_pressure_limit[player] - 20);
     /* The mark flickers during a spill. */
-    if (!(pit_spill_ticks(player) & 1)) draw_picture(&pressure_mark, x + 4, y - pit_pressure(player) + 54);
+    if (!(pit_spill_ticks[player] & 1)) draw_picture(&pressure_mark, x + 4, y - pit_pressure[player] + 54);
 
-    const s32 level = pit_fuel(player) >> FUEL_PER_PIXEL_BITS;
+    const s32 level = pit_fuel[player] >> FUEL_PER_PIXEL_BITS;
     load_picture(&fuel_bar);
     draw_loaded(x + 48, y + 58 - level, x + 54, y + 58, BAR_HEIGHT - level);
 }
 
 static s32 pit_stage(u32 player) {
-    return pit_stage_order(pit_stage_index(player));
+    return pit_stage_order[pit_stage_index[player]];
 }
 
 /* One player has both gauges at the bottom. With two, the player's side of the
  * screen sets one coordinate. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_800717E0(s32 player_argument) {
+void draw_pit_gauges(s32 player_argument) {
     const u32 player = (u8)player_argument;
-    draw_command(0x06000000u, 0x8020fb48u);
+    draw_command(RUN_LIST, LIST_GAUGE_MODES);
     scratch = (s16)pit_stage(player);
-    if (scratch == STAGE_WAIT_FOR_FUEL || scratch == STAGE_FUEL) {
-        if (player_count == 1) func_8006FC68((s32)player, 32, 150);
-        else if (split_layout == 0) func_8006FC68((s32)player, 220, fuel_gauge_y(player));
-        else func_8006FC68((s32)player, fuel_gauge_x(player), 160);
+    if (scratch == PIT_WAIT_FOR_FUEL || scratch == PIT_FUEL) {
+        if (player_count == 1) draw_pit_fuel_gauge((s32)player, 32, 150);
+        else if (split_layout == 0) draw_pit_fuel_gauge((s32)player, 220, fuel_gauge_y(player));
+        else draw_pit_fuel_gauge((s32)player, fuel_gauge_x(player), 160);
     }
-    if (pit_stage(player) == STAGE_TIRES) {
-        if (player_count == 1) func_8006EC64((s32)player, 220, 150);
-        else if (split_layout == 0) func_8006EC64((s32)player, 220, tire_gauge_y(player));
-        else func_8006EC64((s32)player, tire_gauge_x(player), 160);
+    if (pit_stage(player) == PIT_TIRES) {
+        if (player_count == 1) draw_pit_tire_gauge((s32)player, 220, 150);
+        else if (split_layout == 0) draw_pit_tire_gauge((s32)player, 220, tire_gauge_y(player));
+        else draw_pit_tire_gauge((s32)player, tire_gauge_x(player), 160);
     }
     pipe_sync();
     set_two_cycles();

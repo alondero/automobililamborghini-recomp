@@ -76,7 +76,7 @@ class CarCardRomTests(unittest.TestCase):
         # join, just ahead of its two closing commands.
         source = (ROOT / "guest" / "game_states.c").read_text(encoding="utf-8")
         closing = source[source.index("lambo_car_card();"):]
-        self.assertLess(closing.index("0xe9000000u"), closing.index("0xb8000000u"))
+        self.assertLess(closing.index("FULL_SYNC"), closing.index("END_LIST"))
         self.assertEqual(source.count("lambo_car_card();"), 1)
 
     @unittest.skipUnless(ROM.is_file(), "USA ROM required for menu dispatcher")

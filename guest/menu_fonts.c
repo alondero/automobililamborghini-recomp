@@ -21,9 +21,9 @@ static u32 corner(s32 x, s32 y) {
 
 /* Draws from one column of the loaded picture, one texel per pixel. */
 static void draw_glyph(s32 left, s32 top, s32 width, s32 height, s32 column) {
-    draw_command(0xe4000000u | corner(left + width, top + height), corner(left, top));
-    draw_command(0xb4000000u, (u32)(column * 32) << 16);
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(TEXTURED_RECTANGLE | corner(left + width, top + height), corner(left, top));
+    draw_command(RECTANGLE_TEXEL, (u32)(column * 32) << 16);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 /* The chrome font. Each character is a 16 by 16 colour picture, loaded once
@@ -37,13 +37,13 @@ static void draw_glyph(s32 left, s32 top, s32 width, s32 height, s32 column) {
 #define later fourth_index
 
 static void load_chrome_glyph(u32 picture) {
-    draw_command(0xfd180000u, picture);
-    draw_command(0xf5180000u, 0x07010040u);
+    draw_command(SET_PICTURE | PIXELS_COLOR_32, picture);
+    draw_command(SET_TILE | PIXELS_COLOR_32, 0x07010040u);
     load_sync();
-    draw_command(0xf3000000u, 0x070ff100u);
+    draw_command(LOAD_BLOCK, 0x070ff100u);
     pipe_sync();
-    draw_command(0xf5180800u, 0x00010040u);
-    draw_command(0xf2000000u, 0x0003c03cu);
+    draw_command(SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00010040u);
+    draw_command(SET_TILE_SIZE, 0x0003c03cu);
 }
 
 /* Copies the string and finds each left edge from the start of the line. */
@@ -60,16 +60,16 @@ static s32 measure_chrome(const u8 *text) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004CCB4(s32 string, s32 x, s32 y, s32 centered) {
+void draw_chrome_text(s32 string, s32 x, s32 y, s32 centered) {
     const u8 *const text = (const u8 *)string;
     const s32 top = (s16)y;
     pipe_sync();
-    draw_command(0xba000c02u, 0);           /* no texture filter */
+    draw_command(SET_TEXTURE_FILTER, FILTER_NONE);           /* no texture filter */
     set_palette_mode(0);
-    draw_command(0xba001301u, 0);           /* no perspective */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);           /* no perspective */
     set_render_mode(0x0c1841c8u);
     set_combine(0xfffcf238u);
-    draw_command(0xbb000001u, 0xffffffffu);
+    draw_command(TEXTURE_ON, 0xffffffffu);
 
     const s32 width = measure_chrome(text);
     const s32 start = (s16)centered != 0 ? (s16)x - (width >> 1) : (s16)x;
@@ -108,7 +108,7 @@ void func_8004CCB4(s32 string, s32 x, s32 y, s32 centered) {
 #define SMALL_SPACE_WIDTH 7
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004D468(s32 string, s32 x, s32 y, s32 centered) {
+void draw_small_text(s32 string, s32 x, s32 y, s32 centered) {
     const u8 *const text = (const u8 *)string;
     const s32 top = (s16)y;
     s32 left = (s16)x, width = 0, length = 0;
@@ -145,7 +145,7 @@ void func_8004D468(s32 string, s32 x, s32 y, s32 centered) {
 #define PLATE_BRIGHTER 0x600000         /* added over the whole line */
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004D734(s32 string, s32 x, s32 y, s32 centered) {
+void draw_plate_text(s32 string, s32 x, s32 y, s32 centered) {
     const u8 *const text = (const u8 *)string;
     const s32 top = (s16)y;
     s32 left = (s16)x;
@@ -170,7 +170,7 @@ void func_8004D734(s32 string, s32 x, s32 y, s32 centered) {
         line_shade = (s16)(shade >> 16);
         const u32 level = (u32)line_shade & 0xff;
         pipe_sync();
-        draw_command(0xfa000000u,
+        draw_command(SET_PRIMITIVE_COLOR,
                      level << 24 | level << 16 | level << 8 | ((u32)menu_state.transition & 0xff));
         if (plate_glyph != 0) draw_glyph(left, top, 8, 8, plate_glyph * 8);
         shade += step;
@@ -185,7 +185,7 @@ void func_8004D734(s32 string, s32 x, s32 y, s32 centered) {
  * text, and with eight a number that is not negative never ends. No caller asks
  * for more than five. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004DB08(s32 value, s32 digits, s32 trim) {
+void write_number(s32 value, s32 digits, s32 trim) {
     s32 rest = (s16)value, place = (s16)((s16)digits - 1), length = 0;
     s32 trimming = (s8)trim;
     if (place < 0) {

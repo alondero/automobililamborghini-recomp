@@ -1,4 +1,8 @@
 #include "display_list.h"
+#include "menu_input.h"
+#include "rom_ranges.h"
+#include "task_slot.h"
+#include "pak_state.h"
 
 /* Recovered USA title screens and screen changes, runtime 0x80037510..
  * 0x80037DA4, 0x80037FD8..0x8003816C and 0x800448DC..0x80044FDC. The game state
@@ -10,21 +14,12 @@
 
 #define ENTRY __attribute__((noinline, section(".recomp_patch")))
 
-#define task_slot (0x800bf1d8u + (u32)((s32)task_index * 0x7a50))
-#define task_picture U32_AT(task_slot + 0x7a48u)
-#define physical(address) ((u32)(address) + 0x80000000u)
 
-enum { NTSC = 1, MPAL = 2 };
-#define VIDEO_MODE_NTSC 0x8008c540u
-#define VIDEO_MODE_MPAL 0x8008ce00u
-
-enum { STATE_TITLE = 3, STATE_MENU = 5, STATE_MENU_RUNNING = 6 };
 
 /* The fade of the whole screen, stepped by the state machine. */
 
 #define screen_updates S16_AT(0x800985acu)      /* updates a title screen still stays */
 #define FADE_OUT_AT 50
-#define D_800985AE S16_AT(0x800985aeu)
 
 /* The open menu screen, the next one, and the way back. */
 #define menu_can_return S16S(0x80089a94u)       /* by screen; 0 is never returned to */
@@ -32,46 +27,49 @@ enum { SCREEN_RACE_RESULTS = 25, SCREEN_STATISTICS = 27, SCREEN_SPLIT_RESULTS = 
 
 /* Controller Pak notices for the first screen, as text numbers, or -1. */
 #define PAK_NOTICES 4
-#define pak_notice S16S(0x800986b0u)
-#define menu_text ((const u32 *)0x801e9eb0u)
-#define MENU_DATA_ROM 0x149610u
-#define MENU_DATA 0x801e9eb0u
-#define MENU_DATA_SIZE 0xfb70u
+
+/* The license text, in the program itself. */
+#define TEXT_THE_TRADEMARKS 0x8008dff0u
+#define TEXT_AUTOMOBILI_LAMBORGHINI 0x8008e000u
+#define TEXT_AND_DIABLO 0x8008e018u         /* AND DIABLO ARE OWNED BY, */
+#define TEXT_AND_USED 0x8008e034u           /* AND USED UNDER LICENSE FROM, */
+#define TEXT_OWNER 0x8008e054u              /* AUTOMOBILI LAMBORGHINI S.P.A., ITALY */
+#define TEXT_NINTENDO 0x8008e07cu           /* LICENSED BY NINTENDO */
 
 #define LOGO_PICTURE 0x801ebbc0u
 #define OPAQUE 256
 
-void func_80008E08(u32 rom, u32 target, u32 size);
-void func_800389A4(void);                       /* loads the menu's data and scene */
-void func_8003CD84(void);                       /* prepares the next menu screen */
-void func_80050274(void);                       /* leaves the results or saves */
-void func_80073DD0(s32 black);
-void func_80075C60(u32 video_mode);
-void func_800454DC(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height, s32 width,
+void load_from_rom(u32 rom, u32 target, u32 size);
+void set_up_menu_scene(void);                       /* loads the menu's data and scene */
+void set_up_menu_screen(void);                       /* prepares the next menu screen */
+void save_records_and_leave(void);                       /* leaves the results or saves */
+void blank_picture(s32 black);
+void set_video_mode(u32 video_mode);
+void draw_picture_in_pieces(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height, s32 width,
                    s32 height, s32 alpha);
 
-static void draw_list(u32 list) { draw_command(0x06000000u, list); }
+static void draw_list(u32 list) { draw_command(RUN_LIST, list); }
 
 /* Starts the display list of a flat screen: segments, clearing, and the modes
  * of the 2D drawing. */
-ENTRY void func_80038110(void) {
-    task_matrices = task_slot + 0x68;
-    display_list_cursor = task_matrices + 0x1c0;
+ENTRY void begin_flat_screen(void) {
+    task_matrices = (u32)this_slot->matrices;
+    display_list_cursor = task_matrices + sizeof this_slot->matrices;
     matrix_index = (s16)(task_index << 9);
-    draw_command(0xbc000006u, 0);
-    draw_command(0xbc000406u, physical(asset_segment));
-    draw_command(0xbc000806u, physical(task_picture));
-    draw_list(0x8011efd8u);
-    draw_list(0x8011ef98u);
-    draw_command(0xf7000000u, 0x00071fffu);
-    draw_list(0x8011f100u);
-    draw_list(0x8011f2a0u);
+    draw_command(SET_SEGMENT(SEGMENT_NONE), 0);
+    draw_command(SET_SEGMENT(SEGMENT_ASSETS), rsp_address(asset_segment));
+    draw_command(SET_SEGMENT(SEGMENT_PICTURE), rsp_address(this_slot->picture));
+    draw_list(LIST_VIEW_FULL);
+    draw_list(LIST_PLAIN_MODES);
+    draw_command(SET_FILL_COLOR, 0x00071fffu);
+    draw_list(LIST_FILL_SCREEN);
+    draw_list(LIST_SCENE_MODES);
     clear_geometry(0x00033205u);
 }
 
 /* Opens a menu screen. A negative number leaves the menus: the screen fades
  * out instead, and no screen is remembered. */
-ENTRY void func_800383A8(s32 screen_argument) {
+ENTRY void change_screen(s32 screen_argument) {
     const s16 screen = (s16)screen_argument;
     if (menu_screen == screen) return;
     if (screen >= 0) {
@@ -91,26 +89,26 @@ ENTRY void func_800383A8(s32 screen_argument) {
 }
 
 /* Sets the picture format of the menus. */
-ENTRY void func_80038498(void) {
+ENTRY void set_menu_picture_format(void) {
     switch (television_type) {
     case NTSC:
-        func_80075C60(VIDEO_MODE_NTSC);
+        set_video_mode(VIDEO_MODE_NTSC);
         break;
     case MPAL:
-        func_80075C60(VIDEO_MODE_MPAL);
+        set_video_mode(VIDEO_MODE_MPAL);
         break;
     default:
-        func_80073DD0(0);
+        blank_picture(0);
     }
 }
 
 static void load_menu_data(void) {
-    func_80038498();
-    func_80008E08(MENU_DATA_ROM, MENU_DATA, MENU_DATA_SIZE);
+    set_menu_picture_format();
+    load_from_rom(MENU_DATA_ROM, MENU_OR_RACE_DATA, RACE_DATA_ROM - MENU_DATA_ROM);
 }
 
 static void draw_logo(void) {
-    func_800454DC(LOGO_PICTURE, 36, 28, 64, 16, 256, 48, OPAQUE);
+    draw_picture_in_pieces(LOGO_PICTURE, 36, 28, 64, 16, 256, 48, OPAQUE);
     draw_list(LIST_SMALL_FONT);
 }
 
@@ -126,7 +124,7 @@ static void count_down(s16 fade_out_step, s16 next_state) {
 }
 
 /* First screen: the logo and up to four Controller Pak notices. */
-ENTRY void func_80038520(void) {
+ENTRY void set_up_logo_screen(void) {
     load_menu_data();
     fade_level = 0;
     fade_step = 32;
@@ -134,8 +132,8 @@ ENTRY void func_80038520(void) {
     screen_updates = 180;
 }
 
-ENTRY void func_80038598(void) {
-    func_80038110();
+ENTRY void draw_logo_screen(void) {
+    begin_flat_screen();
     draw_logo();
     for (s32 i = 0; i < PAK_NOTICES; ++i)
         if (pak_notice[i] >= 0) draw_small_text(menu_text[pak_notice[i]], 160, 110 + 12 * i, 1);
@@ -143,38 +141,38 @@ ENTRY void func_80038598(void) {
 }
 
 /* Second screen: the logo and the license. */
-ENTRY void func_80038794(void) {
+ENTRY void set_up_license_screen(void) {
     load_menu_data();
-    race_phase = -1;
+    race_phase = PHASE_MENUS;
     fade_level = 0;
     fade_step = 5;
     fade_delay = 30;
     screen_updates = 200;
 }
 
-ENTRY void func_80038818(void) {
-    func_80038110();
+ENTRY void draw_license_screen(void) {
+    begin_flat_screen();
     draw_logo();
-    draw_small_text(0x8008dff0u, 160, 100, 1);    /* THE TRADEMARKS */
-    draw_small_text(0x8008e000u, 160, 111, 1);    /* AUTOMOBILI LAMBORGHINI */
-    draw_small_text(0x8008e018u, 160, 122, 1);    /* AND DIABLO ARE OWNED BY, */
-    draw_small_text(0x8008e034u, 160, 133, 1);    /* AND USED UNDER LICENSE FROM, */
-    draw_small_text(0x8008e054u, 160, 144, 1);    /* AUTOMOBILI LAMBORGHINI S.P.A., ITALY */
-    draw_small_text(0x8008e07cu, 160, 190, 1);    /* LICENSED BY NINTENDO */
+    draw_small_text(TEXT_THE_TRADEMARKS, 160, 100, 1);
+    draw_small_text(TEXT_AUTOMOBILI_LAMBORGHINI, 160, 111, 1);
+    draw_small_text(TEXT_AND_DIABLO, 160, 122, 1);
+    draw_small_text(TEXT_AND_USED, 160, 133, 1);
+    draw_small_text(TEXT_OWNER, 160, 144, 1);
+    draw_small_text(TEXT_NINTENDO, 160, 190, 1);
     count_down(-5, STATE_MENU);
 }
 
 /* The main menu. With new records it asks to save them first. */
-ENTRY void func_80038BD8(void) {
-    func_800389A4();
+ENTRY void set_up_main_menu(void) {
+    set_up_menu_scene();
     if (save_needed == 0) return;
     menu_port = 0;
-    func_80050274();
+    save_records_and_leave();
     if (menu_next >= 0) {
-        func_8003CD84();
+        set_up_menu_screen();
         menu_screen_step = 32;
     } else if (game_state == STATE_MENU) {
-        game_state = STATE_MENU_RUNNING;
+        game_state = STATE_MENU + RUNNING;
         fade_level = 0;
         fade_step = 16;
         fade_delay = 15;
@@ -182,16 +180,16 @@ ENTRY void func_80038BD8(void) {
 }
 
 static void open_results(s16 screen) {
-    func_800389A4();
+    set_up_menu_scene();
     menu_next = screen;
-    func_8003CD84();
-    D_800985AE = 0;
+    set_up_menu_screen();
+    menu_state.port = 0;
     menu_port = 0;
 }
 
-ENTRY void func_80038C88(void) { open_results(SCREEN_RACE_RESULTS); }
-ENTRY void func_80038CD4(void) { open_results(SCREEN_STATISTICS); }
-ENTRY void func_80038D20(void) { open_results(SCREEN_SPLIT_RESULTS); }
+ENTRY void set_up_race_results(void) { open_results(SCREEN_RACE_RESULTS); }
+ENTRY void set_up_championship_statistics(void) { open_results(SCREEN_STATISTICS); }
+ENTRY void set_up_split_results(void) { open_results(SCREEN_SPLIT_RESULTS); }
 
 /* Twelve-bit fields hold a position in quarter pixels. */
 #define QUARTERS(pixels) ((u32)((pixels) << 2) & 0xfffu)
@@ -201,39 +199,39 @@ ENTRY void func_80038D20(void) { open_results(SCREEN_SPLIT_RESULTS); }
 static void draw_piece(u32 picture, s32 picture_width, s32 left, s32 width, s32 height, s32 x, s32 y) {
     const u32 line = ((u32)((width * 2 + 7) >> 3) & 0x1ffu) << 9;
     const u32 last = CORNER(left + width - 1, height - 1);
-    draw_command(0xfd100000u | ((u32)(picture_width - 1) & 0xfffu), picture);
-    draw_command(0xf5100000u | line, 0x07014060u);
+    draw_command(SET_PICTURE | PIXELS_COLOR_16 | ((u32)(picture_width - 1) & 0xfffu), picture);
+    draw_command(SET_TILE | PIXELS_COLOR_16 | line, 0x07014060u);
     load_sync();
-    draw_command(0xf4000000u | QUARTERS(left) << 12, 0x07000000u | last);
+    draw_command(LOAD_TILE | QUARTERS(left) << 12, 0x07000000u | last);
     pipe_sync();
-    draw_command(0xf5100000u | line, 0x00014060u);
-    draw_command(0xf2000000u | QUARTERS(left) << 12, last);
-    draw_command(0xe4000000u | CORNER(x + left + width, y + height), CORNER(x + left, y));
-    draw_command(0xb4000000u, 0);
-    draw_command(0xb3000000u, 0x04000400u);
+    draw_command(SET_TILE | PIXELS_COLOR_16 | line, 0x00014060u);
+    draw_command(SET_TILE_SIZE | QUARTERS(left) << 12, last);
+    draw_command(TEXTURED_RECTANGLE | CORNER(x + left + width, y + height), CORNER(x + left, y));
+    draw_command(RECTANGLE_TEXEL, 0);
+    draw_command(RECTANGLE_STEP, ONE_TEXEL_PER_PIXEL);
 }
 
 /* Draws a picture of 16-bit pixels in pieces that fit the texture memory.
  * Below 256, alpha blends it over the screen. */
-ENTRY void func_800454DC(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height_argument,
+ENTRY void draw_picture_in_pieces(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_height_argument,
                          s32 width_argument, s32 height_argument, s32 alpha) {
     const s16 width = (s16)width_argument, height = (s16)height_argument;
     s16 piece_height = (s16)piece_height_argument;
     pipe_sync();
-    draw_command(0xba001402u, 0);
-    draw_command(0xba000c02u, 0);
+    draw_command(SET_CYCLES, ONE_CYCLE);
+    draw_command(SET_TEXTURE_FILTER, FILTER_NONE);
     set_palette_mode(0);
-    draw_command(0xba001301u, 0);
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);
     clear_geometry(0x00033205u);
     if ((s16)alpha < OPAQUE) {
         set_render_mode(0x005041c8u);
-        draw_command(0xfcff97ffu, 0xff2cfe7fu);
-        draw_command(0xfa000000u, (u8)alpha);
+        draw_command(SET_COMBINE | 0xff97ff, 0xff2cfe7fu);
+        draw_command(SET_PRIMITIVE_COLOR, (u8)alpha);
     } else {
         set_render_mode(0x00553048u);
         set_combine(0xfffcf279u);
     }
-    draw_command(0xbb000001u, 0xffffffffu);
+    draw_command(TEXTURE_ON, 0xffffffffu);
     for (s16 top = 0; top < height; top = (s16)(top + piece_height)) {
         /* The last row of pieces. The original keeps what does not fit
          * rather than what is left, so only whole rows come out right. */
@@ -243,6 +241,6 @@ ENTRY void func_800454DC(u32 picture, s32 x, s32 y, s32 piece_width, s32 piece_h
         picture += (u32)(piece_height * width * 2);
     }
     pipe_sync();
-    draw_command(0xba000c02u, 0x2000);
+    draw_command(SET_TEXTURE_FILTER, FILTER_SMOOTH);
     set_two_cycles();
 }

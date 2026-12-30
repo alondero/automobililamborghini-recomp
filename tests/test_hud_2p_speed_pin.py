@@ -23,6 +23,7 @@ ROM = ROOT / "Automobili Lamborghini (USA).z64"
 DISPATCHER = "func_80050860"
 sys.path.insert(0, str(ROOT / "tests"))
 import build_hud_reference  # noqa: E402
+from tests.guest_names import guest_source  # noqa: E402
 SPEED = 0x80057A14
 PLACE = 0x80057B70
 
@@ -84,7 +85,7 @@ class Hud2pSpeedPinTests(unittest.TestCase):
             with self.subTest(pin=f"0x{pin_at:08X}"):
                 self.assertEqual(frozen.get(pin_at), "PIN_RIGHT")
                 self.assertEqual(frozen.get(reset_at), "PIN_RESET")
-        source = (ROOT / "guest/hud_dispatch.c").read_text(encoding="utf-8")
+        source = guest_source("guest/hud_dispatch.c")
         bracket = re.search(
             r"lambo_hud_anchor\(HUD_ANCHOR_PIN_RIGHT\);\s*"
             r"func_80058614\(racer, 0xeb, speed_y\);\s*"

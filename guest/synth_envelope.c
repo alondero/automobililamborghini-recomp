@@ -97,10 +97,10 @@ _Static_assert(__builtin_offsetof(Envelope, updates) == 0x3c, "Envelope updates"
 #define STATE_BYTES 80
 
 void *pool_allocate(s32 unused_0, s32 unused_1, void *pool, s32 count, s32 item_size);  /* memory from a pool */
-u32 func_80079950(void *address);                                                       /* physical address */
-void func_80086A10(Stage *stage, Run *run, Set *set, s32 kind);                         /* new stage */
-void func_80079AF0(u32 mixer, u32 channel);                                             /* frees a channel */
-void func_80079B88(Update *update);                                                     /* frees an update */
+u32 physical_address_of(void *address);                                                       /* physical address */
+void set_up_stage(Stage *stage, Run *run, Set *set, s32 kind);                         /* new stage */
+void retire_voice(u32 mixer, u32 channel);                                             /* frees a channel */
+void return_update_record(Update *update);                                                     /* frees an update */
 #define CHANNEL_DELAY 0xd8
 
 /* A quarter of a cosine in 128 steps: the share of one side. The other side
@@ -112,8 +112,8 @@ static s16 far_share(s32 position) { return pan_share[PAN_LAST - position]; }
 
 static s16 times(s32 a, s32 b) { return (s16)((s32)((u32)a * (u32)b) >> 15); }
 
-SYNTH void func_80080B9C(Envelope *envelope, void *pool) {
-    func_80086A10(&envelope->stage, RUN_ENVELOPE, SET_ENVELOPE, KIND_ENVELOPE);
+SYNTH void set_up_envelope(Envelope *envelope, void *pool) {
+    set_up_stage(&envelope->stage, RUN_ENVELOPE, SET_ENVELOPE, KIND_ENVELOPE);
     envelope->state = pool_allocate(0, 0, pool, 1, STATE_BYTES);
     envelope->changed = 1;
     envelope->started = 0;
@@ -139,7 +139,7 @@ static void pass_on(const Envelope *envelope, s32 parameter, u32 value) {
     if (source) source->set(source, parameter, value);
 }
 
-SYNTH s32 func_80082274(Envelope *envelope, s32 parameter, u32 value) {
+SYNTH s32 change_envelope_setting(Envelope *envelope, s32 parameter, u32 value) {
     switch (parameter) {
     case SET_SOURCE:
         envelope->stage.source = (Stage *)value;
@@ -163,12 +163,12 @@ SYNTH s32 func_80082274(Envelope *envelope, s32 parameter, u32 value) {
 }
 
 /* A number times a power of two. */
-SYNTH f64 func_80082160(f64 number, s32 power) {
+SYNTH f64 scale_by_power_of_two(f64 number, s32 power) {
     return power ? number * (f64)(s32)(1u << (power & 31)) : number;
 }
 
 /* Splits a number into a part from 0.5 up to 1 and a power of two. */
-SYNTH f64 func_80082188(f64 number, s32 *power) {
+SYNTH f64 split_fraction_exponent(f64 number, s32 *power) {
     *power = 0;
     if (number == 0.0) return number;
     f64 part = number > 0.0 ? number : -number;
@@ -200,7 +200,7 @@ static __attribute__((noinline)) s32 ramp_rate(f64 target, f64 start, s32 sample
     if (start <= 0.0) start = 1.0;
     s32 steps = (s32)(1.0 / (f64)samples * TINY_STEPS);
     s32 power;
-    const f64 part = func_80082188(target / start, &power);
+    const f64 part = split_fraction_exponent(target / start, &power);
     const f64 log2 = log2_of_sixteenth[(s32)(part * 16.0) - 8] + (f64)power;
     /* The root for one sample: many multiplications by a factor close to 1. */
     f64 factor = 1.0 + log2 * NATURAL_LOG_OF_2 / TINY_STEPS;
@@ -263,7 +263,7 @@ static __attribute__((noinline)) Command *mix_part(Envelope *envelope, s16 *inpu
         commands = put(commands, SET_ECHO | LOW_16(envelope->main_share), LOW_16(envelope->echo_share));
         mix = MIX_VOICE_FRESH;
     }
-    commands = put(commands, mix, func_80079950(envelope->state));
+    commands = put(commands, mix, physical_address_of(envelope->state));
     *input = (s16)(*input + samples * 2);
     envelope->ramp_done += samples;
     return commands;
@@ -298,7 +298,7 @@ static void start_wave(Envelope *envelope, const Update *update, u32 wave) {
     envelope->stage.set(&envelope->stage, SET_START, 0);
 }
 
-static void start_voice(Envelope *envelope, const Update *update) {
+static void start_envelope(Envelope *envelope, const Update *update) {
     start_wave(envelope, update, update->wave);
     envelope->changed = 1;
     envelope->ramp_done = 0;
@@ -329,7 +329,7 @@ static void change_volume(Envelope *envelope, const Update *update) {
 }
 
 /* Mixes up to each update that is due, applies it, then mixes the rest. */
-SYNTH Command *func_8008286C(Envelope *envelope, s16 *buffer, s32 samples, s32 time, Command *commands) {
+SYNTH Command *run_envelope(Envelope *envelope, s16 *buffer, s32 samples, s32 time, Command *commands) {
     s16 input = 0, offset = 0;
     s32 mixed_to = time;
     (void)buffer;
@@ -340,7 +340,7 @@ SYNTH Command *func_8008286C(Envelope *envelope, s16 *buffer, s32 samples, s32 t
         mixed_to = update->time;
         switch (update->kind) {
         case UPDATE_START:
-            start_voice(envelope, update);
+            start_envelope(envelope, update);
             break;
         case UPDATE_WAVE:
             start_wave(envelope, update, update->value);
@@ -357,7 +357,7 @@ SYNTH Command *func_8008286C(Envelope *envelope, s16 *buffer, s32 samples, s32 t
             break;
         case UPDATE_RELEASE:
             S32_AT(update->value + CHANNEL_DELAY) = 0;
-            func_80079AF0(mixer_address, update->value);
+            retire_voice(mixer_address, update->value);
             break;
         default:
             commands = mix_part(envelope, &input, &offset, part, time, commands);
@@ -368,7 +368,7 @@ SYNTH Command *func_8008286C(Envelope *envelope, s16 *buffer, s32 samples, s32 t
         samples -= part;
         envelope->updates = update->next;
         if (!envelope->updates) envelope->last_update = 0;
-        func_80079B88(update);
+        return_update_record(update);
     }
     commands = mix_part(envelope, &input, &offset, samples, time, commands);
     if (envelope->ramp_done > envelope->ramp) envelope->ramp_done = envelope->ramp;
@@ -382,7 +382,7 @@ SYNTH Command *func_8008286C(Envelope *envelope, s16 *buffer, s32 samples, s32 t
 #define ENTRY __attribute__((naked, section(".recomp_patch")))
 
 /* a0 samples, f14 target, f16 start, s1 low part of the rate */
-ENTRY void func_80082354(void) {
+ENTRY void volume_ramp_rate_entry(void) {
     __asm__(".set noreorder\n"
             "addiu $sp, $sp, -32\n"
             "sw $ra, 28($sp)\n"
@@ -400,7 +400,7 @@ ENTRY void func_80082354(void) {
 }
 
 /* s3 envelope, s6 input, s0 offset, s5 samples, a3 time, t0 commands */
-ENTRY void func_80082524(void) {
+ENTRY void mix_voice_part_entry(void) {
     __asm__(".set noreorder\n"
             "addiu $sp, $sp, -32\n"
             "sw $ra, 28($sp)\n"
@@ -420,7 +420,7 @@ ENTRY void func_80082524(void) {
 }
 
 /* f12 start, a0 elapsed, a1 rate, a2 low part of the rate */
-ENTRY void func_800827BC(void) {
+ENTRY void ramp_volume_after_entry(void) {
     __asm__(".set noreorder\n"
             "addiu $sp, $sp, -32\n"
             "sw $ra, 28($sp)\n"

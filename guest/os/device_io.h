@@ -7,13 +7,17 @@
 #define UNCACHED(address) REGISTER((u32)(address) | 0xa0000000u)
 #define PHYSICAL_MASK 0x1fffffffu
 
+/* The cartridge bus. A read of the status gives the first two, a write takes the third. */
+#define PI_STATUS REGISTER(0xa4600010u)
+enum { PI_TRANSFER_BUSY = 1, PI_BUSY = 3, PI_CLEAR_INTERRUPT = 2 };
+
 enum { NO_WAIT = 0, WAIT = 1 };
 enum { DONE = 0, BUSY = -1 };
 
 s32 osRecvMesg(MessageQueue *queue, u32 *target, s32 wait);
-u32 func_80079950(u32 address);                 /* physical address */
-void func_8007E040(void *at, s32 size);         /* clears memory */
-void func_80075A60(void *at, s32 size);         /* data cache to RAM */
+u32 physical_address_of(u32 address);                 /* physical address */
+void clear_memory(void *at, s32 size);         /* clears memory */
+void write_back_data_cache(void *at, s32 size);         /* data cache to RAM */
 
 /* The compiler of the original turns a float into an unsigned number with the
  * rounding mode set to "toward zero", in two tries: numbers from 2^31 do not fit

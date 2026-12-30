@@ -65,7 +65,7 @@ class HudBlueBarRomTests(unittest.TestCase):
         # One definition and the two original emission sites.
         self.assertEqual(len(re.findall(r"\bhud_blue_strip\(\)", source)), 2)
         self.assertEqual(source.count("lambo_hud_blue_bar_removed()"), 1)
-        self.assertIn("#define BLUE_STRIP_DL 0x80167170u", source)
+        self.assertIn("#define LIST_BLUE_STRIP 0x80167170u", source)
 
     @unittest.skipUnless(ROM.is_file(), "USA ROM required for HUD instruction pins")
     def test_rom_emission_sequences(self):

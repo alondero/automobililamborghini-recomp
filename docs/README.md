@@ -43,6 +43,8 @@ Developers need evidence, ownership, and exact boundaries.
   threads, guest memory, patches, and the intended direction.
 - [Decompilation](decompilation.md) defines the long-term source-recovery
   approach, measurement contract, and current progress map.
+- [Names in guest source](guest-naming.md) says where to find a function, value or
+  record in the recovered source, how to name one, and what is still unknown.
 - [Testing](testing.md) lists host, ROM-backed, and end-to-end checks with
   exact commands.
 - [Performance audit](performance.md) ranks lower-hardware opportunities,

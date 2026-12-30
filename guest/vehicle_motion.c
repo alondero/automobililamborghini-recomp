@@ -24,7 +24,7 @@ _Static_assert(__builtin_offsetof(WheelPoint, ground) == 0x18, "ground");
 #define BODY_POINT 5
 #define GROUND_REACH 8.0f   /* a wheel this far above the road still touches it */
 
-/* Set by the ground query func_80014390: the triangle and its edge. */
+/* Set by the ground query find_ground_height: the triangle and its edge. */
 #define ground_triangle ((const Sector *)triangle_address)
 #define ground_surface index_a
 
@@ -117,15 +117,15 @@ static void turn_body(Vehicle *vehicle) {
     WheelPoint *up = &wheels[UP_VECTOR];
     cosine = vehicle->tilt_cos;
     if ((f64)vehicle->tilt_cos == 1.0) {
-        up->x = vehicle->field_20 * 64.0f;
-        up->y = vehicle->field_24 * 64.0f;
-        up->z = vehicle->field_28 * 64.0f;
+        up->x = vehicle->ground_normal_neg_x * 64.0f;
+        up->y = vehicle->ground_normal_y * 64.0f;
+        up->z = vehicle->ground_normal_z * 64.0f;
         return;
     }
     sine = vehicle->tilt_sin;
-    normal_x = vehicle->field_20;
-    normal_y = vehicle->field_24;
-    normal_z = vehicle->field_28;
+    normal_x = vehicle->ground_normal_neg_x;
+    normal_y = vehicle->ground_normal_y;
+    normal_z = vehicle->ground_normal_z;
     edge_x = vehicle->tilt_x;
     edge_y = vehicle->tilt_y;
     edge_z = vehicle->tilt_z;
@@ -140,9 +140,9 @@ static void turn_body(Vehicle *vehicle) {
     near_y = sine * side_y + cosine * normal_y;
     near_z = sine * side_z + cosine * normal_z;
     if ((f64)near_y <= UPRIGHT_LIMIT) {
-        near_x = vehicle->field_20;
-        near_y = vehicle->field_24;
-        near_z = vehicle->field_28;
+        near_x = vehicle->ground_normal_neg_x;
+        near_y = vehicle->ground_normal_y;
+        near_z = vehicle->ground_normal_z;
     }
     up->x = 64.0f * near_x;
     up->y = 64.0f * near_y;
@@ -171,7 +171,7 @@ static void place_wheel(s16 index) {
     local_x = car_shapes[hits].wheels_x[wheel];
     local_y = 0.0f;
     local_z = car_shapes[hits].wheels_z[wheel];
-    func_80037780(index);
+    turn_point_with_car(index);
     local_x = local_x + frame_up_x;
     point->x = local_x;
     local_y = local_y + frame_up_y;
@@ -184,12 +184,12 @@ static void place_wheel(s16 index) {
 static void find_ground(const Vehicle *vehicle) {
     second_index = (s16)((now_channel - 1) * 4 + wheel);
     if (!(vehicle->channel < FIRST_COMPUTER_CHANNEL)) {
-        func_80014390();
+        find_ground_height();
         return;
     }
     tire_points[second_index].x = local_x;
     tire_points[second_index].z = local_z;
-    func_80014390();
+    find_ground_height();
     tire_points[second_index].y = local_y;
     wheel_triangle[second_index] = ground_surface;
 }
@@ -315,9 +315,9 @@ static void four_wheels_down(Vehicle *vehicle) {
 
 static void fly(Vehicle *vehicle) {
     if ((f64)vehicle->tilt_cos != 1.0) {
-        vehicle->field_20 = near_x;
-        vehicle->field_24 = near_y;
-        vehicle->field_28 = near_z;
+        vehicle->ground_normal_neg_x = near_x;
+        vehicle->ground_normal_y = near_y;
+        vehicle->ground_normal_z = near_z;
     }
     vehicle->velocity_y = vehicle->position_y - old_height;
     vehicle->fall_speed = vehicle->velocity_y;
@@ -351,12 +351,12 @@ static void set_tilt(Vehicle *vehicle) {
     normal_x = -normal_x * work;
     normal_y = normal_y * work;
     normal_z = normal_z * work;
-    near_x = vehicle->field_20;
-    near_y = vehicle->field_24;
-    near_z = vehicle->field_28;
-    vehicle->field_20 = normal_x;
-    vehicle->field_24 = normal_y;
-    vehicle->field_28 = normal_z;
+    near_x = vehicle->ground_normal_neg_x;
+    near_y = vehicle->ground_normal_y;
+    near_z = vehicle->ground_normal_z;
+    vehicle->ground_normal_neg_x = normal_x;
+    vehicle->ground_normal_y = normal_y;
+    vehicle->ground_normal_z = normal_z;
     cosine = normal_x * near_x + normal_y * near_y + normal_z * near_z;
     cosine = (f32)((f64)cosine + (f64)(1.0f - cosine * cosine) * NORMAL_SMOOTHING);
     if ((f64)cosine < SMALL_TURN) cosine = SMALL_TURN_COS;
@@ -384,17 +384,17 @@ static void set_tilt(Vehicle *vehicle) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_800170C4(s32 index_argument) {
+void move_vehicle(s32 index_argument) {
     const s16 index = (s16)index_argument;
     Vehicle *vehicle = &vehicles[index];
     move_along(vehicle);
     if (!is_last_step()) {
-        func_8005AC84(index);
+        collide_with_walls(index);
         return;
     }
     fall(vehicle);
     turn_body(vehicle);
-    func_8005AC84(index);
+    collide_with_walls(index);
 
     vehicle->contact &= 0xf0;
     frame_up_x = wheels[BODY_POINT].x = vehicle->position_x;

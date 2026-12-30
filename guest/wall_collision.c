@@ -78,14 +78,14 @@ static void find_contacts(s16 car, Vehicle *vehicle, const Racer *racer, s16 *no
         local_x = car_shapes[row].corners_x[corner];
         local_y = 0.0f;
         local_z = car_shapes[row].corners_z[corner];
-        func_80037780(car);
+        turn_point_with_car(car);
         arm_x = local_x;
         contacts[hits].offset_x = local_x;
         arm_z = local_z;
         contacts[hits].offset_z = local_z;
         local_x = local_x + vehicle->position_x;
         local_z = local_z + vehicle->position_z;
-        if (func_8005A7B0(racer->sector) != 0) {
+        if (find_wall(racer->sector) != 0) {
             Contact *contact = &contacts[hits];
             contact->wall_point_x = wall_x;
             contact->wall_point_z = wall_z;
@@ -159,7 +159,7 @@ static void turn_to_track(Vehicle *vehicle, const Racer *racer, u32 radians) {
     angle = (f32)((f64)stuck_turn_degrees[race_difficulty] * F64_AT(radians) *
                   (f64)((f32)scratch_word / 1024.0f));
     scratch = (s16)(vehicle->channel - 1);
-    if (scratch < 4 && control_scheme(scratch) == 2) angle = (f32)((f64)angle * 0.5);
+    if (scratch < 4 && control_scheme(scratch) == SCHEME_WHEEL) angle = (f32)((f64)angle * 0.5);
     sine = sine_of(angle);
     cosine = cosine_of(angle);
     if (0.0f <= arm_x * tangent_z - arm_z * tangent_x) {
@@ -492,7 +492,7 @@ static void hit_side(Vehicle *vehicle, Racer *racer, s32 nose_hits) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8005AC84(s32 vehicle_argument) {
+void collide_with_walls(s32 vehicle_argument) {
     const s16 car = (s16)vehicle_argument;
     Vehicle *vehicle = &vehicles[car];
     Racer *racer = &racers[now_channel];

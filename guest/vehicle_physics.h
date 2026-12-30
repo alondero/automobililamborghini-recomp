@@ -29,7 +29,6 @@ _Static_assert(sizeof(Wheel) == 0x2c, "Wheel stride");
 #define rear_slide_wear ((f32 *)0x8008931cu)
 #define rear_spin_wear ((f32 *)0x80089324u)
 
-#define NOTICE_WORN_TIRES 16
 #define SOUND_WORN_TIRES 15
 
 /* Tire sound state for four players of four wheels. This body requests the
@@ -54,7 +53,7 @@ _Static_assert(sizeof(Wheel) == 0x2c, "Wheel stride");
 #define work_sin sine
 #define work_cos cosine
 
-/* Vector rotated in place from car space to world space by func_80037780. */
+/* Vector rotated in place from car space to world space by turn_point_with_car. */
 #define normal_x frame_up_x
 #define normal_y frame_up_y
 #define normal_z frame_up_z
@@ -166,7 +165,7 @@ _Static_assert(sizeof(Wheel) == 0x2c, "Wheel stride");
 #define CHANGE_Z F64_AT(0x8008dc08u)            /* 0.00725 */
 
 /* Ordered game services. */
-s16 func_800139DC(s16 channel, s16, s32, s16, s32, s32 x, s32 y, s32 z, f32, f32, f32);
-void func_80025834(s16 car);
+s16 start_puff(s16 channel, s16, s32, s16, s32, s32 x, s32 y, s32 z, f32, f32, f32);
+void update_player_tire_sounds(s16 car);
 
 #endif

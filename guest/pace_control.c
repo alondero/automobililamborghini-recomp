@@ -6,7 +6,6 @@
  * its gap to the leader, and turns the pace into tire grip and gearing.
  * Evidence and contracts: docs/pace-control-source.md. */
 
-#define PHASE_RACING 3
 #define field_strength index_b                  /* raises the gap a car may keep */
 
 /* USA tables: nine gaps for ranks 0..8, and two rows of nine pace limits for
@@ -56,7 +55,7 @@ static void slow_rivals(const Racer *racer) {
         work = 1.0f + racers[leader_channel].progress - racers[counter].progress;
         if (!(work <= 35.0f)) continue;
         work = (f32)((f64)(35.0f / work) * EASY_SLOWDOWN + 4.0);
-        racers[counter].field_2e -= (s16)(s32)work;
+        racers[counter].mistake_delay -= (s16)(s32)work;
     }
 }
 
@@ -85,7 +84,7 @@ static void chase_grid_place(Racer *racer, f32 base) {
     for (viewport_port = 1; viewport_port <= field_size; ++viewport_port)
         if (racers[viewport_port].rank == second_index) break;
     reach = racers[viewport_port].progress - racer->progress;
-    if (racer->pit_view == 0) racer->field_2e += 2;
+    if (racer->pit_view == 0) racer->mistake_delay += 2;
     reach = (f32)((f64)reach - CHASE_MARGIN);
     if (0.0 < (f64)reach) {
         if (3.0 < (f64)reach) reach = 3.0f;
@@ -95,16 +94,16 @@ static void chase_grid_place(Racer *racer, f32 base) {
         racer->pace_step = (f32)((f64)reach * CHASE_STEP + CHASE_STEP_BASE);
     }
     if (race_difficulty != 0 && player_count == 1 && leader_channel == now_channel && racer->pit_view == 0)
-        racer->field_2e += 2;
+        racer->mistake_delay += 2;
 }
 
 /* Further behind the leader than the car's rank allows. */
 static void close_gap(Racer *racer, f32 base) {
     reach = reach - work;
     if (!(0.0f < reach)) return;
-    if (4.0f < reach && racer->pit_view == 0) racer->field_2e += 4;
+    if (4.0f < reach && racer->pit_view == 0) racer->mistake_delay += 4;
     if (10.0f < reach && racer->pit_view == 0) {
-        racer->field_2e += 2;
+        racer->mistake_delay += 2;
         set_target(racer, 102.0f, LOST_STEP);
         return;
     }
@@ -133,7 +132,7 @@ static void pace_computer(Racer *racer, f32 base) {
         close_gap(racer, base);
     } else {
         set_target(racer, base, HOLD_STEP);
-        if (racer->pit_view == 0) racer->field_2e -= reach <= work ? 3 : 1;
+        if (racer->pit_view == 0) racer->mistake_delay -= reach <= work ? 3 : 1;
     }
 }
 
@@ -157,7 +156,7 @@ static void apply_pace(Racer *racer) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80009158(void) {
+void update_pace_control(void) {
     if (race_phase != PHASE_RACING || pause_menu != 0) return;
     for (counter = 1; counter <= field_size; ++counter)
         racers[counter].progress = racers[counter].lap_percent + (f32)(racers[counter].checkpoint_lap * 100);

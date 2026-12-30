@@ -1,8 +1,8 @@
 #include "race_world.h"
 
 /* Recovered USA geometry on the ground plane.
- *   func_80014AC0  runtime 0x80013EC0  is a point outside a triangle's edge?
- *   func_80037F5C  runtime 0x8003735C  direction of a vector in degrees
+ *   inside_triangle_edge  runtime 0x80013EC0  is a point outside a triangle's edge?
+ *   direction_degrees  runtime 0x8003735C  direction of a vector in degrees
  * Evidence and contracts: docs/track-geometry-source.md. */
 
 /* The other two sides of the test, from the edge's first corner. */
@@ -24,7 +24,7 @@ _Static_assert(sizeof(Turn) == 0x10, "Turn stride");
  * A point on the edge counts as inside when c is to the left of it or on its
  * line, and as outside when c is to the right. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_80014AC0(s32 a, s32 b, s32 c) {
+s32 inside_triangle_edge(s32 a, s32 b, s32 c) {
     const TrackVertex *const vertices = track_vertices;
     const TrackVertex *const first = &vertices[(s16)a];
     const TrackVertex *const second = &vertices[(s16)b];
@@ -45,7 +45,7 @@ s32 func_80014AC0(s32 a, s32 b, s32 c) {
 /* Turns the vector into the first quadrant, then towards the first axis by
  * smaller and smaller steps, and adds up the turns. */
 __attribute__((noinline, section(".recomp_patch")))
-f32 func_80037F5C(f32 along, f32 across) {
+f32 direction_degrees(f32 along, f32 across) {
     f32 degrees = 0.0f;
     if (across < 0.0f) {
         if (along < 0.0f) {

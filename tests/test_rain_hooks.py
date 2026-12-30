@@ -29,7 +29,7 @@ class RainHookTests(unittest.TestCase):
         site = next(text for pc, text in scene_reference.SEAMS if pc == 0x8000E310)
         self.assertRegex(site, r"0x80098830\s*\)\s*&\s*4\b")
         self.assertRegex(site, r"\b0x800986E8\b")
-        self.assertRegex(SCENE_SOURCE, r"if \(object_flags & 4\) \{\s*lambo_scene_spray\(\(u16\)row\);")
+        self.assertRegex(SCENE_SOURCE, r"if \(object_flags & OBJECT_AT_PARENT\) \{\s*lambo_scene_spray\(\(u16\)row\);")
         self.assertEqual(SCENE_SOURCE.count("lambo_scene_spray("), 1)
         self.assertRegex(SCENE_HEADER, r"#define object_flags\s+scratch\b")
         self.assertRegex(GLOBALS, r"#define scratch\s+S16_AT\(0x80098830u\)")
@@ -52,16 +52,17 @@ class RainHookTests(unittest.TestCase):
                 self.assertEqual(word(load), (35 << 26) | (record << 21) | (target << 16) | 4)
                 self.assertEqual(word(store), (43 << 26) | (command << 21) | (target << 16) | 4)
                 self.assertRegex(sites[store + 4], rf"scene_reference_road\(rdram, \(uint32_t\)ctx->r{record}\)")
-        # Both guest calls sit between the road and wall commands and pass
-        # the segment record.
+        # One function draws every segment. Its call sits between the road and
+        # wall commands and passes the segment record. The walk uses it for the
+        # camera's segment and for each candidate.
+        record = r"track_segments\[segment\]"
+        self.assertRegex(SCENE_SOURCE, (
+            rf"GFX\(RUN_LIST, {record}\.road\);\s*"
+            rf"lambo_scene_road\(\(u32\)&{record}\);\s*"
+            rf"GFX\(RUN_LIST, {record}\.walls\);"))
+        self.assertEqual(SCENE_SOURCE.count("lambo_scene_road("), 1)
         for segment in ("camera_segment", "candidate_segment"):
-            with self.subTest(segment=segment):
-                record = rf"track_segments\[{segment}\]"
-                self.assertRegex(SCENE_SOURCE, (
-                    rf"GFX\(G_DISPLAY_LIST, {record}\.road\);\s*"
-                    rf"lambo_scene_road\(\(u32\)&{record}\);\s*"
-                    rf"GFX\(G_DISPLAY_LIST, {record}\.walls\);"))
-        self.assertEqual(SCENE_SOURCE.count("lambo_scene_road("), 2)
+            self.assertEqual(SCENE_SOURCE.count(f"draw_track_segment({segment});"), 1)
         self.assertRegex(SCENE_SEAMS, r"lambo_rain_road\(rdram, arg\(ctx->r4\)\);")
 
 

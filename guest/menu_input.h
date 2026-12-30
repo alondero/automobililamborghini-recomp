@@ -55,22 +55,51 @@ _Static_assert(__builtin_offsetof(MenuState, shown_left) == 0x44, "drawn panel")
 _Static_assert(__builtin_offsetof(MenuState, port) == 0x4e, "menu input port");
 _Static_assert(__builtin_offsetof(MenuState, name_length) == 0x5c, "name cursor");
 
+/* The items of the screens that code changes, as the ROM's tables have them.
+ * A value plate follows the button that changes it. */
+#define items_of(address) ((volatile MenuItem *)(address))
+#define PLAYER_ITEMS items_of(0x801ea3a0u)
+#define MODE_ITEMS items_of(0x801ea480u)
+#define ARCADE_ITEMS items_of(0x801ea520u)
+#define TIME_TRIAL_ITEMS items_of(0x801ea6a0u)
+#define CIRCUIT_ITEMS items_of(0x801ea760u)
+#define CAR_ITEMS items_of(0x801ea8a0u)
+#define CONTROLLER_ITEMS items_of(0x801eab40u)
+#define OPTION_ITEMS items_of(0x801eada0u)
+#define CHAMPIONSHIP_ITEMS items_of(0x801eae40u)
+#define NAME_ITEMS items_of(0x801eb140u)
+enum { MODE_TIME_TRIALS = 3 };                          /* after arcade, championship, single race */
+enum { ARCADE_DIRECTION = 9 };
+enum { TIME_TRIAL_DIRECTION = 3 };
+enum { CIRCUIT_DIRECTION = 7 };
+enum { CAR_GEARBOX = 3, CAR_GEARBOX_VALUE };
+enum {
+    CONTROLLER_TYPE = 3, CONTROLLER_TYPE_VALUE, CONTROLLER_SOCKET,
+    CONTROLLER_STEERING, CONTROLLER_STEERING_VALUE      /* full or semi-analog */
+};
+enum { OPTION_SAVE = 3 };
+enum {
+    ROUND_ADD = 1, ROUND_REMOVE = 2, ROUND_LAPS = 12, ROUND_PIT_STOPS = 15, ROUND_PIT_STOPS_VALUE,
+    ROUND_DIRECTION, ROUND_DIRECTION_VALUE
+};
+enum { NAME_SPACE = 1 };
+
 extern volatile MenuState menu_state;
 extern volatile MenuPad menu_pads[4];
 extern volatile s16 menu_back_enabled[];
 #define selecting_player viewport      /* 1 to 4 */
 extern volatile s16 menu_velocity_x, menu_velocity_y;
 extern volatile u8 menu_names[];
-extern void func_8003CD84(void);
-void func_800427D4(void);
+extern void set_up_menu_screen(void);
+void handle_menu_input(void);
 
 /* Item renderer, guest/menu_items.c. */
 typedef struct { u32 w0, w1; } MenuGfx;
 extern MenuItem *volatile menu_screen_items[];
 extern const char *volatile menu_words[];
-extern void func_8004A25C(s32 label, s32 width, s32 x, s32 y, s32 availability);
-extern void func_8004AC90(s32 choice0, s32 choice1, s32 choice2, s32 x, s32 y, s32 value);
-extern void func_8004AFD8(s32 direction, s32 x, s32 y, s32 availability);
-extern void func_8004A9B8(void);
-void func_80042270(void);
+extern void draw_menu_button(s32 label, s32 width, s32 x, s32 y, s32 availability);
+extern void draw_menu_value(s32 choice0, s32 choice1, s32 choice2, s32 x, s32 y, s32 value);
+extern void draw_menu_arrow(s32 direction, s32 x, s32 y, s32 availability);
+extern void draw_name_cursor(void);
+void draw_menu_items(void);
 #endif

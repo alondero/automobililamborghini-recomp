@@ -1,9 +1,9 @@
 # Cache maintenance. RAM and the caches only agree after these calls, and the RCP
 # reads and writes RAM behind the caches.
-#   func_80075A60  runtime 0x80074E60  writes a range back to RAM
-#   func_80075CD0  runtime 0x800750D0  drops a range from the data cache
-#   func_8007F2D0  runtime 0x8007E6D0  empties the whole data cache
-#   func_8007DC40  runtime 0x8007D040  drops a range from the code cache
+#   write_back_data_cache  func_80075A60, runtime 0x80074E60  writes a range back to RAM
+#   drop_data_cache  func_80075CD0, runtime 0x800750D0  drops a range from the data cache
+#   empty_data_cache  func_8007F2D0, runtime 0x8007E6D0  empties the whole data cache
+#   drop_code_cache  func_8007DC40, runtime 0x8007D040  drops a range from the code cache
 # Evidence: docs/system-library-source.md. The host has no caches, so the game
 # does not use this copy.
 #
@@ -32,6 +32,7 @@
         .section .text.func_80075A60, "ax"
         .globl  func_80075A60
 func_80075A60:
+write_back_data_cache:
         blez    $a1, .Lwrite_done
         nop
         addiu   $t3, $zero, DATA_CACHE_SIZE
@@ -76,6 +77,7 @@ func_80075A60:
         .section .text.func_80075CD0, "ax"
         .globl  func_80075CD0
 func_80075CD0:
+drop_data_cache:
         blez    $a1, .Ldrop_done
         nop
         addiu   $t3, $zero, DATA_CACHE_SIZE
@@ -135,6 +137,7 @@ func_80075CD0:
         .section .text.func_8007F2D0, "ax"
         .globl  func_8007F2D0
 func_8007F2D0:
+empty_data_cache:
         lui     $t0, CACHED_RAM >> 16
         addiu   $t2, $zero, DATA_CACHE_SIZE
         addu    $t1, $t0, $t2
@@ -151,6 +154,7 @@ func_8007F2D0:
         .section .text.func_8007DC40, "ax"
         .globl  func_8007DC40
 func_8007DC40:
+drop_code_cache:
         blez    $a1, .Lcode_done
         nop
         addiu   $t3, $zero, CODE_CACHE_SIZE

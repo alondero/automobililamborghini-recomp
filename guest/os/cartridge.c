@@ -2,15 +2,15 @@
 
 /* The cartridge bus: reads and writes between cartridge and RAM.
  *   osPiStartDma    runtime 0x80075180  sends a request to the cartridge thread
- *   func_8007E880   runtime 0x8007DC80  that thread
- *   func_8007E570, func_8007E650        runtime 0x8007D970  start one transfer
- *   func_8007E2A0, func_8007E390        runtime 0x8007D6A0  describe the devices
- *   func_8007E4E0, func_8007E524        runtime 0x8007D8E0  take and give back the bus
- *   func_8007DD20, func_80085FD0, func_80086020   single words
- *   func_80085F70, func_80086070        block and allow interrupt sources
- *   func_8007FAA0   runtime 0x8007EEA0  puts a message in front of the others
- *   func_8007FBF0   runtime 0x8007EFF0  the cartridge thread's queue
- *   func_800860C0   runtime 0x800854C0  lets other threads run
+ *   cartridge_thread   runtime 0x8007DC80  that thread
+ *   start_rom_transfer, start_device_transfer        runtime 0x8007D970  start one transfer
+ *   describe_rom, describe_disk_drive        runtime 0x8007D6A0  describe the devices
+ *   take_cartridge_bus, give_back_cartridge_bus        runtime 0x8007D8E0  take and give back the bus
+ *   read_rom_word, write_device_word, read_device_word   single words
+ *   block_interrupt_sources, allow_interrupt_sources        block and allow interrupt sources
+ *   send_urgent_message   runtime 0x8007EEA0  puts a message in front of the others
+ *   cartridge_request_queue   runtime 0x8007EFF0  the cartridge thread's queue
+ *   let_other_threads_run   runtime 0x800854C0  lets other threads run
  * Evidence: docs/system-library-source.md. The host reads the ROM itself, so the
  * game does not use this copy. guest/device_managers.c starts the thread. */
 
@@ -18,8 +18,6 @@
 #define PI_CARTRIDGE_ADDRESS REGISTER(0xa4600004u)
 #define PI_STORE_LENGTH REGISTER(0xa4600008u)   /* RAM to cartridge; the write starts it */
 #define PI_LOAD_LENGTH REGISTER(0xa460000cu)    /* cartridge to RAM */
-#define PI_STATUS REGISTER(0xa4600010u)
-enum { PI_BUSY = 3, PI_CLEAR_INTERRUPT = 2 };
 /* Bus timing, one set for each of the two address ranges. */
 #define PI_LATENCY(domain) REGISTER(0xa4600014u + (domain) * 0x10u)
 #define PI_PULSE(domain) REGISTER(0xa4600018u + (domain) * 0x10u)
@@ -105,55 +103,55 @@ enum { PRIORITY_URGENT = 1 };
 #define CARTRIDGE_INTERRUPT_ALLOW 0x00100c01u
 #define KEEP_ALLOWED 0x00000401u
 
-void func_8007E490(void);                       /* creates the bus queue */
-s32 func_8007DD20(u32 offset, u32 *value);
-s32 func_8007FAA0(MessageQueue *queue, u32 message, s32 wait);
-MessageQueue *func_8007FBF0(void);
-void func_80085F70(u32 sources);
-void func_80086070(u32 sources);
-s32 func_80085FD0(Device *device, u32 offset, u32 value);
-s32 func_80086020(Device *device, u32 offset, u32 *value);
-void func_800860C0(void);
+void create_cartridge_bus_queue(void);                       /* creates the bus queue */
+s32 read_rom_word(u32 offset, u32 *value);
+s32 send_urgent_message(MessageQueue *queue, u32 message, s32 wait);
+MessageQueue *cartridge_request_queue(void);
+void block_interrupt_sources(u32 sources);
+void allow_interrupt_sources(u32 sources);
+s32 write_device_word(Device *device, u32 offset, u32 value);
+s32 read_device_word(Device *device, u32 offset, u32 *value);
+void let_other_threads_run(void);
 
 static inline void wait_for_bus(void) {
     while (PI_STATUS & PI_BUSY) {}
 }
 
-s32 func_8007DD20(u32 offset, u32 *value) {
+s32 read_rom_word(u32 offset, u32 *value) {
     wait_for_bus();
     *value = UNCACHED(rom_base | offset);
     return DONE;
 }
 
 static inline void add_device(Device *device) {
-    const u32 enable = func_8007E0E0();
+    const u32 enable = disable_interrupts();
     device->next = devices;
     devices = device;
     if (device == disk_device) disk_drive = device;
-    func_8007E100(enable);
+    restore_interrupts(enable);
 }
 
 /* The game's ROM. Its first word holds the timing it needs. */
-Device *func_8007E2A0(void) {
+Device *describe_rom(void) {
     Device *const device = rom_device;
     u32 timing = 0;
     if (device->base == ROM_BUS_ADDRESS) return device;
     device->type = DEVICE_ROM;
     device->base = ROM_BUS_ADDRESS;
-    func_8007DD20(0, &timing);
+    read_rom_word(0, &timing);
     device->latency = (u8)timing;
     device->pulse = (u8)(timing >> 8);
     device->page = (timing >> 16) & 0xf;
     device->release = (timing >> 20) & 0xf;
     device->domain = 0;
-    func_8007E040(&device->transfer, sizeof(DiskTransfer));
+    clear_memory(&device->transfer, sizeof(DiskTransfer));
     add_device(device);
     return device;
 }
 
 /* The disk drive. Unlike the ROM it is added again by every call, which makes
  * the list of devices a ring. */
-Device *func_8007E390(void) {
+Device *describe_disk_drive(void) {
     Device *const device = disk_device;
     device->type = DEVICE_DISK;
     device->base = DISK_BUS_ADDRESS;
@@ -166,7 +164,7 @@ Device *func_8007E390(void) {
     PI_PULSE(1) = device->pulse;
     PI_PAGE(1) = device->page;
     PI_RELEASE(1) = device->release;
-    func_8007E040(&device->transfer, sizeof(DiskTransfer));
+    clear_memory(&device->transfer, sizeof(DiskTransfer));
     add_device(device);
     return device;
 }
@@ -182,40 +180,40 @@ s32 osPiStartDma(Request *request, s32 priority, s32 direction, u32 offset, u32 
     request->offset = offset;
     request->size = size;
     request->device = 0;
-    if (priority == PRIORITY_URGENT) return func_8007FAA0(func_8007FBF0(), (u32)request, NO_WAIT);
-    return osSendMesg(func_8007FBF0(), (u32)request, NO_WAIT);
+    if (priority == PRIORITY_URGENT) return send_urgent_message(cartridge_request_queue(), (u32)request, NO_WAIT);
+    return osSendMesg(cartridge_request_queue(), (u32)request, NO_WAIT);
 }
 
-MessageQueue *func_8007FBF0(void) {
+MessageQueue *cartridge_request_queue(void) {
     return manager.started ? manager.commands : 0;
 }
 
 /* osSendMesg, but the message becomes the next one to be received. */
-s32 func_8007FAA0(MessageQueue *queue, u32 message, s32 wait) {
-    const u32 enable = func_8007E0E0();
+s32 send_urgent_message(MessageQueue *queue, u32 message, s32 wait) {
+    const u32 enable = disable_interrupts();
     while (queue->count >= queue->capacity) {
         if (wait != WAIT) {
-            func_8007E100(enable);
+            restore_interrupts(enable);
             return BUSY;
         }
         running_thread->state = THREAD_WAITING;
-        func_8007D95C(&queue->senders);
+        give_up_processor(&queue->senders);
     }
     queue->first = (queue->first + queue->capacity - 1) % queue->capacity;
     queue->messages[queue->first] = message;
     ++queue->count;
-    if (queue->receivers->next) osStartThread(func_8007DAA4(&queue->receivers));
-    func_8007E100(enable);
+    if (queue->receivers->next) osStartThread(take_first_thread(&queue->receivers));
+    restore_interrupts(enable);
     return DONE;
 }
 
-void func_8007E4E0(void) {
+void take_cartridge_bus(void) {
     u32 message;
-    if (!bus_queue_ready) func_8007E490();
+    if (!bus_queue_ready) create_cartridge_bus_queue();
     osRecvMesg(bus_free_queue, &message, WAIT);
 }
 
-void func_8007E524(void) {
+void give_back_cartridge_bus(void) {
     osSendMesg(bus_free_queue, 0, NO_WAIT);
 }
 
@@ -226,9 +224,9 @@ static inline s32 start_transfer(s32 direction, u32 size) {
     return DONE;
 }
 
-s32 func_8007E570(s32 direction, u32 offset, u32 ram, u32 size) {
+s32 start_rom_transfer(s32 direction, u32 offset, u32 ram, u32 size) {
     wait_for_bus();
-    PI_RAM_ADDRESS = func_80079950(ram);
+    PI_RAM_ADDRESS = physical_address_of(ram);
     PI_CARTRIDGE_ADDRESS = (rom_base | offset) & PHYSICAL_MASK;
     return start_transfer(direction, size);
 }
@@ -242,49 +240,49 @@ static inline void use_timing(const Device *device, u32 domain) {
     if (last->pulse != device->pulse) PI_PULSE(domain) = device->pulse;
 }
 
-s32 func_8007E650(Device *device, s32 direction, u32 offset, u32 ram, u32 size) {
+s32 start_device_transfer(Device *device, s32 direction, u32 offset, u32 ram, u32 size) {
     wait_for_bus();
     const u32 domain = device->domain;
     if (device_timing[domain] != device) {
         use_timing(device, domain == 0 ? 0 : 1);
         device_timing[domain] = device;
     }
-    PI_RAM_ADDRESS = func_80079950(ram);
+    PI_RAM_ADDRESS = physical_address_of(ram);
     PI_CARTRIDGE_ADDRESS = (device->base | offset) & PHYSICAL_MASK;
     return start_transfer(direction, size);
 }
 
-s32 func_80085FD0(Device *device, u32 offset, u32 value) {
+s32 write_device_word(Device *device, u32 offset, u32 value) {
     wait_for_bus();
     UNCACHED(device->base | offset) = value;
     return DONE;
 }
 
-s32 func_80086020(Device *device, u32 offset, u32 *value) {
+s32 read_device_word(Device *device, u32 offset, u32 *value) {
     wait_for_bus();
     *value = UNCACHED(device->base | offset);
     return DONE;
 }
 
 /* The change reaches the processor when a thread is next switched to. */
-void func_80085F70(u32 sources) {
-    const u32 enable = func_8007E0E0();
+void block_interrupt_sources(u32 sources) {
+    const u32 enable = disable_interrupts();
     allowed_interrupts &= ~(sources & ~KEEP_ALLOWED);
-    func_8007E100(enable);
+    restore_interrupts(enable);
 }
 
-void func_80086070(u32 sources) {
-    const u32 enable = func_8007E0E0();
+void allow_interrupt_sources(u32 sources) {
+    const u32 enable = disable_interrupts();
     allowed_interrupts |= sources;
-    func_8007E100(enable);
+    restore_interrupts(enable);
 }
 
 /* The running thread waits as a ready one, so the switch applies the new mask. */
-void func_800860C0(void) {
-    const u32 enable = func_8007E0E0();
+void let_other_threads_run(void) {
+    const u32 enable = disable_interrupts();
     running_thread->state = THREAD_READY;
-    func_8007D95C(&ready_threads);
-    func_8007E100(enable);
+    give_up_processor(&ready_threads);
+    restore_interrupts(enable);
 }
 
 /* Lets the drive's interrupt handler do a transfer, and answers when it ends. */
@@ -298,21 +296,21 @@ static inline void run_disk_transfer(Manager *own, Request *request) {
     s32 answer_twice = transfer->mode == MODE_TWO_BLOCKS && request->device->transfer.command == COMMAND_READ;
 
     osRecvMesg(own->bus_free, &ignored, WAIT);
-    func_80085F70(CARTRIDGE_INTERRUPT_BLOCK);
-    func_80085FD0(request->device, DISK_CONTROL, transfer->control | DISK_START);
+    block_interrupt_sources(CARTRIDGE_INTERRUPT_BLOCK);
+    write_device_word(request->device, DISK_CONTROL, transfer->control | DISK_START);
     for (;;) {
         osRecvMesg(own->events_done, &ignored, WAIT);
         transfer = &request->device->transfer;
         block = &transfer->blocks[transfer->block];
         if (block->result == RESULT_BUS_BUSY) {
-            func_80085FD0(request->device, DISK_CONTROL, transfer->control | DISK_RESET);
-            func_80085FD0(request->device, DISK_CONTROL, transfer->control);
-            func_80086020(request->device, DISK_STATUS, &status);
+            write_device_word(request->device, DISK_CONTROL, transfer->control | DISK_RESET);
+            write_device_word(request->device, DISK_CONTROL, transfer->control);
+            read_device_word(request->device, DISK_STATUS, &status);
             if (status & DISK_RESET_INTERRUPT)
-                func_80085FD0(request->device, DISK_CONTROL, transfer->control | DISK_CLEAR_INTERRUPT);
+                write_device_word(request->device, DISK_CONTROL, transfer->control | DISK_CLEAR_INTERRUPT);
             block->result = RESULT_BAD_COMMAND;
             PI_STATUS = PI_CLEAR_INTERRUPT;
-            func_80086070(CARTRIDGE_INTERRUPT_ALLOW);
+            allow_interrupt_sources(CARTRIDGE_INTERRUPT_ALLOW);
         }
         osSendMesg(request->reply_queue, (u32)request, NO_WAIT);
         /* The first of two blocks is reported as soon as it has been read. */
@@ -320,7 +318,7 @@ static inline void run_disk_transfer(Manager *own, Request *request) {
         answer_twice = 0;
     }
     osSendMesg(own->bus_free, 0, NO_WAIT);
-    if (request->device->transfer.block == 1) func_800860C0();
+    if (request->device->transfer.block == 1) let_other_threads_run();
 }
 
 /* Returns 0 when a transfer has been started. */
@@ -348,7 +346,7 @@ static inline s32 start_request(Manager *own, Request *request) {
 }
 
 /* The cartridge thread. It never returns. */
-void func_8007E880(Manager *own) {
+void cartridge_thread(Manager *own) {
     for (;;) {
         Request *request;
         u32 ignored;

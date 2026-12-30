@@ -38,7 +38,7 @@ static void link_parent(s16 parent) {
 
 static void take_matrix_block(void) {
     block_index = free_block;
-    vehicles[spawned].field_0c = block_index;
+    vehicles[spawned].matrix_block = block_index;
     free_block = next_block(block_index);
     counter = 0;
     row = MATRIX_ROWS;
@@ -57,10 +57,10 @@ static void fill_part(const ModelPart *model) {
     part->object = spawned;
     part->mesh = model->mesh;
     part->flags = model->flags;
-    part->field_0e = model->field_08;
-    part->field_10 = model->field_0a;
-    part->field_12 = model->field_0c;
-    part->field_14 = model->field_0e;
+    part->unknown_0e = model->unknown_08;
+    part->unknown_10 = model->unknown_0a;
+    part->unknown_12 = model->unknown_0c;
+    part->tilt_angle = model->tilt_angle;
     part->steer_angle = model->steer_angle;
     part->roll_angle = model->roll_angle;
     part->offset_x = model->offset_x;
@@ -75,7 +75,7 @@ static s32 add_parts(const ModelPart *model) {
         if (free_parts == 0) {
             if (entry == 0) vehicles[spawned].first_part = 0xffff;
             else parts[last_part].next_part = NONE;
-            func_80011ADC(spawned);
+            remove_object(spawned);
             return NONE;
         }
         link_part(spawned);
@@ -91,7 +91,7 @@ static s32 add_parts(const ModelPart *model) {
 }
 
 __attribute__((section(".recomp_patch")))
-s32 func_80011F70(u32 model, s32 flags_argument, s32 channel, s32 category, u32 texture, s32 parent,
+s32 spawn_object(u32 model, s32 flags_argument, s32 channel, s32 category, u32 texture, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z) {
     const s16 flags = (s16)flags_argument;
     if (free_objects == 0) return NONE;
@@ -109,13 +109,13 @@ s32 func_80011F70(u32 model, s32 flags_argument, s32 channel, s32 category, u32 
     vehicle->parent_object = (s16)parent;
     link_parent((s16)parent);
     vehicle->tilt_x = 0.0f;
-    vehicle->field_20 = 0.0f;
+    vehicle->ground_normal_neg_x = 0.0f;
     vehicle->tilt_cos = 1.0f;
     vehicle->tilt_y = 1.0f;
-    vehicle->field_24 = 1.0f;
+    vehicle->ground_normal_y = 1.0f;
     vehicle->tilt_sin = 0.0f;
     vehicle->tilt_z = 0.0f;
-    vehicle->field_28 = 0.0f;
+    vehicle->ground_normal_z = 0.0f;
     vehicle->position_x = x;
     vehicle->position_y = y;
     vehicle->position_z = z;

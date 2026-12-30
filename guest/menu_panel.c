@@ -13,12 +13,13 @@
 #define menu_titles ((const s32 *)0x801ea0d0u)      /* by screen */
 #define PANEL_STEP 8                        /* pixels per frame */
 #define SETTLED_OPACITY 200                 /* of 255; buttons react from here */
-#define PAD_PRESS 0x9000                    /* A or START */
 
-void func_8004D734(s32 text, s32 x, s32 y, s32 centered);               /* plate font */
+void draw_plate_text(s32 text, s32 x, s32 y, s32 centered);               /* plate font */
 
 /* Display lists of the ROM. Each sets a render mode and loads its picture, or
  * the four palettes of the sunken area. */
+#define SUNKEN_PICTURE 0x801f5978u
+#define SUNKEN_PALETTE 0x801f5a00u
 #define LIST_PANEL_FILL 0x801f8b40u
 #define LIST_PLATE_FONT 0x801f8aa0u
 #define LIST_AREA_PLAIN 0x801f8be0u
@@ -30,14 +31,14 @@ void func_8004D734(s32 text, s32 x, s32 y, s32 centered);               /* plate
 #define LIST_ARROW_PLATE 0x801f8f48u
 #define LIST_ARROW_PLATE_PRESSED 0x801f8fd0u
 #define LIST_ARROW_RING 0x801f9058u
-#define draw_list(list) draw_command(0x06000000u, list)
+#define draw_list(list) draw_command(RUN_LIST, list)
 
 #define RENDER_OPAQUE 0x0f0a7008u
 #define COMBINE_PICTURE 0xfffcf238u
 
 /* Rectangles in pixels. The far corner is outside. */
-#define RECTANGLE 0xe4000000u
-#define RECTANGLE_TURNED 0xe5000000u        /* picture columns run down the screen */
+#define RECTANGLE TEXTURED_RECTANGLE
+#define RECTANGLE_TURNED TEXTURED_RECTANGLE_TURNED        /* picture columns run down the screen */
 #define STEP_FORWARD 0x0400u                /* one texel per pixel */
 #define STEP_BACK 0xfc00u
 #define STEPS(across, down) (STEP_##across << 16 | STEP_##down)
@@ -49,19 +50,19 @@ static u32 corner(s32 x, s32 y) {
 /* Draws the loaded picture from the texel (column, line). */
 static void draw_picture(u32 command, s32 left, s32 top, s32 right, s32 bottom, s32 column, s32 line, u32 steps) {
     draw_command(command | corner(right, bottom), corner(left, top));
-    draw_command(0xb4000000u, (u32)(column * 32) << 16 | ((u32)(line * 32) & 0xffff));
-    draw_command(0xb3000000u, steps);
+    draw_command(RECTANGLE_TEXEL, (u32)(column * 32) << 16 | ((u32)(line * 32) & 0xffff));
+    draw_command(RECTANGLE_STEP, steps);
 }
 
 /* Loads a picture of 16 colours. */
 static void load_picture(u32 address, u32 palette, u32 layout, u32 load_size, u32 size) {
-    draw_command(0xfd500000u, address);
-    draw_command(0xf5500000u, 0x07000000u | layout);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_16, address);
+    draw_command(SET_TILE | PIXELS_PALETTE_16, 0x07000000u | layout);
     load_sync();
-    draw_command(0xf3000000u, load_size);
+    draw_command(LOAD_BLOCK, load_size);
     pipe_sync();
-    draw_command(0xf5400200u, palette << 20 | layout);
-    draw_command(0xf2000000u, size);
+    draw_command(SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(1), palette << 20 | layout);
+    draw_command(SET_TILE_SIZE, size);
 }
 
 /* A border from one picture of an edge: it is turned and mirrored so that the
@@ -92,12 +93,12 @@ static void slide_panel(void) {
 
 /* The panel frame and title. Returns 1 when the panel stands still. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_800486D8(void) {
+s32 draw_menu_panel(void) {
     slide_panel();
     const s32 left = menu_state.shown_left, top = menu_state.shown_top;
     const s32 right = menu_state.shown_right, bottom = menu_state.shown_bottom;
     draw_list(LIST_PANEL_FILL);
-    draw_command(0xf6000000u | ((u32)(right - 1) & 0x3ff) << 14 | ((u32)(bottom - 1) & 0x3ff) << 2,
+    draw_command(FILL_RECTANGLE | ((u32)(right - 1) & 0x3ff) << 14 | ((u32)(bottom - 1) & 0x3ff) << 2,
                  ((u32)left & 0x3ff) << 14 | ((u32)top & 0x3ff) << 2);
     pipe_sync();
     set_render_mode(RENDER_OPAQUE);
@@ -133,7 +134,7 @@ static s32 has_room(const Area *area) {
 
 /* A filled area with an 8-pixel border. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80049024(s32 left, s32 top, s32 right, s32 bottom) {
+void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom) {
     const Area area = panel_area(left, top, right, bottom);
     if (!has_room(&area)) return;
     draw_list(LIST_AREA_PLAIN);
@@ -143,18 +144,20 @@ void func_80049024(s32 left, s32 top, s32 right, s32 bottom) {
     set_render_mode(RENDER_OPAQUE);
     set_combine(COMBINE_PICTURE);
     set_palette_mode(0x8000u);
-    load_palette(0, 0x801f5a00u);
-    load_picture(0x801f5978u, 0, 0x00090240u, 0x0703f800u, 0x0003c03cu);
+    load_palette(0, SUNKEN_PALETTE);
+    load_picture(SUNKEN_PICTURE, 0, 0x00090240u, 0x0703f800u, 0x0003c03cu);
     draw_border(area.left, area.top, area.right, area.bottom, 8, 7);
 }
 
 /* The border of a sunken area, or of a window for a model. Each side has its
  * own picture, 8 wide and 16 long, which repeats along the side. */
+#define SIDE_PICTURES 0x801f7740u
+#define SIDE_PICTURE_SIZE 0x70u         /* 8 by 16 texels of 4 bits fill the first 0x40 */
 #define load_side(side, layout) \
-    load_picture(0x801f7740u + (side) * 0x70u, side, layout, 0x0701f800u, 0x0003c01cu)
+    load_picture(SIDE_PICTURES + (side) * SIDE_PICTURE_SIZE, side, layout, 0x0701f800u, 0x0003c01cu)
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80049894(s32 left, s32 top, s32 right, s32 bottom) {
+void draw_sunken_area(s32 left, s32 top, s32 right, s32 bottom) {
     const Area area = panel_area(left, top, right, bottom);
     if (!has_room(&area)) return;
     const u32 steps = STEPS(FORWARD, FORWARD);
@@ -172,7 +175,7 @@ void func_80049894(s32 left, s32 top, s32 right, s32 bottom) {
 }
 
 /* Opacity of what follows; the colour stays dark grey. */
-static void set_opacity(s32 opacity) { draw_command(0xfa000000u, 0x18181800u | ((u32)opacity & 0xff)); }
+static void set_opacity(s32 opacity) { draw_command(SET_PRIMITIVE_COLOR, 0x18181800u | ((u32)opacity & 0xff)); }
 
 /* An item that cannot be chosen is drawn at half the opacity. Doubling it
  * again drops the lowest bit, as the original does. */
@@ -187,7 +190,7 @@ static void end_dimmed(void) {
 }
 
 static s32 is_pressed(s32 index) {
-    return index == menu_state.next_item && (menu_pads[menu_state.port].buttons & PAD_PRESS)
+    return index == menu_state.next_item && (menu_pads[menu_state.port].buttons & BUTTONS_CONFIRM)
         && menu_state.transition >= SETTLED_OPACITY;
 }
 
@@ -216,7 +219,7 @@ static void draw_button_ring(s32 x, s32 y, s32 to_left, s32 to_right) {
 
 /* A button with its word. Pressing moves the word one pixel down and right. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004A25C(s32 label, s32 width, s32 x, s32 y, s32 availability) {
+void draw_menu_button(s32 label, s32 width, s32 x, s32 y, s32 availability) {
     const s32 center = (s16)x, middle = (s16)y, index = (s16)availability;
     const s32 half = (s16)width >> 1;
     const s32 pressed = is_pressed(index);
@@ -224,20 +227,20 @@ void func_8004A25C(s32 label, s32 width, s32 x, s32 y, s32 availability) {
     if (index < 0) begin_dimmed();
     draw_plate(center, middle, half, half, 10, 11, 64);
     draw_list(LIST_PLATE_FONT);
-    func_8004D734((s32)menu_words[(s16)label], center + pressed, middle - 4 + pressed, 1);
+    draw_plate_text((s32)menu_words[(s16)label], center + pressed, middle - 4 + pressed, 1);
     if (index == menu_state.next_item) draw_button_ring(center, middle, half, (s16)(half - 1));
     else if (index < 0) end_dimmed();
 }
 
 /* The cursor of the name entry screen. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004A9B8(void) {
+void draw_name_cursor(void) {
     draw_button_ring(menu_state.cursor_x, menu_state.cursor_y, 13, 12);
 }
 
 /* A plate that shows one of three words, or the text buffer for value -1. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004AC90(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 value) {
+void draw_menu_value(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 value) {
     const s32 center = (s16)x, middle = (s16)y;
     s32 text;
     draw_list(LIST_VALUE_PLATE);
@@ -250,7 +253,7 @@ void func_8004AC90(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 v
     case 2: text = (s32)menu_words[(s16)choice_2]; break;
     default: return;
     }
-    func_8004D734(text, center, middle - 4, 1);
+    draw_plate_text(text, center, middle - 4, 1);
 }
 
 /* An arrow button. Directions are up, down, left and right. */
@@ -259,7 +262,7 @@ void func_8004AC90(s32 choice_0, s32 choice_1, s32 choice_2, s32 x, s32 y, s32 v
 #define ARROW_PALETTE 0x40u
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_8004AFD8(s32 direction, s32 x, s32 y, s32 availability) {
+void draw_menu_arrow(s32 direction, s32 x, s32 y, s32 availability) {
     const s32 arrow = (s16)direction, center = (s16)x, middle = (s16)y, index = (s16)availability;
     const s32 pressed = is_pressed(index);
     draw_list(pressed ? LIST_ARROW_PLATE_PRESSED : LIST_ARROW_PLATE);

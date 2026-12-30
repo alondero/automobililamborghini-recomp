@@ -9,7 +9,6 @@ typedef struct {
 } VehicleDescriptor;
 _Static_assert(sizeof(VehicleDescriptor) == 24, "USA model descriptor stride");
 
-extern s16 selection_availability[8];
 extern VehicleDescriptor selection_descriptors[24];
 
 /* Each original check loads availability before sampling the cheat. Keep the
@@ -17,12 +16,12 @@ extern VehicleDescriptor selection_descriptors[24];
  * Stock callers supply player 1..4 and model 0..23, with an available category.
  * An all-locked table with the cheat off retains the ROM's nonterminating loop. */
 static int selectable(s16 model) {
-    s16 available = selection_availability[selection_descriptors[model].category];
+    s16 available = category_open[selection_descriptors[model].category];
     return lambo_get_extra_vehicles() || available != 0;
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8003F40C(void) {
+void previous_car_button(void) {
     s16* cursor = &chosen_models[viewport - 1];
     do {
         *cursor = (s16)(*cursor - 1);
@@ -31,7 +30,7 @@ void func_8003F40C(void) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8003F56C(void) {
+void next_car_button(void) {
     s16* cursor = &chosen_models[viewport - 1];
     do {
         *cursor = (s16)(*cursor + 1);

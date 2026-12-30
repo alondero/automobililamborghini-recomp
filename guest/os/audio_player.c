@@ -26,7 +26,7 @@ u32 osSetIntMask(u32 mask);
 #define INTERRUPTS_OFF 1u
 
 /* Adds a player to the mixer, due at once. */
-void func_8007FFF0(Mixer *mixer, Player *player) {
+void add_player_to_mixer(Mixer *mixer, Player *player) {
     const u32 mask = osSetIntMask(INTERRUPTS_OFF);
     player->due = mixer->time;
     player->next = mixer->players;
@@ -34,6 +34,6 @@ void func_8007FFF0(Mixer *mixer, Player *player) {
     osSetIntMask(mask);
 }
 
-s32 func_80079720(const SongPlayer *player) {
+s32 song_state(const SongPlayer *player) {
     return player->state;
 }

@@ -7,7 +7,7 @@
 
 #define MATRIX __attribute__((noinline, section(".recomp_patch")))
 
-void func_8007FC20(f32 *x, f32 *y, f32 *z);         /* unit vector */
+void make_unit_vector(f32 *x, f32 *y, f32 *z);         /* unit vector */
 
 typedef f32 Matrix[4][4];
 /* 16.16 elements: all integer halves first, then all fractions, two to a word. */
@@ -29,12 +29,12 @@ typedef struct { f32 x, y, z; } Vector;
 #define DIRECTION_MAX F64_AT(0x8008ed60u)           /* 127 */
 #define turn_unit F32_AT(0x8011c630u)               /* the same factor, kept in memory */
 
-MATRIX void func_8007F930(Matrix m) {
+MATRIX void make_identity_matrix_f(Matrix m) {
     for (s32 line = 0; line < 4; ++line)
         for (s32 column = 0; column < 4; ++column) m[line][column] = line == column ? 1.0f : 0.0f;
 }
 
-MATRIX void func_8007F830(Matrix m, FixedMatrix *out) {
+MATRIX void matrix_to_fixed(Matrix m, FixedMatrix *out) {
     for (s32 line = 0; line < 4; ++line) {
         for (s32 pair = 0; pair < 2; ++pair) {
             const s32 right = (s32)(m[line][pair * 2 + 1] * 65536.0f);
@@ -45,7 +45,7 @@ MATRIX void func_8007F830(Matrix m, FixedMatrix *out) {
     }
 }
 
-MATRIX void func_8007F9E8(Matrix m, const FixedMatrix *in) {
+MATRIX void matrix_from_fixed(Matrix m, const FixedMatrix *in) {
     for (s32 line = 0; line < 4; ++line) {
         for (s32 pair = 0; pair < 2; ++pair) {
             const u32 whole = in->whole[line][pair], fraction = in->fraction[line][pair];
@@ -55,10 +55,10 @@ MATRIX void func_8007F9E8(Matrix m, const FixedMatrix *in) {
     }
 }
 
-MATRIX void func_8007F9B8(FixedMatrix *out) {
+MATRIX void make_identity_matrix(FixedMatrix *out) {
     Matrix m;
-    func_8007F930(m);
-    func_8007F830(m, out);
+    make_identity_matrix_f(m);
+    matrix_to_fixed(m, out);
 }
 
 static void scale_all(Matrix m, f32 scale) {
@@ -66,40 +66,40 @@ static void scale_all(Matrix m, f32 scale) {
         for (s32 column = 0; column < 4; ++column) m[line][column] *= scale;
 }
 
-MATRIX void func_80075190(Matrix m, f32 x, f32 y, f32 z) {
-    func_8007F930(m);
+MATRIX void make_scale_matrix_f(Matrix m, f32 x, f32 y, f32 z) {
+    make_identity_matrix_f(m);
     m[0][0] = x;
     m[1][1] = y;
     m[2][2] = z;
     m[3][3] = 1.0f;
 }
 
-MATRIX void func_800751E4(FixedMatrix *out, f32 x, f32 y, f32 z) {
+MATRIX void make_scale_matrix(FixedMatrix *out, f32 x, f32 y, f32 z) {
     Matrix m;
-    func_80075190(m, x, y, z);
-    func_8007F830(m, out);
+    make_scale_matrix_f(m, x, y, z);
+    matrix_to_fixed(m, out);
 }
 
-MATRIX void func_80075230(Matrix m, f32 x, f32 y, f32 z) {
-    func_8007F930(m);
+MATRIX void make_move_matrix_f(Matrix m, f32 x, f32 y, f32 z) {
+    make_identity_matrix_f(m);
     m[3][0] = x;
     m[3][1] = y;
     m[3][2] = z;
 }
 
-MATRIX void func_80075278(FixedMatrix *out, f32 x, f32 y, f32 z) {
+MATRIX void make_move_matrix(FixedMatrix *out, f32 x, f32 y, f32 z) {
     Matrix m;
-    func_8007F930(m);
+    make_identity_matrix_f(m);
     m[3][0] = x;
     m[3][1] = y;
     m[3][2] = z;
-    func_8007F830(m, out);
+    matrix_to_fixed(m, out);
 }
 
 /* Perspective view of `degrees` from top to bottom. `clip_scale`, when wanted,
  * is 2^17 / (near + far): it brings w of a visible point below 1. */
-MATRIX void func_800752D0(Matrix m, u16 *clip_scale, f32 degrees, f32 aspect, f32 near, f32 far, f32 scale) {
-    func_8007F930(m);
+MATRIX void make_perspective_matrix_f(Matrix m, u16 *clip_scale, f32 degrees, f32 aspect, f32 near, f32 far, f32 scale) {
+    make_identity_matrix_f(m);
     const f32 half = (f32)(degrees * RADIANS_PER_DEGREE) / 2.0f;
     const f32 half_cosine = cosine_of(half);
     const f32 cotangent = half_cosine / sine_of(half);
@@ -120,15 +120,15 @@ MATRIX void func_800752D0(Matrix m, u16 *clip_scale, f32 degrees, f32 aspect, f3
     if (*clip_scale == 0) *clip_scale = 1;
 }
 
-MATRIX void func_80075500(FixedMatrix *out, u16 *clip_scale, f32 degrees, f32 aspect, f32 near, f32 far, f32 scale) {
+MATRIX void make_perspective_matrix(FixedMatrix *out, u16 *clip_scale, f32 degrees, f32 aspect, f32 near, f32 far, f32 scale) {
     Matrix m;
-    func_800752D0(m, clip_scale, degrees, aspect, near, far, scale);
-    func_8007F830(m, out);
+    make_perspective_matrix_f(m, clip_scale, degrees, aspect, near, far, scale);
+    matrix_to_fixed(m, out);
 }
 
 /* Parallel view of a box. */
-MATRIX void func_80075560(Matrix m, f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far, f32 scale) {
-    func_8007F930(m);
+MATRIX void make_parallel_view_matrix_f(Matrix m, f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far, f32 scale) {
+    make_identity_matrix_f(m);
     m[0][0] = 2.0f / (right - left);
     m[1][1] = 2.0f / (top - bottom);
     m[2][2] = -2.0f / (far - near);
@@ -139,22 +139,22 @@ MATRIX void func_80075560(Matrix m, f32 left, f32 right, f32 bottom, f32 top, f3
     scale_all(m, scale);
 }
 
-MATRIX void func_800756B4(FixedMatrix *out, f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far, f32 scale) {
+MATRIX void make_parallel_view_matrix(FixedMatrix *out, f32 left, f32 right, f32 bottom, f32 top, f32 near, f32 far, f32 scale) {
     Matrix m;
-    func_80075560(m, left, right, bottom, top, near, far, scale);
-    func_8007F830(m, out);
+    make_parallel_view_matrix_f(m, left, right, bottom, top, near, far, scale);
+    matrix_to_fixed(m, out);
 }
 
 /* Turn about an axis. The factor for degrees goes through memory each time. */
-MATRIX void func_80075E90(Matrix m, f32 degrees, f32 x, f32 y, f32 z) {
+MATRIX void make_turn_matrix_f(Matrix m, f32 degrees, f32 x, f32 y, f32 z) {
     turn_unit = RADIANS_PER_DEGREE_F;
-    func_8007FC20(&x, &y, &z);
+    make_unit_vector(&x, &y, &z);
     const f32 radians = degrees * turn_unit;
     const f32 turn_sine = sine_of(radians);
     const f32 turn_cosine = cosine_of(radians);
     const f32 rest = 1.0f - turn_cosine;
     const f32 xy = x * y * rest, yz = y * z * rest, zx = z * x * rest;
-    func_8007F930(m);
+    make_identity_matrix_f(m);
     m[0][0] = (1.0f - x * x) * turn_cosine + x * x;
     m[2][1] = yz - x * turn_sine;
     m[1][2] = x * turn_sine + yz;
@@ -166,16 +166,16 @@ MATRIX void func_80075E90(Matrix m, f32 degrees, f32 x, f32 y, f32 z) {
     m[0][1] = z * turn_sine + xy;
 }
 
-MATRIX void func_80076024(FixedMatrix *out, f32 degrees, f32 x, f32 y, f32 z) {
+MATRIX void make_turn_matrix(FixedMatrix *out, f32 degrees, f32 x, f32 y, f32 z) {
     Matrix m;
-    func_80075E90(m, degrees, x, y, z);
-    func_8007F830(m, out);
+    make_turn_matrix_f(m, degrees, x, y, z);
+    matrix_to_fixed(m, out);
 }
 
 /* Turns a list of turns into a list of matrices. */
-MATRIX void func_80073A34(FixedMatrix *out, const Turn *turns, s32 count) {
+MATRIX void make_turn_matrices(FixedMatrix *out, const Turn *turns, s32 count) {
     for (s32 i = 0; i < count; ++i, ++out)
-        func_80076024(out, turns[i].degrees, turns[i].x, turns[i].y, turns[i].z);
+        make_turn_matrix(out, turns[i].degrees, turns[i].x, turns[i].y, turns[i].z);
 }
 
 static f32 dot(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
@@ -210,19 +210,19 @@ static void store_view(Matrix m, const View *view, Vector eye) {
     m[3][3] = 1.0f;
 }
 
-MATRIX void func_80076080(Matrix m, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
+MATRIX void make_view_matrix_f(Matrix m, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
                           f32 up_x, f32 up_y, f32 up_z) {
     const Vector eye = { eye_x, eye_y, eye_z };
-    func_8007F930(m);
+    make_identity_matrix_f(m);
     const View view = view_directions(eye, (Vector){ at_x, at_y, at_z }, (Vector){ up_x, up_y, up_z });
     store_view(m, &view, eye);
 }
 
-MATRIX void func_80076338(FixedMatrix *out, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
+MATRIX void make_view_matrix(FixedMatrix *out, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
                           f32 up_x, f32 up_y, f32 up_z) {
     Matrix m;
-    func_80076080(m, eye_x, eye_y, eye_z, at_x, at_y, at_z, up_x, up_y, up_z);
-    func_8007F830(m, out);
+    make_view_matrix_f(m, eye_x, eye_y, eye_z, at_x, at_y, at_z, up_x, up_y, up_z);
+    matrix_to_fixed(m, out);
 }
 
 static s8 light_direction(f32 part) {
@@ -241,19 +241,19 @@ static void set_light(Light *light, Vector direction, u8 green) {
 
 /* The same view, and its right and up directions as two lights. The microcode
  * uses them to place reflections. */
-MATRIX void func_800763B0(Matrix m, Light *lights, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
+MATRIX void make_lit_view_matrix_f(Matrix m, Light *lights, f32 eye_x, f32 eye_y, f32 eye_z, f32 at_x, f32 at_y, f32 at_z,
                           f32 up_x, f32 up_y, f32 up_z) {
     const Vector eye = { eye_x, eye_y, eye_z };
-    func_8007F930(m);
+    make_identity_matrix_f(m);
     const View view = view_directions(eye, (Vector){ at_x, at_y, at_z }, (Vector){ up_x, up_y, up_z });
     set_light(&lights[0], view.right, 0);
     set_light(&lights[1], view.up, 0x80);
     store_view(m, &view, eye);
 }
 
-MATRIX void func_800767F0(FixedMatrix *out, Light *lights, f32 eye_x, f32 eye_y, f32 eye_z,
+MATRIX void make_lit_view_matrix(FixedMatrix *out, Light *lights, f32 eye_x, f32 eye_y, f32 eye_z,
                           f32 at_x, f32 at_y, f32 at_z, f32 up_x, f32 up_y, f32 up_z) {
     Matrix m;
-    func_800763B0(m, lights, eye_x, eye_y, eye_z, at_x, at_y, at_z, up_x, up_y, up_z);
-    func_8007F830(m, out);
+    make_lit_view_matrix_f(m, lights, eye_x, eye_y, eye_z, at_x, at_y, at_z, up_x, up_y, up_z);
+    matrix_to_fixed(m, out);
 }

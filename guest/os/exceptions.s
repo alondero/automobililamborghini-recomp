@@ -1,19 +1,20 @@
 # Exceptions and thread switches.
-#   func_8007D330  runtime 0x8007C730  exception entry, handling and events
-#   func_8007D95C  runtime 0x8007CD5C  the running thread gives up the processor
-#   func_8007DA5C  runtime 0x8007CE5C  puts a thread in a list by priority
-#   func_8007DAA4  runtime 0x8007CEA4  takes the first thread of a list
-#   func_8007DAB4  runtime 0x8007CEB4  runs the first ready thread
+#   handle_exception  func_8007D330, runtime 0x8007C730  exception entry, handling and events
+#   give_up_processor  func_8007D95C, runtime 0x8007CD5C  the running thread gives up the processor
+#   add_thread_to_list  func_8007DA5C, runtime 0x8007CE5C  puts a thread in a list by priority
+#   take_first_thread  func_8007DAA4, runtime 0x8007CEA4  takes the first thread of a list
+#   run_first_ready_thread  func_8007DAB4, runtime 0x8007CEB4  runs the first ready thread
 # Evidence: docs/system-library-source.md. The host runs its own threads and
 # interrupts, so the game does not use this copy.
 #
 # The first exception entry is only the 16 bytes that start-up copies to the
 # processor's four exception addresses; they jump to the handler that follows.
-# The symbol table also names points inside the handler. Only func_8007D874 is a
-# routine. func_8007D440, func_8007D4E0 and func_8007D660 are not entries: no code
+# The symbol table also names points inside the handler. Only post_exception_event,
+# func_8007D874, is a routine. func_8007D440, func_8007D4E0 and func_8007D660 are not entries: no code
 # or table that was found refers to them, and they fall in the middle of a
 # constant, a register save and a delay slot.
 
+        .equ    destroy_thread, func_80085B10
         .set    noreorder
         .set    noat
         .set    mips3
@@ -143,6 +144,7 @@
         .section .text.func_8007D330, "ax"
         .globl  func_8007D330
 func_8007D330:
+handle_exception:
         lui     $k0, %hi(exception_handler)
         addiu   $k0, $k0, %lo(exception_handler)
         jr      $k0
@@ -330,7 +332,7 @@ func_8007D4E0:
 .Lline_timer:
         mfc0    $t1, $11                # Compare
         mtc0    $t1, $11                # Compare
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_TIMER
         lui     $at, NOT_LINE_TIMER >> 16
         ori     $at, $at, NOT_LINE_TIMER & 0xFFFF
@@ -358,7 +360,7 @@ func_8007D4E0:
         b       .Lreschedule
         nop
 .Lpost_cartridge:
-        jal     func_8007D874
+        jal     post_exception_event
         nop
         b       .Lnext_line
         nop
@@ -386,7 +388,7 @@ func_8007D4E0:
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_SP
         beqz    $t4, .Lrsp_break
         sw      $t1, %lo(SP_STATUS)($at)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_RSP_DONE
         beqz    $s1, .Lrcp_done
         nop
@@ -395,7 +397,7 @@ func_8007D4E0:
 func_8007D660:
         nop
 .Lrsp_break:
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_RSP_BREAK
         beqz    $s1, .Lrcp_done
         nop
@@ -405,7 +407,7 @@ func_8007D660:
         lui     $at, %hi(VI_CURRENT)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_VI
         sw      $zero, %lo(VI_CURRENT)($at)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_VIDEO
         beqz    $s1, .Lrcp_done
         nop
@@ -417,7 +419,7 @@ func_8007D660:
         lui     $at, %hi(AI_STATUS)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_AI
         sw      $t1, %lo(AI_STATUS)($at)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_AUDIO
         beqz    $s1, .Lrcp_done
         nop
@@ -427,7 +429,7 @@ func_8007D660:
         lui     $at, %hi(SI_STATUS)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_SI
         sw      $zero, %lo(SI_STATUS)($at)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_SERIAL
         beqz    $s1, .Lrcp_done
         nop
@@ -439,7 +441,7 @@ func_8007D660:
         lui     $at, %hi(PI_STATUS)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_PI
         sw      $t1, %lo(PI_STATUS)($at)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_TRANSFER
         beqz    $s1, .Lrcp_done
         nop
@@ -451,7 +453,7 @@ func_8007D660:
         lui     $at, %hi(MI_MODE)
         andi    $s1, $s1, RCP_SOURCES & ~SOURCE_DP
         sw      $t1, %lo(MI_MODE)($at)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_DISPLAY
 .Lrcp_done:
         addiu   $at, $zero, ~LINE_RCP
@@ -475,7 +477,7 @@ func_8007D660:
 .Lfirst_reset:
         addiu   $t2, $zero, 1
         sw      $t2, 0($t1)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_RESET
         lui     $t2, %hi(ready_threads)
         lw      $t2, %lo(ready_threads)($t2)
@@ -491,7 +493,7 @@ func_8007D660:
         addiu   $at, $zero, ~LINE_SOFTWARE_2
         and     $t0, $t0, $at
         mtc0    $t0, $13                # Cause
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_SOFTWARE_2
         addiu   $at, $zero, ~LINE_SOFTWARE_2
         b       .Lnext_line
@@ -500,7 +502,7 @@ func_8007D660:
         addiu   $at, $zero, ~LINE_SOFTWARE_1
         and     $t0, $t0, $at
         mtc0    $t0, $13                # Cause
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_SOFTWARE_1
         addiu   $at, $zero, ~LINE_SOFTWARE_1
         b       .Lnext_line
@@ -511,7 +513,7 @@ func_8007D660:
 .Lbreakpoint:
         addiu   $t1, $zero, FAULT_BREAK
         sh      $t1, THREAD_FAULTS($k0)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_BREAK
         b       .Lreschedule
         nop
@@ -528,9 +530,9 @@ func_8007D660:
         nop
         lui     $a0, %hi(ready_threads)
         move    $a1, $k0
-        jal     func_8007DA5C
+        jal     add_thread_to_list
         addiu   $a0, $a0, %lo(ready_threads)
-        j       func_8007DAB4
+        j       run_first_ready_thread
         nop
 
         # First in the list, ahead of threads of the same priority.
@@ -539,7 +541,7 @@ func_8007D660:
         addiu   $t1, $t1, %lo(ready_threads)
         lw      $t2, 0($t1)
         sw      $t2, THREAD_NEXT($k0)
-        j       func_8007DAB4
+        j       run_first_ready_thread
         sw      $k0, 0($t1)
 
         # Any other exception stops the thread for good.
@@ -552,15 +554,16 @@ func_8007D660:
         sh      $t1, THREAD_FAULTS($k0)
         mfc0    $t2, $8                 # BadVAddr
         sw      $t2, THREAD_BADVADDR($k0)
-        jal     func_8007D874
+        jal     post_exception_event
         addiu   $a0, $zero, EVENT_FAULT
-        j       func_8007DAB4
+        j       run_first_ready_thread
         nop
 
-        # post_event(a0 = offset in the event table). The return address waits
+        # post_exception_event(a0 = offset in the event table). The return address waits
         # in s2, because there is no stack to save it on. A full queue loses the message. t2 holds the event.
         .globl  func_8007D874
 func_8007D874:
+post_exception_event:
         lui     $t2, %hi(events)
         addiu   $t2, $t2, %lo(events)
         addu    $t2, $t2, $a0
@@ -600,12 +603,12 @@ func_8007D874:
         lw      $t3, 0($t2)
         beqz    $t3, .Lpost_done
         nop
-        jal     func_8007DAA4
+        jal     take_first_thread
         move    $a0, $t1
         move    $t2, $v0
         lui     $a0, %hi(ready_threads)
         move    $a1, $t2
-        jal     func_8007DA5C
+        jal     add_thread_to_list
         addiu   $a0, $a0, %lo(ready_threads)
 .Lpost_done:
         jr      $s2
@@ -636,6 +639,7 @@ func_8007D874:
         .section .text.func_8007D95C, "ax"
         .globl  func_8007D95C
 func_8007D95C:
+give_up_processor:
         lui     $a1, %hi(running_thread)
         lw      $a1, %lo(running_thread)($a1)
 
@@ -703,10 +707,10 @@ func_8007D95C:
 .Lyield_store:
         beqz    $a0, .Lyield_run
         sw      $k1, THREAD_RCP_MASK($a1)
-        jal     func_8007DA5C
+        jal     add_thread_to_list
         nop
 .Lyield_run:
-        j       func_8007DAB4
+        j       run_first_ready_thread
         nop
 
 # void add_thread(Thread **list, Thread *thread)
@@ -715,6 +719,7 @@ func_8007D95C:
         .section .text.func_8007DA5C, "ax"
         .globl  func_8007DA5C
 func_8007DA5C:
+add_thread_to_list:
         lw      $t8, THREAD_NEXT($a0)
         lw      $t7, THREAD_PRIORITY($a1)
         move    $t9, $a0
@@ -740,6 +745,7 @@ func_8007DA5C:
         .section .text.func_8007DAA4, "ax"
         .globl  func_8007DAA4
 func_8007DAA4:
+take_first_thread:
         lw      $v0, THREAD_NEXT($a0)
         lw      $t9, THREAD_NEXT($v0)
         jr      $ra
@@ -750,8 +756,9 @@ func_8007DAA4:
         .section .text.func_8007DAB4, "ax"
         .globl  func_8007DAB4
 func_8007DAB4:
+run_first_ready_thread:
         lui     $a0, %hi(ready_threads)
-        jal     func_8007DAA4
+        jal     take_first_thread
         addiu   $a0, $a0, %lo(ready_threads)
         lui     $at, %hi(running_thread)
         sw      $v0, %lo(running_thread)($at)
@@ -855,5 +862,5 @@ func_8007DAB4:
         # is destroyed.
         .globl  thread_returned
 thread_returned:
-        jal     func_80085B10
+        jal     destroy_thread
         move    $a0, $zero

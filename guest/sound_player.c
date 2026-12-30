@@ -1,4 +1,5 @@
 #include "race_world.h"
+#include "sound_bank.h"
 
 /* Recovered USA audio library, effect player: runtime 0x80075D10..0x80076A5C
  * without the bank reader's instrument part (guest/song_data.c). The game sets
@@ -73,7 +74,7 @@ typedef struct SoundPlayer SoundPlayer;
 struct SoundPlayer {
     SoundPlayer *next_player;
     SoundPlayer *self;
-    u32 due_now;                /* called by the mixer: func_8007699C */
+    u32 due_now;                /* called by the mixer: run_effect_player */
     u8 unknown_0c[8];
     EventQueue queue;           /* 0x14 */
     SoundEvent event;           /* 0x28: the one due next */
@@ -98,7 +99,7 @@ typedef struct {
     u8 fixed_pitch;
 } VoiceSetup;
 
-#define PLAYER_ENTRY 0x80075d9cu    /* runtime address of func_8007699C */
+#define PLAYER_ENTRY 0x80075d9cu    /* runtime address of run_effect_player */
 #define IDLE_TIME 16000
 #define LONGEST 0x7fffffff
 #define FULL_LEVEL 127
@@ -111,22 +112,22 @@ typedef struct {
 #define INTERRUPTS_OFF 1u
 
 u32 osSetIntMask_recomp(u32 mask);
-void func_80079890(Link *item);                             /* takes it out of its list */
-void func_800798C0(Link *item, Link *after);
+void unlink_list_item(Link *item);                             /* takes it out of its list */
+void link_list_item_after(Link *item, Link *after);
 u32 pool_allocate(u32 file, s32 line, u32 pool, s32 count, s32 item_size);
-void func_8007FDCC(EventQueue *queue, const SoundEvent *event, s32 delay);  /* posts it */
-s32 func_8007FEF0(EventQueue *queue, SoundEvent *event);    /* takes the next one */
-void func_8007FF7C(EventQueue *queue, u32 items, s32 count);
-void func_8007FFF0(u32 mixer, SoundPlayer *player);         /* adds it to the mixer */
-void func_80080690(u32 mixer, SoundPlayer *player);         /* takes it off */
-s32 func_80080128(u32 mixer, Voice *voice, const VoiceSetup *setup);
-void func_80080270(u32 mixer, Voice *voice, u32 wave);
-void func_80080300(u32 mixer, Voice *voice, s32 pan);
-void func_80080390(u32 mixer, Voice *voice, s32 volume, s32 microseconds);
-void func_80080430(u32 mixer, Voice *voice, f32 ratio);
-void func_800804C0(u32 mixer, Voice *voice, s32 echo);
-void func_80080560(u32 mixer, Voice *voice);                /* stops it */
-void func_800805E0(u32 mixer, Voice *voice);                /* gives it back */
+void post_event(EventQueue *queue, const SoundEvent *event, s32 delay);  /* posts it */
+s32 take_next_event(EventQueue *queue, SoundEvent *event);    /* takes the next one */
+void set_up_event_queue(EventQueue *queue, u32 items, s32 count);
+void add_player_to_mixer(u32 mixer, SoundPlayer *player);         /* adds it to the mixer */
+void remove_player_from_mixer(u32 mixer, SoundPlayer *player);         /* takes it off */
+s32 borrow_microcode_voice(u32 mixer, Voice *voice, const VoiceSetup *setup);
+void set_voice_wave(u32 mixer, Voice *voice, u32 wave);
+void set_voice_pan(u32 mixer, Voice *voice, s32 pan);
+void fade_voice_volume(u32 mixer, Voice *voice, s32 volume, s32 microseconds);
+void set_voice_pitch(u32 mixer, Voice *voice, f32 ratio);
+void set_voice_echo(u32 mixer, Voice *voice, s32 echo);
+void stop_voice(u32 mixer, Voice *voice);                /* stops it */
+void return_microcode_voice(u32 mixer, Voice *voice);                /* gives it back */
 
 /* Drops every waiting event of one sound. The events after them keep their time. */
 static void drop_events(EventQueue *queue, const SoundState *sound) {
@@ -136,8 +137,8 @@ static void drop_events(EventQueue *queue, const SoundState *sound) {
         later = (QueuedEvent *)item->link.next;
         if (item->sound != sound) continue;
         if (later != 0) later->delay += item->delay;
-        func_80079890(&item->link);
-        func_800798C0(&item->link, &queue->free);
+        unlink_list_item(&item->link);
+        link_list_item_after(&item->link, &queue->free);
     }
     osSetIntMask_recomp(mask);
 }
@@ -145,7 +146,7 @@ static void drop_events(EventQueue *queue, const SoundState *sound) {
 /* The original is private to the player below: its compiler passed the queue in
  * s2 and the sound in s3. The player here has its own copy. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80076910(void) {
+void drop_sound_events(void) {
     register EventQueue *queue __asm__("$4");
     register const SoundState *sound __asm__("$5");
     __asm__ volatile("move %0, $18\n\tmove %1, $19" : "=&r"(queue), "=&r"(sound));
@@ -171,7 +172,7 @@ static void post(SoundPlayer *player, s32 type, SoundState *state, s32 delay) {
     SoundEvent event;
     event.type = (s16)type;
     event.sound = state;
-    func_8007FDCC(&player->queue, &event, delay);
+    post_event(&player->queue, &event, delay);
 }
 
 static void begin_sound(SoundPlayer *player, SoundState *state) {
@@ -183,32 +184,32 @@ static void begin_sound(SoundPlayer *player, SoundState *state) {
     setup.priority = state->priority;
     setup.unknown_02 = 0;
     setup.fixed_pitch = 0;
-    func_80080128(player->mixer, &state->voice, &setup);
+    borrow_microcode_voice(player->mixer, &state->voice, &setup);
     volume = volume_of(state, sound->envelope->attack_volume);
     pan = pan_of(state);
     pitch = state->pitch;
     attack_time = sound->envelope->attack_time;
-    func_80080270(player->mixer, &state->voice, sound->wave);
+    set_voice_wave(player->mixer, &state->voice, sound->wave);
     state->state = SOUND_PLAYING;
-    func_80080300(player->mixer, &state->voice, pan);
-    func_80080390(player->mixer, &state->voice, volume, attack_time);
-    func_80080430(player->mixer, &state->voice, pitch);
-    func_800804C0(player->mixer, &state->voice, state->echo);
+    set_voice_pan(player->mixer, &state->voice, pan);
+    fade_voice_volume(player->mixer, &state->voice, volume, attack_time);
+    set_voice_pitch(player->mixer, &state->voice, pitch);
+    set_voice_echo(player->mixer, &state->voice, state->echo);
     post(player, SOUND_DECAY, state, stretched(sound->envelope->attack_time, state->pitch));
 }
 
 static void end_sound(SoundPlayer *player, SoundState *state) {
-    func_80080560(player->mixer, &state->voice);
-    func_800805E0(player->mixer, &state->voice);
+    stop_voice(player->mixer, &state->voice);
+    return_microcode_voice(player->mixer, &state->voice);
     drop_events(&player->queue, state);
     state->state = SOUND_STOPPED;
 }
 
-static void stop_sound(SoundPlayer *player, SoundState *state) {
+static void fade_out_sound(SoundPlayer *player, SoundState *state) {
     s32 time;
     if (state->state != SOUND_PLAYING || state->sound == 0) return;
     time = stretched(state->sound->envelope->release_time, state->pitch);
-    func_80080390(player->mixer, &state->voice, 0, time);
+    fade_voice_volume(player->mixer, &state->voice, 0, time);
     if (time == 0) {
         end_sound(player, state);
         return;
@@ -224,7 +225,7 @@ static void decay_sound(SoundPlayer *player, SoundState *state) {
     s32 time;
     if (envelope->decay_time == FOR_EVER) return;
     time = stretched(envelope->decay_time, state->pitch);
-    func_80080390(player->mixer, &state->voice, volume_of(state, envelope->decay_volume), time);
+    fade_voice_volume(player->mixer, &state->voice, volume_of(state, envelope->decay_volume), time);
     post(player, SOUND_STOP, state, time);
 }
 
@@ -236,23 +237,23 @@ static void run_event(SoundPlayer *player) {
         begin_sound(player, state);
         break;
     case SOUND_STOP:
-        stop_sound(player, state);
+        fade_out_sound(player, state);
         break;
     case SOUND_PAN:
         state->pan = event->value.level;
         if (state->state == SOUND_PLAYING && state->sound != 0)
-            func_80080300(player->mixer, &state->voice, pan_of(state));
+            set_voice_pan(player->mixer, &state->voice, pan_of(state));
         break;
     case SOUND_VOLUME:
         state->volume = event->value.volume;
         if (state->state == SOUND_PLAYING && state->sound != 0)
-            func_80080390(player->mixer, &state->voice, volume_of(state, state->sound->envelope->decay_volume),
+            fade_voice_volume(player->mixer, &state->voice, volume_of(state, state->sound->envelope->decay_volume),
                           VOLUME_TIME);
         break;
     case SOUND_PITCH:
         state->pitch = event->value.pitch;
         if (state->pitch < SLOWEST) state->pitch = (f32)SLOWEST;
-        if (state->state == SOUND_PLAYING) func_80080430(player->mixer, &state->voice, state->pitch);
+        if (state->state == SOUND_PLAYING) set_voice_pitch(player->mixer, &state->voice, state->pitch);
         break;
     case SOUND_DECAY:
         decay_sound(player, state);
@@ -262,7 +263,7 @@ static void run_event(SoundPlayer *player) {
         break;
     case SOUND_ECHO:
         state->echo = event->value.level;
-        if (state->state == SOUND_PLAYING) func_800804C0(player->mixer, &state->voice, state->echo);
+        if (state->state == SOUND_PLAYING) set_voice_echo(player->mixer, &state->voice, state->echo);
         break;
     }
 }
@@ -270,23 +271,23 @@ static void run_event(SoundPlayer *player) {
 /* Runs the events that are due and returns the time until the next one. The
  * idle event always comes back, so the queue is never empty. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_8007699C(SoundPlayer *player) {
+s32 run_effect_player(SoundPlayer *player) {
     do {
         if (player->event.type == SOUND_IDLE) {
             SoundEvent idle;
             idle.type = SOUND_IDLE;
-            func_8007FDCC(&player->queue, &idle, player->idle_time);
+            post_event(&player->queue, &idle, player->idle_time);
         } else {
             run_event(player);
         }
-        player->wait = func_8007FEF0(&player->queue, &player->event);
+        player->wait = take_next_event(&player->queue, &player->event);
     } while (player->wait == 0);
     player->time += player->wait;
     return player->wait;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80076EE4(SoundPlayer *player, const PlayerSetup *setup) {
+void set_up_effect_player(SoundPlayer *player, const PlayerSetup *setup) {
     SoundEvent idle;
     u32 i;
     player->selected = NO_SOUND;
@@ -294,21 +295,21 @@ void func_80076EE4(SoundPlayer *player, const PlayerSetup *setup) {
     player->sound_count = (s32)setup->sound_count;
     player->sounds = (SoundState *)pool_allocate(0, 0, setup->pool, 1, (s32)(setup->sound_count * sizeof(SoundState)));
     for (i = 0; i < setup->sound_count; ++i) player->sounds[i].sound = 0;
-    func_8007FF7C(&player->queue, pool_allocate(0, 0, setup->pool, 1, (s32)(setup->event_count * sizeof(QueuedEvent))),
+    set_up_event_queue(&player->queue, pool_allocate(0, 0, setup->pool, 1, (s32)(setup->event_count * sizeof(QueuedEvent))),
                   (s32)setup->event_count);
     player->next_player = 0;
     player->due_now = PLAYER_ENTRY;
     player->self = player;
     player->mixer = mixer_address;
-    func_8007FFF0(player->mixer, player);
+    add_player_to_mixer(player->mixer, player);
     idle.type = SOUND_IDLE;
-    func_8007FDCC(&player->queue, &idle, player->idle_time);
-    player->wait = func_8007FEF0(&player->queue, &player->event);
+    post_event(&player->queue, &idle, player->idle_time);
+    player->wait = take_next_event(&player->queue, &player->event);
 }
 
 /* Prepares a sound of a bank in the first free place. Returns the place, or -1. */
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_80077270(SoundPlayer *player, const Sound *sound) {
+s32 prepare_sound(SoundPlayer *player, const Sound *sound) {
     s32 place;
     for (place = 0; place < player->sound_count; place = (s16)(place + 1)) {
         SoundState *const state = &player->sounds[place];
@@ -327,7 +328,7 @@ s32 func_80077270(SoundPlayer *player, const Sound *sound) {
 
 /* Frees a place. A sound that still plays keeps it. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077310(SoundPlayer *player, s32 place) {
+void free_sound(SoundPlayer *player, s32 place) {
     SoundState *const state = &player->sounds[(s16)place];
     if (state->state != SOUND_STOPPED) return;
     state->sound = 0;
@@ -335,93 +336,80 @@ void func_80077310(SoundPlayer *player, s32 place) {
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077360(SoundPlayer *player) {
-    func_80080690(mixer_address, player);
+void remove_effect_player(SoundPlayer *player) {
+    remove_player_from_mixer(mixer_address, player);
 }
 
 /* The calls below act on the sound selected here. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077390(SoundPlayer *player, s32 place) {
+void select_player_sound(SoundPlayer *player, s32 place) {
     player->selected = (s16)place;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-s32 func_800773B0(SoundPlayer *player) {
+s32 selected_sound_state(SoundPlayer *player) {
     return player->sounds[player->selected].state;
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_800773D0(SoundPlayer *player, f32 pitch) {
+void set_selected_pitch(SoundPlayer *player, f32 pitch) {
     SoundEvent event;
     event.type = SOUND_PITCH;
     event.sound = &player->sounds[player->selected];
     event.value.pitch = pitch;
-    func_8007FDCC(&player->queue, &event, 0);
+    post_event(&player->queue, &event, 0);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077430(SoundPlayer *player, s32 echo) {
+void set_selected_echo(SoundPlayer *player, s32 echo) {
     SoundEvent event;
     event.type = SOUND_ECHO;
     event.sound = &player->sounds[player->selected];
     event.value.level = (u8)echo;
-    func_8007FDCC(&player->queue, &event, 0);
+    post_event(&player->queue, &event, 0);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077490(SoundPlayer *player, s32 pan) {
+void set_selected_pan(SoundPlayer *player, s32 pan) {
     SoundEvent event;
     event.type = SOUND_PAN;
     event.sound = &player->sounds[player->selected];
     event.value.level = (u8)pan;
-    func_8007FDCC(&player->queue, &event, 0);
+    post_event(&player->queue, &event, 0);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_800774F0(SoundPlayer *player, s32 volume) {
+void set_selected_volume(SoundPlayer *player, s32 volume) {
     SoundEvent event;
     event.type = SOUND_VOLUME;
     event.sound = &player->sounds[player->selected];
     event.value.volume = (s16)volume;
-    func_8007FDCC(&player->queue, &event, 0);
+    post_event(&player->queue, &event, 0);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077550(SoundPlayer *player) {
+void play_selected_sound(SoundPlayer *player) {
     SoundState *const state = &player->sounds[player->selected];
     if (state->state == SOUND_STOPPED) post(player, SOUND_PLAY, state, 0);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_800775C0(SoundPlayer *player, s32 delay) {
+void play_selected_sound_later(SoundPlayer *player, s32 delay) {
     post(player, SOUND_PLAY, &player->sounds[player->selected], delay);
 }
 
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077610(SoundPlayer *player) {
+void stop_selected_sound(SoundPlayer *player) {
     post(player, SOUND_STOP, &player->sounds[player->selected], 0);
 }
 
-/* A bank file: magic number, then the offsets of its banks. */
 #define BANK_MAGIC 0x4231           /* "B1" */
-typedef struct {
-    s16 instrument_count;
-    u8 located;
-    s32 sample_rate;
-    u32 percussion;
-    u32 instruments[1];
-} Bank;
-typedef struct {
-    s16 magic, bank_count;
-    u32 banks[1];
-} BankFile;
-
-void func_80077030(u32 instrument, u32 file, u32 unused, u32 samples);
+void relocate_instrument(u32 instrument, u32 file, u32 unused, u32 samples);
 
 /* Turns the offsets of a loaded bank file into addresses. Marks in the file
  * keep parts that several entries share from being moved twice. */
 __attribute__((noinline, section(".recomp_patch")))
-void func_80077124(BankFile *file, u32 samples) {
+void relocate_bank_file(BankFile *file, u32 samples) {
     const u32 base = (u32)file;
     s32 i, instrument;
     if (file->magic != BANK_MAGIC) return;
@@ -433,11 +421,11 @@ void func_80077124(BankFile *file, u32 samples) {
         bank->located = 1;
         if (bank->percussion != 0) {
             bank->percussion += base;
-            func_80077030(bank->percussion, base, 0, samples);
+            relocate_instrument(bank->percussion, base, 0, samples);
         }
         for (instrument = 0; instrument < bank->instrument_count; ++instrument) {
             bank->instruments[instrument] += base;
-            if (bank->instruments[instrument] != 0) func_80077030(bank->instruments[instrument], base, 0, samples);
+            if (bank->instruments[instrument] != 0) relocate_instrument(bank->instruments[instrument], base, 0, samples);
         }
     }
 }

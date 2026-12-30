@@ -1,9 +1,10 @@
 #include "race_world.h"
+#include "serial_buffers.h"
 
 /* Recovered USA Controller Pak block transfers, runtime 0x8007A1E4..0x8007A524
  * and 0x800832FC..0x80084660 without the file system between them: reading and
  * writing one block of 32 bytes, the two checksums, the bank switch and opening
- * a Rumble Pak. The transfer itself, func_8007F780, is a host function in the
+ * a Rumble Pak. The transfer itself, start_serial_transfer, is a host function in the
  * port. Evidence: docs/save-code-source.md. */
 
 #define PAK __attribute__((noinline, section(".recomp_patch")))
@@ -27,7 +28,6 @@ enum { REQUEST_PAK_READ = 2, REQUEST_PAK_WRITE = 3 };
 #define END_OF_REQUESTS 0xfe
 #define FILLER 0xff
 #define SKIP_PORT 0
-#define ACCESSORY_BUFFER 0x8011c6d0u
 enum { FETCH_ANSWERS = 0, SEND_REQUESTS = 1 };
 /* The interface puts its errors above the answer size. */
 #define ANSWER_ERROR(size) (((size) & 0xc0) >> 4)
@@ -69,14 +69,14 @@ _Static_assert(__builtin_offsetof(Pak, bank) == 0x65, "bank");
 #define motor_on_request(port) ((void *)(0x8011c810u + (u32)((port) * BUFFER_SIZE)))
 
 s32 osRecvMesg_recomp(void *queue, u32 *message, s32 wait);
-void func_8007F710(void);                                   /* takes the serial lock */
-void func_8007F754(void);                                   /* gives it back */
-s32 func_8007F780(s32 direction, u32 buffer);               /* starts one transfer */
-s32 func_80083100(void *queue, s32 port);                   /* accessory status of one port */
+void take_serial_lock(void);                                   /* takes the serial lock */
+void release_serial_lock(void);                                   /* gives it back */
+s32 start_serial_transfer(s32 direction, u32 buffer);               /* starts one transfer */
+s32 port_accessory_status(void *queue, s32 port);                   /* accessory status of one port */
 
 /* Checksum of a block number: the 11 bits of the number and five zero bits,
  * divided by x^5 + x^4 + x^2 + 1. */
-PAK s32 func_80084D60(s32 block) {
+PAK s32 pak_address_checksum(s32 block) {
     u8 checksum = 0;
     u16 bits = (u16)block;
     for (s32 i = 0; i < 16; ++i) {
@@ -90,7 +90,7 @@ PAK s32 func_80084D60(s32 block) {
 
 /* Checksum of a block's data: the 32 bytes and one zero byte, divided by
  * x^8 + x^7 + x^2 + 1. */
-PAK s32 func_80084E10(const u8 *data) {
+PAK s32 pak_data_checksum(const u8 *data) {
     u8 checksum = 0;
     for (s32 i = 0; i <= BLOCK_SIZE; ++i, ++data) {
         for (s32 bit = 7; bit >= 0; --bit) {
@@ -108,7 +108,7 @@ static void stage_block(void *buffer, s32 port, s32 block, s32 command, const u8
     BlockRequest request;
     u32 *const words = buffer;
     u8 *at = buffer;
-    const s32 address = func_80084D60((u16)block) | (u16)block << 5;
+    const s32 address = pak_address_checksum((u16)block) | (u16)block << 5;
 
     for (s32 i = 0; i < BUFFER_WORDS - 1; ++i) words[i] = 0;
     words[BUFFER_WORDS - 1] = RUN_REQUESTS;
@@ -127,14 +127,14 @@ static void stage_block(void *buffer, s32 port, s32 block, s32 command, const u8
     at[sizeof(BlockRequest)] = END_OF_REQUESTS;
 }
 
-PAK void func_8008418C(s32 port, s32 block) {
+PAK void stage_pak_read(s32 port, s32 block) {
     stage_block((void *)ACCESSORY_BUFFER, port, block, COMMAND_READ, 0);
 }
-PAK void func_800850E4(s32 port, s32 block, const u8 *data) {
+PAK void stage_pak_write(s32 port, s32 block, const u8 *data) {
     stage_block((void *)ACCESSORY_BUFFER, port, block, COMMAND_WRITE, data);
 }
 /* The same write into a buffer of its own, for the motor. */
-PAK void func_8007ADE4(s32 port, s32 block, const u8 *data, void *buffer) {
+PAK void stage_motor_request(s32 port, s32 block, const u8 *data, void *buffer) {
     stage_block(buffer, port, block, COMMAND_WRITE, data);
 }
 
@@ -150,55 +150,55 @@ static const BlockRequest *answer_of(s32 port) {
  * A read has no `written` data and copies the answer to `read`. */
 static s32 transfer_block(void *queue, s32 port, const u8 *written, u8 *read) {
     s32 result, tries = 2;
-    func_8007F780(SEND_REQUESTS, ACCESSORY_BUFFER);
+    start_serial_transfer(SEND_REQUESTS, ACCESSORY_BUFFER);
     osRecvMesg_recomp(queue, 0, WAIT);
     do {
-        func_8007F780(FETCH_ANSWERS, ACCESSORY_BUFFER);
+        start_serial_transfer(FETCH_ANSWERS, ACCESSORY_BUFFER);
         osRecvMesg_recomp(queue, 0, WAIT);
         const BlockRequest answer = *answer_of(port);
         result = ANSWER_ERROR(answer.answer_size);
         if (result != 0) {
             result = PAK_NONE;
-        } else if (func_80084E10(written ? written : answer.data) != answer.data_checksum) {
-            result = func_80083100(queue, port);
+        } else if (pak_data_checksum(written ? written : answer.data) != answer.data_checksum) {
+            result = port_accessory_status(queue, port);
             if (result != PAK_OK) break;
             result = PAK_NO_CONTACT;
         } else if (!written) {
             for (s32 i = 0; i < BLOCK_SIZE; ++i) read[i] = answer.data[i];
         }
     } while (result == PAK_NO_CONTACT && tries-- >= 0);
-    func_8007F754();
+    release_serial_lock();
     return result;
 }
 
 /* Reads one block. */
-PAK s32 func_80083F70(void *queue, s32 port, s32 block, u8 *data) {
-    func_8007F710();
+PAK s32 read_pak_block(void *queue, s32 port, s32 block, u8 *data) {
+    take_serial_lock();
     last_request = REQUEST_PAK_READ;
-    func_8008418C(port, (u16)block);
+    stage_pak_read(port, (u16)block);
     return transfer_block(queue, port, 0, data);
 }
 
 /* Writes one block. A write to the identity that is not forced does nothing
  * and reports success. */
-PAK s32 func_80084EE0(void *queue, s32 port, s32 block, const u8 *data, s32 force) {
+PAK s32 write_pak_block(void *queue, s32 port, s32 block, const u8 *data, s32 force) {
     if (force != FORCED && (u16)block < FIRST_LABEL_BLOCK && (u16)block != 0) return PAK_OK;
-    func_8007F710();
+    take_serial_lock();
     last_request = REQUEST_PAK_WRITE;
-    func_800850E4(port, (u16)block, data);
+    stage_pak_write(port, (u16)block, data);
     return transfer_block(queue, port, data, 0);
 }
 
 /* Switches the bank of the record in. */
-PAK s32 func_80083EFC(Pak *pak) {
+PAK s32 switch_pak_bank(Pak *pak) {
     u8 data[BLOCK_SIZE];
     for (s32 i = 0; i < BLOCK_SIZE; ++i) data[i] = pak->bank;
-    return func_80084EE0(pak->queue, pak->port, BANK_SWITCH, data, 0);
+    return write_pak_block(pak->queue, pak->port, BANK_SWITCH, data, 0);
 }
 
 /* Opens a Rumble Pak: it answers 0x80 at the bank switch. Then stages the two
  * motor requests of the port, on and off. */
-PAK s32 func_8007AF60(void *queue, Pak *pak, s32 port) {
+PAK s32 open_rumble_pak(void *queue, Pak *pak, s32 port) {
     u8 data[BLOCK_SIZE];
     s32 result;
     pak->queue = queue;
@@ -207,10 +207,10 @@ PAK s32 func_8007AF60(void *queue, Pak *pak, s32 port) {
     pak->bank = RUMBLE_PAK;
 
     for (s32 i = 0; i < BLOCK_SIZE; ++i) data[i] = RUMBLE_PAK;
-    result = func_80084EE0(queue, port, BANK_SWITCH, data, 0);
-    if (result == PAK_CHANGED) result = func_80084EE0(queue, port, BANK_SWITCH, data, 0);
+    result = write_pak_block(queue, port, BANK_SWITCH, data, 0);
+    if (result == PAK_CHANGED) result = write_pak_block(queue, port, BANK_SWITCH, data, 0);
     if (result != PAK_OK) return result;
-    result = func_80083F70(queue, port, BANK_SWITCH, data);
+    result = read_pak_block(queue, port, BANK_SWITCH, data);
     if (result == PAK_CHANGED) result = PAK_NO_CONTACT;
     if (result != PAK_OK) return result;
     if (data[BLOCK_SIZE - 1] != RUMBLE_PAK) return PAK_NOT_THIS_KIND;
@@ -219,7 +219,7 @@ PAK s32 func_8007AF60(void *queue, Pak *pak, s32 port) {
         motor_on_data[i] = 1;
         motor_off_data[i] = 0;
     }
-    func_8007ADE4(port, MOTOR_SWITCH, motor_on_data, motor_on_request(port));
-    func_8007ADE4(port, MOTOR_SWITCH, motor_off_data, motor_off_request(port));
+    stage_motor_request(port, MOTOR_SWITCH, motor_on_data, motor_on_request(port));
+    stage_motor_request(port, MOTOR_SWITCH, motor_off_data, motor_off_request(port));
     return PAK_OK;
 }

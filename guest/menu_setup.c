@@ -4,7 +4,7 @@
 #undef target_x
 #undef target_y
 
-/* Recovered USA menu screen setup, func_8003CD84, runtime
+/* Recovered USA menu screen setup, set_up_menu_screen, runtime
  * 0x8003C184..0x8003DA80 (ROM 0x3CD84..0x3E680). The menu input handler and
  * the results screens call it once when a screen opens. It empties the object
  * pools, places the panel and prepares the screen's items, its car model, or
@@ -13,23 +13,10 @@
 
 #define NONE (-1)
 
-/* Item tables of the screens that change theirs. */
-#define items_of(address) ((volatile MenuItem *)(address))
-#define PLAYER_ITEMS items_of(0x801ea3a0u)
-#define MODE_ITEMS items_of(0x801ea480u)
-#define ARCADE_ITEMS items_of(0x801ea520u)
-#define TIME_TRIAL_ITEMS items_of(0x801ea6a0u)
-#define CIRCUIT_ITEMS items_of(0x801ea760u)
-#define CAR_ITEMS items_of(0x801ea8a0u)
-#define CONTROLLER_ITEMS items_of(0x801eab40u)
-#define OPTION_ITEMS items_of(0x801eada0u)
-#define CHAMPIONSHIP_ITEMS items_of(0x801eae40u)
 #define FIRST_CONTROLLER_WORD 37
 
 #define REVERSE_OPEN 0x2
-#define category_open S16S(0x800985c0u)
-#define player_letter(player, index) \
-    U8_AT(0x800a4819u + (u32)((s32)(player) * 13 + (s32)(index)))
+#define player_letter(player, index) player_name(player)[index]
 
 
 /* Championship standings, by channel, and three- and four-player results. */
@@ -38,12 +25,11 @@
 #define COUNTED 300                             /* taken from racers already placed */
 #define place_times ((RaceTime *)0x80098ea0u)           /* by place, then gaps */
 #define NO_FINISH 60                            /* minutes of a car without a time */
-enum { MINUTES = 1, SECONDS, TICKS };
 
-void func_80011710(void);                       /* empty every object pool */
-s32 func_80013328(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
+void reset_scene_pools(void);                       /* empty every object pool */
+s32 spawn_car(u32 model, s32 flags, s32 category, u32 texture, u32 reflection_model, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z, f32 heading);
-void func_80054BCC(s32 player);                 /* a player's championship time */
+void total_championship_time(s32 player);                 /* a player's championship time */
 
 static void panel(s16 left, s16 top, s16 right, s16 bottom) {
     menu_state.left = left;
@@ -84,25 +70,25 @@ static void mode_screen(void) {
     for (counter = 0; counter < 4; ++counter)
         for (s32 place = 3; place >= 0; --place) place_counts(counter)[place] = 0;
     if (menu_state.logo != 0) menu_state.logo_delta = -10;
-    enable(&MODE_ITEMS[3], player_count < 2);
+    enable(&MODE_ITEMS[MODE_TIME_TRIALS], player_count < 2);
 }
 
 static void circuit_screen(void) {
     panel(56, 34, 264, 222);
     if (player_count >= 3 && chosen_circuit[0] >= 3) chosen_circuit[0] = 0;
-    enable_reverse(&CIRCUIT_ITEMS[7]);
+    enable_reverse(&CIRCUIT_ITEMS[CIRCUIT_DIRECTION]);
 }
 
 /* The items show the first round. */
 static void championship_screen(void) {
     panel(24, 16, 296, 230);
     race_round = 1;
-    CHAMPIONSHIP_ITEMS[12].value = (volatile s16 *)0x800ce6e2u;
-    CHAMPIONSHIP_ITEMS[15].value = (volatile s16 *)0x800ce722u;
-    CHAMPIONSHIP_ITEMS[16].value = (volatile s16 *)0x800ce722u;
-    CHAMPIONSHIP_ITEMS[17].value = (volatile s16 *)0x800ce702u;
-    CHAMPIONSHIP_ITEMS[18].value = (volatile s16 *)0x800ce702u;
-    enable_reverse(&CHAMPIONSHIP_ITEMS[17]);
+    CHAMPIONSHIP_ITEMS[ROUND_LAPS].value = &chosen_laps[1];
+    CHAMPIONSHIP_ITEMS[ROUND_PIT_STOPS].value = &chosen_pit_stops[1];
+    CHAMPIONSHIP_ITEMS[ROUND_PIT_STOPS_VALUE].value = &chosen_pit_stops[1];
+    CHAMPIONSHIP_ITEMS[ROUND_DIRECTION].value = &chosen_reversed[1];
+    CHAMPIONSHIP_ITEMS[ROUND_DIRECTION_VALUE].value = &chosen_reversed[1];
+    enable_reverse(&CHAMPIONSHIP_ITEMS[ROUND_DIRECTION]);
 }
 
 /* Spawns car model scratch_vehicle in front of a camera at the origin. */
@@ -119,7 +105,7 @@ static void show_car(f32 x, f32 y, f32 z, s32 rotation_y) {
     const s16 players = player_count;
     player_count = 1;
     const CarModel *const model = &car_models[scratch_vehicle];
-    func_80013328((u32)model->body, 1, model->category, model->texture, (u32)model->reflection, NONE,
+    spawn_car((u32)model->body, OBJECT_FIXED, model->category, model->texture, (u32)model->reflection, NONE,
                   x, y, z, 15, rotation_y, 0, 0.0f);
     vehicles[last_object].turns = 0;
     player_count = players;
@@ -143,8 +129,8 @@ static void car_screen(void) {
         menu_state.port = 0;
         viewport = 1;
     }
-    CAR_ITEMS[4].value = (volatile s16 *)(0x800ce7f6u + (u32)(viewport * 2));
-    CAR_ITEMS[3].value = CAR_ITEMS[4].value;
+    CAR_ITEMS[CAR_GEARBOX_VALUE].value = &chosen_manual_gearbox[viewport - 1];
+    CAR_ITEMS[CAR_GEARBOX].value = CAR_ITEMS[CAR_GEARBOX_VALUE].value;
     panel(44, 32, 276, 224);
     default_rows = shadow_shape;
     scratch_vehicle = model_of_player[viewport];
@@ -161,7 +147,7 @@ static void victory_screen(void) {
 
 static void options_screen(void) {
     panel(36, 20, 284, 224);
-    enable(&OPTION_ITEMS[3], save_needed != 0 || records_settled != 0 ||
+    enable(&OPTION_ITEMS[OPTION_SAVE], save_needed != 0 || records_settled != 0 ||
                              save_port >= 0);
     if (menu_state.logo != 0) menu_state.logo_delta = -20;
 }
@@ -169,11 +155,11 @@ static void options_screen(void) {
 static void controller_screen(void) {
     panel(48, 74, 272, 220);
     const s16 port = shown_port;
-    enable(&CONTROLLER_ITEMS[3], connected_ports & (1 << (port & 31)));
-    enable(&CONTROLLER_ITEMS[6], U16_AT(0x800a3a10u + (u32)(port * 2)) == 1);
-    CONTROLLER_ITEMS[5].choice[0] = (s16)(port + FIRST_CONTROLLER_WORD);
-    CONTROLLER_ITEMS[4].value = (volatile s16 *)(0x800a3a10u + (u32)(port * 2));
-    CONTROLLER_ITEMS[7].value = (volatile s16 *)(0x800a3a18u + (u32)(port * 2));
+    enable(&CONTROLLER_ITEMS[CONTROLLER_TYPE], connected_ports & (1 << (port & 31)));
+    enable(&CONTROLLER_ITEMS[CONTROLLER_STEERING], control_scheme(port) == SCHEME_CONTROLLER);
+    CONTROLLER_ITEMS[CONTROLLER_SOCKET].choice[0] = (s16)(port + FIRST_CONTROLLER_WORD);
+    CONTROLLER_ITEMS[CONTROLLER_TYPE_VALUE].value = (volatile s16 *)&control_scheme(port);
+    CONTROLLER_ITEMS[CONTROLLER_STEERING_VALUE].value = (volatile s16 *)&semi_analog(port);
 }
 
 static void name_screen(void) {
@@ -231,21 +217,21 @@ static void gaps_screen(void) {
         if (racers[counter].lap > lap_count)
             place_times[3] = race_times[counter - 1];
         else
-            place_times[3].field[MINUTES] = NO_FINISH;
+            place_times[3].part[MINUTES] = NO_FINISH;
     }
     ++place_counts(counter - 1)[3];
 
     for (counter = 1; counter < 4; ++counter) {
         RaceTime *const gap = &place_times[counter];
-        if (gap->field[MINUTES] >= NO_FINISH) continue;
+        if (gap->part[MINUTES] >= NO_FINISH) continue;
         for (s32 part = TICKS; part > MINUTES; --part) {
-            gap->field[part] = (s16)(gap->field[part] - place_times[0].field[part]);
-            if (gap->field[part] >= 0) continue;
-            gap->field[part] = (s16)(gap->field[part] + 60);
-            --gap->field[part - 1];
+            gap->part[part] = (s16)(gap->part[part] - place_times[0].part[part]);
+            if (gap->part[part] >= 0) continue;
+            gap->part[part] = (s16)(gap->part[part] + 60);
+            --gap->part[part - 1];
         }
-        gap->field[MINUTES] = (s16)(gap->field[MINUTES] - place_times[0].field[MINUTES]);
-        if (gap->field[MINUTES] < 0) gap->field[MINUTES] = NO_FINISH;
+        gap->part[MINUTES] = (s16)(gap->part[MINUTES] - place_times[0].part[MINUTES]);
+        if (gap->part[MINUTES] < 0) gap->part[MINUTES] = NO_FINISH;
     }
 }
 
@@ -253,29 +239,29 @@ static void championship_times(void) {
     if (player_count >= 3) {
         gaps_screen();
     } else {
-        for (counter = 0; counter < player_count; ++counter) func_80054BCC(counter);
+        for (counter = 0; counter < player_count; ++counter) total_championship_time(counter);
     }
     results_panel();
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8003CD84(void) {
+void set_up_menu_screen(void) {
     menu_state.screen = menu_state.next_screen;
     menu_state.highlight_delta = 0;
     menu_state.highlight = 0;
     menu_state.next_item = 0;
     menu_state.screen_delta = 32;
-    func_80011710();
+    reset_scene_pools();
     switch (menu_state.screen) {
     case 1: player_screen(); break;
     case 2: mode_screen(); break;
-    case 3: panel(56, 40, 264, 216); enable_reverse(&TIME_TRIAL_ITEMS[3]); break;
+    case 3: panel(56, 40, 264, 216); enable_reverse(&TIME_TRIAL_ITEMS[TIME_TRIAL_DIRECTION]); break;
     case 4: panel(82, 71, 238, 216); break;
     case 5: panel(52, 60, 268, 226); break;
     case 6: panel(52, 85, 268, 210); break;
     case 7: options_screen(); break;
     case 8: controller_screen(); break;
-    case 9: panel(56, 16, 264, 230); enable_reverse(&ARCADE_ITEMS[9]); break;
+    case 9: panel(56, 16, 264, 230); enable_reverse(&ARCADE_ITEMS[ARCADE_DIRECTION]); break;
     case 10: championship_screen(); break;
     case 11: panel(24, 40, 296, 208); break;
     case 12: circuit_screen(); break;

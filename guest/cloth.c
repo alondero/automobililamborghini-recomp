@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA waving cloth, func_80045BDC, runtime 0x80044FDC..0x80047AD8
+/* Recovered USA waving cloth, draw_waving_cloth, runtime 0x80044FDC..0x80047AD8
  * (ROM 0x45BDC..0x486D8): the flag behind the menus and the cloth objects of
  * the race scene. Two round waves and a flat one move a grid of knots, which
  * then get normals for the lighting. Game thread.
@@ -207,20 +207,20 @@ static void build_vertices(const Cloth *cloth) {
 static void draw_piece(const Cloth *cloth, u32 texture, s32 width, s32 x, const Vertex *vertex) {
     const u32 line = ((u32)((((cloth->tile_width + 2) >> 1) + 7) >> 3) & 0x1ff) << 9;
     const u32 last_t = FIELD((cloth->tile_height + 1) * 4);
-    draw_command(0xfd480000u | FIELD((width >> 1) - 1), texture);
-    draw_command(0xf5480000u | line, 0x07094250u);
+    draw_command(SET_PICTURE | PIXELS_PALETTE_8 | FIELD((width >> 1) - 1), texture);
+    draw_command(SET_TILE | PIXELS_PALETTE_8 | line, 0x07094250u);
     load_sync();
-    draw_command(0xf4000000u | FIELD(x * 2) << 12, 0x07000000u | FIELD((cloth->tile_width + x + 1) * 2) << 12 | last_t);
+    draw_command(LOAD_TILE | FIELD(x * 2) << 12, 0x07000000u | FIELD((cloth->tile_width + x + 1) * 2) << 12 | last_t);
     pipe_sync();
-    draw_command(0xf5400000u | line, 0x00094250u);
-    draw_command(0xf2000000u | FIELD(x * 4) << 12, FIELD((cloth->tile_width + x + 1) * 4) << 12 | last_t);
-    draw_command(0xf2000000u, 0x00040040u);
+    draw_command(SET_TILE | PIXELS_PALETTE_4 | line, 0x00094250u);
+    draw_command(SET_TILE_SIZE | FIELD(x * 4) << 12, FIELD((cloth->tile_width + x + 1) * 4) << 12 | last_t);
+    draw_command(SET_TILE_SIZE, 0x00040040u);
     draw_command(LOAD_FOUR_VERTICES, (u32)vertex);
-    draw_command(0xb1060400u, 0x00020004u);
+    draw_command(TWO_TRIANGLES | 0x060400, 0x00020004u);
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80045BDC(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s32 step_x, s32 step_y,
+void draw_waving_cloth(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s32 step_x, s32 step_y,
                    s32 width_argument, s32 height, s32 tile_width, s32 tile_height, s32 scenery) {
     const Cloth cloth = {knots_across + 1, knots_down + 1, step_x, step_y,
                          (s16)tile_width, (s16)tile_height, (s16)scenery};
@@ -235,8 +235,8 @@ void func_80045BDC(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s
     }
     pipe_sync();
     set_two_cycles();
-    draw_command(0xba000c02u, 0x2000u);         /* smooth texture filter */
-    draw_command(0xba001301u, 0x00080000u);     /* perspective */
+    draw_command(SET_TEXTURE_FILTER, FILTER_SMOOTH);         /* smooth texture filter */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_ON);     /* perspective */
     if (cloth.scenery) {
         clear_geometry(0x000c3000u);
         set_geometry(0x00030205u);
@@ -246,8 +246,8 @@ void func_80045BDC(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s
         set_geometry(0x00020204u);
         set_render_mode(0x0c192048u);
     }
-    draw_command(0xfc127fffu, 0xfffff238u);
-    draw_command(0xbb000001u, 0xffffffffu);
+    draw_command(SET_COMBINE | 0x127fff, 0xfffff238u);
+    draw_command(TEXTURE_ON, 0xffffffffu);
     set_palette_mode(0x8000u);
     load_palette(0, palette);
 
@@ -263,5 +263,5 @@ void func_80045BDC(u32 texture, u32 palette, s32 knots_across, s32 knots_down, s
     set_combine(0xfffe793cu);
     clear_geometry(0x00020000u);                /* no lighting */
     draw_command(0x0400185fu, (u32)vertex);     /* the six vertices of the cords */
-    draw_command(0xb1000204u, 0x00080a06u);
+    draw_command(TWO_TRIANGLES | 0x000204, 0x00080a06u);
 }

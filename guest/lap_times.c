@@ -1,7 +1,7 @@
 #include "records.h"
 
-/* Recovered USA lap completion, func_8002A228, runtime 0x80029628..0x8002A294
- * (ROM 0x2A228..0x2AE94). func_8002AE94 (guest/track_triggers.c) calls it when
+/* Recovered USA lap completion, complete_lap, runtime 0x80029628..0x8002A294
+ * (ROM 0x2A228..0x2AE94). handle_track_trigger (guest/track_triggers.c) calls it when
  * a car crosses the start line forwards. It counts the lap, then times it and
  * saves a lap record. Evidence: docs/race-helpers-source.md. */
 
@@ -9,10 +9,7 @@
 #define THIRD_SPLIT_VIEW 3
 #define LAP_TIME_TICKS 180
 #define NOTICE_UPDATES 60
-#define NOTICE_LAP_RECORD 3
-#define NOTICE_OWN_BEST 5
 #define SOUND_LAP_RECORD 21
-#define leader_lap index_b
 
 #define racer (&racers[now_channel])
 
@@ -38,9 +35,9 @@ static s32 take_time(s32 player) {
     if (racer->lap < 2 || racer->lap > lap_count + 1) return 0;
     last_lap[player] = lap_clock[player];
     *lap_time(player, racer->lap - 2) = last_lap[player];
-    lap_clock[player].field[3] = 0;
-    lap_clock[player].field[2] = 0;
-    lap_clock[player].field[1] = 0;
+    lap_clock[player].part[TICKS] = 0;
+    lap_clock[player].part[SECONDS] = 0;
+    lap_clock[player].part[MINUTES] = 0;
     return 1;
 }
 
@@ -66,7 +63,7 @@ static void time_lap(s32 player) {
         own_best[now_channel - 1] = last_lap[player];
         if (vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL && racer->lap >= 3 &&
             race_mode != MODE_ARCADE)
-            show(player, NOTICE_OWN_BEST);
+            show(player, NOTICE_BEST_LAP);
     }
     if (scratch_word >= best_lap_ticks) return;
     if (vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL && race_mode != MODE_ARCADE) {
@@ -80,7 +77,7 @@ static void time_lap(s32 player) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_8002A228(s32 vehicle_argument) {
+void complete_lap(s32 vehicle_argument) {
     const s32 vehicle = (s16)vehicle_argument;
     ++racer->checkpoint_lap;
     if (racer->lap >= racer->checkpoint_lap) {

@@ -1,6 +1,7 @@
 #ifndef LAMBO_GUEST_RACE_WORLD_H
 #define LAMBO_GUEST_RACE_WORLD_H
 
+#include "race_text.h"
 #include "guest_globals.h"
 #include "race_seam.h"
 
@@ -44,6 +45,9 @@ typedef struct {
 } Route;
 _Static_assert(sizeof(Route) == 0x10, "Route stride");
 #define routes ((Route *)0x80121750u)
+#define SEGMENT_POINTS 16
+#define VISIBLE_SEGMENTS 10
+#define NO_SEGMENT (-1)
 /* A stretch of track. The three display lists are road, walls and far scenery. */
 typedef struct {
     u8 unknown_00[4];
@@ -53,7 +57,7 @@ typedef struct {
     s16 origin_x;
     s16 origin_z;
     s16 material[6];        /* Vehicle.wheel_surface, by Sector.surface */
-    s16 points[16];         /* its outline, in track_vertices */
+    s16 points[SEGMENT_POINTS];         /* its outline, in track_vertices */
 } TrackSegment;
 _Static_assert(sizeof(TrackSegment) == 0x40, "segment stride");
 _Static_assert(__builtin_offsetof(TrackSegment, origin_x) == 0x10, "segment origin");
@@ -62,7 +66,7 @@ _Static_assert(__builtin_offsetof(TrackSegment, points) == 0x20, "segment points
 #define track_segments (*(TrackSegment **)0x800bf1d0u)
 /* The segments that may be seen from one segment; negative entries are empty. */
 typedef struct {
-    s16 segment[10];
+    s16 segment[VISIBLE_SEGMENTS];
 } VisibilityRow;
 _Static_assert(sizeof(VisibilityRow) == 0x14, "VisibilityRow stride");
 #define visibility_rows (*(VisibilityRow **)0x800ce678u)
@@ -71,17 +75,38 @@ _Static_assert(sizeof(VisibilityRow) == 0x14, "VisibilityRow stride");
 typedef struct {
     s32 x, y, z;
     s32 heading;            /* degrees */
-    s16 field_10;
+    s16 unknown_10;
     s16 sector;
     s32 route;
-    s16 field_18;
+    s16 unknown_18;
     s16 waypoint;
 } StartRecord;
 _Static_assert(sizeof(StartRecord) == 0x1c, "StartRecord stride");
+/* An ambient light and two directional ones, as the RSP takes them. */
+typedef struct {
+    u8 ambient[3];
+    u8 unknown_03;
+    u8 ambient_copy[3];
+    u8 unknown_07;
+    u8 first[3];
+    u8 unknown_0b;
+    u8 first_copy[3];
+    u8 unknown_0f;
+    u8 first_direction[3];
+    u8 unknown_13[5];
+    u8 second[3];
+    u8 unknown_1b;
+    u8 second_copy[3];
+    u8 unknown_1f;
+    u8 second_direction[3];
+    u8 unknown_23[5];
+} SceneLights;
+_Static_assert(sizeof(SceneLights) == 0x28, "lights stride");
+
 /* Light, sun and fog. Vehicle.light picks a row: 1 in a tunnel, plus 2 with
  * three or four players. */
 typedef struct {
-    u32 lights;             /* SceneLights, guest/scene_builder.h */
+    u32 lights;             /* SceneLights */
     f32 sun_along_x, sun_along_z;
     s16 sun_x, sun_z;
     s16 sun_degrees;
@@ -146,9 +171,10 @@ typedef struct {
 #define pit_place(circuit, index) \
     ((PitPlace *)(0x801e9eccu + (u32)((s32)(circuit) * 0x30 + (s32)(index) * 0x10)))
 
-/* A race time; fields 1 to 3 are minutes, seconds and sixtieths. */
+/* A race time. A tick is a sixtieth of a second. */
+enum { HOURS, MINUTES, SECONDS, TICKS };
 typedef struct {
-    s16 field[4];
+    s16 part[4];
 } RaceTime;
 
 /* The time tables. A player is a channel less one. */
@@ -174,19 +200,7 @@ typedef struct {
 #define default_distance(view, column) \
     S16_AT(0x8013e610u + (u32)((s32)(view) * 12 + (s32)(column) * 2))
 
-/* Race state. */
-#define MODE_TIME_TRIAL 0
-#define MODE_ARCADE 1
-#define MODE_SINGLE_RACE 2
-#define MODE_CHAMPIONSHIP 3
-#define MODE_DEMO 4
-
 /* Values of notice, and sounds of the race. */
-#define NOTICE_WRONG_WAY 2
-#define NOTICE_CHECKPOINT 7
-#define NOTICE_FINAL_LAP 15
-#define NOTICE_LOW_FUEL 17
-#define NOTICE_NO_FUEL 18
 #define SOUND_WRONG_WAY 14
 #define SOUND_LOW_FUEL 15
 #define SOUND_WINNER 23
@@ -202,23 +216,23 @@ static inline s32 to_unsigned(f32 value) {
 }
 
 /* Ordered game services, named by the current recomp's symbol table. */
-f32 func_80010ED4(s32 channel);
-s32 func_80014100(s32 vehicle, s32 sector, f32 x, f32 z);
-s32 func_80014AC0(s32 a, s32 b, s32 c);  /* local_x, local_z is outside edge a-b */
-void func_80014390(void);   /* ground height under local_x, local_z into local_y */
+f32 ground_brightness(s32 channel);
+s32 track_sector(s32 vehicle, s32 sector, f32 x, f32 z);
+s32 inside_triangle_edge(s32 a, s32 b, s32 c);  /* local_x, local_z is outside edge a-b */
+void find_ground_height(void);   /* ground height under local_x, local_z into local_y */
 /* Allocates a scene object and its parts; the new index, or -1 when full. */
-s32 func_80011F70(u32 model, s32 flags, s32 channel, s32 category, u32 texture, s32 parent,
+s32 spawn_object(u32 model, s32 flags, s32 channel, s32 category, u32 texture, s32 parent,
                   f32 x, f32 y, f32 z, s32 rotation_x, s32 rotation_y, s32 rotation_z);
-void func_80014D50(s32 vehicle, s32 block);
-void func_800170C4(s32 vehicle);
-void func_8001EC1C(s16 vehicle);
-void func_8002AE94(s32 event, s32 crossed);
-void func_80037780(s32 vehicle);
-void func_80037BC0(s32 vehicle);
-f32 func_80037F5C(f32 along, f32 across); /* angle in degrees, 0..360 */
-s32 func_8005A7B0(s32 sector);
-void func_8005AC84(s32 vehicle);
-void func_800671F8(s32 voice, s32 bank, f32 pitch, s32 volume, s32 priority);
-void func_80067328(s32 voice, s32 echo);
+void fit_shadow_to_ground(s32 vehicle, s32 block);
+void move_vehicle(s32 vehicle);
+void update_vehicle_physics(s16 vehicle);
+void handle_track_trigger(s32 event, s32 crossed);
+void turn_point_with_car(s32 vehicle);
+void pose_car_on_ground(s32 vehicle);
+f32 direction_degrees(f32 along, f32 across); /* angle in degrees, 0..360 */
+s32 find_wall(s32 sector);
+void collide_with_walls(s32 vehicle);
+void change_sound(s32 voice, s32 bank, f32 pitch, s32 volume, s32 priority);
+void set_sound_echo(s32 voice, s32 echo);
 
 #endif

@@ -1,6 +1,6 @@
 #include "display_list.h"
 
-/* Recovered USA rev counter, func_80056318, runtime 0x80055718..0x800577B8
+/* Recovered USA rev counter, draw_rev_counter, runtime 0x80055718..0x800577B8
  * (ROM 0x56318..0x583B8): the dial, its shift light and needle, and the speed
  * and gear inside it. The 2D dispatcher calls it on the game thread.
  * Evidence and contracts: docs/race-helpers-source.md. */
@@ -24,13 +24,13 @@ typedef struct {
 } Picture;
 
 static void load_picture(u32 format, const Picture *p) {
-    draw_command(0xfd000000u | format, p->picture);
-    draw_command(0xf5000000u | format, p->load_tile);
+    draw_command(SET_PICTURE | format, p->picture);
+    draw_command(SET_TILE | format, p->load_tile);
     load_sync();
-    draw_command(0xf3000000u, p->load_size);
+    draw_command(LOAD_BLOCK, p->load_size);
     pipe_sync();
     draw_command(p->draw_format, p->draw_tile);
-    draw_command(0xf2000000u, p->draw_size);
+    draw_command(SET_TILE_SIZE, p->draw_size);
 }
 
 /* Corners are in quarter pixels from the dial's corner. */
@@ -43,10 +43,24 @@ static u32 corner(s32 x, s32 y) {
 }
 
 static void draw_box(s32 x, s32 y, Box box, u32 texture_start, u32 step) {
-    draw_command(0xe4000000u | corner(x + box.right, y + box.bottom), corner(x + box.left, y + box.top));
-    draw_command(0xb4000000u, texture_start);
-    draw_command(0xb3000000u, step);
+    draw_command(TEXTURED_RECTANGLE | corner(x + box.right, y + box.bottom), corner(x + box.left, y + box.top));
+    draw_command(RECTANGLE_TEXEL, texture_start);
+    draw_command(RECTANGLE_STEP, step);
 }
+
+/* Pictures and vertices in the shared assets. The dial comes in six pieces. */
+#define DIAL_TOP 0x80160140u
+#define DIAL_LEFT 0x80160508u
+#define DIAL_UPPER_MIDDLE 0x80161350u
+#define DIAL_LOWER_MIDDLE 0x80162358u
+#define DIAL_RIGHT 0x80163360u
+#define DIAL_FAR_RIGHT 0x80164368u
+#define SHIFT_LIGHT 0x801265d0u
+#define MPH_PLATE 0x80164ea8u
+#define MPH_PLATE_PALETTE 0x80164f90u
+#define NEEDLE 0x80164e70u
+#define NEEDLE_PALETTE 0x80164e98u
+#define NEEDLE_VERTICES 0x80166f70u
 
 #define TRUE_COLOR 0x00180000u
 #define PALETTE 0x00500000u
@@ -55,26 +69,26 @@ static const struct {
     Picture picture;
     Box box;
 } dial[DIAL_PARTS] = {
-    {{0x80160140u, 0x0700c060u, 0x070ef067u, 0xf5181400u, 0x0000c060u, 0x0009c014u}, {80, 0, 240, 24}},
-    {{0x80160508u, 0x07018040u, 0x0738f100u, 0xf5180800u, 0x00018040u, 0x0003c0e0u}, {0, 40, 64, 268}},
-    {{0x80161350u, 0x07014050u, 0x073ff080u, 0xf5181000u, 0x00014050u, 0x0007c07cu}, {64, 24, 192, 152}},
-    {{0x80162358u, 0x07014050u, 0x073ff080u, 0xf5181000u, 0x00014050u, 0x0007c07cu}, {64, 152, 192, 280}},
-    {{0x80163360u, 0x07018050u, 0x073ff100u, 0xf5180800u, 0x00018050u, 0x0003c0fcu}, {192, 24, 256, 280}},
-    {{0x80164368u, 0x07018040u, 0x072bf100u, 0xf5180800u, 0x00018040u, 0x0003c0acu}, {256, 44, 320, 220}},
+    {{DIAL_TOP, 0x0700c060u, 0x070ef067u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(10), 0x0000c060u, 0x0009c014u}, {80, 0, 240, 24}},
+    {{DIAL_LEFT, 0x07018040u, 0x0738f100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018040u, 0x0003c0e0u}, {0, 40, 64, 268}},
+    {{DIAL_UPPER_MIDDLE, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu}, {64, 24, 192, 152}},
+    {{DIAL_LOWER_MIDDLE, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu}, {64, 152, 192, 280}},
+    {{DIAL_RIGHT, 0x07018050u, 0x073ff100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018050u, 0x0003c0fcu}, {192, 24, 256, 280}},
+    {{DIAL_FAR_RIGHT, 0x07018040u, 0x072bf100u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(4), 0x00018040u, 0x0003c0acu}, {256, 44, 320, 220}},
 };
 static const Picture shift_light =
-    {0x801265d0u, 0x07014050u, 0x073ff080u, 0xf5181000u, 0x00014050u, 0x0007c07cu};
+    {SHIFT_LIGHT, 0x07014050u, 0x073ff080u, SET_TILE | PIXELS_COLOR_32 | TILE_LINE(8), 0x00014050u, 0x0007c07cu};
 static const Picture mph_plate =
-    {0x80164ea8u, 0x0700c050u, 0x0706f200u, 0xf5480800u, 0x0000c050u, 0x0007c018u};
+    {MPH_PLATE, 0x0700c050u, 0x0706f200u, SET_TILE | PIXELS_PALETTE_8 | TILE_LINE(4), 0x0000c050u, 0x0007c018u};
 static const Picture gear_gate =
-    {0x80165028u, 0x07050170u, 0x070bf156u, 0xf5400c00u, 0x00050170u, 0x0017c01cu};
+    {GEAR_GATE, 0x07050170u, 0x070bf156u, SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(6), 0x00050170u, 0x0017c01cu};
 static const Picture needle =
-    {0x80164e70u, 0x07048150u, 0x0700f400u, 0xf5400400u, 0x00048150u, 0x0007c004u};
+    {NEEDLE, 0x07048150u, 0x0700f400u, SET_TILE | PIXELS_PALETTE_4 | TILE_LINE(2), 0x00048150u, 0x0007c004u};
 
 static void draw_dial(s32 x, s32 y) {
     pipe_sync();
-    draw_command(0xba000c02u, 0);               /* no texture filter */
-    draw_command(0xba001301u, 0);               /* no perspective */
+    draw_command(SET_TEXTURE_FILTER, FILTER_NONE);               /* no texture filter */
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_OFF);               /* no perspective */
     set_palette_mode(0);
     set_render_mode(0x0c184240u);
     set_combine(0xfffcf238u);
@@ -90,8 +104,8 @@ static void draw_shift_light(s32 player, s32 x, s32 y, f32 revs, f32 shift_revs)
     if (!near_shift && light_level(player) == 0) return;
     pipe_sync();
     load_picture(TRUE_COLOR, &shift_light);
-    draw_command(0xfa000000u, 0xffffff00u | ((u32)light_level(player) & 0xff));
-    draw_command(0xfcff97ffu, 0xfffcfe38u);
+    draw_command(SET_PRIMITIVE_COLOR, 0xffffff00u | ((u32)light_level(player) & 0xff));
+    draw_command(SET_COMBINE | 0xff97ff, 0xfffcfe38u);
     draw_box(x, y, (Box){138, 60, 178, 100}, 0, 0x0ccc0cccu);
     if (near_shift) {
         light_level(player) = (s16)(light_level(player) + LIGHT_RISE);
@@ -104,11 +118,11 @@ static void draw_shift_light(s32 player, s32 x, s32 y, f32 revs, f32 shift_revs)
 
 /* Covers the unit on the dial when speeds are in miles. */
 static void draw_mph_plate(s32 x, s32 y) {
-    draw_command(0xfd100000u, 0x80164f90u);     /* all 256 colours */
+    draw_command(SET_PICTURE | PIXELS_COLOR_16, MPH_PLATE_PALETTE);     /* all 256 colours */
     tile_sync();
-    draw_command(0xf5000100u, 0x07000000u);
+    draw_command(SET_TILE | TILE_PALETTES, 0x07000000u);
     load_sync();
-    draw_command(0xf0000000u, 0x073fc000u);
+    draw_command(LOAD_PALETTE, 0x073fc000u);
     pipe_sync();
     load_picture(PALETTE, &mph_plate);
     draw_box(x, y, (Box){212, 184, 300, 212}, 0, FULL_SIZE);
@@ -118,24 +132,24 @@ static void draw_gear_gate(s32 x, s32 y, s32 gear) {
     scratch = (s16)(gear - 1);
     if ((s16)(gear - 1) >= 4) scratch = TOP_GEAR_PICTURE;
     pipe_sync();
-    load_palette(0, 0x801651b0u);
+    load_palette(0, GEAR_GATE_PALETTE);
     load_picture(PALETTE, &gear_gate);
     draw_box(x, y, (Box){140, 228, 220, 260}, (u32)(scratch * 768) << 16, FULL_SIZE);
 }
 
 static void draw_needle(s32 x, s32 y, f32 revs) {
     pipe_sync();
-    draw_command(0xba001301u, 0x00080000u);
-    load_palette(0, 0x80164e98u);
+    draw_command(SET_PERSPECTIVE_TEXTURE, PERSPECTIVE_ON);
+    load_palette(0, NEEDLE_PALETTE);
     load_picture(PALETTE, &needle);
     work = (f32)((f64)revs * DEGREES_PER_REV - NEEDLE_START);
-    func_80075278(matrix_at(matrix_index), (f32)(x * 10 - 1200), (f32)(-y * 10 + 830), 0.0f);
+    make_move_matrix(matrix_at(matrix_index), (f32)(x * 10 - 1200), (f32)(-y * 10 + 830), 0.0f);
     add_matrix(PUSH_LOAD_MATRIX);
-    func_80076024(matrix_at(matrix_index), work, 0.0f, 0.0f, -1.0f);
+    make_turn_matrix(matrix_at(matrix_index), work, 0.0f, 0.0f, -1.0f);
     add_matrix(MULTIPLY_MATRIX);
-    draw_command(LOAD_FOUR_VERTICES, 0x80166f70u);
+    draw_command(LOAD_FOUR_VERTICES, NEEDLE_VERTICES);
     draw_square();
-    draw_command(0x06000000u, 0x80166ff0u);
+    draw_command(RUN_LIST, LIST_SMALL_FONT);
 }
 
 static void add_character(s32 character) {
@@ -144,7 +158,7 @@ static void add_character(s32 character) {
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80056318(s32 player_argument, s32 x_argument, s32 y_argument, f32 speed, f32 revs,
+void draw_rev_counter(s32 player_argument, s32 x_argument, s32 y_argument, f32 speed, f32 revs,
                    f32 shift_revs, s32 gear_argument) {
     const s32 player = (s16)player_argument, gear = (s16)gear_argument;
     s32 x = (s16)(x_argument * 4), y = (s16)(y_argument * 4);

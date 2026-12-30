@@ -1,6 +1,8 @@
+#include "display_commands.h"
 #include "menu_input.h"
 #include "native_options.h"
 #include "records.h"
+#include "race_text.h"
 /* Camera tables in race_world.h; fields of MenuState here. */
 #undef target_x
 #undef target_y
@@ -10,7 +12,7 @@
  * thread in five of the menu and results states. It advances the menu fades
  * and draws the current screen: title, circuit and car selection, records,
  * name entry, race results, standings, statistics and the victory screen.
- * func_80042270 (guest/menu_items.c) draws and runs each screen's items.
+ * draw_menu_items (guest/menu_items.c) draws and runs each screen's items.
  * Evidence and contracts: docs/menu-screens-source.md. */
 
 /* Strings: the menu words, and a second table of result words. */
@@ -22,71 +24,53 @@
 #define WORD_BEST_RACES 105         /* three pairs of tables */
 #define WORD_TIME_TRIALS 108
 #define driver_name(category) S32_AT(0x8013e65cu + (u32)(category) * 4u)
-#define TEXT_PRESS_START S32_AT(0x8013e708u)
-#define TEXT_FINAL_RANKING S32_AT(0x8013e760u)
-#define TEXT_FIRST_ROUND S32_AT(0x8013e764u)
-#define TEXT_AFTER_ROUNDS S32_AT(0x8013e768u)
-#define TEXT_FINAL S32_AT(0x8013e76cu)
-#define TEXT_STATISTICS S32_AT(0x8013e770u)
-#define TEXT_ROUND S32_AT(0x8013e774u)
-#define TEXT_TOTAL_TIME S32_AT(0x8013e778u)
-#define TEXT_PLAYER_1 S32_AT(0x8013e77cu)
-#define TEXT_PLAYER_2 S32_AT(0x8013e780u)
-#define TEXT_POINTS_HEADING S32_AT(0x8013e78cu)
-#define TEXT_TIME_HEADING S32_AT(0x8013e790u)
-#define TEXT_VICTORY_CODE S32_AT(0x8013e7a8u)
-#define TEXT_NO_CONTROLLER S32_AT(0x8013e7acu)
-#define TEXT_POWER_ON S32_AT(0x8013e7b0u)
 #define TEXT_COPYRIGHT ((s32)0x8008e094u)
 #define TEXT_LETTERS_A ((s32)0x8008e0acu)
 #define TEXT_LETTERS_J ((s32)0x8008e0c0u)
 #define TEXT_LETTERS_R ((s32)0x8008e0d4u)
 #define TEXT_GAP_SIGN ((s32)0x8008e0e8u)    /* "+" */
 #define TEXT_STANDINGS_HEADING ((s32)0x8008e0ecu)
-#define TEXT_BUFFER ((s32)0x801797e0u)
-#define player_name(channel) ((s32)(0x800a4819u + (u32)((s32)(channel) * 13)))
+#define TEXT_BUFFER ((s32)text_buffer)
 
 #define RECORD_PAGES 30
 
 /* Results of the last race or championship. */
-#define finish_gaps ((const RaceTime *)0x80098e98u)     /* by place */
+#define finish_gaps ((const RaceTime *)&near_y)     /* by place; scratch of the race */
 #define NO_FINISH 60                                    /* minutes of a car without a time */
 #define PAID_PLACES 6
 
 /* Car models shown by the car and victory screens. */
 #define FULL_TURN (360 * 64)
 
-#define PAD_START 0x1000
 #define circuit_angle F32_AT(0x800985d4u)
 
 /* Display lists. */
 #define LIST_FILL_BLACK 0x801f90e0u
-#define LIST_MODEL 0x8011f2a0u
 
 /* The original keeps two limits of 360 for every screen that turns a circuit. */
-#define TURN_CIRCUIT 0x8008e188u
-#define TURN_CIRCUIT_WIDE 0x8008e198u
-#define TURN_CIRCUIT_MID 0x8008e1a8u
-#define TURN_ALL_CIRCUITS 0x8008e1b8u
-#define TURN_CHAMPIONSHIP 0x8008e1c8u
-#define TURN_RECORDS 0x8008e1e0u
+#define TURN_CIRCUIT ((const f64 *)0x8008e188u)
+#define TURN_CIRCUIT_WIDE ((const f64 *)0x8008e198u)
+#define TURN_CIRCUIT_MID ((const f64 *)0x8008e1a8u)
+#define TURN_ALL_CIRCUITS ((const f64 *)0x8008e1b8u)
+#define TURN_CHAMPIONSHIP ((const f64 *)0x8008e1c8u)
+#define TURN_RECORDS ((const f64 *)0x8008e1e0u)
 #define CAR_DISTANCE F64_AT(0x8008e1d8u)                /* -500 */
 
 extern const u8 menu_options_logo[];
-void func_80038110(void);           /* menu lighting for the save screens */
-void func_8004384C(void);           /* 3D view setup */
-void func_800454DC(const void *image, s32 x, s32 y, s32 unknown_3, s32 unknown_4, s32 width, s32 height,
+void begin_flat_screen(void);           /* menu lighting for the save screens */
+void draw_menu_background(void);           /* 3D view setup */
+void draw_picture_in_pieces(const void *image, s32 x, s32 y, s32 piece_width, s32 piece_height, s32 width, s32 height,
                    s32 alpha);
-void func_800486D8(void);           /* panel frame and title */
-void func_80049024(s32 left, s32 top, s32 right, s32 bottom);   /* plain area of the panel */
-void func_80049894(s32 left, s32 top, s32 right, s32 bottom);   /* sunken area */
-void func_80044E2C(s32 circuit, s32 x, s32 y, f32 scale, f32 heading);  /* circuit in 3D */
-void func_8005464C(s16 minutes, s16 seconds, s16 fraction);     /* time into text_buffer */
-void func_80041C14(s32 player, s32 x, s32 y);                   /* one player's result */
-void func_80041E04(s32 minutes, s32 seconds, s32 fraction, s32 x, s32 y);   /* victory code */
-void func_8004DDE8(void);           /* save device screens */
-void func_8004FBDC(void);           /* look for a save device */
-void func_8000A6C0(s16 object);
+void draw_menu_panel(void);           /* panel frame and title */
+void draw_plain_area(s32 left, s32 top, s32 right, s32 bottom);   /* plain area of the panel */
+void draw_sunken_area(s32 left, s32 top, s32 right, s32 bottom);   /* sunken area */
+void draw_circuit_map(s32 circuit, s32 x, s32 y, f32 scale, f32 heading);  /* circuit in 3D */
+void write_time_text(s16 minutes, s16 seconds, s16 fraction);     /* time into text_buffer */
+void draw_player_results(s32 player, s32 x, s32 y);                   /* one player's result */
+void draw_victory_code(s32 minutes, s32 seconds, s32 fraction, s32 x, s32 y);   /* victory code */
+void draw_pak_screens(void);           /* save device screens */
+void find_save_file(void);           /* look for a save device */
+void draw_scene(s16 object);
 
 static void emit(u32 w0, u32 w1) {
     MenuGfx *const command = (MenuGfx *)display_list_cursor;
@@ -94,11 +78,11 @@ static void emit(u32 w0, u32 w1) {
     command->w0 = w0;
     command->w1 = w1;
 }
-static void draw_list(u32 list) { emit(0x06000000u, list); }
+static void draw_list(u32 list) { emit(RUN_LIST, list); }
 
-static void draw_logo(s32 alpha) { func_800454DC(menu_options_logo, 36, 20, 64, 16, 256, 48, alpha); }
+static void draw_logo(s32 alpha) { draw_picture_in_pieces(menu_options_logo, 36, 20, 64, 16, 256, 48, alpha); }
 static void draw_time(const RaceTime *time) {
-    func_8005464C(time->field[1], time->field[2], time->field[3]);
+    write_time_text(time->part[MINUTES], time->part[SECONDS], time->part[TICKS]);
 }
 static void write_digit(s32 value) {
     text_buffer[0] = (u8)(value + '0');
@@ -114,10 +98,10 @@ static s32 settled(void) {
     return menu_state.screen == menu_state.next_screen && menu_state.transition >= 201;
 }
 
-static void turn_circuit(u32 limits) {
+static void turn_circuit(const f64 *full_turn) {
     circuit_angle = circuit_angle + 1.0f;
-    if (F64_AT(limits) < (f64)circuit_angle)
-        circuit_angle = (f32)((f64)circuit_angle - F64_AT(limits + 8));
+    if (full_turn[0] < (f64)circuit_angle)
+        circuit_angle = (f32)((f64)circuit_angle - full_turn[1]);
 }
 
 static void animate_fades(void) {
@@ -159,11 +143,11 @@ static void start_demo(void) {
     lap_count = 1;
     player_count = 1;
     race_difficulty = 1;
-    S16_AT(0x800ce770u) = 1;
+    unused_800ce770 = 1;
     race_round = 0;
     race_mode = MODE_DEMO;
     if (++demo_scene >= 20) demo_scene = 0;
-    game_state = 7;
+    game_state = STATE_RACE;
     demo_timer = 1500;
     demo_shot_ticks = 270;
 }
@@ -173,21 +157,21 @@ static void start_demo(void) {
 static void read_title_input(void) {
     if (fade_level != 255 || !(connected_ports & 1)) return;
     for (counter = 0; counter < 4; ++counter) {
-        if (!(connected_ports & (1 << counter)) || !(pressed_buttons(counter) & PAD_START)) continue;
-        consumed_buttons(counter) |= PAD_START;
-        pressed_buttons(counter) &= (u16)~PAD_START;
+        if (!(connected_ports & (1 << counter)) || !(pressed_buttons(counter) & BUTTON_START)) continue;
+        consumed_buttons(counter) |= BUTTON_START;
+        pressed_buttons(counter) &= (u16)~BUTTON_START;
         if (menu_port < 0) {
             menu_state.port = counter;
             menu_port = menu_state.port;
         }
-        func_8004FBDC();
+        find_save_file();
         if (save_possible != 0 && save_file_exists != 0 && records_settled == 0) {
             save_prompt = 5;
             menu_state.next_screen = 30;
         } else {
             menu_state.next_screen = 1;
         }
-        func_8003CD84();
+        set_up_menu_screen();
         if (save_prompt == 5 || save_prompt == 6) menu_state.next_item = 1;
     }
 }
@@ -195,12 +179,12 @@ static void read_title_input(void) {
 static void title_screen(void) {
     draw_logo(256);
     if (control_scheme(0) != 0) {
-        draw_large_text(TEXT_PRESS_START, 160, 200, 1.0f, 255);
+        draw_large_text(large_words[WORD_PRESS_START], 160, 200, 1.0f, 255);
         draw_list(LIST_SMALL_FONT);
     } else {
         draw_list(LIST_SMALL_FONT);
-        draw_small_text(TEXT_NO_CONTROLLER, 160, 190, 1);
-        draw_small_text(TEXT_POWER_ON, 160, 200, 1);
+        draw_small_text(small_words[SMALL_NO_CONTROLLER], 160, 190, 1);
+        draw_small_text(small_words[SMALL_POWER_ON], 160, 200, 1);
     }
     draw_list(LIST_SMALL_FONT);
     draw_small_text(TEXT_COPYRIGHT, 160, 68, 1);
@@ -222,53 +206,53 @@ static void title_screen(void) {
 
 /* A panel with nothing but the item list. */
 static void item_screen(s32 left, s32 right, s32 bottom) {
-    func_800486D8();
-    func_80049024(left, 30, right, bottom);
-    func_80042270();
+    draw_menu_panel();
+    draw_plain_area(left, 30, right, bottom);
+    draw_menu_items();
 }
 
-static void circuit_screen(s32 y, s32 window_bottom, s32 panel_top, u32 limits) {
-    func_800486D8();
-    func_80044E2C(chosen_circuit[0], 160, y, 0.7f, circuit_angle);
-    func_80049894(6, 30, -6, window_bottom);
-    func_80049024(6, panel_top, -6, -5);
-    func_80042270();
+static void circuit_screen(s32 y, s32 window_bottom, s32 panel_top, const f64 *limits) {
+    draw_menu_panel();
+    draw_circuit_map(chosen_circuit[0], 160, y, 0.7f, circuit_angle);
+    draw_sunken_area(6, 30, -6, window_bottom);
+    draw_plain_area(6, panel_top, -6, -5);
+    draw_menu_items();
     turn_circuit(limits);
 }
 
 static void all_circuits_screen(void) {
-    func_800486D8();
-    func_80044E2C(0, 112, 120, 0.45f, circuit_angle);
-    func_80044E2C(1, 72, 95, 0.425f, circuit_angle + 30.0f);
-    func_80044E2C(2, 120, 80, 0.4f, circuit_angle + 60.0f);
-    func_80049894(6, 30, -139, -39);
-    func_80049024(6, 130, -139, -6);
-    func_80044E2C(3, 208, 120, 0.45f, circuit_angle);
-    func_80044E2C(4, 248, 95, 0.425f, circuit_angle + 30.0f);
-    func_80044E2C(5, 200, 80, 0.4f, circuit_angle + 60.0f);
-    func_80049894(139, 30, -6, -39);
-    func_80049024(139, 130, -6, -6);
-    func_80042270();
+    draw_menu_panel();
+    draw_circuit_map(0, 112, 120, 0.45f, circuit_angle);
+    draw_circuit_map(1, 72, 95, 0.425f, circuit_angle + 30.0f);
+    draw_circuit_map(2, 120, 80, 0.4f, circuit_angle + 60.0f);
+    draw_sunken_area(6, 30, -139, -39);
+    draw_plain_area(6, 130, -139, -6);
+    draw_circuit_map(3, 208, 120, 0.45f, circuit_angle);
+    draw_circuit_map(4, 248, 95, 0.425f, circuit_angle + 30.0f);
+    draw_circuit_map(5, 200, 80, 0.4f, circuit_angle + 60.0f);
+    draw_sunken_area(139, 30, -6, -39);
+    draw_plain_area(139, 130, -6, -6);
+    draw_menu_items();
     turn_circuit(TURN_ALL_CIRCUITS);
 }
 
 /* The item list of this screen shows the round being edited, so its value
  * pointers and two arrows are rewritten each frame. */
 static void championship_screen(void) {
-    func_800486D8();
-    func_80049024(6, 80, -71, -5);
-    func_80049024(202, 80, -6, -5);
-    func_80044E2C(chosen_circuit[race_round], 108, 56, 0.45f, circuit_angle);
-    func_80049894(6, 30, -113, -134);
-    func_80049024(161, 30, -6, -135);
-    func_80042270();
-    S16_AT(0x801eae62u) = championship_rounds == 12 ? -1 : 0;
-    S16_AT(0x801eae82u) = championship_rounds == 3 ? -1 : 0;
-    U32_AT(0x801eafc8u) = (u32)&chosen_laps[race_round];
-    U32_AT(0x801eb028u) = (u32)&chosen_pit_stops[race_round];
-    U32_AT(0x801eb048u) = (u32)&chosen_pit_stops[race_round];
-    U32_AT(0x801eb068u) = (u32)&chosen_reversed[race_round];
-    U32_AT(0x801eb088u) = (u32)&chosen_reversed[race_round];
+    draw_menu_panel();
+    draw_plain_area(6, 80, -71, -5);
+    draw_plain_area(202, 80, -6, -5);
+    draw_circuit_map(chosen_circuit[race_round], 108, 56, 0.45f, circuit_angle);
+    draw_sunken_area(6, 30, -113, -134);
+    draw_plain_area(161, 30, -6, -135);
+    draw_menu_items();
+    CHAMPIONSHIP_ITEMS[ROUND_ADD].availability = championship_rounds == 12 ? -1 : 0;
+    CHAMPIONSHIP_ITEMS[ROUND_REMOVE].availability = championship_rounds == 3 ? -1 : 0;
+    CHAMPIONSHIP_ITEMS[ROUND_LAPS].value = &chosen_laps[race_round];
+    CHAMPIONSHIP_ITEMS[ROUND_PIT_STOPS].value = &chosen_pit_stops[race_round];
+    CHAMPIONSHIP_ITEMS[ROUND_PIT_STOPS_VALUE].value = &chosen_pit_stops[race_round];
+    CHAMPIONSHIP_ITEMS[ROUND_DIRECTION].value = &chosen_reversed[race_round];
+    CHAMPIONSHIP_ITEMS[ROUND_DIRECTION_VALUE].value = &chosen_reversed[race_round];
     turn_circuit(TURN_CHAMPIONSHIP);
 }
 
@@ -284,18 +268,18 @@ static void show_car(void) {
 /* Clears the panel's upper area for a 3D model. */
 static void begin_model(s32 bottom) {
     draw_list(LIST_FILL_BLACK);
-    emit(0xf6000000u | ((u32)(menu_state.shown_right - 11) & 0x3ff) << 14
+    emit(FILL_RECTANGLE | ((u32)(menu_state.shown_right - 11) & 0x3ff) << 14
              | ((u32)(menu_state.shown_bottom - bottom) & 0x3ff) << 2,
          ((u32)(menu_state.shown_left + 9) & 0x3ff) << 14 | ((u32)(menu_state.shown_top + 32) & 0x3ff) << 2);
-    draw_list(LIST_MODEL);
+    draw_list(LIST_SCENE_MODES);
     now_channel = 1;
 }
 
 static void car_screen(void) {
-    func_800486D8();
-    func_80049894(6, 30, -6, -68);
-    func_80049024(6, 126, -6, -6);
-    func_80042270();
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -6, -68);
+    draw_plain_area(6, 126, -6, -6);
+    draw_menu_items();
     if (menu_state.screen_delta >= 0) {
         row = model_of_player[viewport];
         show_car();
@@ -303,10 +287,10 @@ static void car_screen(void) {
             const ModelPart *source = &car_models[row].body[counter];
             Part *part = &parts[part_index];
             part->mesh = source->mesh;
-            part->field_0e = source->field_08;
-            part->field_10 = source->field_0a;
-            part->field_12 = source->field_0c;
-            part->field_14 = source->field_0e;
+            part->unknown_0e = source->unknown_08;
+            part->unknown_10 = source->unknown_0a;
+            part->unknown_12 = source->unknown_0c;
+            part->tilt_angle = source->tilt_angle;
             part->steer_angle = source->steer_angle;
             part->roll_angle = source->roll_angle;
             part->offset_x = source->offset_x;
@@ -322,8 +306,8 @@ static void car_screen(void) {
     if (reach < 0.0f) reach = 0.0f;
     vehicles[static_tail].position_z = (f32)(CAR_DISTANCE - (f64)(reach * 50.0f));
     begin_model(72);
-    func_8000A6C0(static_tail);
-    func_8000A6C0(moving_tail);
+    draw_scene(static_tail);
+    draw_scene(moving_tail);
 }
 
 static void record_title(s32 word, s32 difficulty) {
@@ -340,7 +324,7 @@ static void record_line(s32 word, const u8 *name, const RaceTime *time, s32 y) {
 }
 
 static void lap_record_page(s32 word, s32 circuit, s32 difficulty, const LapRecords *records) {
-    func_80044E2C(circuit, 160, 110, 0.85f, circuit_angle);
+    draw_circuit_map(circuit, 160, 110, 0.85f, circuit_angle);
     record_title(word, difficulty);
     record_line(WORD_NORMAL, records[difficulty].name[0][circuit], &records[difficulty].time[0][circuit], 115);
     record_line(WORD_REVERSE, records[difficulty].name[1][circuit], &records[difficulty].time[1][circuit], 155);
@@ -366,10 +350,10 @@ static void best_races_page(s32 table) {
 
 static void records_screen(void) {
     if (menu_state.logo != 0) draw_logo(menu_state.logo);
-    func_800486D8();
-    func_80049894(6, 30, -6, -40);
-    func_80049024(6, 164, -6, -6);
-    func_80042270();
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -6, -40);
+    draw_plain_area(6, 164, -6, -6);
+    draw_menu_items();
     turn_circuit(TURN_RECORDS);
     if (!settled()) return;
     for (counter = 0; counter < 5; ++counter)
@@ -394,16 +378,16 @@ static void find_letter(s32 glyphs, s32 letter, s32 y) {
 }
 
 static void name_screen(void) {
-    func_800486D8();
-    func_80049894(6, 30, -6, -126);
-    func_80049894(6, 62, -6, -40);
-    func_80049024(6, 148, -6, -6);
-    func_80042270();
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -6, -126);
+    draw_sunken_area(6, 62, -6, -40);
+    draw_plain_area(6, 148, -6, -6);
+    draw_menu_items();
     if (menu_state.name_length < 13) {
-        S16_AT(0x801eb162u) = 0;
+        NAME_ITEMS[NAME_SPACE].availability = 0;
     } else {
         /* A full name: disable typing and move to the next item. */
-        S16_AT(0x801eb162u) = -1;
+        NAME_ITEMS[NAME_SPACE].availability = -1;
         if (menu_state.next_item == 1) {
             menu_state.next_item = 2;
             menu_state.highlight = 255;
@@ -417,7 +401,7 @@ static void name_screen(void) {
     if (menu_state.cursor_y >= 124 && menu_state.cursor_y < 149) find_letter(15, 'J', 135);
     draw_chrome_text(TEXT_LETTERS_R, 160, 153, 1);
     if (menu_state.cursor_y >= 150) find_letter(17, 'R', 160);
-    draw_chrome_text(player_name(viewport), 160, 70, 1);
+    draw_chrome_text((s32)player_name(viewport), 160, 70, 1);
 }
 
 /* Result tables. A race of more than six cars uses closer rows, and one of
@@ -456,7 +440,7 @@ static void table_place(void) {
 }
 
 static void table_player_name(s32 x) {
-    s32 name = player_name(now_channel);
+    s32 name = (s32)player_name(now_channel);
     if (two_columns()) {
         const u8 *in = (const u8 *)name;
         s32 i = 0;
@@ -488,22 +472,22 @@ static void table_name(s32 x) {
 }
 
 static void results_screen(void) {
-    func_800486D8();
-    func_80049894(6, 30, -6, -41);
-    func_80049024(6, 168, -6, -6);
-    func_80042270();
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -6, -41);
+    draw_plain_area(6, 168, -6, -6);
+    draw_menu_items();
     if (!settled()) return;
-    draw_chrome_text(TEXT_FINAL_RANKING, 160, 56, 1);
+    draw_chrome_text(small_words[SMALL_FINAL_RANKING], 160, 56, 1);
     draw_list(LIST_SMALL_FONT);
-    if (player_count < 3) table_heading(TEXT_POINTS_HEADING, 58);
-    else draw_small_text(TEXT_TIME_HEADING, 58, 80, 0);
+    if (player_count < 3) table_heading(small_words[SMALL_POINTS_HEADING], 58);
+    else draw_small_text(small_words[SMALL_TIME_HEADING], 58, 80, 0);
     for (viewport_port = 1; viewport_port <= field_size; ++viewport_port) {
         table_place();
         if (player_count < 3) {
             write_digit(viewport_port <= PAID_PLACES ? points_of_place[viewport_port] : 0);
             table_text(TEXT_BUFFER, 252, COLUMN_POINTS, 1);
         } else {
-            if (viewport_port >= 2 && finish_gaps[viewport_port].field[1] < NO_FINISH)
+            if (viewport_port >= 2 && finish_gaps[viewport_port].part[MINUTES] < NO_FINISH)
                 draw_small_text(TEXT_GAP_SIGN, 200, hits, 1);
             draw_time(&finish_gaps[viewport_port]);
             draw_small_text(TEXT_BUFFER, 235, hits, 1);
@@ -517,21 +501,21 @@ static void results_screen(void) {
 
 static void standings_title(void) {
     if (championship_rounds < race_round) {
-        draw_chrome_text(TEXT_FINAL, 160, 56, 1);
+        draw_chrome_text(small_words[SMALL_FINAL], 160, 56, 1);
     } else if (race_round == 1) {
-        draw_chrome_text(TEXT_FIRST_ROUND, 160, 56, 1);
+        draw_chrome_text(small_words[SMALL_FIRST_ROUND], 160, 56, 1);
     } else {
         write_number(race_round, 2, 1);
         draw_chrome_text(TEXT_BUFFER, 150, 56, 1);
-        draw_chrome_text(TEXT_AFTER_ROUNDS, 160, 56, 1);
+        draw_chrome_text(small_words[SMALL_AFTER_ROUNDS], 160, 56, 1);
     }
 }
 
 static void standings_screen(void) {
-    func_800486D8();
-    func_80049894(6, 30, -6, -41);
-    func_80049024(6, 168, -6, -6);
-    func_80042270();
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -6, -41);
+    draw_plain_area(6, 168, -6, -6);
+    draw_menu_items();
     if (!settled()) return;
     standings_title();
     draw_list(LIST_SMALL_FONT);
@@ -549,57 +533,57 @@ static void standings_screen(void) {
 static void round_time_table(s32 player, s32 top, s32 total_y) {
     for (viewport_port = 0; viewport_port < 3; ++viewport_port) {
         hits = (s16)(viewport_port * 12 + top);
-        draw_small_text(TEXT_ROUND, 75, hits, 0);
+        draw_small_text(small_words[SMALL_ROUND], 75, hits, 0);
         write_digit(viewport_port + 1);
         draw_small_text(TEXT_BUFFER, 125, hits, 0);
         draw_time(round_time(player, viewport_port));
         draw_small_text(TEXT_BUFFER, 175, hits, 0);
     }
-    draw_small_text(TEXT_TOTAL_TIME, 75, total_y, 0);
+    draw_small_text(small_words[SMALL_TOTAL_TIME], 75, total_y, 0);
     draw_time(&total_times[player]);
     draw_small_text(TEXT_BUFFER, 175, total_y, 0);
 }
 
 static void statistics_screen(void) {
-    func_800486D8();
-    func_80049894(6, 30, -6, -41);
-    func_80049024(6, 168, -6, -6);
-    func_80042270();
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -6, -41);
+    draw_plain_area(6, 168, -6, -6);
+    draw_menu_items();
     if (!settled()) return;
     if (player_count == 1) {
-        draw_chrome_text(TEXT_STATISTICS, 160, 56, 1);
+        draw_chrome_text(small_words[SMALL_STATISTICS], 160, 56, 1);
         draw_list(LIST_SMALL_FONT);
         round_time_table(0, 96, 148);
         return;
     }
     draw_list(LIST_SMALL_FONT);
-    draw_small_text(TEXT_PLAYER_1, 160, 50, 1);
+    draw_small_text(small_words[SMALL_PLAYER_1], 160, 50, 1);
     round_time_table(0, 60, 100);
-    draw_small_text(TEXT_PLAYER_2, 160, 120, 1);
+    draw_small_text(small_words[SMALL_PLAYER_2], 160, 120, 1);
     round_time_table(1, 130, 170);
 }
 
 static void split_results_screen(void) {
-    func_800486D8();
-    func_80049894(6, 30, -120, -109);
-    func_80049894(120, 30, -6, -109);
-    func_80049894(6, 98, -120, -41);
-    func_80049894(120, 98, -6, -41);
-    func_80049024(6, 168, -6, -6);
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -120, -109);
+    draw_sunken_area(120, 30, -6, -109);
+    draw_sunken_area(6, 98, -120, -41);
+    draw_sunken_area(120, 98, -6, -41);
+    draw_plain_area(6, 168, -6, -6);
     if (settled()) {
         draw_list(LIST_SMALL_FONT);
-        func_80041C14(0, 100, 52);
-        func_80041C14(1, 216, 52);
-        func_80041C14(2, 100, 120);
-        if (player_count == 4) func_80041C14(3, 216, 120);
+        draw_player_results(0, 100, 52);
+        draw_player_results(1, 216, 52);
+        draw_player_results(2, 100, 120);
+        if (player_count == 4) draw_player_results(3, 216, 120);
     }
-    func_80042270();
+    draw_menu_items();
 }
 
 /* The winner's car, total time and, for the first three models on the expert
  * level, a victory code. */
 static void victory_content(void) {
-    draw_chrome_text(player_name(victory_player), 160, 50, 1);
+    draw_chrome_text((s32)player_name(victory_player), 160, 50, 1);
     begin_model(42);
     row = model_of_player[victory_player];
     show_car();
@@ -611,30 +595,30 @@ static void victory_content(void) {
         vehicles[second_index].texture_u += 2;
         vehicles[second_index].texture_v += 1;
     }
-    func_8000A6C0(static_tail);
-    func_8000A6C0(moving_tail);
+    draw_scene(static_tail);
+    draw_scene(moving_tail);
     draw_list(LIST_SMALL_FONT);
-    draw_small_text(TEXT_TOTAL_TIME, 124, 155, 1);
+    draw_small_text(small_words[SMALL_TOTAL_TIME], 124, 155, 1);
     row = (s16)(victory_player - 1);
     draw_time(&total_times[row]);
     draw_small_text(TEXT_BUFFER, 204, 155, 1);
     if (race_difficulty == 0 || model_of_player[victory_player] >= 3 || saved_result != 0) return;
-    draw_small_text(TEXT_VICTORY_CODE, 98, 170, 1);
-    func_80041E04(total_times[row].field[1], total_times[row].field[2], total_times[row].field[3], 172, 170);
+    draw_small_text(small_words[SMALL_VICTORY_CODE], 98, 170, 1);
+    draw_victory_code(total_times[row].part[MINUTES], total_times[row].part[SECONDS], total_times[row].part[TICKS], 172, 170);
 }
 
 static void victory_screen(void) {
-    func_800486D8();
-    func_80049894(6, 30, -6, -40);
-    func_80049024(6, 172, -6, -6);
+    draw_menu_panel();
+    draw_sunken_area(6, 30, -6, -40);
+    draw_plain_area(6, 172, -6, -6);
     if (settled()) victory_content();
-    func_80042270();
+    draw_menu_items();
 }
 
 __attribute__((section(".recomp_patch")))
-void func_80038D6C(void) {
-    if (menu_state.screen >= 18 && menu_state.screen < 21) func_80038110();
-    else func_8004384C();
+void draw_menu_screens(void) {
+    if (menu_state.screen >= 18 && menu_state.screen < 21) begin_flat_screen();
+    else draw_menu_background();
     animate_fades();
     if (native_options_frame()) return;
     switch (menu_state.screen) {
@@ -676,7 +660,7 @@ void func_80038D6C(void) {
         car_screen();
         break;
     case 18: case 19: case 20: case 30: case 31:
-        func_8004DDE8();
+        draw_pak_screens();
         break;
     case 21: case 22: case 23: case 24:
         name_screen();
