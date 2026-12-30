@@ -16,7 +16,7 @@ extern const u8 menu_options_logo[];
 
 /* ROM words this menu reuses. */
 enum { WORD_SPARE = 72, WORD_TITLES = 72, WORD_CONTROLLERS = 36, WORD_DONE = 29,
-       WORD_GAME = 30, WORD_SOUND = 31 };
+       WORD_GAME = 30, WORD_SOUND = 31, WORD_BASIC_SERIES = 61, WORD_PRO_SERIES = 62 };
 /* Item words at and above this index name an entry of texts[]. */
 enum { PORT_WORD = 0x400 };
 #define ROM_CALLBACK(address) ((void (*)(void))(address))
@@ -26,6 +26,8 @@ enum { PORT_WORD = 0x400 };
 #define ROM_GAME_OPTIONS ROM_CALLBACK(0x8003eb78)   /* open_game_options_button */
 #define ROM_SOUND ROM_CALLBACK(0x8003eba0)          /* open_sound_options_button */
 #define ROM_CONTROLLERS ROM_CALLBACK(0x8003ebc8)    /* open_controller_options_button */
+#define ROM_BASIC_SERIES ROM_CALLBACK(0x8003df68)   /* first_arcade_circuit_button */
+#define ROM_PRO_SERIES ROM_CALLBACK(0x8003df98)     /* second_arcade_circuit_button */
 
 enum { ROW_CHOICE, ROW_NUMBER, ROW_SIGNED };
 typedef struct {
@@ -54,6 +56,7 @@ static const char *const antialiasing[] = {"OFF", "2X", "4X", "8X"};
 static const char *const frame_rates[] = {"ORIGINAL", "DISPLAY", "MANUAL"};
 static const char *const track_details[] = {"ORIGINAL", "ENHANCED", "MAXIMUM", "CUSTOM"};
 static const char *const draw_distances[] = {"ORIGINAL", "FAR", "VERY FAR", "UNLIMITED", "CUSTOM"};
+static const char *const arcade_time_bonuses[] = {"HARD", "MODERATE +2S", "EASY +4S"};
 
 /* Values index these lists directly. The host checks the same counts against
  * the enums it returns, so a new enum value fails the build. */
@@ -67,6 +70,7 @@ CHECK_CHOICES(antialiasing, ANTIALIASING_CHOICES);
 CHECK_CHOICES(frame_rates, FRAME_RATE_CHOICES);
 CHECK_CHOICES(track_details, TRACK_DETAIL_CUSTOM + 1);
 CHECK_CHOICES(draw_distances, DRAW_DISTANCE_CUSTOM + 1);
+CHECK_CHOICES(arcade_time_bonuses, ARCADE_TIME_BONUS_CHOICES);
 
 static const Page pages[NATIVE_SCREEN_COUNT] = {
     {"[[[[DISPLAY[[[[", {
@@ -254,9 +258,37 @@ static void build_page(const Page *page) {
     items[0].neighbor[0] = above;
 }
 
+/* The Arcade series screen keeps its two series buttons and adds the time bonus row. */
+static void build_arcade_screen(void) {
+    item_count = 0;
+    text_count = 0;
+    MenuItem *basic = add_item(MENU_ITEM_BUTTON, -68, 146, ROM_BASIC_SERIES, -1);
+    basic->label = WORD_BASIC_SERIES;
+    MenuItem *pro = add_item(MENU_ITEM_BUTTON, 68, 146, ROM_PRO_SERIES, -1);
+    pro->label = WORD_PRO_SERIES;
+    MenuItem *bonus = add_item(MENU_ITEM_BUTTON, -48, 172, step_row, OPTION_ARCADE_TIME_BONUS);
+    bonus->label = add_text("TIME BONUS");
+    s32 value = lambo_option_value(OPTION_ARCADE_TIME_BONUS);
+    if (value < 0 || value >= ARCADE_TIME_BONUS_CHOICES) value = 0;
+    add_plate(arcade_time_bonuses[value], 48, 172);
+    basic->neighbor[0] = -1;
+    basic->neighbor[1] = 2;
+    basic->neighbor[2] = 1;
+    basic->neighbor[3] = 1;
+    pro->neighbor[0] = -1;
+    pro->neighbor[1] = 2;
+    pro->neighbor[2] = 0;
+    pro->neighbor[3] = 0;
+    bonus->neighbor[0] = 0;
+    bonus->neighbor[1] = -1;
+    bonus->neighbor[2] = -1;
+    bonus->neighbor[3] = -1;
+}
+
 /* Item list for a port-owned screen, or null for a ROM screen. */
 MenuItem *native_options_items(s32 screen) {
-    if (screen == NATIVE_SCREEN_OPTIONS) build_options();
+    if (screen == ARCADE_SERIES_SCREEN) build_arcade_screen();
+    else if (screen == NATIVE_SCREEN_OPTIONS) build_options();
     else if (native_options_screen(screen)) build_page(&pages[screen - NATIVE_SCREEN_FIRST]);
     else return 0;
     items[item_count].kind = -1;
@@ -280,8 +312,8 @@ void native_options_release_words(void) {
 
 /* Left or right on a choice row. Returns whether the press was used. */
 s32 native_options_adjust(s32 direction) {
-    if (!native_options_screen(menu_state.screen) || direction < 2 ||
-        menu_state.items[menu_state.item].kind != MENU_ITEM_BUTTON ||
+    if ((!native_options_screen(menu_state.screen) && menu_state.screen != ARCADE_SERIES_SCREEN) ||
+        direction < 2 || menu_state.items[menu_state.item].kind != MENU_ITEM_BUTTON ||
         item_options[menu_state.item] < 0) return 0;
     lambo_option_step(item_options[menu_state.item], direction == 2 ? -1 : 1);
     return 1;

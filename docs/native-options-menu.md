@@ -20,6 +20,11 @@ original screens. The others hold the port's main settings:
 | VIEW | Camera distance, camera height, wide angle, car details, blue HUD bar |
 | GAMEPLAY | Cars per race, automatic pit stops, slip rumble, menu stick, tyre condition display |
 
+The original Arcade series screen (11) keeps its BASIC SERIES and PRO SERIES
+buttons and adds a TIME BONUS row below them: HARD is the original game,
+MODERATE +2S adds two seconds at every Arcade checkpoint, and EASY +4S adds
+four. It uses the same saved `arcade_time_bonus` setting as Enhancements.
+
 - Press A to pick the next choice. Left and right also step through choices.
 - For a number, select an arrow and press A.
 - Press B or choose DONE to go back.
@@ -84,7 +89,9 @@ records and calls the same ROM routines, so the artwork, text, sounds,
 highlight and panel animation are the game's own.
 
 - OPTIONS (screen 4) gets a longer item list in the START screen's two-column
-  grid. Its ROM drawing case is unchanged.
+  grid. Its ROM drawing case is unchanged. The Arcade series screen (11) uses a
+  port-owned item list for its button row and the TIME BONUS choice row; its
+  drawing case and circuit maps are the ROM's, with a taller panel for the row.
 - The new screens use ids 32 to 36. The original dispatcher `func_80038D6C` has no
   case for them. Its source, [guest/menu_screens.c](../guest/menu_screens.c),
   calls `native_options_frame()` before the switch and returns when that drew a

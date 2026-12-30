@@ -69,6 +69,7 @@ _Static_assert(__builtin_offsetof(MenuState, name_length) == 0x5c, "name cursor"
 #define CHAMPIONSHIP_ITEMS items_of(0x801eae40u)
 #define NAME_ITEMS items_of(0x801eb140u)
 enum { MODE_TIME_TRIALS = 3 };                          /* after arcade, championship, single race */
+enum { ARCADE_SERIES_SCREEN = 11 };
 enum { ARCADE_DIRECTION = 9 };
 enum { TIME_TRIAL_DIRECTION = 3 };
 enum { CIRCUIT_DIRECTION = 7 };

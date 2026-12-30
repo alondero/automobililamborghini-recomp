@@ -206,6 +206,7 @@ SEAMS = {
     "lambo_race_roster": 0x8F000080, "lambo_task_publish": 0x8F000084,
     "lambo_name_save": 0x8F000088, "lambo_name_restore": 0x8F00008C, "osSendMesg_recomp": 0x8F000090,
     "lambo_get_reverse_tracks": 0x8F000094, "lambo_name_seed": 0x8F000098,
+    "lambo_arcade_checkpoint_bonus": 0x8F000170,
     "lambo_emitter_begin": 0x8F00009C, "lambo_emitter_end": 0x8F0000A0,
     "lambo_get_map_percent": 0x8F0000A4, "lambo_get_digit_texture": 0x8F0000A8,
     "lambo_is_sun_hidden": 0x8F0000AC, "lambo_get_sun_line": 0x8F00015C,
@@ -244,7 +245,7 @@ BUILT_POINTERS = {"BootLoadInitialAssets": [0x80000504]}
 PAGES = {"game_states": "game-states-source", "boot_loader": "game-states-source",
          "sound_effects": "engine-audio"}
 JUMP_TABLES = {"func_8003CD84": (0x8008E268, 31)}  # own table, entries
-HOST_CALLERS = {"engine_update", "wall_collision", "race_camera", "race_setup", "object_lists", "field_roster", "track_ground",
+HOST_CALLERS = {"engine_update", "wall_collision", "race_camera", "race_setup", "track_triggers", "object_lists", "field_roster", "track_ground",
                 "task_submit", "best_races", "lap_times", "menu_setup", "skid_marks", "smoke", "sky", "sun_flare",
                 "large_font", "minimap", "game_states", "boot_loader", "sound_effects", "circuit_menu"}
 JR_RA = 0x03E00008

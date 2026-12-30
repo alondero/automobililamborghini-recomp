@@ -121,6 +121,9 @@ unsigned rom_parity(const std::vector<uint8_t>& initial) {
     auto expected = initial, actual = initial;
     for (int screen = 1; screen <= 31; ++screen) {
         if (screen == 4) continue; // The port owns the OPTIONS list.
+#ifndef LAMBO_GUEST_VANILLA
+        if (screen == 11) continue; // The port owns the Arcade series list.
+#endif
         for (unsigned n = 0; n < 128; ++n) {
             reset(expected, initial);
             auto* rdram = expected.data();
@@ -214,6 +217,7 @@ void port_screens(const std::vector<uint8_t>& initial) {
         counts[OPTION_SUPERSAMPLING] = counts[OPTION_ANTIALIASING] = 4;
         counts[OPTION_TRACK_DETAIL] = TRACK_DETAIL_CUSTOM + 1;
         counts[OPTION_DRAW_DISTANCE] = DRAW_DISTANCE_CUSTOM + 1;
+        counts[OPTION_ARCADE_TIME_BONUS] = ARCADE_TIME_BONUS_CHOICES;
         return counts;
     }();
     const std::set<uint32_t> numbers{OPTION_FRAME_LIMIT, OPTION_FOG, OPTION_CAMERA_DISTANCE, OPTION_CAMERA_HEIGHT,
@@ -297,7 +301,8 @@ void port_screens(const std::vector<uint8_t>& initial) {
         }
     }
     for (uint32_t id = 0; id < OPTION_COUNT; ++id)
-        require(shown.contains(id) != numbers.contains(id), "option " + std::to_string(id) + " has no row");
+        if (id != OPTION_ARCADE_TIME_BONUS)
+            require(shown.contains(id) != numbers.contains(id), "option " + std::to_string(id) + " has no row");
     for (const char* text : {"3840X2160", "UNLIMITED", "CUSTOM", "FULLSCREEN", "-20", "+60", "CONTROLLERS", "GAMEPLAY"})
         require(texts.contains(text), std::string("missing text ") + text);
 
@@ -306,6 +311,74 @@ void port_screens(const std::vector<uint8_t>& initial) {
     require(call(native_options_frame, ram).r2 == 0 && calls.empty(), "a ROM screen was claimed by the port");
     set_half(ram.data(), kState, 37);
     require(call(native_options_frame, ram).r2 == 0 && calls.empty(), "an unknown screen was claimed by the port");
+}
+
+void port_arcade(const std::vector<uint8_t>& initial) {
+    input_mode = 0;
+    const char* const value_text[] = {"HARD", "MODERATE +2S", "EASY +4S"};
+    for (int value = 0; value < ARCADE_TIME_BONUS_CHOICES; ++value) {
+        option_values[OPTION_ARCADE_TIME_BONUS] = value;
+        auto ram = initial;
+        auto* rdram = ram.data();
+        set_half(rdram, kState, 11);
+        set_half(rdram, kState + 2, 11);
+        set_half(rdram, 0x80098590, 255);
+        set_word(rdram, kGfx, 0x80700000);
+        const auto words = std::vector<uint8_t>(ram.begin() + (kWords & 0xffffff),
+                                                ram.begin() + (kWords & 0xffffff) + 109 * 4);
+        call(func_80042270, ram);
+        const auto drawn = calls;
+        require(std::equal(words.begin(), words.end(), ram.begin() + (kWords & 0xffffff)),
+                "Arcade ROM words were not restored");
+        const auto list = items(rdram);
+        require(list.size() == 4, "Arcade screen item count");
+        require(list[0].kind == 1 && list[0].activate == 0x8003df68 && list[0].label == 61 &&
+                list[0].x == -68 && list[0].y == 146, "BASIC SERIES item");
+        require(list[1].kind == 1 && list[1].activate == 0x8003df98 && list[1].label == 62 &&
+                list[1].x == 68 && list[1].y == 146, "PRO SERIES item");
+        require(list[2].kind == 1 && list[2].availability >= 0 && list[2].x == -48 && list[2].y == 172,
+                "TIME BONUS item");
+        require(list[3].kind == 0 && list[3].availability == 0 && list[3].x == 48 && list[3].y == 172,
+                "TIME BONUS value");
+        require(move(list, 0, 3) == 1 && move(list, 1, 2) == 0, "series buttons switch sideways");
+        require(move(list, 0, 1) == 2 && move(list, 1, 1) == 2 && move(list, 2, 0) == 0,
+                "time bonus row reachable");
+        require(move(list, 2, 1) == -1 && move(list, 2, 2) == -1 && move(list, 2, 3) == -1,
+                "time bonus side presses step the choice");
+        std::set<std::string> buttons, values;
+        for (const auto& entry : drawn) {
+            if (entry.id == 2) buttons.insert(entry.text);
+            if (entry.id == 3 && entry.item == 3) values.insert(entry.text);
+        }
+        require(buttons.contains("BASIC SERIES") && buttons.contains("PRO SERIES") &&
+                buttons.contains("TIME BONUS"), "Arcade screen button words");
+        require(values.size() == 1 && *values.begin() == value_text[value], "Arcade time bonus value word");
+        for (const auto& text : buttons)
+            require(text_width(rdram, text) <= text_width(rdram, "STEERING WHEEL"),
+                    "Arcade button too wide: " + text);
+        require(text_width(rdram, value_text[value]) <= text_width(rdram, "STEERING WHEEL"),
+                "Arcade value too wide");
+        set_half(rdram, kItem, 0);
+        steps.clear();
+        require(call(native_options_adjust, ram, 3).r2 == 0 && steps.empty(),
+                "a series button is not a choice");
+        set_half(rdram, kItem, 2);
+        steps.clear();
+        require(call(native_options_adjust, ram, 3).r2 == 1 && steps.size() == 1 &&
+                steps[0].first == OPTION_ARCADE_TIME_BONUS && steps[0].second == 1,
+                "right steps the Arcade time bonus");
+        steps.clear();
+        require(call(native_options_adjust, ram, 2).r2 == 1 && steps.size() == 1 &&
+                steps[0].first == OPTION_ARCADE_TIME_BONUS && steps[0].second == -1,
+                "left steps the Arcade time bonus back");
+        for (int direction : {0, 1}) {
+            steps.clear();
+            require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty(),
+                    "a vertical press does not step the Arcade time bonus");
+        }
+        set_half(ram.data(), kState, 11);
+        require(call(native_options_frame, ram).r2 == 0, "the Arcade screen is drawn by the ROM body");
+    }
 }
 #endif
 }
@@ -322,6 +395,7 @@ int main(int argc, char** argv) {
     const unsigned count = rom_parity(initial);
 #ifndef LAMBO_GUEST_VANILLA
     port_screens(initial);
+    port_arcade(initial);
 #endif
     std::cout << "PASS menu item ROM parity: " << count << " frames"
 #ifndef LAMBO_GUEST_VANILLA

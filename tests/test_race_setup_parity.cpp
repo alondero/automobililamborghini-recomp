@@ -4,6 +4,8 @@ using namespace parity;
 
 extern "C" void boot_pad_apply_calibration(uint8_t*, recomp_context*);
 extern "C" void boot_pad_apply_calibration_reference(uint8_t*, recomp_context*);
+static int arcade_bonus_seconds;
+extern "C" void lambo_arcade_checkpoint_bonus(uint8_t*, recomp_context* ctx) { ctx->r2 = arcade_bonus_seconds; }
 
 constexpr uint32_t kTrack = 0x80251800u;
 
@@ -95,6 +97,7 @@ extern "C" void func_80013328(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned index) {
+    arcade_bonus_seconds = 0;
     pattern_tables(rdram);
     const int mode = static_cast<int>(index % 6);   // 5 matches no rules
     const int players = random.chance(50) ? 1 : random.between(2, 4);
@@ -149,8 +152,34 @@ static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned 
     return {};
 }
 
+static bool arcade_carryover_bonus(const std::vector<uint8_t>& base) {
+    for (unsigned index = 0; index < 3000; ++index) {
+        if (index % 6 != 1) continue;
+        auto memory = base;
+        uint8_t* rdram = memory.data();
+        Random random{0x6d2b79f5u ^ (index * 2654435761u + 1u)};
+        configure(rdram, random, index);
+        if (get_half(rdram, 0x800ce6ba) == 0) continue;
+        const int circuit = get_half(rdram, 0x800ce794);
+        const int column = get_half(rdram, 0x800ce7a4) * 2;
+        const int time_left = get_half(rdram, 0x800ce776);
+        const int start = static_cast<int16_t>(get_half(rdram, 0x801212a0 + circuit * 8 + column * 2));
+        const int award = static_cast<int16_t>(get_half(rdram, 0x801212d0 + circuit * 0x20 + column * 2));
+        arcade_bonus_seconds = 2;
+        run(boot_pad_apply_calibration, memory, {}, kNoResult);
+        const int expected = static_cast<int16_t>(award + 2 + time_left + start);
+        return get_half(rdram, 0x800ce76e) == expected;
+    }
+    return false;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
-    return compare("race setup", boot_pad_apply_calibration, boot_pad_apply_calibration_reference, base, 3000,
-                   configure, {});
+    if (compare("race setup", boot_pad_apply_calibration, boot_pad_apply_calibration_reference, base, 3000,
+                configure, {})) return 1;
+    if (!arcade_carryover_bonus(base)) {
+        std::cerr << "Arcade later-round carryover did not add the checkpoint bonus\n";
+        return 1;
+    }
+    return 0;
 }
