@@ -4,6 +4,8 @@ using namespace parity;
 
 extern "C" void func_8002AE94(uint8_t*, recomp_context*);
 extern "C" void func_8002AE94_reference(uint8_t*, recomp_context*);
+static int arcade_bonus;
+extern "C" void lambo_arcade_checkpoint_bonus(uint8_t*, recomp_context* ctx) { ctx->r2 = arcade_bonus; }
 
 extern "C" void func_80066F84(uint8_t* rdram, recomp_context* ctx) { sound(rdram, ctx); }
 extern "C" void func_80075720(uint8_t* rdram, recomp_context* ctx) {
@@ -31,6 +33,7 @@ extern "C" void func_8006AB20(uint8_t* rdram, recomp_context* ctx) { record("ope
 constexpr uint32_t kWaypoints = 0x80260000u;
 
 static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned index) {
+    arcade_bonus = 0;
     // Every event including the unused numbers on both sides of the table.
     static const int events[] = {1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 5, 6, 6, 6, 15, 16, 17, 15, 16, 17, 15,
                                  18, 18, 18, 19, 19, 19, 20, 25, 26, 27, 0, 2, 7, 14, 28, -1};
@@ -106,9 +109,62 @@ static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned 
             random.chance(90) ? 1u : 0u};
 }
 
+static bool bonus_checks(const std::vector<uint8_t>& base) {
+    auto memory = base;
+    uint8_t* rdram = memory.data();
+    half(rdram, 0x80098398, 0);      // now_vehicle
+    half(rdram, 0x800ce6aa, 1);      // now_channel
+    half(rdram, 0x800ce6a4, 1);      // player_count
+    half(rdram, 0x800ce6b4, 1);      // MODE_ARCADE
+    half(rdram, 0x800ce78c, 4);      // lap_count
+    half(rdram, 0x800ce794, 0);      // circuit
+    half(rdram, 0x800ce79c, 0);      // difficulty
+    half(rdram, 0x800ce7a8, 0);      // forward
+    half(rdram, 0x800ce76c, 1);      // checkpoint_lap_now
+    half(rdram, 0x800ce76e, 50);     // arcade_time
+    half(rdram, 0x800894d8, 4);      // checkpoint_count[0]
+    half(rdram, racer(1) + 0x08, 1); // lap
+    half(rdram, racer(1) + 0x0a, 1); // checkpoint_lap
+    half(rdram, vehicle(0) + 0x0e, 1);
+    half(rdram, 0x801212d0, 5);      // finish line checkpoint award
+    half(rdram, 0x801212d8, 7);      // checkpoint 1 award
+    half(rdram, 0x800ce76a, 1);      // checkpoint_index: expecting event 15
+    for (int bonus : {0, 2, 4}) {
+        arcade_bonus = bonus;
+        half(rdram, 0x800ce76e, 50);
+        half(rdram, 0x800ce76a, 1);
+        half(rdram, racer(1) + 0x0a, 1);
+        run(func_8002AE94, memory, {15, 1}, kNoResult);
+        if (get_half(rdram, 0x800ce76e) != 50 + 7 + bonus) {
+            std::cerr << "checkpoint bonus " << bonus << ": time=" << get_half(rdram, 0x800ce76e)
+                      << " bonus_seen=" << arcade_bonus << '\n';
+            return false;
+        }
+    }
+    for (int bonus : {0, 2, 4}) {
+        arcade_bonus = bonus;
+        half(rdram, 0x800ce76e, 50);
+        half(rdram, 0x800ce76a, 0);      // expecting the finish line checkpoint
+        half(rdram, racer(1) + 0x08, 1);
+        half(rdram, racer(1) + 0x0a, 1);
+        run(func_8002AE94, memory, {1, 1}, kNoResult);
+        if (get_half(rdram, 0x800ce76e) != 50 + 5 + bonus) {
+            std::cerr << "finish bonus " << bonus << ": time=" << get_half(rdram, 0x800ce76e)
+                      << " lap=" << get_half(rdram, racer(1) + 0x08) << '\n';
+            return false;
+        }
+    }
+    return true;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
-    return compare("track triggers", func_8002AE94, func_8002AE94_reference, base, 14800, configure,
-                   // Checkpoint events start at 1, so a reversed step never goes below zero.
-                   {0x8002ae98u, 0x8002aed8u, 0x8002aed9u});
+    if (compare("track triggers", func_8002AE94, func_8002AE94_reference, base, 14800, configure,
+                // Checkpoint events start at 1, so a reversed step never goes below zero.
+                {0x8002ae98u, 0x8002aed8u, 0x8002aed9u})) return 1;
+    if (!bonus_checks(base)) {
+        std::cerr << "Arcade checkpoint bonus was not added\n";
+        return 1;
+    }
+    return 0;
 }

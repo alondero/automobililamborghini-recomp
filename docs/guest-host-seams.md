@@ -39,6 +39,7 @@ guest memory.
 | `lambo_ai_maneuver_cap_query` | `0x8F000014` | 100 |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
 | `lambo_physics_option` | `0x8F000140` | `0` |
+| `lambo_arcade_checkpoint_bonus` | `0x8F000170` | `0` |
 | `lambo_get_extra_vehicles` | `0x8F000004` | `0` |
 | `lambo_get_reverse_tracks` | `0x8F000094` | `0` |
 | `lambo_is_countdown_frozen` | `0x8F0000C8` | `0` |

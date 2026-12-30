@@ -119,6 +119,7 @@ The port adds these keys:
 | physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Higher rates move the tires in finer steps. Experimental: lap times stay about the same, but slides can differ. See [physics rate](physics-rate.md). |
 | handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
 | glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
+| arcade_time_bonus | hard | Extra seconds at each Arcade checkpoint: `hard` (0, the original game), `moderate` (+2) or `easy` (+4). Also chosen on the Arcade series screen and in Enhancements. |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
 | car_select_info | false | Show the car's name and stats on the car select screen. Toggle Car details on car select in Enhancements; applies immediately. See [car select info](car-select-info.md). |
 | tire_display | false | Show the condition of each tyre in races with pit stops. Toggle Tyre condition display in Enhancements; applies immediately. See [tyre condition display](tire-display.md). |

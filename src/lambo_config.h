@@ -161,6 +161,14 @@ void set_handling(Handling value);
 bool glancing_walls();
 void set_glancing_walls(bool enabled);
 
+// Extra time added at each Arcade checkpoint. Hard is the original game,
+// Moderate adds 2 seconds and Easy adds 4. Persisted as arcade_time_bonus in
+// graphics.json with the names below.
+enum class ArcadeTimeBonus { Hard, Moderate, Easy };
+ArcadeTimeBonus arcade_time_bonus();
+void set_arcade_time_bonus(ArcadeTimeBonus value);
+int arcade_checkpoint_bonus();
+
 // Opt-in assistance for the pit-stop stick mini-games. Applied live, persisted
 // as automatic_pit_stops in graphics.json; default false.
 bool automatic_pit_stops();

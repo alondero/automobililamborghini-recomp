@@ -90,8 +90,8 @@ static void apply_arcade_rules(void) {
         choose_computer_cars();
     } else {
         /* Later rounds carry over the time left. */
-        arcade_time = (s16)(arcade_award(race_circuit, 0, fourth_index) + arcade_time_left +
-                            arcade_start_time(race_circuit, fourth_index));
+        arcade_time = (s16)(arcade_award(race_circuit, 0, fourth_index) + lambo_arcade_checkpoint_bonus() +
+                            arcade_time_left + arcade_start_time(race_circuit, fourth_index));
     }
 }
 

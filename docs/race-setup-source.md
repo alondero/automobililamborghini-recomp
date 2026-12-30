@@ -30,7 +30,7 @@ race, championship round or attract race starts. In order, it:
 | Mode | Rules |
 |---|---|
 | 0 time trial | One car, 30 laps, no pit stops. |
-| 1 arcade | Four laps, no pit stops, forward. Later rounds carry over the time left. |
+| 1 arcade | Four laps, no pit stops, forward. Later rounds carry over the time left and add the Arcade checkpoint bonus. |
 | 2 single race | Menu choices. Pit stops only with one or two players. |
 | 3 championship | The choices for the round. The first round clears the points. |
 | 4 attract | Six cars, no pit stops, forward. |
