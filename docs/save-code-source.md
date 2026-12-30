@@ -87,15 +87,19 @@ The port keeps a Controller Pak for every controller, so it answers
 With that answer on:
 
 - START at the title loads a found save file without the load question.
-- The save and create-file questions act as Yes, and a successful save goes
-  straight to the main menu without the saved confirmation message.
+- A load, save or create question is answered as Yes when menu setup would
+  open the question screen. `answer_automatic_prompt()` in `guest/pak_menu.c`
+  runs from `guest/menu_setup.c`, so a Pak scan only queues the question and
+  never performs nested I/O inside its callers. A successful save goes straight
+  to the main menu without the saved confirmation message.
 - A failed load or save still shows its error message.
 - Entering a player name skips the Rumble Pak insertion notice, because there
   is no Rumble Pak to install.
 
 `guest/menu_screens.c` calls `load_save_records()` in `guest/pak_menu.c` for the
-title path. The parity tests of the menu screens, Controller Pak menus and name
-entry check both the original answer and the port's automatic one.
+title path. The parity tests of the menu screens, screen setup, Controller Pak
+menus and name entry check both the original answer and the port's automatic
+one, including exactly one save or load for recovery flows.
 
 ## Controller Pak files
 

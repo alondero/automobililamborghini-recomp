@@ -101,6 +101,15 @@ static void save_file(uint8_t* rdram, Random& random, uint32_t file) {
 }
 
 #ifndef LAMBO_GUEST_VANILLA
+extern "C" void answer_automatic_prompt(uint8_t*, recomp_context*);
+
+static int count_service(const char* name) {
+    int count = 0;
+    for (const Call& call : calls)
+        if (call.service == name) ++count;
+    return count;
+}
+
 static void port_menu(uint8_t* rdram) {
     half(rdram, 0x80098560u, 31);
     half(rdram, 0x80098562u, 31);
@@ -127,8 +136,17 @@ static void clear_forced(void) {
     forced_find_result = forced_save_result = forced_load_result = kUnforced;
 }
 
-// The port answers a save question directly, keeps saving silently, and leaves
-// the confirmation screen out.
+static void report_port_flow(const char* name, std::vector<uint8_t>& memory, int saved, int loaded,
+                             int prompt, int screen) {
+    uint8_t* rdram = memory.data();
+    std::cerr << name << ": saved=" << saved << " loaded=" << loaded << " prompt=" << prompt
+              << " screen=" << screen << " message=" << get_half(rdram, 0x800985f4u)
+              << " file=" << get_half(rdram, 0x800a3a54u)
+              << " settled=" << get_half(rdram, 0x800a3a56u)
+              << " needed=" << get_half(rdram, 0x800a3a58u) << '\n';
+}
+
+// The prompt is only queued by the Pak code; menu setup answers it once.
 static bool auto_save_skips_prompt(const std::vector<uint8_t>& base) {
     std::vector<uint8_t> memory = base;
     uint8_t* rdram = memory.data();
@@ -140,27 +158,23 @@ static bool auto_save_skips_prompt(const std::vector<uint8_t>& base) {
     forced_save_result = 0;
     forced_load_result = kUnforced;
     run(func_8004FE54, memory, {}, kNoResult);
-    bool asked = false, left = false, saved = false;
-    for (const Call& call : calls) {
-        if (call.service == "screen" && call.arguments[0] == 30) asked = true;
-        if (call.service == "screen" && call.arguments[0] == 1) left = true;
-        if (call.service == "save") saved = true;
-    }
-    const bool ok = !asked && left && saved && get_half(rdram, 0x800985f4u) == 0 &&
+    const int queued_saved = count_service("save"), queued_loaded = count_service("load");
+    const int queued_prompt = get_half(rdram, 0x800985f2u), queued_screen = get_half(rdram, 0x80098562u);
+    const bool queued_ok = queued_saved == 0 && queued_loaded == 0 && queued_prompt == 6 && queued_screen == 30;
+    const uint64_t answered = run(answer_automatic_prompt, memory, {}, kInteger);
+    const int saved = count_service("save"), loaded = count_service("load");
+    const int prompt = get_half(rdram, 0x800985f2u), screen = get_half(rdram, 0x80098562u);
+    const bool ok = queued_ok && answered == 1 && saved == 1 && loaded == 0 && prompt == 0 &&
+                    screen == 1 && get_half(rdram, 0x800985f4u) == 0 &&
                     get_half(rdram, 0x800a3a54u) == 1 && get_half(rdram, 0x800a3a56u) == 1 &&
                     get_half(rdram, 0x800a3a58u) == 0;
     if (!ok)
-        std::cerr << "port save flow: asked=" << asked << " left=" << left << " saved=" << saved
-                  << " message=" << get_half(rdram, 0x800985f4u)
-                  << " file=" << get_half(rdram, 0x800a3a54u)
-                  << " settled=" << get_half(rdram, 0x800a3a56u)
-                  << " needed=" << get_half(rdram, 0x800a3a58u) << '\n';
+        report_port_flow("port save flow", memory, saved, loaded, prompt, screen);
     clear_forced();
     pak_automatic = 0;
     return ok;
 }
 
-// The port answers the load question directly and copies the found records.
 static bool auto_load_skips_prompt(const std::vector<uint8_t>& base) {
     std::vector<uint8_t> memory = base;
     uint8_t* rdram = memory.data();
@@ -175,18 +189,112 @@ static bool auto_load_skips_prompt(const std::vector<uint8_t>& base) {
     forced_load_result = 0;
     forced_save_result = kUnforced;
     run(func_8004FE54, memory, {}, kNoResult);
-    bool asked = false, left = false;
-    for (const Call& call : calls) {
-        if (call.service == "screen" && call.arguments[0] == 30) asked = true;
-        if (call.service == "screen" && call.arguments[0] == 1) left = true;
-    }
+    const int queued_saved = count_service("save"), queued_loaded = count_service("load");
+    const int queued_prompt = get_half(rdram, 0x800985f2u), queued_screen = get_half(rdram, 0x80098562u);
+    const bool queued_ok = queued_saved == 0 && queued_loaded == 0 && queued_prompt == 5 && queued_screen == 30;
+    const uint64_t answered = run(answer_automatic_prompt, memory, {}, kInteger);
+    const int saved = count_service("save"), loaded = count_service("load");
+    const int prompt = get_half(rdram, 0x800985f2u), screen = get_half(rdram, 0x80098562u);
     const bool copied = !std::memcmp(rdram + (kRecords - 0x80000000u), rdram + (kLoaded - 0x80000000u), kFile);
-    const bool ok = !asked && left && copied && get_half(rdram, 0x800a3a56u) == 1 &&
-                    get_half(rdram, 0x800a3a58u) == 0;
+    const bool ok = queued_ok && answered == 1 && saved == 0 && loaded == 1 && prompt == 0 && screen == 1 &&
+                    copied && get_half(rdram, 0x800a3a56u) == 1 && get_half(rdram, 0x800a3a58u) == 0;
     if (!ok)
-        std::cerr << "port load flow: asked=" << asked << " left=" << left << " copied=" << copied
-                  << " settled=" << get_half(rdram, 0x800a3a56u)
-                  << " needed=" << get_half(rdram, 0x800a3a58u) << '\n';
+        report_port_flow("port load flow", memory, saved, loaded, prompt, screen);
+    clear_forced();
+    pak_automatic = 0;
+    return ok;
+}
+
+// A save entry point scans for a Pak that was not ready: it writes once and
+// never loads, whether or not the save was marked needed.
+static bool save_records_recovery(const std::vector<uint8_t>& base, int needed) {
+    std::vector<uint8_t> memory = base;
+    uint8_t* rdram = memory.data();
+    port_menu(rdram);
+    word(rdram, 0x800a3a2cu, static_cast<uint32_t>(-1));
+    half(rdram, 0x800a3a54u, 1);
+    half(rdram, 0x800a3a50u, 1);
+    half(rdram, 0x800a3a56u, 1);
+    half(rdram, 0x800a3a58u, needed);
+    pak_automatic = 1;
+    forced_scan_result = 0;
+    forced_scan_port = 0;
+    forced_find_result = 1;
+    forced_save_result = 0;
+    forced_load_result = 0;
+    run(func_80050274, memory, {}, kNoResult);
+    const int saved = count_service("save"), loaded = count_service("load");
+    const int prompt = get_half(rdram, 0x800985f2u), screen = get_half(rdram, 0x80098562u);
+    const bool ok = saved == 1 && loaded == 0 && prompt == 0 && screen == 1 &&
+                    get_half(rdram, 0x800985f4u) == 0 && get_half(rdram, 0x800a3a58u) == 0;
+    if (!ok)
+        std::cerr << "port save recovery needed=" << needed << ": saved=" << saved << " loaded=" << loaded
+                  << " prompt=" << prompt << " screen=" << screen << '\n';
+    clear_forced();
+    pak_automatic = 0;
+    return ok;
+}
+
+static bool reinsert_pak_recovery(const std::vector<uint8_t>& base) {
+    std::vector<uint8_t> memory = base;
+    uint8_t* rdram = memory.data();
+    port_menu(rdram);
+    half(rdram, 0x800985f2u, 0);
+    half(rdram, 0x800985f4u, 30);
+    half(rdram, 0x800a3a54u, 1);
+    half(rdram, 0x800a3a56u, 1);
+    half(rdram, 0x800a3a58u, 1);
+    pak_automatic = 1;
+    forced_scan_result = 0;
+    forced_scan_port = 0;
+    forced_find_result = 1;
+    forced_save_result = 0;
+    forced_load_result = 0;
+    run(func_8004F5F0, memory, {}, kNoResult);
+    const int saved = count_service("save"), loaded = count_service("load");
+    const int prompt = get_half(rdram, 0x800985f2u), screen = get_half(rdram, 0x80098562u);
+    const bool ok = saved == 1 && loaded == 0 && prompt == 0 && screen == 1 &&
+                    get_half(rdram, 0x800985f4u) == 0 && get_half(rdram, 0x800a3a58u) == 0;
+    if (!ok) report_port_flow("port reinsert recovery", memory, saved, loaded, prompt, screen);
+    clear_forced();
+    pak_automatic = 0;
+    return ok;
+}
+
+static bool changed_pak_recovery(const std::vector<uint8_t>& base, int needed) {
+    std::vector<uint8_t> memory = base;
+    uint8_t* rdram = memory.data();
+    port_menu(rdram);
+    Random random{0x51f15e5u};
+    save_file(rdram, random, kLoaded);
+    for (uint32_t i = 0; i < kFile; ++i) byte(rdram, kRecords + i, 0);
+    half(rdram, 0x800985f2u, 0);
+    half(rdram, 0x800985f4u, 16);
+    half(rdram, 0x800a3a54u, 1);
+    half(rdram, 0x800a3a56u, 1);
+    half(rdram, 0x800a3a58u, needed);
+    pak_automatic = 1;
+    forced_scan_result = 0;
+    forced_scan_port = 0;
+    forced_find_result = 1;
+    forced_save_result = 0;
+    forced_load_result = 0;
+    run(func_8004F5F0, memory, {}, kNoResult);
+    const int queued_saved = count_service("save"), queued_loaded = count_service("load");
+    const int queued_prompt = get_half(rdram, 0x800985f2u), queued_screen = get_half(rdram, 0x80098562u);
+    const bool queued_ok = queued_saved == 0 && queued_loaded == 0 &&
+                           queued_prompt == (needed ? 6 : 5) && queued_screen == 30;
+    const uint64_t answered = run(answer_automatic_prompt, memory, {}, kInteger);
+    const int saved = count_service("save"), loaded = count_service("load");
+    const int prompt = get_half(rdram, 0x800985f2u), screen = get_half(rdram, 0x80098562u);
+    const bool copied = needed ||
+        !std::memcmp(rdram + (kRecords - 0x80000000u), rdram + (kLoaded - 0x80000000u), kFile);
+    const bool ok = queued_ok && answered == 1 && saved == (needed ? 1 : 0) && loaded == (needed ? 0 : 1) &&
+                    prompt == 0 && screen == 1 && copied &&
+                    (needed || get_half(rdram, 0x800a3a56u) == 1) &&
+                    get_half(rdram, 0x800a3a58u) == 0;
+    if (!ok) report_port_flow(needed ? "port changed save" : "port changed load",
+                              memory, saved, loaded, prompt, screen);
     clear_forced();
     pak_automatic = 0;
     return ok;
@@ -223,7 +331,11 @@ static std::vector<uint32_t> menu(uint8_t* rdram, Random& random, unsigned) {
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
 #ifndef LAMBO_GUEST_VANILLA
-    if (!auto_save_skips_prompt(base) || !auto_load_skips_prompt(base)) return 1;
+    if (!auto_save_skips_prompt(base) || !auto_load_skips_prompt(base) ||
+        !save_records_recovery(base, 1) || !save_records_recovery(base, 0) ||
+        !reinsert_pak_recovery(base) || !changed_pak_recovery(base, 0) ||
+        !changed_pak_recovery(base, 1))
+        return 1;
 #endif
     int failed = 0;
     // docs/save-code-source.md explains the outcomes that cannot happen.

@@ -71,22 +71,7 @@ static void open_either(s32 from_notes, s32 from_menus) {
 static void open_message(void) { open_either(SCREEN_NOTES_MESSAGE, SCREEN_MESSAGE); }
 static void open_start(void) { open_either(SCREEN_NOTES, SCREEN_PLAYERS); }
 
-static void load_records(void);
-
 static void ask(s32 question) {
-    if (lambo_is_pak_automatic()) {
-        if (question == ASK_LOAD) {
-            load_save_records();
-            return;
-        }
-        if (question == ASK_SAVE || question == ASK_CREATE) {
-            save_prompt = ASK_NOTHING;
-            menu_next_item = 0;
-            save_needed = 1;
-            save_records_and_leave();
-            return;
-        }
-    }
     save_prompt = (s16)question;
     change_screen(SCREEN_PROMPT);
 }
@@ -288,6 +273,15 @@ PAK void pak_question_yes_button(void) {
     }
     menu_next_item = 0;
     save_prompt = ASK_NOTHING;
+}
+
+/* Answers a queued load, save or create question for the port's automatic
+ * flow when menu setup would open the question screen. */
+s32 answer_automatic_prompt(void) {
+    if (!lambo_is_pak_automatic()) return 0;
+    if (save_prompt != ASK_LOAD && save_prompt != ASK_SAVE && save_prompt != ASK_CREATE) return 0;
+    pak_question_yes_button();
+    return 1;
 }
 
 /* The answer No. */
@@ -549,6 +543,7 @@ static void write_records(void) {
         records_settled = 1;
         save_needed = 0;
         if (lambo_is_pak_automatic()) {
+            save_prompt = ASK_NOTHING;
             set_message(NO_MESSAGE, SEARCH_NONE);
             change_screen(SCREEN_PLAYERS);
         } else {
@@ -578,6 +573,7 @@ static void write_records(void) {
         change_screen(SCREEN_MESSAGE);
         break;
     }
+    if (lambo_is_pak_automatic()) save_prompt = ASK_NOTHING;
     empty_scheduler_messages();
 }
 
@@ -601,7 +597,11 @@ PAK void save_records_and_leave(void) {
         save_needed = 1;
         return;
     }
-    if (find_save_port()) write_records();
+    const s32 found = find_save_port();
+    if (lambo_is_pak_automatic() &&
+        (save_prompt == ASK_LOAD || save_prompt == ASK_SAVE || save_prompt == ASK_CREATE))
+        save_prompt = ASK_NOTHING;
+    if (found) write_records();
 }
 
 /* The checksum of a save file, with its own two fields at their empty values. */
