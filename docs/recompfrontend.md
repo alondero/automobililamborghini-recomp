@@ -30,7 +30,9 @@ Alt+F4 still exit.
 The settings header keeps Reset, Quit and Close at its right edge. When the tab labels are wider
 than the space left, they wrap onto a second row instead of pushing the buttons out of the
 modal (patch 0032). Focus order and tab switching follow the tab list, not the rows: Left
-and Right walk every tab, and the last Right leaves the tabs for Reset during play. Down from either row
+and Right walk every tab, and the last Right leaves the tabs for Reset during play. The shoulder
+buttons follow the same header order (patch 0098): they switch tabs, then move onto Reset (when
+enabled), Quit and Close, wrapping between the header actions and the tab list. Down from either row
 should move into the page, because navigation follows the tab list rather than positions
 (Inferred from `ui_document.cpp`, not played).
 

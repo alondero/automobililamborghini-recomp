@@ -1,0 +1,171 @@
+diff --git a/recompui/src/elements/ui_element.cpp b/recompui/src/elements/ui_element.cpp
+index 4517152..a991dd1 100644
+--- a/recompui/src/elements/ui_element.cpp
++++ b/recompui/src/elements/ui_element.cpp
+@@ -710,19 +710,23 @@ Element::CanFocus Element::is_focusable() {
+     return CanFocus::No;
+ }
+ 
+-void Element::get_all_focusable_children(Element *nav_parent) {
++void Element::get_focusable_children(std::vector<Element *> &out) {
+     for (auto child : children) {
+         CanFocus res = child->is_focusable();
+         if (res == CanFocus::Yes) {
+-            nav_parent->nav_children.push_back(child);
++            out.push_back(child);
+         } else if (res == CanFocus::NoAndNoChildren) {
+             continue; // Skip this child, it has no focusable children.
+         } else {
+-            child->get_all_focusable_children(nav_parent);
++            child->get_focusable_children(out);
+         }
+     }
+ }
+ 
++void Element::get_all_focusable_children(Element *nav_parent) {
++    get_focusable_children(nav_parent->nav_children);
++}
++
+ // Dive into the hierarchy to build a list of focusable elements and navigation containers.
+ void Element::build_navigation(Element *nav_parent, Element *cur_focus_element) {
+     if (!base->IsVisible()) {
+diff --git a/recompui/src/elements/ui_element.h b/recompui/src/elements/ui_element.h
+index 34eec3f..e828965 100644
+--- a/recompui/src/elements/ui_element.h
++++ b/recompui/src/elements/ui_element.h
+@@ -180,6 +180,8 @@ public:
+     void select_set_selection(std::string_view option_value);
+ 
+     std::vector<Element *> *get_nav_children() { return &nav_children; }
++    // Appends this element's focusable descendants in layout order.
++    void get_focusable_children(std::vector<Element *> &out);
+ 
+     enum class CanFocus { No, Yes, NoAndNoChildren };
+     CanFocus is_focusable();
+diff --git a/recompui/src/elements/ui_modal.cpp b/recompui/src/elements/ui_modal.cpp
+index f64b59a..fbe995d 100644
+--- a/recompui/src/elements/ui_modal.cpp
++++ b/recompui/src/elements/ui_modal.cpp
+@@ -361,6 +361,58 @@ void TabbedModal::navigate_tab_direction(int direction) {
+     if (tab_contexts.size() == 0 || tabs == nullptr) {
+         return;
+     }
++
++    // Shoulder actions walk the header's focusable controls in layout order:
++    // the tab labels, then the action buttons on the right. Directional
++    // navigation already leaves the tabs for those buttons, and cycling them
++    // here lets a controller move the cursor onto Reset, Quit and Close.
++    std::vector<Element *> header_actions;
++    if (header != nullptr && header->get_right() != nullptr) {
++        header->get_right()->get_focusable_children(header_actions);
++    }
++
++    Element *focused = get_current_context().get_focused_element();
++    for (size_t i = 0; i < header_actions.size(); i++) {
++        if (header_actions[i] != focused) {
++            continue;
++        }
++        int next = static_cast<int>(i) + direction;
++        if (next >= 0 && next < static_cast<int>(header_actions.size())) {
++            header_actions[next]->focus();
++            return;
++        }
++        int tab_index = direction > 0 ? tabs->get_first_visible_tab() : tabs->get_last_visible_tab();
++        if (tab_index >= 0) {
++            set_selected_tab(tab_index);
++            if (current_tab_index == tab_index) {
++                tabs->focus_on_active_tab();
++            }
++        }
++        return;
++    }
++
++    int focused_tab = focused != nullptr ? tabs->get_tab_index(focused) : -1;
++    if (focused_tab >= 0) {
++        int next_index = tabs->get_adjacent_tab_in_direction(focused_tab, direction);
++        if (next_index >= 0) {
++            set_selected_tab(next_index);
++            if (current_tab_index == next_index) {
++                tabs->focus_on_active_tab();
++            }
++            return;
++        }
++        if (!header_actions.empty()) {
++            header_actions[direction > 0 ? 0 : header_actions.size() - 1]->focus();
++            return;
++        }
++        int wrap_index = tabs->get_next_tab_in_direction(focused_tab, direction);
++        set_selected_tab(wrap_index);
++        if (current_tab_index == wrap_index) {
++            tabs->focus_on_active_tab();
++        }
++        return;
++    }
++
+     int next_index = tabs->get_next_tab_in_direction(tabs->get_active_tab(), direction);
+     set_selected_tab(next_index);
+     // Only focus if the tab changed to the intended tab, otherwise the tab change was cancelled.
+diff --git a/recompui/src/elements/ui_tab_set.cpp b/recompui/src/elements/ui_tab_set.cpp
+index 2c5dc52..d87f9fb 100644
+--- a/recompui/src/elements/ui_tab_set.cpp
++++ b/recompui/src/elements/ui_tab_set.cpp
+@@ -162,6 +162,44 @@ void TabSet::focus_on_active_tab() {
+     }
+ };
+ 
++int TabSet::get_tab_index(Element *element) const {
++    for (int i = 0; i < static_cast<int>(tabs.size()); i++) {
++        if (tabs[i] == element) {
++            return i;
++        }
++    }
++    return -1;
++}
++
++int TabSet::get_first_visible_tab() const {
++    for (int i = 0; i < static_cast<int>(tabs.size()); i++) {
++        if (tabs[i]->get_visible()) {
++            return i;
++        }
++    }
++    return -1;
++}
++
++int TabSet::get_last_visible_tab() const {
++    for (int i = static_cast<int>(tabs.size()) - 1; i >= 0; i--) {
++        if (tabs[i]->get_visible()) {
++            return i;
++        }
++    }
++    return -1;
++}
++
++int TabSet::get_adjacent_tab_in_direction(int index, int direction) const {
++    int new_index = index + direction;
++    while (new_index >= 0 && new_index < static_cast<int>(tabs.size())) {
++        if (tabs[new_index]->get_visible()) {
++            return new_index;
++        }
++        new_index += direction;
++    }
++    return -1;
++}
++
+ int TabSet::get_next_tab_in_direction(int index, int direction) {
+     if (tabs.size() == 0) {
+         return -1;
+diff --git a/recompui/src/elements/ui_tab_set.h b/recompui/src/elements/ui_tab_set.h
+index b8d3783..8c4cbc5 100644
+--- a/recompui/src/elements/ui_tab_set.h
++++ b/recompui/src/elements/ui_tab_set.h
+@@ -51,6 +51,10 @@ namespace recompui {
+         int get_active_tab() const { return active_tab; }
+         void set_tab_visible(int tab_index, bool is_visible);
+         int get_next_tab_in_direction(int index, int direction);
++        int get_tab_index(Element *element) const;
++        int get_first_visible_tab() const;
++        int get_last_visible_tab() const;
++        int get_adjacent_tab_in_direction(int index, int direction) const;
+     };
+ 
+ } // namespace recompui
