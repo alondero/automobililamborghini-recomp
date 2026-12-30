@@ -18,6 +18,10 @@ invalid typed name stays in the field with an explanation, and Apply stays
 unavailable until it is corrected. The untouched empty factory state does not
 block other General settings, but clearing an existing name is invalid.
 
+When a controller presses Accept on the field, an on-screen keyboard opens
+(`src/ui/lambo_name_keyboard.cpp`, patch 0099). A PS5 has no other way to type
+there. Its Done button fills the field; Apply still saves it.
+
 A successful Apply shows the normalized name. If the save file cannot be
 written, the typed name also stays in place and the error says to check storage
 permissions before choosing Apply again.

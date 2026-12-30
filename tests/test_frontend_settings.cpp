@@ -279,6 +279,8 @@ int main(int argc, char** argv) {
         set_environment("LAMBO_PLAYER_CONFIG", (path / "player.json").string());
         require(lambo::player::set_saved_name("RACER"), "driver cache fixture");
         lambo::ui::create_frontend_settings([] { recompui::config::create_mods_tab(); });
+        require(static_cast<bool>(recompui::config::get_text_entry("general", "name")),
+                "Player Name has no controller text entry, so a PS5 cannot type it");
         lambo::ui::configure_frontend_input_defaults();
         // The option is registered default-off, so a normal build never turns
         // the debugger on. The file above is not read until finalize() below.
