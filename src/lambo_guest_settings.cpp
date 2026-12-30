@@ -40,3 +40,10 @@ extern "C" void lambo_vehicle_observe(uint8_t* rdram, recomp_context* ctx) {
 extern "C" void lambo_ai_maneuver_cap_query(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo_ai_maneuver_cap(rdram)));
 }
+
+// The port owns each controller's persistent Controller Pak, so records need
+// no load/save questions and the game never has to ask for a Rumble Pak.
+// docs/save-code-source.md.
+extern "C" void lambo_is_pak_automatic(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = 1;
+}

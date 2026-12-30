@@ -177,6 +177,7 @@ void func_80064F64(uint8_t*, recomp_context*);
 void func_80064FA8(uint8_t*, recomp_context*);
 void func_80065678(uint8_t*, recomp_context*);
 void func_80075A60(uint8_t*, recomp_context*);
+void lambo_is_pak_automatic(uint8_t*, recomp_context*);
 void osSendMesg_recomp(uint8_t*, recomp_context*);
 void lambo_task_publish(uint8_t*, recomp_context*);
 void lambo_name_save(uint8_t*, recomp_context*);

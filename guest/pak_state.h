@@ -60,4 +60,7 @@ _Static_assert(__builtin_offsetof(Note, extension) == 0x27, "note extension");
 _Static_assert(__builtin_offsetof(Note, company) == 0x30, "note company");
 #define notes ((Note *)0x80111850u)
 
+/* guest/pak_menu.c: loads the save file without asking. */
+void load_save_records(void);
+
 #endif

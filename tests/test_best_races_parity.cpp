@@ -6,7 +6,10 @@ PARITY_BODY(func_800400EC);
 PARITY_BODY(func_800401F0);
 PARITY_BODY(func_80041538);
 
+static int pak_automatic;
+
 extern "C" {
+void lambo_is_pak_automatic(uint8_t*, recomp_context* ctx) { ctx->r2 = pak_automatic; }
 void func_800383A8(uint8_t* rdram, recomp_context* ctx) { record("screen", rdram, {low(ctx->r4)}); }
 void func_80050274(uint8_t* rdram, recomp_context*) { record("leave results", rdram, {}); }
 }
@@ -56,8 +59,40 @@ static std::vector<uint32_t> standings_done(uint8_t* rdram, Random& random, unsi
     return {};
 }
 
+#ifndef LAMBO_GUEST_VANILLA
+// The port's automatic Pak flow hides the Rumble Pak insertion notice.
+static bool name_entry_skips_rumble_notice(const std::vector<uint8_t>& base) {
+    for (int automatic = 0; automatic < 2; ++automatic) {
+        std::vector<uint8_t> memory = base;
+        uint8_t* rdram = memory.data();
+        half(rdram, 0x800ce6a4, 1);
+        half(rdram, 0x800ce6a6, 1);
+        byte(rdram, 0x800a39d8, 1);
+        for (uint32_t port = 0; port < 4; ++port) word(rdram, 0x80110f08u + port * 4, 0);
+        half(rdram, 0x800985f4, 0);
+        pak_automatic = automatic;
+        run(func_800400EC, memory, {}, kNoResult);
+        int last_screen = 0;
+        for (const Call& call : calls)
+            if (call.service == "screen") last_screen = static_cast<int32_t>(call.arguments[0]);
+        const int message = get_half(rdram, 0x800985f4);
+        if (automatic ? last_screen != -7 || message != 0 : last_screen != 31 || message != 31) {
+            std::cerr << "name entry automatic=" << automatic << " screen=" << last_screen
+                      << " message=" << message << '\n';
+            pak_automatic = 0;
+            return false;
+        }
+    }
+    pak_automatic = 0;
+    return true;
+}
+#endif
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
+#ifndef LAMBO_GUEST_VANILLA
+    if (!name_entry_skips_rumble_notice(base)) return 1;
+#endif
     return COMPARE_BODY(func_800400EC, base, 1000, name_done, {}) |
            COMPARE_BODY(func_800401F0, base, 4000, record_entry, {}, 1, true) |
            COMPARE_BODY(func_80041538, base, 4000, standings_done, {});

@@ -71,7 +71,22 @@ static void open_either(s32 from_notes, s32 from_menus) {
 static void open_message(void) { open_either(SCREEN_NOTES_MESSAGE, SCREEN_MESSAGE); }
 static void open_start(void) { open_either(SCREEN_NOTES, SCREEN_PLAYERS); }
 
+static void load_records(void);
+
 static void ask(s32 question) {
+    if (lambo_is_pak_automatic()) {
+        if (question == ASK_LOAD) {
+            load_save_records();
+            return;
+        }
+        if (question == ASK_SAVE || question == ASK_CREATE) {
+            save_prompt = ASK_NOTHING;
+            menu_next_item = 0;
+            save_needed = 1;
+            save_records_and_leave();
+            return;
+        }
+    }
     save_prompt = (s16)question;
     change_screen(SCREEN_PROMPT);
 }
@@ -177,6 +192,13 @@ static void load_records(void) {
         break;
     }
     empty_scheduler_messages();
+}
+
+/* Loads the save file without the load question; docs/save-code-source.md. */
+void load_save_records(void) {
+    save_prompt = ASK_NOTHING;
+    menu_next_item = 0;
+    load_records();
 }
 
 /* The chosen note is no longer there: is it still the same Pak? */
@@ -310,7 +332,12 @@ static void leave_message(void) {
     if (menu_screen < FIRST_MENU_MESSAGE) {
         change_screen(SCREEN_NOTES);
     } else if (records_settled == 0) {
-        offer_records(ASK_LOAD);
+        if (lambo_is_pak_automatic()) {
+            pak_search = SEARCH_NONE;
+            change_screen(SCREEN_PLAYERS);
+        } else {
+            offer_records(ASK_LOAD);
+        }
     } else if (save_needed == 0) {
         change_screen(SCREEN_PLAYERS);
     } else {
@@ -521,8 +548,13 @@ static void write_records(void) {
         save_file_exists = 1;
         records_settled = 1;
         save_needed = 0;
-        set_message(RECORDS_SAVED, SEARCH_NONE);
-        change_screen(SCREEN_MESSAGE);
+        if (lambo_is_pak_automatic()) {
+            set_message(NO_MESSAGE, SEARCH_NONE);
+            change_screen(SCREEN_PLAYERS);
+        } else {
+            set_message(RECORDS_SAVED, SEARCH_NONE);
+            change_screen(SCREEN_MESSAGE);
+        }
         break;
     case -1: case -3:
         save_file_exists = 0;

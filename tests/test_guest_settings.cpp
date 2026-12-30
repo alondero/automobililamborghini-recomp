@@ -56,5 +56,8 @@ int main() {
             ctx.r4 != 0x55 || ctx.r5 != 0xaa)
             return EXIT_FAILURE;
     }
+    ctx.r2 = 0;
+    lambo_is_pak_automatic(nullptr, &ctx);
+    if (ctx.r2 != 1) return EXIT_FAILURE;
     std::cout << "PASS guest setting/query/observer o32 ABI\n";
 }

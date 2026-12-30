@@ -192,7 +192,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     lambo_race_core_parity(func_80009158 pace_control)
     lambo_race_core_parity(func_80028250 route_progress SERVICES func_8002AE94)
     lambo_race_core_parity(func_80038D6C menu_screens
-        SERVICES native_options_frame func_80042270 func_8000A6C0)
+        SERVICES native_options_frame func_80042270 func_8000A6C0 load_save_records)
     lambo_race_core_parity("func_80011710;func_80011ADC;func_80012E7C;func_800131A8;func_80013328" object_lists
         SOURCES src/lambo_race_seams.cpp)
     lambo_race_core_parity("func_80029DCC;func_8002A070;func_8002807C;func_80014D50" car_effects)

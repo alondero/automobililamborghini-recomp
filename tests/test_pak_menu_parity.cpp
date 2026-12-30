@@ -24,7 +24,15 @@ static void service(const char* name, uint8_t* rdram, std::vector<uint32_t> argu
 }
 static int one_of(std::initializer_list<int> values) { return values.begin()[reply(static_cast<uint32_t>(values.size()))]; }
 
+static int pak_automatic;
+// Forced stand-in replies for the focused port-flow checks; parity keeps the
+// shared reply stream above.
+constexpr int kUnforced = -99;
+static int forced_scan_result = kUnforced, forced_scan_port = kUnforced;
+static int forced_find_result = kUnforced, forced_save_result = kUnforced, forced_load_result = kUnforced;
+
 extern "C" {
+void lambo_is_pak_automatic(uint8_t*, recomp_context* ctx) { ctx->r2 = pak_automatic; }
 void osSetEventMesg_recomp(uint8_t* rdram, recomp_context* ctx) {
     service("event", rdram, {low(ctx->r4), low(ctx->r5), low(ctx->r6)});
 }
@@ -37,13 +45,16 @@ void func_800383A8(uint8_t* rdram, recomp_context* ctx) {
 // finds nothing. Some replies do neither, to reach the code that expects it.
 void func_80069710(uint8_t* rdram, recomp_context* ctx) {
     service("scan", rdram, {low(ctx->r4)});
-    const int result = one_of({0, 0, 0, 0, 0, 0, -1, -1, -1, -2, -2, 7});
+    const int result = forced_scan_result != kUnforced ? forced_scan_result
+                                                        : one_of({0, 0, 0, 0, 0, 0, -1, -1, -1, -2, -2, 7});
     const uint32_t kind = reply(5);
     const int save_port = get_half(rdram, kSavePort);
-    if (kind == 0) word(rdram, kPort, static_cast<uint32_t>(save_port));
+    if (forced_scan_result != kUnforced) {
+        word(rdram, kPort, static_cast<uint32_t>(forced_scan_port));
+    } else if (kind == 0) word(rdram, kPort, static_cast<uint32_t>(save_port));
     else if (kind == 1) word(rdram, kPort, 0xffffffffu);
     else word(rdram, kPort, result == -1 ? 0xffffffffu : reply(4));
-    if (kind >= 3 && low(ctx->r4) == 2) half(rdram, kSavePort, -1);
+    if (forced_scan_result == kUnforced && kind >= 3 && low(ctx->r4) == 2) half(rdram, kSavePort, -1);
     ctx->r2 = address(static_cast<uint32_t>(result));
 }
 void func_80069E7C(uint8_t* rdram, recomp_context* ctx) {
@@ -52,17 +63,20 @@ void func_80069E7C(uint8_t* rdram, recomp_context* ctx) {
 }
 void func_8006A0D4(uint8_t* rdram, recomp_context* ctx) {
     service("find", rdram, {low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7), stacked(rdram, ctx, 0x10)});
-    ctx->r2 = address(static_cast<uint32_t>(one_of({1, 1, 1, 0, 0, 0, -1, -2, -3, -4, -5, 2})));
+    ctx->r2 = address(static_cast<uint32_t>(forced_find_result != kUnforced ? forced_find_result
+                                                    : one_of({1, 1, 1, 0, 0, 0, -1, -2, -3, -4, -5, 2})));
 }
 void func_8006A22C(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t data = stacked(rdram, ctx, 0x10), size = stacked(rdram, ctx, 0x14);
     service("save", rdram, {low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7), data, size, digest(rdram, data, kFile)});
-    ctx->r2 = address(static_cast<uint32_t>(one_of({0, 0, 0, -1, -2, -3, -4, -5, -6, -7, -8, 1})));
+    ctx->r2 = address(static_cast<uint32_t>(forced_save_result != kUnforced ? forced_save_result
+                                                    : one_of({0, 0, 0, -1, -2, -3, -4, -5, -6, -7, -8, 1})));
 }
 void func_8006A4BC(uint8_t* rdram, recomp_context* ctx) {
     service("load", rdram, {low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7), stacked(rdram, ctx, 0x10),
                             stacked(rdram, ctx, 0x14)});
-    ctx->r2 = address(static_cast<uint32_t>(one_of({0, 0, 0, 0, -1, -2, -3, -4, -5, -6, -7, 1})));
+    ctx->r2 = address(static_cast<uint32_t>(forced_load_result != kUnforced ? forced_load_result
+                                                    : one_of({0, 0, 0, 0, -1, -2, -3, -4, -5, -6, -7, 1})));
 }
 void func_8006A684(uint8_t* rdram, recomp_context* ctx) {
     service("delete", rdram, {low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7), stacked(rdram, ctx, 0x10)});
@@ -85,6 +99,99 @@ static void save_file(uint8_t* rdram, Random& random, uint32_t file) {
     const uint32_t bad = random.chance(50) ? random.below(16) : random.below(kFile);
     byte(rdram, file + bad, static_cast<int>(random.next()));
 }
+
+#ifndef LAMBO_GUEST_VANILLA
+static void port_menu(uint8_t* rdram) {
+    half(rdram, 0x80098560u, 31);
+    half(rdram, 0x80098562u, 31);
+    half(rdram, 0x800985f0u, 0);
+    half(rdram, 0x800985f2u, 0);
+    half(rdram, 0x800985f4u, 0);
+    half(rdram, 0x800985f6u, 2);
+    half(rdram, 0x800985f8u, 0);
+    word(rdram, kPort, 0);
+    word(rdram, 0x800a3a2cu, 0);
+    half(rdram, 0x800a3a50u, 0);
+    half(rdram, 0x800a3a52u, 0);
+    half(rdram, 0x800a3a54u, 0);
+    half(rdram, 0x800a3a56u, 0);
+    half(rdram, 0x800a3a58u, 0);
+    word(rdram, 0x80111044u, 16);
+    word(rdram, 0x80111048u, 0);
+    word(rdram, 0x8011104cu, 64 * 256);
+    for (uint32_t port = 0; port < 4; ++port) word(rdram, 0x80110f08u + port * 4, 0);
+}
+
+static void clear_forced(void) {
+    forced_scan_result = forced_scan_port = kUnforced;
+    forced_find_result = forced_save_result = forced_load_result = kUnforced;
+}
+
+// The port answers a save question directly, keeps saving silently, and leaves
+// the confirmation screen out.
+static bool auto_save_skips_prompt(const std::vector<uint8_t>& base) {
+    std::vector<uint8_t> memory = base;
+    uint8_t* rdram = memory.data();
+    port_menu(rdram);
+    pak_automatic = 1;
+    forced_scan_result = 0;
+    forced_scan_port = 0;
+    forced_find_result = 0;
+    forced_save_result = 0;
+    forced_load_result = kUnforced;
+    run(func_8004FE54, memory, {}, kNoResult);
+    bool asked = false, left = false, saved = false;
+    for (const Call& call : calls) {
+        if (call.service == "screen" && call.arguments[0] == 30) asked = true;
+        if (call.service == "screen" && call.arguments[0] == 1) left = true;
+        if (call.service == "save") saved = true;
+    }
+    const bool ok = !asked && left && saved && get_half(rdram, 0x800985f4u) == 0 &&
+                    get_half(rdram, 0x800a3a54u) == 1 && get_half(rdram, 0x800a3a56u) == 1 &&
+                    get_half(rdram, 0x800a3a58u) == 0;
+    if (!ok)
+        std::cerr << "port save flow: asked=" << asked << " left=" << left << " saved=" << saved
+                  << " message=" << get_half(rdram, 0x800985f4u)
+                  << " file=" << get_half(rdram, 0x800a3a54u)
+                  << " settled=" << get_half(rdram, 0x800a3a56u)
+                  << " needed=" << get_half(rdram, 0x800a3a58u) << '\n';
+    clear_forced();
+    pak_automatic = 0;
+    return ok;
+}
+
+// The port answers the load question directly and copies the found records.
+static bool auto_load_skips_prompt(const std::vector<uint8_t>& base) {
+    std::vector<uint8_t> memory = base;
+    uint8_t* rdram = memory.data();
+    port_menu(rdram);
+    Random random{0x51f15e5u};
+    save_file(rdram, random, kLoaded);
+    for (uint32_t i = 0; i < kFile; ++i) byte(rdram, kRecords + i, 0);
+    pak_automatic = 1;
+    forced_scan_result = 0;
+    forced_scan_port = 0;
+    forced_find_result = 1;
+    forced_load_result = 0;
+    forced_save_result = kUnforced;
+    run(func_8004FE54, memory, {}, kNoResult);
+    bool asked = false, left = false;
+    for (const Call& call : calls) {
+        if (call.service == "screen" && call.arguments[0] == 30) asked = true;
+        if (call.service == "screen" && call.arguments[0] == 1) left = true;
+    }
+    const bool copied = !std::memcmp(rdram + (kRecords - 0x80000000u), rdram + (kLoaded - 0x80000000u), kFile);
+    const bool ok = !asked && left && copied && get_half(rdram, 0x800a3a56u) == 1 &&
+                    get_half(rdram, 0x800a3a58u) == 0;
+    if (!ok)
+        std::cerr << "port load flow: asked=" << asked << " left=" << left << " copied=" << copied
+                  << " settled=" << get_half(rdram, 0x800a3a56u)
+                  << " needed=" << get_half(rdram, 0x800a3a58u) << '\n';
+    clear_forced();
+    pak_automatic = 0;
+    return ok;
+}
+#endif
 
 static std::vector<uint32_t> menu(uint8_t* rdram, Random& random, unsigned) {
     const auto set = [&](uint32_t address, std::initializer_list<int> values) { half(rdram, address, random.pick(values)); };
@@ -115,6 +222,9 @@ static std::vector<uint32_t> menu(uint8_t* rdram, Random& random, unsigned) {
 
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
+#ifndef LAMBO_GUEST_VANILLA
+    if (!auto_save_skips_prompt(base) || !auto_load_skips_prompt(base)) return 1;
+#endif
     int failed = 0;
     // docs/save-code-source.md explains the outcomes that cannot happen.
 #define COMPARE(name, cases, ...) failed |= COMPARE_BODY(func_##name, base, cases, menu, __VA_ARGS__);

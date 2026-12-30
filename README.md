@@ -278,7 +278,9 @@ uninstalling the app removes them, so export saves before doing that.
 
 The game uses a Controller Pak for records and progress. Each controller port
 writes its own MPK file, so multiplayer ghost saves do not overwrite one
-another; a legacy port-one MPK is still read as a fallback. The port can import
+another; a legacy port-one MPK is still read as a fallback. Records load and
+save automatically without the original Controller Pak and Rumble Pak prompt
+screens. The port can import
 raw MPK/PAK files, four-controller MPK files, Mupen64Plus-Next SRM files, and
 DexDrive N64 files. Drag a save onto the executable or use the import-save
 option. The source file is not changed.
