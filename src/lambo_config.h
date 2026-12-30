@@ -332,6 +332,9 @@ enum class Choice {
     Bloom,   // "post_bloom"
     CarReflections, // "car_reflections"
     ModernVfx, // "modern_vfx"
+    DynamicResolution, // "dynamic_resolution"
+    PerformanceOverlay, // "performance_overlay"
+    EngineSound, // "engine_sound"; read at launch
     Count
 };
 std::span<const char* const> choice_names(Choice setting);

@@ -27,7 +27,12 @@ DEFAULT_MAX_VIS = 3600
 GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "camera_dynamic_fov": (int, float), "camera_chase_dynamics": (bool,),
     "camera_shake_strength": (int, float), "camera_extra_views": (bool,),
-    "car_reflections": (str,), "modern_vfx": (str,),
+    "res_option": (str,), "ar_option": (str,), "hr_option": (str,), "rr_option": (str,), "ds_option": (int,),
+    "no_lod": (bool,), "no_lod_circuit": (list,), "draw_distance": (int, float), "fog_scale": (int, float),
+    "widescreen_fog_match": (bool,), "widescreen_sky_match": (bool,), "hdr": (bool,),
+    "camera_distance_scale": (int, float), "camera_height_scale": (int, float), "camera_fov_add": (int, float),
+    "car_select_info": (bool,), "tire_display": (bool,), "remove_blue_hud_bar": (bool,),
+    "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
     "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
 }
 # How a later picture may differ from an earlier one; tools/show_feature.py measures it.

@@ -12,6 +12,7 @@
 #include "lambo_reset.h"
 #include "lambo_wdc_setup.h"
 #include "lambo_achievements_ui.h"
+#include "lambo_perf_overlay.h"
 #include "lambo_texture_pack_ui.h"
 #include "lambo_wdc_track.h"
 #include "lambo_rt_shadow_feedback.h"
@@ -160,6 +161,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     tick_wdc_setup();
     tick_texture_pack();
     tick_achievements_ui();
+    tick_perf_overlay();
     if (lambo::wdc::take_baseline_warning()) {
         recompui::open_notification("World Driver Championship track unavailable",
             "Circuit 1’s data changed before the race. The game loaded the stock circuit.");
@@ -237,6 +239,7 @@ void deinitialize() {
     shutdown_wdc_setup();
     shutdown_texture_pack();
     shutdown_achievements_ui();
+    shutdown_perf_overlay();
     ready.store(false, std::memory_order_release);
     overlay.publish_context_capture(false);
     deinit_hook();

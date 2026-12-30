@@ -342,7 +342,8 @@ original presentation rate, and standard framebuffer precision. Resetting
 supersampling is an extra low-hardware choice beyond the original preset
 specification; it replaces saved X2/X3/X4 choices, and Auto resolution ignores
 the setting. Apply disables expanded geometry and multiplayer fog/sky matching,
-and sets draw distance to 1.0. These four Enhancements values replace saved
+sets draw distance to 1.0 and `modern_vfx` to Original, and turns the 3D scene
+effects and car reflections off. These values replace saved
 choices and can be restored manually in that tab. Discard cancels both renderer
 and scenery changes, including on a later unrelated Graphics save. Later
 renderer edits are retained at Apply. The selector then resets to Keep current

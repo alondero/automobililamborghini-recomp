@@ -33,6 +33,7 @@
 #include "lambo_rt64.h"
 #include "lambo_wdc_track.h"
 #include "lambo_config.h"
+#include "lambo_performance.h"
 #include "lambo_mods.h"
 #include "lambo_gpu_advisory.h"
 #include "lambo_hud_widescreen.h"
@@ -627,6 +628,7 @@ public:
         settings.peakNits = float(lambo::config::hdr_peak_brightness());
         settings.highlights = float(lambo::config::hdr_highlights());
         app->presentQueue->setHdrSettings(settings);
+        app->sharedQueueResources->renderStats.dynamicResolution = lambo::config::choice(lambo::config::Choice::DynamicResolution) != 0;
     }
 
     void update_screen() override {
@@ -687,6 +689,18 @@ private:
 };
 
 } // anonymous namespace
+
+lambo::performance::Sample lambo::performance::latest() {
+    Sample sample;
+    auto* active_app = g_lambo_active_app.load(std::memory_order_acquire);
+    if (active_app == nullptr || !active_app->sharedQueueResources) return sample;
+    const RT64::RenderStats stats = active_app->sharedQueueResources->renderStats.get();
+    sample = {stats.presentedRate, stats.workloadRate, stats.cpuMs, stats.gpuMs,
+              int(stats.width), int(stats.height), stats.resolutionScale, "Vulkan"};
+    if (active_app->chosenGraphicsAPI == RT64::UserConfiguration::GraphicsAPI::D3D12) sample.backend = "Direct3D 12";
+    if (active_app->chosenGraphicsAPI == RT64::UserConfiguration::GraphicsAPI::Metal) sample.backend = "Metal";
+    return sample;
+}
 
 namespace {
 lambo::render::Aspects read_frame_aspects() {

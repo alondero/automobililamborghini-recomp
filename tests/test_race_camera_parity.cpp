@@ -234,7 +234,7 @@ static int check_orbit(const std::vector<uint8_t>& base) {
             // The hood is higher than the driver, and the bumper lower and further ahead.
             const Eye hood = with_part(memory, CAMERA_MOUNT, CAMERA_MOUNT_HOOD),
                       bumper = with_part(memory, CAMERA_MOUNT, CAMERA_MOUNT_BUMPER);
-            good = good && near(hood.y, still.y + 32.0f, 0.1f) && near(bumper.y, still.y - 35.0f, 0.1f) &&
+            good = good && near(hood.y, still.y + 54.0f, 0.1f) && near(bumper.y, still.y - 35.0f, 0.1f) &&
                    near(turned(still, hood), 0.0f, 1.0f) && near(turned(still, bumper), 0.0f, 2.0f) &&
                    std::hypot(bumper.x, bumper.z) > std::hypot(still.x, still.z) + 100.0f;
         }

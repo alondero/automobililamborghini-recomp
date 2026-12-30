@@ -24,7 +24,8 @@ with occasional pops; the turbocharged cars vent boost when you lift.
 Music, tyres, impacts and menu effects retain their cartridge sounds.
 No sound pack or additional download is required.
 
-For an original-audio comparison, set `LAMBO_ENGINE_AUDIO=0` before launching.
+For an original-audio comparison, set Engine sound to Original in Enhancements and
+restart, or set `LAMBO_ENGINE_AUDIO=0` before launching.
 Remove the variable, or set it to `1`, to enable the replacement again. This is
 a launch-time switch; restart the game after changing it.
 

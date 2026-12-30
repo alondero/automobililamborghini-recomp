@@ -22,6 +22,7 @@
 #include "librecomp/config.hpp"
 #include "librecomp/game.hpp"
 #include "recompui/config.h"
+#include "lambo_rt_shadow_feedback.h"
 #include "recompinput/profiles.h"
 #include "recompinput/input_events.h"
 #include "recompinput/input_state.h"
@@ -31,23 +32,23 @@ std::vector<recomp::GameEntry> supported_games;
 static void require(bool condition, const char* message) { if (!condition) throw std::runtime_error(message); }
 
 namespace {
-int low_hardware_prompts = 0;
-std::string low_hardware_review;
-std::function<void()> low_hardware_apply;
-std::function<void()> low_hardware_cancel;
-void require_low_hardware_prompt() {
-    require(low_hardware_prompts == 1 && low_hardware_apply && low_hardware_cancel,
-            "low hardware selection did not open exactly one review prompt");
+int preset_prompts = 0;
+std::string preset_review;
+std::function<void()> preset_apply;
+std::function<void()> preset_cancel;
+void require_preset_prompt() {
+    require(preset_prompts == 1 && preset_apply && preset_cancel,
+            "preset selection did not open exactly one review prompt");
 }
-void confirm_low_hardware_prompt() {
-    require_low_hardware_prompt();
-    low_hardware_apply();
-    low_hardware_prompts = 0;
+void confirm_preset_prompt() {
+    require_preset_prompt();
+    preset_apply();
+    preset_prompts = 0;
 }
-void cancel_low_hardware_prompt() {
-    require_low_hardware_prompt();
-    low_hardware_cancel();
-    low_hardware_prompts = 0;
+void cancel_preset_prompt() {
+    require_preset_prompt();
+    preset_cancel();
+    preset_prompts = 0;
 }
 }
 
@@ -57,13 +58,13 @@ std::optional<LamboVehicleTelemetry> latest_sample(int) { return std::nullopt; }
 }
 
 namespace lambo::ui {
-void open_low_hardware_review_prompt(const std::string& review_text,
+void open_preset_review_prompt(const std::string&, const std::string& review_text,
                                      const std::function<void()>& apply_action,
                                      const std::function<void()>& cancel_action) {
-    ++low_hardware_prompts;
-    low_hardware_review = review_text;
-    low_hardware_apply = apply_action;
-    low_hardware_cancel = cancel_action;
+    ++preset_prompts;
+    preset_review = review_text;
+    preset_apply = apply_action;
+    preset_cancel = cancel_action;
 }
 }
 
@@ -1526,11 +1527,11 @@ int main(int argc, char** argv) {
         const bool before_sky_match = lambo::config::widescreen_sky_match();
         const bool before_rt_shadows = lambo::config::rt_shadows();
         graphics.set_option_value("performance_preset", uint32_t(1));
-        require(low_hardware_review.find("Graphics:") != std::string::npos &&
-                low_hardware_review.find("Enhancements when Graphics Apply runs:") != std::string::npos &&
-                low_hardware_review.find("Debug when Graphics Apply runs:") != std::string::npos &&
-                low_hardware_review.find("Discard cancels") != std::string::npos &&
-                low_hardware_review.find("environment overrides") != std::string::npos,
+        require(preset_review.find("Graphics:") != std::string::npos &&
+                preset_review.find("Enhancements when Graphics Apply runs:") != std::string::npos &&
+                preset_review.find("Debug when Graphics Apply runs:") != std::string::npos &&
+                preset_review.find("Discard cancels") != std::string::npos &&
+                preset_review.find("environment overrides") != std::string::npos,
                 "review prompt does not identify the destination tabs and lifecycle");
         for (const char* copy : {
                 "Resolution = 2x original", "Supersampling = Off", "Anti-aliasing = None",
@@ -1538,20 +1539,20 @@ int main(int argc, char** argv) {
                 "Track detail = Original", "Draw distance = Original",
                 "Clearer fog in 3-4 player races = Off", "Sky in 3-4 player races = Off",
                 "Ray-traced shadows = Off"}) {
-            require(low_hardware_review.find(copy) != std::string::npos,
+            require(preset_review.find(copy) != std::string::npos,
                     "review prompt omits a value changed by the preset");
         }
         require(graphics.is_dirty(), "reviewed preset selection did not stage its action");
         require(lambo::config::current_graphics() == before_preset,
                 "review prompt changed the running game before a decision");
-        cancel_low_hardware_prompt();
+        cancel_preset_prompt();
         require(!graphics.is_dirty() &&
                 std::get<uint32_t>(graphics.get_temp_option_value("performance_preset")) == 0 &&
                 lambo::config::current_graphics() == before_preset,
                 "cancelling the preset review did not restore Keep/current choices");
         graphics.clear_config_option_updates();
         graphics.set_option_value("performance_preset", uint32_t(1));
-        confirm_low_hardware_prompt();
+        confirm_preset_prompt();
         const auto preset_updates = graphics.get_config_option_updates();
         for (const char* key : {"res_option", "ds_option", "msaa_option", "rr_option", "hpfb_option"}) {
             const auto index = graphics.get_config_schema().options_by_id.at(key);
@@ -1591,7 +1592,7 @@ int main(int argc, char** argv) {
         nlohmann::json before_preset_json;
         { std::ifstream file(path / "graphics.json"); file >> before_preset_json; }
         graphics.set_option_value("performance_preset", uint32_t(1));
-        confirm_low_hardware_prompt();
+        confirm_preset_prompt();
         require(graphics.save_config(), "preset Apply failed");
         const auto low = lambo::config::current_graphics();
         require(low.res_option == Resolution::Original2x && low.ds_option == lambo::config::kDsMultiplier1x &&
@@ -1610,11 +1611,66 @@ int main(int argc, char** argv) {
           require(saved.at("res_option") == "Original2x" && saved.at("no_lod") == false &&
                   !saved.contains("performance_preset"), "preset must persist normal fields only"); }
         graphics.set_option_value("performance_preset", uint32_t(1));
-        confirm_low_hardware_prompt();
+        confirm_preset_prompt();
         graphics.set_option_value("res_option", uint32_t(Resolution::Original));
         require(graphics.save_config() && lambo::config::current_graphics().res_option == Resolution::Original,
                 "preset overwrote a later manual adjustment");
-        std::cout << "PASS frontend settings, Apply/Discard, low hardware preset, legacy graphics preservation and independent profiles\n";
+        // Every preset sets exactly the values of its scenario, which play the game with them.
+        // Each starts from the values of the one before, so nearly every value has to change.
+        const auto read = [](const std::filesystem::path& file) {
+            std::ifstream stream(file);
+            nlohmann::json document;
+            stream >> document;
+            return document;
+        };
+        // The scenarios run anywhere, so theirs are the values without ray tracing.
+        lambo::rt::shadow_feedback_note_capability_missing(true);
+        lambo::rt::shadow_feedback_note_backend(true);
+        const std::pair<uint32_t, const char*> all_presets[] = {
+            {3, "ultra"}, {4, "authentic"}, {2, "modern"}, {1, "low-hardware"}, {3, "ultra"}, {1, "low-hardware"}, {4, "authentic"}};
+        for (const auto& [value, name] : all_presets) {
+            const auto wanted = read(std::filesystem::path(LAMBO_SCENARIOS) / ("preset-" + std::string(name) + ".json")).at("graphics");
+            lambo::config::flush_pending_graphics_updates();
+            const auto saved = read(path / "graphics.json");
+            const auto running = lambo::config::current_graphics();
+            graphics.set_option_value("performance_preset", value);
+            confirm_preset_prompt();
+            require(graphics.is_dirty(), "a preset waits for Apply");
+            graphics.revert_temp_config();
+            lambo::config::flush_pending_graphics_updates();
+            require(!graphics.is_dirty() && lambo::config::current_graphics() == running && read(path / "graphics.json") == saved,
+                    "Discard leaves the saved file alone");
+            graphics.set_option_value("performance_preset", value);
+            confirm_preset_prompt();
+            require(graphics.save_config(), "a preset applies");
+            lambo::config::flush_pending_graphics_updates();
+            const auto now = read(path / "graphics.json");
+            for (const auto& [key, setting] : now.items()) {
+                const bool same = wanted.contains(key) ? setting == wanted.at(key) : saved.contains(key) && setting == saved.at(key);
+                if (!same) throw std::runtime_error("preset " + std::string(name) + " left " + key + " at " + setting.dump());
+            }
+            for (const auto& [key, setting] : wanted.items()) require(now.contains(key), "a preset saves each of its values");
+        }
+        // Ultra turns ray-traced shadows on only where they can run, and the review says so.
+        for (const bool capable : {false, true}) {
+            lambo::rt::shadow_feedback_note_capability_missing(!capable);
+            graphics.set_option_value("performance_preset", uint32_t(3));
+            require(preset_review.find(capable ? "Ray-traced shadows = On" : "Ray-traced shadows = Off") != std::string::npos,
+                    "the review names what will happen");
+            confirm_preset_prompt();
+            require(graphics.save_config() && lambo::config::rt_shadows() == capable && lambo::config::hdr(), "Ultra follows the graphics card");
+        }
+        lambo::rt::shadow_feedback_note_backend(false);
+        graphics.set_option_value("performance_preset", uint32_t(3));
+        require(preset_review.find("Ray-traced shadows = Off") != std::string::npos, "only DirectX 12 has them");
+        cancel_preset_prompt();
+        // A card without 4x anti-aliasing gets the next one that it has.
+        graphics.update_enum_option_disabled("msaa_option", uint32_t(Antialiasing::MSAA4X), true);
+        graphics.set_option_value("performance_preset", uint32_t(3));
+        confirm_preset_prompt();
+        require(graphics.save_config() && lambo::config::current_graphics().msaa_option == Antialiasing::MSAA2X, "unsupported anti-aliasing");
+        graphics.update_enum_option_disabled("msaa_option", uint32_t(Antialiasing::MSAA4X), false);
+        std::cout << "PASS frontend settings, Apply/Discard, presets, legacy graphics preservation and independent profiles\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

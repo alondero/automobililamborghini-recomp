@@ -63,7 +63,9 @@ Rumble Strength setting. See [scope and limitations](slip-rumble.md).
 
 ## Graphics file
 
-For a weaker PC, open Graphics and select Low hardware under Graphics preset.
+Graphics preset in the Graphics tab changes many settings at once: Authentic 1997,
+Low hardware, Modern 2026 or Ultra. [Presets and performance](presets-and-performance.md)
+lists what each one sets. For a weaker PC, pick Low hardware.
 A review prompt lists every value the preset can change before anything is
 staged, grouped by its Graphics, Enhancements or Debug destination. Cancel
 leaves the current setup unchanged.
@@ -76,10 +78,12 @@ resolution is Auto. The image will be less detailed and less smooth. Game speed
 stays the same.
 
 The reviewed preset still uses the Graphics footer. Discard cancels the staged
-renderer choices. Graphics Apply saves them and replaces four Enhancements
-settings: Track detail and Draw distance are set to Original, and Clearer fog in
+renderer choices, which include no car reflections, glow, colours, speed blur or
+darker corners. Graphics Apply saves them and replaces five Enhancements
+settings: Track detail, Draw distance and Smoke, sparks and flames are set to
+Original, and Clearer fog in
 3-4 player races and Sky in 3-4 player races are turned off. It also turns off ray-traced shadows, which are a Debug tab
-option. Restore the four Enhancements choices in Enhancements, and ray-traced
+option. Restore the five Enhancements choices in Enhancements, and ray-traced
 shadows in Debug. After Apply, the selector returns to My settings.
 Window size, controller settings, camera settings and texture packs are kept.
 Launch-time environment overrides still take priority.
@@ -136,6 +140,9 @@ The port adds these keys:
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |
 | rt_shadow_rays | 8 | Shadow quality on the Debug tab: 4, 8 or 16 rays per pixel. |
 | rt_shadow_softness | 0.5 | Shadow softness on the Debug tab, in degrees. 0 gives hard shadow edges; the maximum is 5. |
+| dynamic_resolution | "Off" | "On" lowers the resolution while the graphics card is too slow for the frame rate, and raises it again later. See [presets and performance](presets-and-performance.md). |
+| performance_overlay | "Off" | "FPS only" or "Detailed" shows the speed of the game at the bottom of the screen. |
+| engine_sound | "Detailed" | "Original" plays the engines of the N64 game. Restart the game after changing it. |
 | modern_vfx | "Original" | "Modern" has soft smoke and dust, wall sparks, exhaust flames and tire marks that stay. See [modern effects](modern-effects.md). |
 | car_reflections | "Off" | Paint, windows and wheels reflect the sky and the sun in a race: "Off", "Subtle" or "Modern". See [car reflections](car-reflections.md). |
 | post_bloom | "Off" | Glow around lights in a race: "Off", "Low", "Medium" or "High". See [post-processing](post-processing.md). |
@@ -291,7 +298,7 @@ most useful ones are:
 | `LAMBO_STEERING_ATTACK` | Override smoothing attack rate (1..80). |
 | `LAMBO_STEERING_RELEASE` | Override smoothing centering rate (1..80). |
 | `LAMBO_PHYSICS_RATE` | Override the physics rate for this run: 30, 60 or 120. |
-| `LAMBO_ENGINE_AUDIO` | Procedural engine sound (default on); `0` restores cartridge engines at next launch. See [engine audio](engine-audio.md). |
+| `LAMBO_ENGINE_AUDIO` | Overrides `engine_sound` for one launch: `1` is Detailed and `0` is Original. See [engine audio](engine-audio.md). |
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
 | `LAMBO_STEERING_TRACE` | Write one CSV row per player-one steering update to this path. |
 | `LAMBO_RACE_DL_DUMP`, `LAMBO_MENU_DL_TRACE`, `LAMBO_MENU_DL_DUMP` | Capture display-list diagnostics. |

@@ -89,6 +89,9 @@ if(BUILD_TESTING)
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_modern_vfx COMMAND lambo_vfx_tests)
+    add_executable(lambo_presets_and_drs_tests tests/test_presets_and_drs.cpp)
+    target_include_directories(lambo_presets_and_drs_tests PRIVATE src lib/rt64/src)
+    add_test(NAME lambo_presets_and_drs COMMAND lambo_presets_and_drs_tests)
     add_executable(lambo_rain_benchmark EXCLUDE_FROM_ALL tests/benchmark_rain.cpp
         src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp)
     target_include_directories(lambo_rain_benchmark PRIVATE src tests lib/rt64/include
@@ -1166,8 +1169,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_launcher_menu.cpp
         src/ui/lambo_wdc_setup.cpp
         src/ui/lambo_achievements_ui.cpp
+        src/ui/lambo_perf_overlay.cpp
         src/ui/lambo_texture_pack_ui.cpp
         src/ui/lambo_frontend_settings.cpp
+        src/ui/lambo_graphics_presets.cpp
         src/ui/lambo_settings_prompts.cpp
         src/ui/lambo_frontend_input.cpp
         src/lambo_driving_assists.cpp
@@ -1417,13 +1422,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         # The test provides lambo_settings_prompts' implementation itself so it can
         # drive the modal callbacks without creating a visible frontend.
         add_executable(lambo_frontend_settings_tests
-            tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp
+            tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp src/ui/lambo_graphics_presets.cpp
             src/lambo_cheats.cpp
             src/ui/lambo_frontend_input.cpp src/controls/lambo_controls.cpp src/lambo_driving_assists.cpp src/lambo_steering.cpp
             src/lambo_camera_control.cpp src/lambo_camera_dynamics.cpp src/lambo_input_gate.cpp
             src/lambo_config.cpp src/lambo_player_name.cpp src/lambo_log.cpp src/lambo_file.cpp
             src/lambo_rt_shadow_feedback.cpp)
         target_include_directories(lambo_frontend_settings_tests PRIVATE src include ${SDL2_INCLUDE_DIRS})
+        target_compile_definitions(lambo_frontend_settings_tests PRIVATE LAMBO_SCENARIOS="${CMAKE_CURRENT_SOURCE_DIR}/scenarios")
         target_link_libraries(lambo_frontend_settings_tests PRIVATE
             recompui recompinput librecomp ultramodern rt64 Threads::Threads)
         if(WIN32)

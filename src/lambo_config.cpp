@@ -124,6 +124,9 @@ std::atomic<double> g_hdr_highlights{0.5};
 constexpr const char* kToneMapNames[] = {"Original", "Filmic", "Vibrant"};
 constexpr const char* kCarReflectionNames[] = {"Off", "Subtle", "Modern"};
 constexpr const char* kVfxNames[] = {"Original", "Modern"};
+constexpr const char* kSwitchNames[] = {"Off", "On"};
+constexpr const char* kOverlayNames[] = {"Off", "FPS only", "Detailed"};
+constexpr const char* kEngineSoundNames[] = {"Detailed", "Original"};
 constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
 struct NamedChoice {
     const char* key;
@@ -134,6 +137,9 @@ constexpr NamedChoice kChoices[] = {
     {"post_bloom", kBloomNames},
     {"car_reflections", kCarReflectionNames},
     {"modern_vfx", kVfxNames},
+    {"dynamic_resolution", kSwitchNames},
+    {"performance_overlay", kOverlayNames},
+    {"engine_sound", kEngineSoundNames},
 };
 static_assert(std::size(kChoices) == std::size_t(lambo::config::Choice::Count));
 std::array<std::atomic<int>, std::size(kChoices)> g_choices{};
@@ -704,6 +710,10 @@ ultramodern::renderer::GraphicsConfig load_and_apply_graphics(
     g_live_graphics = cfg;
     lambo::settings::changed();
     LAMBO_LOG_INFO("config", "graphics config: %s\n", paths::path_to_utf8(path).c_str());
+    nlohmann::json active = to_json(cfg);
+    active.erase("texture_pack"); // folders are private
+    active.erase("texture_dump");
+    LAMBO_LOG_INFO("config", "active settings: %s\n", active.dump().c_str());
     return cfg;
 }
 

@@ -82,7 +82,9 @@ private:
     std::array<Voice, voice_count> voices_{};
 };
 
-// Launch-time A/B switch: LAMBO_ENGINE_AUDIO=0 retains cartridge engines.
+// The setting engine_sound, handed over before the game starts.
+void use_cartridge(bool on);
+// Launch-time switch: LAMBO_ENGINE_AUDIO=0 keeps the cartridge engines, 1 replaces them.
 bool enabled();
 // Game-thread publication; audio takes one short, coherent snapshot per buffer.
 void publish(size_t voice, unsigned flags, Control control);
