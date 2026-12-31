@@ -15,6 +15,10 @@
 HOST_ANSWER(u32 lambo_vehicle_input(u32 port, u32 kind), kind == 2 ? 4 : 0)
 /* The throttle cap of a computer car that faces the wrong way. */
 HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)
+/* The speed that a computer car slows down to for a turn, and how long its driver's
+ * mistakes last. The weather changes both. */
+HOST_ANSWER(f32 lambo_ai_turn_speed(f32 authored), authored)
+HOST_ANSWER(s32 lambo_ai_mistake_ticks(s32 authored), authored)
 HOST_ANSWER(s32 lambo_get_automatic_pit_stops(void), 0)
 /* One enum physics_option for this update. */
 HOST_ANSWER(s32 lambo_physics_option(s32 option), 0)

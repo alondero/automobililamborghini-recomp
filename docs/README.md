@@ -38,6 +38,8 @@ Developers need evidence, ownership, and exact boundaries.
   and the limits.
 - [Presets and performance](presets-and-performance.md) covers the graphics presets,
   the performance display and dynamic resolution.
+- [Weather and time of day](weather.md) covers sunset, night, rain, changing races and
+  championship rounds.
 - [Race display](modern-hud.md) covers the new display and its choices.
 - [Modern effects](modern-effects.md) covers smoke, sparks, exhaust flames and tire
   marks.

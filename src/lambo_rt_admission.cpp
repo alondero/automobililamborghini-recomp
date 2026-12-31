@@ -76,7 +76,8 @@ std::shared_ptr<RT64::SunShadowWorkload> admit_sun_shadow(const ShadowTask& task
     // motion (docs/rt-provenance.md). It stays the sun when the view shows no
     // lit car (in-car camera).
     static constexpr float key[3] = {-11, 55, -101};
-    const float length = std::sqrt(key[0] * key[0] + key[1] * key[1] + key[2] * key[2]);
+    const float sun[3] = {key[0], key[1] * settings.sun_height, key[2]};
+    const float length = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
     bool lamp_seen = false;
     PresentedLight brightest_lamp{};
     for (const auto& light : lights) {
@@ -126,7 +127,7 @@ std::shared_ptr<RT64::SunShadowWorkload> admit_sun_shadow(const ShadowTask& task
         result->ambient.skyDistance = 0;
     }
     else {
-        for (int axis = 0; axis < 3; ++axis) result->params.direction[axis] = key[axis] / length;
+        for (int axis = 0; axis < 3; ++axis) result->params.direction[axis] = sun[axis] / length;
     }
     result->params.angularRadius = settings.angular_radius;
     // Renderer world units: the car measures about 4.35 long, 1.67 wide and

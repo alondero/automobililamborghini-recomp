@@ -74,17 +74,31 @@ if(BUILD_TESTING)
     set_tests_properties(lambo_engine_audio_original PROPERTIES ENVIRONMENT "LAMBO_ENGINE_AUDIO=0")
 
 
+    add_executable(lambo_weather_core_tests tests/test_weather_core.cpp src/lambo_weather.cpp)
+    target_include_directories(lambo_weather_core_tests PRIVATE src)
+    add_test(NAME lambo_weather_core COMMAND lambo_weather_core_tests)
+    add_executable(lambo_weather_runtime_tests tests/test_weather_runtime.cpp src/lambo_weather.cpp
+        src/lambo_weather_runtime.cpp src/lambo_mod_gameplay.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_weather_runtime_tests PRIVATE src
+        ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
+        ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_weather_runtime COMMAND lambo_weather_runtime_tests)
+    add_executable(lambo_sky_art_tests tests/test_sky_art.cpp src/lambo_sky_art.cpp src/lambo_weather.cpp)
+    target_include_directories(lambo_sky_art_tests PRIVATE src lib/rt64/include
+        ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
+        ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_sky_art COMMAND lambo_sky_art_tests)
     add_executable(lambo_rain_tests tests/test_rain.cpp src/lambo_rain.cpp)
     target_include_directories(lambo_rain_tests PRIVATE src tests lib/rt64/include)
     add_test(NAME lambo_rain_geometry COMMAND lambo_rain_tests)
     add_executable(lambo_rain_runtime_tests tests/test_rain_runtime.cpp
-        src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp)
+        src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp src/lambo_weather.cpp)
     target_include_directories(lambo_rain_runtime_tests PRIVATE src tests lib/rt64/include
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_rain_producers COMMAND lambo_rain_runtime_tests)
     add_executable(lambo_vfx_tests tests/test_vfx.cpp src/lambo_vfx.cpp src/lambo_vfx_runtime.cpp
-        src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp)
+        src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp src/lambo_weather.cpp)
     target_include_directories(lambo_vfx_tests PRIVATE src include tests lib/rt64/include
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
@@ -93,7 +107,7 @@ if(BUILD_TESTING)
     target_include_directories(lambo_presets_and_drs_tests PRIVATE src lib/rt64/src)
     add_test(NAME lambo_presets_and_drs COMMAND lambo_presets_and_drs_tests)
     add_executable(lambo_rain_benchmark EXCLUDE_FROM_ALL tests/benchmark_rain.cpp
-        src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp)
+        src/lambo_rain.cpp src/lambo_rain_runtime.cpp src/lambo_night.cpp src/lambo_mod_gameplay.cpp src/lambo_weather.cpp)
     target_include_directories(lambo_rain_benchmark PRIVATE src tests lib/rt64/include
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
@@ -404,7 +418,7 @@ if(BUILD_TESTING)
     add_test(NAME lambo_scene_effects COMMAND lambo_scene_effects_tests)
 
     add_executable(lambo_car_material_tests
-        tests/test_car_material_class.cpp src/lambo_car_paint.cpp)
+        tests/test_car_material_class.cpp src/lambo_car_paint.cpp src/lambo_weather.cpp)
     target_include_directories(lambo_car_material_tests PRIVATE src include
         ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/librecomp/include
         ${N64MR}/thirdparty)
@@ -421,7 +435,7 @@ if(BUILD_TESTING)
     add_test(NAME lambo_sky_projection COMMAND lambo_sky_projection_tests)
 
     add_executable(lambo_sky_panorama_tests
-        tests/test_sky_panorama.cpp src/lambo_sky_widescreen.cpp)
+        tests/test_sky_panorama.cpp src/lambo_sky_widescreen.cpp src/lambo_weather.cpp)
     target_include_directories(lambo_sky_panorama_tests PRIVATE
         src lib/rt64/include ${N64MR}/N64Recomp/include
         ${N64MR}/librecomp/include ${N64MR}/ultramodern/include
@@ -1148,6 +1162,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_vfx.cpp
         src/lambo_vfx_runtime.cpp
         src/lambo_night.cpp
+    src/lambo_weather.cpp         # what each weather and time of day does to the light
+    src/lambo_weather_runtime.cpp # the weather of the running race
+    src/lambo_sky_art.cpp         # the circuit's sky and its evening
         src/lambo_scene_effects.cpp
         src/lambo_car_paint.cpp # what reflects, and the light around the cars
         src/lambo_settings_steps.cpp

@@ -35,11 +35,13 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "skip_copyright_screen": (bool,),
     "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
     "hud_style": (str,),
+    "weather": (str,), "rain_style": (str,), "rain_amount": (int, float), "rain_droplets": (bool,),
+    **{f"weather_round_{number}": (str,) for number in range(1, 13)},
     "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
 }
 # How a later picture may differ from an earlier one; tools/show_feature.py measures it.
 FRAME_CHECKS = ("identical", "changed_at_least", "changed_at_most", "detail_at_least", "detail_at_most", "warmer_at_least",
-                "brighter_at_least")
+                "brighter_at_least", "redder_at_least")
 LOG_VALUE_CHECKS = ("max_at_least", "max_at_most", "min_at_least", "min_at_most", "last_at_least", "last_at_most")
 
 
@@ -108,7 +110,7 @@ def check_steps(steps: Any, comparisons: Any) -> None:
         last = step["frame"]
     for comparison in comparisons:
         comparison = _dict(comparison, "scenario.compare_frames entry")
-        if set(comparison) - {"steps", "box", *FRAME_CHECKS} or not set(comparison) & set(FRAME_CHECKS):
+        if set(comparison) - {"steps", "box", "second_box", *FRAME_CHECKS} or not set(comparison) & set(FRAME_CHECKS):
             raise ScenarioError(f"a frame comparison needs steps and one of: {', '.join(FRAME_CHECKS)}")
         pair = comparison.get("steps")
         if not isinstance(pair, list) or len(pair) != 2 or any(
@@ -227,7 +229,7 @@ def load_scenario(path: Path) -> dict[str, Any]:
                          "LAMBO_RT_SHADOW_SKY_DISTANCE", "LAMBO_RT_SHADOW_SKY_OPEN", "LAMBO_RT_SHADOW_CACHE",
                          "LAMBO_UI_ACCEPTANCE", "LAMBO_LAUNCHER",
                          "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_WDC_COURSE",
-                         "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
+                         "LAMBO_WEATHER_TIME", "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
                          "LAMBO_CAM_TRACE"}:
         raise ScenarioError("unsupported scenario developer variable")
     if any(type(value) is not str for value in developer.values()):

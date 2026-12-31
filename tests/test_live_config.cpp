@@ -308,10 +308,13 @@ int main() {
     expect(lambo::config::choice(Choice::CarReflections) == 0 && lambo::config::choice(Choice::ModernVfx) == 0 &&
            lambo::config::choice(Choice::DynamicResolution) == 0 && lambo::config::choice(Choice::PerformanceOverlay) == 0 &&
            lambo::config::choice(Choice::EngineSound) == 0, "car reflections and new effects are off by default");
-    // The contract in lambo_config.h: the first name is the default, and the original game but for the engines.
+    // The contract in lambo_config.h: the first name is the default, and the original game but for the
+    // engines and the settings that only shape a chosen weather.
     for (int i = 0; i < int(Choice::Count); ++i) {
         const std::string first = lambo::config::choice_names(Choice(i))[0];
-        expect(Choice(i) == Choice::EngineSound ? first == "Detailed" : first == "Off" || first == "Original", "the default of a choice");
+        const char* own = Choice(i) == Choice::EngineSound ? "Detailed" : Choice(i) == Choice::RainStyle ? "Modern"
+            : Choice(i) >= Choice::WeatherRound1 && Choice(i) <= Choice::WeatherRound12 ? "Same" : nullptr;
+        expect(own ? first == own : first == "Off" || first == "Original", "the default of a choice");
     }
     lambo::config::merge_settings(R"({"post_bloom":"Low"})");
     expect(lambo::config::choice(Choice::Bloom) == 1 && lambo::config::choice(Choice::ToneMap) == 2, "merged settings keep the others");
@@ -320,6 +323,19 @@ int main() {
     lambo::config::set_post_vignette(false);
     lambo::config::flush_pending_graphics_updates();
     lambo::config::load_and_apply_graphics();
+
+    // Weather and time of day: off by default, a choice for each championship round.
+    for (int round = 0; round < 12; ++round)
+        expect(lambo::config::choice(lambo::config::weather_round(round)) == 0, "rounds follow the race setting by default");
+    expect(lambo::config::choice(lambo::config::Choice::Weather) == 0 && lambo::config::rain_amount() == 0.7 && lambo::config::rain_droplets(),
+           "original weather by default");
+    lambo::config::set_choice(lambo::config::weather_round(11), 3);
+    lambo::config::set_rain_amount(7);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("weather_round_12") == "Night" && read_json(path).at("rain_amount") == 1.0, "a round and a clamped rain amount persist");
+    lambo::config::set_choice(lambo::config::weather_round(11), 0);
+    lambo::config::set_rain_amount(0.7);
+
 
     // Imported scenery brightness is a bounded share.
     expect(lambo::config::wdc_scenery_brightness() == 0.8, "scenery brightness default");
@@ -678,7 +694,8 @@ int main() {
     CHECK_SET(hdr_peak_brightness, port::hdr_peak_brightness() == 0 ? 600 : 0);
     CHECK_SET(hdr_highlights, port::hdr_highlights() == 0 ? 1 : 0);
     CHECK_SET(post_motion_blur, port::post_motion_blur() == 0 ? 1 : 0);
-    CHECK_BOOL(post_vignette);
+    CHECK_BOOL(post_vignette); CHECK_BOOL(rain_droplets);
+    CHECK_SET(rain_amount, port::rain_amount() == 1 ? 0.5 : 1);
     check_revision([] { port::set_choice(port::Choice::Bloom, port::choice(port::Choice::Bloom) ? 0 : 1); });
     CHECK_SET(wdc_scenery_brightness, port::wdc_scenery_brightness() == 0 ? 1 : 0);
     CHECK_SET(camera_distance_scale, port::camera_distance_scale() == 1 ? 2 : 1);

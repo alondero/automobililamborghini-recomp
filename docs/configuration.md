@@ -147,6 +147,11 @@ The port adds these keys:
 | performance_overlay | "Off" | "FPS only" or "Detailed" shows the speed of the game at the bottom of the screen. |
 | engine_sound | "Detailed" | "Original" plays the engines of the N64 game. Restart the game after changing it. |
 | hud_style | "Original" | The race display: "Original", "Modern", "Minimal" or "Hidden". See [race display](modern-hud.md). |
+| weather | "Original" | "Original", "Sunset", "Night", "Wet", "Wet night" or "Changing". See [weather](weather.md). |
+| weather_round_1 to weather_round_12 | "Same" | The weather of a championship round. "Same" follows `weather`. |
+| rain_style | "Modern" | Rain in wet races: "Off", "Retro" or "Modern". |
+| rain_amount | 0.7 | How much rain falls, 0.1 to 1. Shown as a percentage. |
+| rain_droplets | "On" | Drops on the picture in the rain. |
 | modern_vfx | "Original" | "Modern" has soft smoke and dust, wall sparks, exhaust flames and tire marks that stay. See [modern effects](modern-effects.md). |
 | car_reflections | "Off" | Paint, windows and wheels reflect the sky and the sun in a race: "Off", "Subtle" or "Modern". See [car reflections](car-reflections.md). |
 | post_bloom | "Off" | Glow around lights in a race: "Off", "Low", "Medium" or "High". See [post-processing](post-processing.md). |
@@ -287,6 +292,7 @@ most useful ones are:
 | `LAMBO_WARP_REVERSE` | Set a controlled race's direction: 0 forward, 1 reverse. |
 | `LAMBO_RACE_CARS` | Override the next eligible race's total field size (2..16). |
 | `LAMBO_RA_HOST` | Use another RetroAchievements server, such as the [test server](achievements.md#test-without-an-account). |
+| `LAMBO_WEATHER_TIME` | Fix the time of day of dynamic weather for a capture. See [weather](weather.md). |
 | `LAMBO_INPUT_RECORD`, `LAMBO_INPUT_REPLAY` | Record or replay input. |
 | `LAMBO_INPUT_START_STATE`, `LAMBO_INPUT_START_DELAY`, `LAMBO_INPUT_EXIT_ON_END` | Control replay start and exit. |
 | `LAMBO_CAMERA_ORBIT` | Fix the race camera's angles for a capture: `yaw:pitch` in degrees, such as `60:10`. Positive turns right and looks down. Pitch is clamped to -60..60. Anything else is ignored. |

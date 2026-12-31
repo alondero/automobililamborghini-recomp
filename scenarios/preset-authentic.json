@@ -41,6 +41,7 @@
     "hdr": false,
     "no_lod": false,
     "draw_distance": 1.0,
+    "weather": "Original",
     "modern_vfx": "Original",
     "widescreen_fog_match": false,
     "widescreen_sky_match": false,

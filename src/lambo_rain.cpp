@@ -348,12 +348,12 @@ void screen_rain(float width,float height,int player,float seconds,const Flow& f
         blob(mesh,x-rx*0.38f,y-ry*0.42f,rx*0.3f,ry*0.3f,8,screen_color(0xFFFFFF,210*fade),screen_color(0xFFFFFF,0),0);
     }
 }
-float cloud_level(int x,int y,bool modern) {
-    // Periodic panoramic noise: eight 64-pixel tiles, two 32-pixel rows.
-    if (!modern) { x=(x/4)*4; y=(y/3)*3; }
+namespace {
+// Periodic panoramic noise, 0 through 1: eight 64-pixel tiles, two 32-pixel rows.
+float cloud_noise(float x,float y,std::initializer_list<int> scales) {
     float noise=0, amplitude=1, total=0;
-    for (int scale:{128,64,32,16}) {
-        float fx=float(x)/scale, fy=float(y)/scale;
+    for (int scale:scales) {
+        float fx=x/scale, fy=y/scale;
         int ix=int(std::floor(fx)), iy=int(std::floor(fy));
         float u=fx-ix,v=fy-iy;
         u=u*u*(3-2*u); v=v*v*(3-2*v);
@@ -363,8 +363,23 @@ float cloud_level(int x,int y,bool modern) {
         noise+=amplitude*((sample(0,0)*(1-u)+sample(1,0)*u)*(1-v)+(sample(0,1)*(1-u)+sample(1,1)*u)*v);
         total+=amplitude; amplitude*=0.5f;
     }
+    return noise/total;
+}
+}
+float cloud_level(int x,int y,bool modern) {
+    if (!modern) { x=(x/4)*4; y=(y/3)*3; }
     float horizon=std::clamp(float(y)/63,0.0f,1.0f);
-    return float(int(25+noise/total*48+horizon*20))/8;
+    return float(int(25+cloud_noise(float(x),float(y),{128,64,32,16})*48+horizon*20))/8;
+}
+uint32_t cloud_color(int x,int y) {
+    const float across=(float(x)+0.5f)/4, down=(float(y)+0.5f)/4;
+    const float noise=cloud_noise(across,down,{128,64,32,16,8,4});
+    // The same greys as cloud_level(), in steps of 8 bits. The spread is wider, since the
+    // mist that lies over the sky takes most of the contrast away.
+    const float level=(25+std::clamp(0.5f+(noise-0.5f)*1.7f,0.0f,1.0f)*48+down/64*20)/8;
+    const float dither=unit(hash(uint32_t(x+2048*y)));
+    const uint32_t grey=uint32_t(level*255/31+dither), blue=uint32_t((level+1)*255/31+dither);
+    return grey<<24|grey<<16|blue<<8|255;
 }
 uint16_t cloud_pixel(int x,int y,bool modern) {
     // RGBA16 holds about nine steps of this grey range. Every channel takes the

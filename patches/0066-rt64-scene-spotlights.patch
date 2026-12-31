@@ -207,7 +207,7 @@ index f49d5f3..9556399 100644
      if (dot(normal, gReceiver.camera.xyz - vertexWorld) < 0) normal = -normal;
      const float3 origin = vertexWorld + normal * gSunParams.originBias;
  
-+    if (FbParams.spot.enabled) {
++    if (FbParams.spot.enabled && FbParams.spot.count > 0) {
 +        float total = 0, visible = 0;
 +        for (uint i=0; i<FbParams.spot.count; i++) {
 +            float energy = SpotContribution(i, vertexWorld);

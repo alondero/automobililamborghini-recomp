@@ -12,6 +12,9 @@ camera's own view matrix.
 
 ## The ring
 
+Night, rain and sunset use tiles of the port on the same ring. The sunset is made from the
+circuit's own artwork by `src/lambo_sky_art.*`; see [weather](weather.md).
+
 Eight tiles are a full turn, so the ring is 1024 units of artwork long and its
 radius is `1024 / 2 pi`, about 163 units. A unit of artwork therefore covers the
 same angle across and up, and the picture keeps its proportions in every direction.

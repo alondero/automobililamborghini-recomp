@@ -26,7 +26,9 @@ HOST_RECORDS = [
         "in_tunnel": "in_tunnel", "pace_whole": "pace_whole", "pit_view": "pit_view", "fuel": "fuel"}),
     ("TrackHeader", "LamboTrackHeader", {
         "segments": "segment_list", "visibility": "visibility_list", "waypoints": "waypoint_list",
-        "sectors": "sector_list", "vertices": "vertex_list", "starts": "starts", "sky_textures": "sky_textures"}),
+        "sectors": "sector_list", "vertices": "vertex_list", "starts": "starts",
+        "environments": "environments", "sky_textures": "sky_textures"}),
+    ("Environment", "LamboEnvironment", {"near_fog": "near_fog", "far_fog": "far_fog", "fog_color": "fog_color"}),
     ("StartRecord", "LamboStartRecord", {"x": "x", "y": "y", "z": "z", "heading": "heading", "route": "route"}),
     ("VisibilityRow", "LamboVisibilityRow", {"segment": "segment"}),
     ("TrackSegment", "LamboTrackSegment", {"road": "road"}),

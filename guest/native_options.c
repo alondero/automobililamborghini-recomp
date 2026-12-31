@@ -63,6 +63,7 @@ static const char *const antialiasing[] = {"OFF", "2X", "4X", "8X"};
 static const char *const frame_rates[] = {"ORIGINAL", "DISPLAY", "MANUAL"};
 static const char *const track_details[] = {"ORIGINAL", "ENHANCED", "MAXIMUM", "CUSTOM"};
 static const char *const draw_distances[] = {"ORIGINAL", "FAR", "VERY FAR", "UNLIMITED", "CUSTOM"};
+static const char *const weathers[] = {"ORIGINAL", "SUNSET", "NIGHT", "WET", "WET NIGHT", "CHANGING"};
 static const char *const arcade_time_bonuses[] = {"ORIGINAL", "+2 SEC", "+4 SEC"};
 
 /* Values index these lists directly. The host checks the same counts against
@@ -78,6 +79,7 @@ CHECK_CHOICES(frame_rates, FRAME_RATE_CHOICES);
 CHECK_CHOICES(track_details, TRACK_DETAIL_CUSTOM + 1);
 CHECK_CHOICES(draw_distances, DRAW_DISTANCE_CUSTOM + 1);
 CHECK_CHOICES(arcade_time_bonuses, ARCADE_TIME_BONUS_CHOICES);
+CHECK_CHOICES(weathers, WEATHER_CHOICES);
 
 static const Page pages[NATIVE_SCREEN_COUNT] = {
     {"[[[[DISPLAY[[[[", {
@@ -113,7 +115,8 @@ static const Page pages[NATIVE_SCREEN_COUNT] = {
     {"[ARCADE SETUP[", {
         {"SERIES", -1, ROW_SERIES, 0},
         {"DIFFICULTY", -1, ROW_DIFFICULTY, 0},
-        {"TIME BONUS", OPTION_ARCADE_TIME_BONUS, ROW_CHOICE, arcade_time_bonuses}},
+        {"TIME BONUS", OPTION_ARCADE_TIME_BONUS, ROW_CHOICE, arcade_time_bonuses},
+        {"WEATHER", OPTION_WEATHER, ROW_CHOICE, weathers}},
      "START RACE", start_arcade_race},
 };
 

@@ -31,6 +31,7 @@ screen for it:
 | SERIES | BASIC SERIES, PRO SERIES |
 | DIFFICULTY | NOVICE, EXPERT |
 | TIME BONUS | ORIGINAL, +2 SEC, +4 SEC |
+| WEATHER | ORIGINAL, SUNSET, NIGHT, WET, WET NIGHT, CHANGING |
 | START RACE | begins the race |
 
 START RACE is selected when the screen opens. Up and down move between rows.
@@ -38,7 +39,8 @@ Press A to choose a row or advance it. Left and right also step a choice. SERIES
 shows the current Arcade circuit. DIFFICULTY is the game's setting from the GAME
 screen. TIME BONUS is the saved `arcade_time_bonus` setting also shown in
 Enhancements: ORIGINAL is the original game, +2 SEC adds two seconds at every
-Arcade checkpoint, and +4 SEC adds four. Press B to return to the Arcade series
+Arcade checkpoint, and +4 SEC adds four. WEATHER is the saved `weather` setting,
+also shown in Enhancements; it applies to every race. See [weather](weather.md). Press B to return to the Arcade series
 screen. Pressing B on car selection returns to ARCADE SETUP, so you can change
 the setup before choosing a car.
 

@@ -1,6 +1,7 @@
 #include "lambo_graphics_presets.h"
 
 #include "lambo_config.h"
+#include "lambo_weather.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_setting_choices.h"
 
@@ -109,6 +110,10 @@ Changes authentic() {
     add(all, track(TrackDetail::Original, "Original", 0, "Original"));
     all.push_back(later(kEnhancements, "Fog", "100%", [] { port::set_global_fog_scale(1.0); }));
     all.push_back(vfx(0));
+    all.push_back(later(kEnhancements, "Weather and time of day", "Original in every race", [] {
+        port::set_choice(port::Choice::Weather, 0);
+        for (int round = 0; round < lambo::weather::kRounds; ++round) port::set_choice(port::weather_round(round), 0);
+    }));
     add(all, clear_split_screen(false));
     add(all, camera_place(1.0, 1.0, 0, "100%", "100%", "0"));
     add(all, camera(0, false, 0));

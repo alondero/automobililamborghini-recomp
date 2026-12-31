@@ -494,16 +494,18 @@ public:
         // afterwards. Production binds to the id RT64 reports as it publishes.
         const uint64_t next_workload = app->state->workloadId + 1;
         if (RT64::GetRenderEvidenceObserver()) evidence.remember(next_workload, probe);
-        shadows.remember(probe, rt_shadows, rt_shadows ? lambo::rt::production_shadow_settings(
-            lambo::config::rt_shadow_rays(), lambo::config::rt_shadow_softness()) : lambo::rt::ShadowSettings{});
         const auto night = lambo::night::take(task->t.data_ptr);
+        auto shadow_settings = rt_shadows ? lambo::rt::production_shadow_settings(
+            lambo::config::rt_shadow_rays(), lambo::config::rt_shadow_softness()) : lambo::rt::ShadowSettings{};
+        shadow_settings.sun_height = night.sun_height;
+        shadows.remember(probe, rt_shadows, shadow_settings);
         auto& lights = app->state->sceneLights;
         lights = {};
         if (night.active) {
             lights.enabled = 1;
-            lights.ambient = {0.11f, 0.13f, 0.20f};
+            lights.ambient = {night.ambient[0], night.ambient[1], night.ambient[2]};
             lights.color = {0.90f, 0.84f, 0.71f};
-            lights.gain = 0.65f;
+            lights.gain = 1.1f * night.lamps;
             static_assert(std::extent_v<decltype(lights.positionRange)> == 2 * std::tuple_size_v<decltype(night.cars)>);
             for (unsigned i=0; i<night.count; ++i) {
                 const auto& car = night.cars[i];

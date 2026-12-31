@@ -1,7 +1,7 @@
 // USA game-thread producers. Each completed graphics task carries its own
 // copy of car poses to HLE. Renderer workers never follow guest pointers.
 #include "lambo_night.h"
-#include "lambo_mod_gameplay.h"
+#include "lambo_weather.h"
 #include "lambo_vehicle.h"
 #include "lambo_rain.h"
 #include "librecomp/addresses.hpp"
@@ -48,8 +48,13 @@ uint32_t sky_color(int x, int y, int circuit) { return night_pixel(x, y, circuit
 
 void publish(uint8_t* rdram, int slot) {
     Frame frame;
-    frame.active = lambo_night_active(rdram) != 0;
-    if (frame.active) {
+    const lambo::weather::State weather = lambo::weather::now(rdram).state;
+    const lambo::weather::Light light = lambo::weather::light(weather);
+    frame.sun_height = lambo::weather::sun_height(weather);
+    frame.active = light.changed;
+    frame.ambient = light.ambient;
+    frame.lamps = light.lamps;
+    if (frame.lamps > 0) {
         for (unsigned i = 0; i < LAMBO_VEHICLE_CAPACITY && frame.count < frame.cars.size(); ++i) {
             const gpr at = int32_t(LAMBO_VEHICLE_BASE + i*sizeof(LamboVehicleRecord));
             if (!(MEM_H(offsetof(LamboVehicleRecord, flags), at) & 8) || MEM_H(offsetof(LamboVehicleRecord, channel), at) < 1) continue;

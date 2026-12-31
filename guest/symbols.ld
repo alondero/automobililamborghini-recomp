@@ -150,3 +150,7 @@ lambo_is_pak_automatic = 0x8F000178;
 
 /* Who draws the race's 2D layer; docs/hud-dispatch-source.md. */
 lambo_hud_style = 0x8F00017C;
+
+/* Computer drivers in the rain; docs/weather.md. */
+lambo_ai_turn_speed = 0x8F000180;
+lambo_ai_mistake_ticks = 0x8F000184;

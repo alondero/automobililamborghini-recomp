@@ -14,6 +14,7 @@
 #include "lambo_physics.h"
 #include "lambo_scene_effects.h"
 #include "lambo_vehicle.h"
+#include "lambo_weather.h"
 #include "rt64_extended_gbi.h"
 
 namespace {
@@ -253,7 +254,7 @@ private:
 void draw(std::uint8_t* rdram, int view, int players) {
     const auto at = std::uint32_t(view + 1) * 4;
     View from{{real(rdram, kCameraX + at), real(rdram, kCameraY + at), real(rdram, kCameraZ + at)},
-        real(rdram, kForwardX + at), real(rdram, kForwardZ + at), lambo_night_active(rdram) ? 0.38f : 1.0f};
+        real(rdram, kForwardX + at), real(rdram, kForwardZ + at), 1.0f - 0.62f * lambo::weather::now(rdram).state.dark};
     static Mesh marks, puffs, sparks;
     static std::array<Mesh, kCars> flames;
     std::array<std::uint32_t, kCars> matrices{};

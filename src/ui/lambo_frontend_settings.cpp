@@ -18,6 +18,7 @@
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_frontend_input.h"
 #include "lambo_settings_prompts.h"
+#include "lambo_weather.h"
 #include "recompui/config.h"
 
 namespace lambo::ui {
@@ -179,6 +180,8 @@ void choice(Config& page, const std::string& id, const std::string& label, const
     });
 }
 
+std::string weather_round_id(int round) { return "weather_round_" + std::to_string(round + 1); }
+
 // A setting with named values, shown with the names of graphics.json.
 void named_choice(Config& page, const std::string& id, const std::string& label, const std::string& description,
                   lambo::config::Choice setting) {
@@ -269,6 +272,12 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "modern_vfx", uint32_t(port::choice(port::Choice::ModernVfx)));
     sync_value(enhancements, "engine_sound", uint32_t(port::choice(port::Choice::EngineSound)));
     sync_value(enhancements, "hud_style", uint32_t(port::choice(port::Choice::HudStyle)));
+    sync_value(enhancements, "weather", uint32_t(port::choice(port::Choice::Weather)));
+    sync_value(enhancements, "rain_style", uint32_t(port::choice(port::Choice::RainStyle)));
+    sync_value(enhancements, "rain_amount", to_percent(port::rain_amount()));
+    sync_value(enhancements, "rain_droplets", port::rain_droplets());
+    for (int round = 0; round < lambo::weather::kRounds; ++round)
+        sync_value(enhancements, weather_round_id(round), uint32_t(port::choice(port::weather_round(round))));
     sync_value(enhancements, "wdc_scenery_brightness", to_percent(port::wdc_scenery_brightness()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
@@ -636,6 +645,27 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "0% looks like that game. 100% looks like that game with its gamma option on. Cars and the HUD stay the same.",
         port::wdc_scenery_brightness(), 0, 100, port::set_wdc_scenery_brightness);
 
+    // Weather and time of day
+    named_choice(enhancements, "weather", "Weather and time of day",
+        "The weather of every race.<br/><br/>"
+        "Sunset: a low sun, an evening sky and warm light.<br/><br/>"
+        "Night: a dark sky, and headlights on every car.<br/><br/>"
+        "Wet and Wet night: rain and spray. Computer drivers brake earlier.<br/><br/>"
+        "Changing: starts by day, goes through a sunset and ends at night.<br/><br/>"
+        "Original: the weather of the N64 game.",
+        port::Choice::Weather);
+    named_choice(enhancements, "rain_style", "Rain",
+        "Modern: fine streaks, ripples and drops on the camera. Retro: the look of the Japanese N64 game. Off: a wet race without falling rain.",
+        port::Choice::RainStyle);
+    percent(enhancements, "rain_amount", "Rain amount", "How hard it rains.", port::rain_amount(), 10, 100, port::set_rain_amount);
+    boolean(enhancements, "rain_droplets", "Rain on the camera", "Show drops and streaks on the camera.",
+        port::rain_droplets(), port::set_rain_droplets);
+    for (int round = 0; round < lambo::weather::kRounds; ++round)
+        named_choice(enhancements, weather_round_id(round), "Round " + std::to_string(round + 1),
+            "The weather of this championship round. Same: the weather you chose for every race.", port::weather_round(round));
+    std::vector<recompui::config::OptionLayout> weather_rounds;
+    for (int round = 0; round < lambo::weather::kRounds; ++round) weather_rounds.push_back({weather_round_id(round)});
+
     // Sound
     named_choice(enhancements, "engine_sound", "Engine sound",
         "Detailed: engines that follow the engine speed and the pedal. Original: the engines of the N64 game. Restart the game after changing it.",
@@ -654,8 +684,10 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}}},
         {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},
+        {"Weather and time of day", {{"weather"}, {"rain_style"}, {"rain_amount"}, {"rain_droplets"}}},
         {"Sound", {{"engine_sound"}}},
         {"On screen", {{"hud_style"}, {"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
+        {"championship weather", weather_rounds, true},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});
 

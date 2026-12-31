@@ -7,6 +7,10 @@ branch. Full visual/physics parity remains unfinished. The measurements below di
 cartridge's behavior from the issue's proposed per-circuit and AI-vision model.
 The supported port remains USA only.
 
+Players no longer need the package: night, rain and sunset are part of the port. See
+[weather and time of day](weather.md). This page keeps the evidence and the package's own
+behavior.
+
 ## Night rendering
 
 Night keeps the JP fog settings and replaces the daytime sky and flare with a

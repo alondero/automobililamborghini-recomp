@@ -132,6 +132,19 @@ int main() {
         require(cutout && cutout->rejection == NonCasterWorldCutout, "excluded cutout lost its diagnostic identity");
         require(std::abs(result->params.direction[1] - 0.476070f) < 1e-5f, "native key not normalized");
         require(result->params.strength == native_overlay_strength, "settings strength not carried");
+        {
+            // The evening sun: the same bearing, nearer to the horizon.
+            ShadowSettings evening{native_overlay_strength, 0, 8};
+            evening.sun_height = 0.32f;
+            AdmissionStats low;
+            const auto sunset = admit(scene, low, evening);
+            const auto& day = result->params.direction;
+            const auto& late = sunset->params.direction;
+            require(std::abs(std::hypot(late[0], late[1], late[2]) - 1) < 1e-5f, "a low sun must stay a unit vector");
+            require(late[1] > 0.1f && late[1] < 0.2f, "the evening sun must be low");
+            require(std::abs(late[0] * day[2] - late[2] * day[0]) < 1e-5f, "the evening sun must keep its bearing");
+            require(low.car_key_seen && !low.lamp_light, "the evening sun is no lamp");
+        }
         // Framebuffer-space contrast: the VI gamma maps 0.243 to the measured
         // displayed native core of about 0.51 (docs/rt-material-evidence.md).
         require(std::abs(native_overlay_strength - 0.757f) < 1e-6f, "native contrast calibration changed");

@@ -37,6 +37,8 @@ guest memory.
 | --- | --- | --- |
 | `lambo_vehicle_input` | `0x8F00000C` | 0; the steering settings hold the original dead zone, 4 |
 | `lambo_ai_maneuver_cap_query` | `0x8F000014` | 100 |
+| `lambo_ai_turn_speed` | `0x8F000180` | `authored` |
+| `lambo_ai_mistake_ticks` | `0x8F000184` | `authored` |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
 | `lambo_physics_option` | `0x8F000140` | `0` |
 | `lambo_arcade_checkpoint_bonus` | `0x8F000170` | `0` |

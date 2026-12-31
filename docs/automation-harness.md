@@ -266,8 +266,10 @@ own run, so several runs can be open at once.
 `compare_frames` measures two of them inside a box of left, top, right and bottom, as
 parts of the picture. The checks are `identical`, `changed_at_least` and
 `changed_at_most` (share of pixels), `detail_at_least` and `detail_at_most` (steepness of
-edges, as a ratio) `brighter_at_least` (levels) and `warmer_at_least` (share of bright
-orange and yellow pixels, more than in the first picture). A recording that pauses the race
+edges, as a ratio), `brighter_at_least` (levels), `redder_at_least` (red divided by blue, as
+a ratio) and `warmer_at_least` (share of bright orange and yellow pixels, more than in the
+first picture). `second_box` measures the second picture in another place; with the same
+step twice it compares two places of one picture. A recording that pauses the race
 holds the scene still, so every difference comes from the settings. The headless runner
 applies the steps but captures no pictures for them.
 

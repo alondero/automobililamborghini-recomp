@@ -17,6 +17,8 @@ void func_80019D20(uint8_t*, recomp_context*);
 void lambo_vehicle_input(uint8_t*, recomp_context*);
 void lambo_vehicle_observe(uint8_t*, recomp_context*);
 void lambo_ai_maneuver_cap_query(uint8_t*, recomp_context*);
+void lambo_ai_mistake_ticks(uint8_t*, recomp_context*);
+void lambo_ai_turn_speed(uint8_t*, recomp_context*);
 void lambo_hud_anchor(uint8_t*, recomp_context*);
 void lambo_hud_blue_bar_removed(uint8_t*, recomp_context*);
 void lambo_hud_style(uint8_t*, recomp_context*);

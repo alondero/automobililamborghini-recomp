@@ -174,19 +174,23 @@ def failed_comparisons(comparisons, frames):
             failures.append(f"steps {first} and {second} were not both captured")
             continue
         box = comparison.get("box", [0, 0, 1, 1])
-        a, b = load(first, box), load(second, box)
-        changed = float((numpy.abs(a - b).max(axis=2) > 2).mean())
+        other = comparison.get("second_box", box)
+        a, b = load(first, box), load(second, other)
+        changed = float((numpy.abs(a - b).max(axis=2) > 2).mean()) if a.shape == b.shape else 1.0
+        red = [float(p[..., 0].mean() / max(p[..., 2].mean(), 1)) for p in (a, b)]
         warm = [float(((p[..., 0] > 200) & (p[..., 0] - p[..., 2] > 60) & (p[..., 1] > 90)).mean()) for p in (a, b)]
-        measured = {"changed": changed, "detail": detail(b) / max(detail(a), 1e-6), "brighter": float((b - a).mean()),
-                    "warmer": warm[1] - warm[0]}
+        measured = {"changed": changed, "detail": detail(b) / max(detail(a), 1e-6), "brighter": float(b.mean() - a.mean()),
+                    "warmer": warm[1] - warm[0], "redder": red[1] / max(red[0], 1e-6)}
         text = ", ".join(f"{name} {value:.4f}" for name, value in measured.items())
-        print(f"Frames {first} -> {second} box {box}: {text}")
-        checks = {"identical": lambda _: bool((a == b).all()),
+        where = f"{box}" if other == box else f"{box} -> {other}"
+        print(f"Frames {first} -> {second} box {where}: {text}")
+        checks = {"identical": lambda _: a.shape == b.shape and bool((a == b).all()),
                   "changed_at_least": lambda limit: changed >= limit, "changed_at_most": lambda limit: changed <= limit,
                   "detail_at_least": lambda limit: measured["detail"] >= limit,
                   "detail_at_most": lambda limit: measured["detail"] <= limit,
                   "warmer_at_least": lambda limit: measured["warmer"] >= limit,
-                  "brighter_at_least": lambda limit: measured["brighter"] >= limit}
+                  "brighter_at_least": lambda limit: measured["brighter"] >= limit,
+                  "redder_at_least": lambda limit: measured["redder"] >= limit}
         failures += [f"steps {first} -> {second} box {box}: {name} {comparison[name]} ({text})"
                      for name, check in checks.items() if name in comparison and not check(comparison[name])]
     return failures

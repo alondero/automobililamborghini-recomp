@@ -23,6 +23,15 @@ typedef struct LamboStartRecord {
     uint8_t unknown_18[4];
 } LamboStartRecord;
 
+// Light, sun and fog: the first in the open, the third with three or four players.
+typedef struct LamboEnvironment {
+    uint8_t unknown_00[0x12];
+    int16_t near_fog;
+    int16_t far_fog;
+    uint8_t fog_color[3];
+    uint8_t unknown_19[3];
+} LamboEnvironment;
+
 typedef struct LamboTrackHeader {
     uint32_t segments;
     uint32_t visibility; // ends where the waypoints start
@@ -30,7 +39,8 @@ typedef struct LamboTrackHeader {
     uint32_t sectors;
     uint32_t vertices;
     LamboStartRecord starts[LAMBO_START_RECORDS];
-    uint8_t unknown_1d4[0x80];
+    LamboEnvironment environments[4];
+    uint8_t unknown_244[0x10];
     uint32_t sky_textures[LAMBO_SKY_ROWS][LAMBO_SKY_TILES];
 } LamboTrackHeader;
 
@@ -50,6 +60,8 @@ typedef struct LamboTrackSegment {
 #define LAMBO_LAYOUT_ASSERT _Static_assert
 #endif
 LAMBO_LAYOUT_ASSERT(sizeof(LamboStartRecord) == 0x1C, "start record stride");
+LAMBO_LAYOUT_ASSERT(sizeof(LamboEnvironment) == 0x1C, "environment stride");
+LAMBO_LAYOUT_ASSERT(offsetof(LamboTrackHeader, environments) == 0x1D4, "environments offset");
 LAMBO_LAYOUT_ASSERT(sizeof(LamboTrackHeader) == 0x294, "track header size");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboTrackHeader, starts) == 0x14, "starts offset");
 LAMBO_LAYOUT_ASSERT(offsetof(LamboTrackHeader, sky_textures) == 0x254, "sky offset");

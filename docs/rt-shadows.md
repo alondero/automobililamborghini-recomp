@@ -103,7 +103,8 @@ for that view.
 ## Light: sun, sky and tunnel lamps
 
 **Sun.** The world key light `(-11, 55, -101)` was measured on all six
-circuits and does not move with the camera or car. The shadow strength is
+circuits and does not move with the camera or car. At [sunset](weather.md) it keeps its
+bearing and sinks from 28 to 10 degrees, so shadows get about three times as long. The shadow strength is
 0.757 ([native contrast](#native-contrast)). The in-car camera shows no lit
 car, so the sun stays the light there.
 

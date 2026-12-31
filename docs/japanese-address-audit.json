@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "f1f487c3ebf505486eb10dd949a1b5cb84cfb043fc282bd0ea009525a4c647c7",
+  "input_sha256": "1d7d7df428eaa68c76a08edfb069459cab59a24131711cecb90cef8c73b3d3ee",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -10,7 +10,7 @@
     {
       "usa": "0x80000000",
       "uses": {
-        "src/lambo_car_paint.cpp": 2,
+        "src/lambo_car_paint.cpp": 1,
         "src/lambo_crash.cpp": 3,
         "src/lambo_graphics_task.cpp": 1,
         "src/lambo_harness_report.cpp": 2,
@@ -27,6 +27,7 @@
         "src/lambo_rain.cpp": 2,
         "src/lambo_rain_runtime.cpp": 3,
         "src/lambo_rt_shadows.cpp": 2,
+        "src/lambo_sky_art.cpp": 2,
         "src/lambo_sky_widescreen.cpp": 4,
         "src/lambo_track_patch.cpp": 1,
         "src/lambo_vfx_runtime.cpp": 1,
@@ -36,6 +37,7 @@
         "src/lambo_wdc_heap.cpp": 1,
         "src/lambo_wdc_scene_lists.h": 1,
         "src/lambo_wdc_track.cpp": 4,
+        "src/lambo_weather_runtime.cpp": 1,
         "src/libultra_stubs.c": 2,
         "src/stub_renderer.cpp": 6
       },
@@ -273,8 +275,8 @@
     {
       "usa": "0x80089054",
       "uses": {
-        "src/lambo_car_paint.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "candidate",
@@ -1147,6 +1149,7 @@
       "uses": {
         "src/lambo_car_paint.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "unresolved",
@@ -1155,7 +1158,8 @@
     {
       "usa": "0x800A39C0",
       "uses": {
-        "src/lambo_mod_gameplay.cpp": 1
+        "src/lambo_mod_gameplay.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1567,7 +1571,8 @@
         "src/lambo_scene_effects.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 2,
         "src/lambo_vehicle.h": 1,
-        "src/lambo_wdc_track.cpp": 1
+        "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 2
       },
       "status": "candidate",
       "candidates": [
@@ -1679,7 +1684,7 @@
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_mod_gameplay.cpp": 1,
-        "src/lambo_rain_runtime.cpp": 5,
+        "src/lambo_rain_runtime.cpp": 4,
         "src/lambo_replay_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_savestate.c": 1,
@@ -1688,6 +1693,7 @@
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_vehicle.h": 1,
         "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1,
         "src/stub_renderer.cpp": 3
       },
       "status": "candidate",
@@ -1752,11 +1758,12 @@
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_mod_gameplay.cpp": 1,
         "src/lambo_race_field.cpp": 1,
-        "src/lambo_rain_runtime.cpp": 2,
+        "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_vehicle.h": 1,
-        "src/lambo_wdc_track.cpp": 1
+        "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1789,7 +1796,8 @@
     {
       "usa": "0x800CE6BA",
       "uses": {
-        "src/lambo_race_field.cpp": 1
+        "src/lambo_race_field.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -2502,7 +2510,7 @@
     {
       "usa": "0x8011F450",
       "uses": {
-        "src/lambo_car_paint.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "candidate",
@@ -2536,7 +2544,7 @@
     {
       "usa": "0x8011F5D0",
       "uses": {
-        "src/lambo_car_paint.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "candidate",
@@ -3030,16 +3038,18 @@
     {
       "usa": "0x80800000",
       "uses": {
-        "src/lambo_car_paint.cpp": 2,
+        "src/lambo_car_paint.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_no_lod.cpp": 1,
         "src/lambo_rain.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 2,
         "src/lambo_track_patch.cpp": 1,
         "src/lambo_vfx_runtime.cpp": 1,
         "src/lambo_vi.cpp": 1,
-        "src/lambo_wdc_track.cpp": 1
+        "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "unresolved",
       "candidates": []

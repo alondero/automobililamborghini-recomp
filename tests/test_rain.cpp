@@ -185,8 +185,25 @@ void sky_banding() {
         require(std::abs(float(r)-cloud_level(x,y,modern))<=0.5f,"the sky rounds to the nearest step");
     }
 }
+// Modern clouds are 2048x256 pixels with 8 bits a channel. The nine grey steps of a 16-bit
+// sky became large shapes with jagged edges behind the fog.
+void smooth_clouds() {
+    std::vector<bool> greys(256);
+    int step=0;
+    const auto grey=[](int x,int y) { return int(cloud_color(x,y)>>24); };
+    for (int y=0;y<256;++y) for (int x=0;x<2048;++x) {
+        const uint32_t p=cloud_color(x,y);
+        require((p&255)==255 && (p>>24)==(p>>16&255) && (p>>8&255)>(p>>24),"modern clouds keep one blue-grey tint");
+        greys[p>>24]=true;
+        step=std::max(step,std::abs(grey(x,y)-grey((x+1)%2048,y)));
+        if (y) step=std::max(step,std::abs(grey(x,y)-grey(x,y-1)));
+    }
+    require(std::count(greys.begin(),greys.end(),true)>40,"modern clouds have fine shades");
+    require(step<=8,"and no edges, also where the ring closes");
+}
 int main(int argc,char** argv) {
     sky_banding();
+    smooth_clouds();
     long_race();
     speed();
     equivalence();

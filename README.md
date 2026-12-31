@@ -73,11 +73,13 @@ is experimental and is not supported by release builds.
   World Driver Championship importer uses your own North American World Driver
   Championship cartridge to prepare 58 experimental layout and direction
   variants for Time Trials and Single Race.
+- **Weather and time of day.** Race at sunset, at night with headlights, in the
+  rain, or from day into night. Each championship round can have its own
+  weather. See [weather](docs/weather.md).
 - **Modern race display.** A sharp new display with running order, lap
   differences, a map and a radar. The original one stays the default. See
   [race display](docs/modern-hud.md).
-- **Weather and experimental graphics.** The optional Japanese weather package
-  adds wet races with Retro or Modern rain on desktop. The Debug tab also has
+- **Experimental graphics.** The Debug tab has
   pre-alpha Direct3D 12 ray-traced sunlight shadows. Graphics has an
   experimental [HDR output](docs/hdr.md) option for HDR screens.
 - **Race information and cheats.** Optional car-select cards show each car's
@@ -316,10 +318,13 @@ publishes a full high-definition pack and smaller text and heads-up display
 Choose one overlapping pack at a time; each metadata archive contains its
 credits and licences. See [Texture packs](docs/TEXTURES.md).
 
-### Optional weather and rain
+### Weather and rain
 
-The experimental **JP weather** package is available as
-`lambo_jp_weather.nrm` alongside the release downloads. On desktop:
+Choose it in F1 settings, **Enhancements**, **Weather and time of day**. No
+mod is needed. See [weather](docs/weather.md).
+
+The older **JP weather** package still works while that setting is Original. It is
+available as `lambo_jp_weather.nrm` alongside the release downloads. On desktop:
 
 1. If the launcher is hidden, enable **Settings > General > Show launcher at
    startup**, Apply, then restart the game.
