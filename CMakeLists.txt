@@ -298,6 +298,12 @@ if(BUILD_TESTING)
     add_executable(lambo_race_seam_tests tests/test_race_seams.cpp src/lambo_race_seams.cpp)
     target_include_directories(lambo_race_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_race_seams COMMAND lambo_race_seam_tests)
+    add_executable(lambo_race_hud_tests tests/test_race_hud.cpp src/lambo_race_hud_model.cpp
+        src/lambo_race_snapshot.cpp src/lambo_car_card.cpp)
+    target_include_directories(lambo_race_hud_tests PRIVATE src ${N64MR}/N64Recomp/include
+        ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_race_hud COMMAND lambo_race_hud_tests)
+
     add_executable(lambo_frame_seam_tests tests/test_frame_seams.cpp src/lambo_frame_seams.cpp)
     target_include_directories(lambo_frame_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_frame_seams COMMAND lambo_frame_seam_tests)
@@ -1151,6 +1157,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_replay_runtime.cpp
         src/lambo_driving_assists_runtime.cpp
         src/lambo_physics.cpp
+        src/lambo_race_snapshot.cpp    # copies of the race for the display and the sound
+        src/lambo_race_hud_model.cpp
         src/lambo_slip_rumble.cpp
         src/lambo_slip_rumble_runtime.cpp
         src/lambo_harness_report.cpp
@@ -1170,6 +1178,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_wdc_setup.cpp
         src/ui/lambo_achievements_ui.cpp
         src/ui/lambo_perf_overlay.cpp
+        src/ui/lambo_canvas.cpp         # smooth vector shapes in an RmlUi document
+        src/ui/lambo_race_hud_view.cpp
+        src/ui/lambo_race_hud.cpp
         src/ui/lambo_texture_pack_ui.cpp
         src/ui/lambo_frontend_settings.cpp
         src/ui/lambo_name_keyboard.cpp
@@ -1408,6 +1419,15 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         add_test(NAME lambo_launcher_layout COMMAND lambo_launcher_layout_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/recomp.rcss")
 
+        add_executable(lambo_race_hud_layout_tests tests/test_race_hud_layout.cpp src/ui/lambo_race_hud_view.cpp
+            src/ui/lambo_canvas.cpp src/lambo_race_hud_model.cpp src/lambo_car_card.cpp)
+        target_include_directories(lambo_race_hud_layout_tests PRIVATE src src/ui ${N64MR}/N64Recomp/include
+            ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_race_hud_layout_tests PRIVATE RmlUi::Core)
+        add_test(NAME lambo_race_hud_layout COMMAND lambo_race_hud_layout_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/race_hud.rml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets")
+
         add_executable(lambo_frontend_touch_scroll_tests tests/test_frontend_touch_scroll.cpp)
         target_include_directories(lambo_frontend_touch_scroll_tests PRIVATE
             lib/RecompFrontend/recompui/src)
@@ -1478,7 +1498,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     # beside the executable. Desktop builds also stage the window icon here.
     set(LAMBO_RUNTIME_ASSETS
         ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets/LatoLatin-Regular.ttf
-        ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets/LatoLatin-Bold.ttf)
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets/LatoLatin-Bold.ttf
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets/LatoLatin-BoldItalic.ttf)
     if(NOT ANDROID)
         list(APPEND LAMBO_RUNTIME_ASSETS
             ${CMAKE_CURRENT_SOURCE_DIR}/assets/lambo-icon.bmp

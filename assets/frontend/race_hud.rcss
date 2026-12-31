@@ -1,0 +1,123 @@
+/* The native race display. src/ui/lambo_race_hud_view.cpp sets the place and the font
+ * size of each pane; everything in it is measured in em, so a pane scales as a whole. */
+body.race-hud { width: 100%; height: 100%; font-family: LatoLatin; font-weight: bold; color: #f4f6f8; pointer-events: none; }
+body.race-hud div, body.race-hud hud-canvas { display: block; box-sizing: border-box; pointer-events: none; }
+.race-hud .off, .race-hud .pane .off, .race-hud .pane .slab.off { display: none; }
+
+.pane { position: absolute; overflow: hidden; }
+.slab { background-color: #090b0fb0; border-radius: 0.35em; }
+
+/* Position and lap */
+.pane .place { position: absolute; left: 2.5em; top: 2.5em; width: 17em; height: 5.4em; border-left: 0.3em #ffcc00; }
+.place-number { position: absolute; left: 0.25em; top: -0.12em; font-size: 4.3em; line-height: 1.4em; font-style: italic; }
+.place-of { position: absolute; left: 2.1em; top: 1.05em; width: 3em; font-size: 1.8em; line-height: 1.4em; color: #9aa3ad; font-style: italic; }
+.two-digits .place-of { left: 3.35em; }
+.lap-label { position: absolute; right: 1.35em; top: 0.85em; font-size: 0.85em; line-height: 1.2em; color: #9aa3ad; letter-spacing: 0.12em; }
+.lap { position: absolute; right: 0.55em; top: 1.05em; width: 4em; text-align: right; font-size: 1.85em; line-height: 1.2em; }
+
+/* Running order */
+.pane .tower { position: absolute; left: 2.5em; top: 8.4em; width: 17em; }
+.tower .row { position: relative; width: 17em; height: 1.72em; margin-bottom: 0.14em; background-color: #090b0f96; }
+.tower .row.focus { background-color: #ffcc00eb; color: #0b0d11; }
+.tower .row.gone { opacity: 0.55; }
+.row-place { position: absolute; left: 0; top: 0.18em; width: 1.9em; text-align: center; font-size: 1em; line-height: 1.36em; }
+.row-name { position: absolute; left: 2.3em; top: 0.18em; width: 10em; font-size: 1em; line-height: 1.36em; white-space: nowrap; overflow: hidden; }
+.row-gap { position: absolute; right: 0.5em; top: 0.18em; width: 5em; text-align: right; font-size: 1em; line-height: 1.36em; color: #c3cad2; }
+.tower .row.player .row-place { color: #ffcc00; }
+.tower .row.focus .row-place, .tower .row.focus .row-gap { color: #0b0d11; }
+
+/* Lap times */
+.pane .times { position: absolute; right: 2.5em; top: 2.5em; width: 15.5em; padding: 0.7em 0.9em 0.6em 0.9em; border-right: 0.3em #ffcc00; }
+.time-label { font-size: 0.85em; line-height: 1.2em; color: #9aa3ad; letter-spacing: 0.12em; }
+.lap-time { font-size: 2.3em; line-height: 1.2em; }
+.delta { position: absolute; right: 0.7em; top: 0.35em; width: 4.6em; font-size: 1.15em; line-height: 1.5em; text-align: center; border-radius: 0.25em; color: #0b0d11; }
+.delta.faster { background-color: #2fd27a; }
+.delta.slower { background-color: #ff5a47; }
+.time-row { position: relative; height: 1.45em; }
+.time-row .key { position: absolute; left: 0; top: 0; font-size: 0.85em; line-height: 1.7em; color: #9aa3ad; letter-spacing: 0.08em; }
+.time-row .value { position: absolute; right: 0; top: 0; width: 8em; text-align: right; font-size: 1.05em; line-height: 1.38em; }
+.time-row .value.improved { color: #2fd27a; }
+
+/* Middle: arcade clock, start lamps, notices, signs */
+.pane .clock { position: absolute; left: 50%; margin-left: -4.5em; top: 2.5em; width: 9em; height: 5.4em; text-align: center; border-top: 0.3em #ffcc00; }
+.clock-label { font-size: 0.85em; line-height: 1.5em; color: #9aa3ad; letter-spacing: 0.12em; }
+.clock-value { font-size: 3em; line-height: 1.15em; }
+.clock.short .clock-value { color: #ff5a47; }
+.lamps { position: absolute; left: 50%; margin-left: -8em; top: 9em; width: 16em; height: 4.4em; }
+.notice { position: absolute; left: 50%; margin-left: -14em; top: 14em; width: 28em; text-align: center; font-size: 1em; }
+.notice .words { display: inline-block; padding: 0.1em 0.8em; font-size: 1.9em; line-height: 1.45em; font-style: italic; letter-spacing: 0.04em; background-color: #090b0fc8; border-radius: 0.2em; }
+.notice.bad .words { background-color: #e5291f; }
+.notice.care .words { background-color: #ffcc00; color: #0b0d11; }
+.notice.good .words { background-color: #2fd27a; color: #0b0d11; }
+.notice.count .words { background-color: transparent; font-size: 5em; }
+.sign { position: absolute; left: 50%; margin-left: -4em; top: 18em; width: 8em; height: 4em; }
+.sign-label { position: absolute; left: 50%; margin-left: -4em; top: 22em; width: 8em; text-align: center; font-size: 1em; line-height: 1.4em; color: #ffcc00; }
+
+/* Map and radar */
+.course, .cars { position: absolute; left: 2.5em; bottom: 2.5em; width: 17em; height: 14.5em; }
+.radar { position: absolute; left: 50%; margin-left: -4.5em; bottom: 5.5em; width: 9em; height: 9em; }
+
+/* Tires and fuel */
+.pane .wear { position: absolute; right: 2.5em; bottom: 22.2em; width: 19em; height: 4.4em; }
+.wear-tires { position: absolute; left: 0.8em; top: 0.4em; width: 3.6em; height: 3.6em; }
+.fuel-label { position: absolute; left: 6.6em; top: 0.75em; font-size: 0.85em; line-height: 1.4em; color: #9aa3ad; letter-spacing: 0.12em; }
+.fuel-value { position: absolute; right: 0.8em; top: 0.5em; width: 5em; text-align: right; font-size: 1.05em; line-height: 1.4em; }
+.fuel { position: absolute; left: 5.6em; right: 0.8em; bottom: 0.8em; height: 0.9em; width: 12.5em; }
+
+/* Speed, gear and engine */
+.pane .cluster { position: absolute; right: 2.5em; bottom: 2.5em; width: 19em; height: 19em; }
+.tach { position: absolute; left: 0; top: 0; width: 19em; height: 19em; }
+.numerals { position: absolute; left: 0; top: 0; width: 19em; height: 19em; }
+.numeral { position: absolute; width: 1.6em; height: 1.4em; margin-left: -0.8em; margin-top: -0.7em; text-align: center; font-size: 1em; line-height: 1.4em; color: #c3cad2; }
+.numeral.red { color: #ff5a47; }
+.speed { position: absolute; left: 0; top: 1.28em; width: 100%; text-align: center; font-size: 4.6em; line-height: 1.2em; font-style: italic; }
+.unit { position: absolute; left: 0; top: 11.1em; width: 100%; text-align: center; font-size: 0.95em; line-height: 1.3em; color: #9aa3ad; letter-spacing: 0.14em; }
+.gear { position: absolute; left: 50%; margin-left: -0.75em; top: 5em; width: 1.5em; height: 1.4em; font-size: 2.5em; line-height: 1.4em; text-align: center; background-color: #ffcc00; color: #0b0d11; border-radius: 0.15em; }
+.gear.shift { background-color: #ff5a47; color: #ffffff; }
+
+/* Pit stop */
+.pane .pit { position: absolute; left: 50%; margin-left: -12em; bottom: 2.5em; width: 24em; height: 10em; border-top: 0.3em #ffcc00; }
+.pit-title { position: absolute; left: 0.7em; top: 0.3em; font-size: 1.3em; line-height: 1.4em; font-style: italic; }
+.pit-time { position: absolute; right: 0.7em; top: 0.3em; width: 8em; text-align: right; font-size: 1.3em; line-height: 1.4em; }
+.pit-gauge { position: absolute; left: 1em; top: 2.9em; width: 22em; height: 3.6em; }
+.pit-hint { position: absolute; left: 0; bottom: 0.7em; width: 100%; text-align: center; font-size: 1em; line-height: 1.4em; color: #c3cad2; }
+
+/* Finish */
+.pane .finish { position: absolute; left: 50%; margin-left: -11em; top: 9em; width: 22em; padding: 1em 1.6em 1.1em 1.6em; border-top: 0.35em #ffcc00; }
+.finish-title { text-align: center; font-size: 1.4em; line-height: 1.3em; color: #ffcc00; letter-spacing: 0.18em; }
+.finish-place { text-align: center; font-size: 4.6em; line-height: 1.25em; font-style: italic; }
+
+/* Pause menu, drawn over every pane */
+.shade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #04050882; }
+.pause { position: absolute; left: 50%; top: 50%; margin-left: -11em; width: 22em; padding: 1.4em 0 1.4em 0; background-color: #090b0fe1; border-radius: 0.35em; border-top: 0.35em #ffcc00; }
+.pause-title { text-align: center; font-size: 2em; line-height: 1.6em; font-style: italic; letter-spacing: 0.1em; }
+.pause-entry { height: 2.4em; margin: 0.2em 1.4em; }
+.pause-entry .words { text-align: center; font-size: 1.25em; line-height: 1.92em; color: #c3cad2; }
+.pause-entry.chosen { background-color: #ffcc00; border-radius: 0.2em; }
+.pause-entry.chosen .words { color: #0b0d11; }
+
+/* Small panes: less of everything, and a smaller cluster. */
+.pane.split .record-row { display: none; }
+.pane.split .times { width: 13em; }
+.pane.split .lap-time { font-size: 1.7em; line-height: 1.4em; }
+.pane.split .delta { top: auto; bottom: 3.4em; font-size: 1em; right: 0.6em; }
+.pane.split .place { width: 13em; }
+.pane.split .notice { top: 9em; }
+.pane.split .notice .words { font-size: 1.35em; }
+.pane.split .notice.count .words { font-size: 3.4em; }
+.pane.split .sign { top: 12.5em; }
+.pane.split .sign-label { top: 16.5em; }
+.pane.split .lamps { top: 4em; }
+.pane.split .course, .pane.split .cars { width: 11em; height: 9.5em; }
+.pane.split .cluster { font-size: 0.72em; right: 2.6em; bottom: 2.6em; }
+.pane.split .wear { bottom: 17em; width: 13.7em; }
+.pane.split .fuel { width: 7.2em; }
+.pane.split .fuel-label { left: 6.4em; }
+.pane.split .finish { top: 7em; }
+.pane.narrow .notice { top: 17em; }
+.pane.narrow .sign { top: 21em; }
+.pane.narrow .sign-label { top: 25em; }
+
+/* The fourth view of a race with three players: only the map and the order. */
+.pane.spectator .course, .pane.spectator .cars { width: 20em; height: 17em; bottom: 4em; left: auto; right: 2.5em; }
+.pane.spectator .tower { top: 2.5em; }

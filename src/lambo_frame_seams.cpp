@@ -4,6 +4,7 @@
 #include "lambo_driving_assists_runtime.h"
 #include "lambo_guest_calls.h"
 #include "lambo_main_loop_idle.h"
+#include "lambo_race_snapshot.h"
 #include "lambo_replay_runtime.h"
 #include "lambo_reset.h"
 #include "../guest/launch_request.h"
@@ -46,6 +47,7 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     lambo_camera_sequence_probe(rdram);
     lambo_camera_control_tick(rdram);
     lambo_physics_frame(rdram);
+    lambo::race::publish(rdram);
     lambo_settings_steps_tick(rdram);
     lambo_mod_frame(rdram, &host);
     lambo_achievements_game_tick(rdram);

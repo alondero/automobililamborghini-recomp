@@ -13,6 +13,9 @@ verified live against a driven 1P race (probe printfs in the recompiled C + deco
 frame captures of the display list). Names are splat-style (`lamborghini.syms.toml`
 name space); runtime vram = splat − 0xC00.
 
+This page is about the original display. The other choices of **Race display** are drawn
+by the port; see [modern-hud.md](modern-hud.md).
+
 ## Optional blue strip removal
 
 The Enhancements option **Hide blue HUD bar** defaults to off and

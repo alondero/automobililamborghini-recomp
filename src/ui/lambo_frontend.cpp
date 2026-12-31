@@ -13,6 +13,7 @@
 #include "lambo_wdc_setup.h"
 #include "lambo_achievements_ui.h"
 #include "lambo_perf_overlay.h"
+#include "lambo_race_hud.h"
 #include "lambo_texture_pack_ui.h"
 #include "lambo_wdc_track.h"
 #include "lambo_rt_shadow_feedback.h"
@@ -161,6 +162,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     tick_wdc_setup();
     tick_texture_pack();
     tick_achievements_ui();
+    tick_race_hud();
     tick_perf_overlay();
     if (lambo::wdc::take_baseline_warning()) {
         recompui::open_notification("World Driver Championship track unavailable",
@@ -240,6 +242,7 @@ void deinitialize() {
     shutdown_texture_pack();
     shutdown_achievements_ui();
     shutdown_perf_overlay();
+    shutdown_race_hud();
     ready.store(false, std::memory_order_release);
     overlay.publish_context_capture(false);
     deinit_hook();
@@ -259,6 +262,7 @@ void install_render_hooks() {
     recompui::programconfig::set_program_id(u8"LamborghiniRecomp");
     recompui::register_primary_font("LatoLatin-Regular.ttf", "LatoLatin");
     recompui::register_extra_font("LatoLatin-Bold.ttf");
+    recompui::register_extra_font("LatoLatin-BoldItalic.ttf");
     recompinput::players::set_player_count_range(1, 4);
     recompinput::players::set_single_player_mode(false);
     configure_frontend_input_defaults();

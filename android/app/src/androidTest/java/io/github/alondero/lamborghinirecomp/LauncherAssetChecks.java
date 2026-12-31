@@ -50,7 +50,8 @@ final class LauncherAssetChecks {
 
     private static void verify(AssetManager assets, File files) throws Exception {
         for (String path : new String[]{"assets/LatoLatin-Regular.ttf", "assets/LatoLatin-Bold.ttf",
-                "assets/NotoEmoji-Regular.ttf", "assets/promptfont/promptfont.ttf", "assets/recomp.rcss"}) {
+                "assets/LatoLatin-BoldItalic.ttf", "assets/NotoEmoji-Regular.ttf", "assets/promptfont/promptfont.ttf",
+                "assets/recomp.rcss", "assets/race_hud.rml", "assets/race_hud.rcss"}) {
             if (!new File(files, path).isFile()) throw new AssertionError("missing extracted " + path);
         }
         compare(assets, "assets", files);

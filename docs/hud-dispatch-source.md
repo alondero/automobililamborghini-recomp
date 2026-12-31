@@ -112,7 +112,7 @@ three tables. The guest source reads the relocated tables directly.
 
 The dispatcher used to carry 180 generated hooks and 103 instruction patches:
 103 table relocations and 77 presentation hooks. All are removed from the
-generation inputs. The guest source reaches the host through three manual
+generation inputs. The guest source reaches the host through four manual
 guest calls and nothing else.
 
 ### `lambo_hud_anchor(request)`, `0x8F000050`
@@ -160,6 +160,15 @@ Returns 1 in `v0` when the [tyre condition display](tire-display.md) is on.
 Only `draw_tire_display()` asks, once per frame in races with pit stops. The
 dispatcher calls that function after the message timers and before the pause
 menu. With the setting off it writes nothing.
+
+### `lambo_hud_style()`, `0x8F00017C`
+
+Returns a value of `enum hud_style` from [guest/hud_style.h](../guest/hud_style.h) in
+`v0`. For any style but `HUD_STYLE_ORIGINAL`, and outside the demo, `hud_drop_commands()`
+moves the display-list cursor back to where the dispatcher found it. The dispatcher has
+run in full by then, so its timers and the pause menu advance as usual. The
+[native race display](modern-hud.md) draws instead. Without a frontend the answer is
+always `HUD_STYLE_ORIGINAL`.
 
 ### Two-digit places
 

@@ -260,7 +260,9 @@ show_feature.py captures only the held pictures.
 ]
 ~~~
 
-[show_feature.py](../tools/show_feature.py) captures one picture for each step.
+[show_feature.py](../tools/show_feature.py) captures one picture for each step. On Windows,
+`--renderer rt64` opens the game on your desktop and takes pictures of the window of its
+own run, so several runs can be open at once.
 `compare_frames` measures two of them inside a box of left, top, right and bottom, as
 parts of the picture. The checks are `identical`, `changed_at_least` and
 `changed_at_most` (share of pixels), `detail_at_least` and `detail_at_most` (steepness of

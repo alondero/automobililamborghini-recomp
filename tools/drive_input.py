@@ -93,6 +93,7 @@ def initialize_windows():
         (user32.GetClassNameW, [wt.HWND, wt.LPWSTR, ctypes.c_int], ctypes.c_int),
         (user32.GetWindowTextW, [wt.HWND, wt.LPWSTR, ctypes.c_int], ctypes.c_int),
         (user32.IsWindowVisible, [wt.HWND], wt.BOOL),
+        (user32.GetWindowThreadProcessId, [wt.HWND, ctypes.POINTER(wt.DWORD)], wt.DWORD),
         (gdi32.CreateCompatibleDC, [wt.HDC], wt.HDC),
         (gdi32.CreateCompatibleBitmap, [wt.HDC, ctypes.c_int, ctypes.c_int], wt.HBITMAP),
         (gdi32.SelectObject, [wt.HDC, wt.HANDLE], wt.HANDLE),
@@ -148,10 +149,11 @@ def profile_epilog():
             'sendable keys this profile does not bind.')
 
 
-def find_window():
+def find_window(process=None):
     # Match both SDL2's window class and the game's exact title. Steam also uses
     # SDL_app, while editors/browsers can contain the repo name in their title; either
     # predicate alone can silently send input and screenshots to the wrong window.
+    # Two copies of the game share both; only the process tells them apart.
     hwnds = []
     def cb(h, lparam):
         cls = ctypes.create_unicode_buffer(256)
@@ -159,7 +161,9 @@ def find_window():
         if cls.value == 'SDL_app' and user32.IsWindowVisible(h):
             buf = ctypes.create_unicode_buffer(256)
             user32.GetWindowTextW(h, buf, 256)
-            if buf.value == 'Automobili Lamborghini':
+            owner = wt.DWORD()
+            user32.GetWindowThreadProcessId(h, ctypes.byref(owner))
+            if buf.value == 'Automobili Lamborghini' and process in (None, owner.value):
                 hwnds.append((h, buf.value))
         return True
     user32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)(cb), 0)
@@ -276,7 +280,8 @@ def click(h, x, y):
     time.sleep(0.15)
 
 
-def shot(h, path):
+def grab(h):
+    """The window's picture, also when other windows cover it."""
     rect = wt.RECT()
     user32.GetClientRect(h, ctypes.byref(rect))
     w, hgt = rect.right, rect.bottom
@@ -298,12 +303,21 @@ def shot(h, path):
     bi = BMIH(ctypes.sizeof(BMIH), w, -hgt, 1, 32, 0, 0, 0, 0, 0, 0)
     buf = ctypes.create_string_buffer(w * hgt * 4)
     gdi32.GetDIBits(mdc, bmp, 0, hgt, buf, ctypes.byref(bi), 0)
-    from PIL import Image
-    Image.frombuffer('RGBA', (w, hgt), buf, 'raw', 'BGRA', 0, 1).convert('RGB').save(path)
     gdi32.DeleteObject(bmp)
     gdi32.DeleteDC(mdc)
     user32.ReleaseDC(h, hdc)
-    print(f"saved {path} {w}x{hgt}")
+    if not w or not hgt:
+        return None
+    from PIL import Image
+    return Image.frombuffer('RGBA', (w, hgt), buf, 'raw', 'BGRA', 0, 1).convert('RGB')
+
+
+def shot(h, path):
+    image = grab(h)
+    if image is None:
+        raise OSError('the window has no picture; is it minimized?')
+    image.save(path)
+    print(f"saved {path} {image.width}x{image.height}")
 
 
 def main(argv=None):

@@ -34,6 +34,7 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "car_select_info": (bool,), "tire_display": (bool,), "remove_blue_hud_bar": (bool,),
     "skip_copyright_screen": (bool,),
     "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
+    "hud_style": (str,),
     "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
 }
 # How a later picture may differ from an earlier one; tools/show_feature.py measures it.
@@ -417,12 +418,17 @@ def command_for(executable: Path) -> list[str]:
             else [str(executable), "--console", "--verbose"])
 
 
+game_process: int | None = None  # the game that run_process is waiting for
+
+
 def run_process(command: list[str], environment: dict[str, str], cwd: Path,
                 timeout: float) -> tuple[int | None, str, str, bool]:
+    global game_process
     process = subprocess.Popen(
         command, cwd=cwd, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt"
     )
+    game_process = process.pid
     try:
         stdout, stderr = process.communicate(timeout=timeout)
         return process.returncode, stdout, stderr, False
@@ -437,6 +443,8 @@ def run_process(command: list[str], environment: dict[str, str], cwd: Path,
                 pass
         stdout, stderr = process.communicate()
         return process.returncode, stdout, stderr, True
+    finally:
+        game_process = None
 
 
 def load_native_result(path: Path) -> dict[str, Any]:

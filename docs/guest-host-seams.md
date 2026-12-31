@@ -69,6 +69,7 @@ guest memory.
 | `lambo_scene_row_residual` | `0x8F000040` | `0` |
 | `lambo_scene_near_row` | `0x8F000044` | `0` |
 | `lambo_get_map_percent` | `0x8F0000A4` | `100` |
+| `lambo_hud_style` | `0x8F00017C` | `HUD_STYLE_ORIGINAL` |
 | `lambo_hud_blue_bar_removed` | `0x8F000054` | `0` |
 | `lambo_is_pak_automatic` | `0x8F000178` | `0` |
 | `lambo_get_tire_display` | `0x8F000150` | `0` |

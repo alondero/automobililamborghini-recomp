@@ -27,8 +27,10 @@ class AssetLayoutTests(unittest.TestCase):
         (native_assets / "promptfont").mkdir(parents=True)
         (native_assets / "LatoLatin-Regular.ttf").write_text("font")
         (native_assets / "LatoLatin-Bold.ttf").write_text("bold")
+        (native_assets / "LatoLatin-BoldItalic.ttf").write_text("bold italic")
         (native_assets / "NotoEmoji-Regular.ttf").write_text("emoji")
-        (native_assets / "recomp.rcss").write_text("style")
+        for name in ("recomp.rcss", "race_hud.rml", "race_hud.rcss"):
+            (native_assets / name).write_text("style")
         (native_assets / "promptfont" / "promptfont.ttf").write_text("font")
         self.root.joinpath("lamborghini.syms.toml").write_text("symbols")
         self.root.joinpath("LICENSE").write_text("license")

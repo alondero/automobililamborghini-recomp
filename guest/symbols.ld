@@ -147,3 +147,6 @@ lambo_skip_copyright_screen = 0x8F000174;
 
 /* Automatic Controller Pak record flow; docs/save-code-source.md. */
 lambo_is_pak_automatic = 0x8F000178;
+
+/* Who draws the race's 2D layer; docs/hud-dispatch-source.md. */
+lambo_hud_style = 0x8F00017C;

@@ -23,6 +23,24 @@ SDL_NAME_ALIASES = {'RETURN': 'ENTER'}
 
 
 class DriverTests(unittest.TestCase):
+    def test_two_open_games_are_told_apart_by_their_process(self):
+        owners = {71: 1001, 72: 1002}
+        api = Mock()
+
+        def name(value):
+            def write(_window, buffer, _size):
+                buffer.value = value
+            return write
+        api.GetClassNameW.side_effect = name('SDL_app')
+        api.GetWindowTextW.side_effect = name('Automobili Lamborghini')
+        api.GetWindowThreadProcessId.side_effect = lambda window, owner: setattr(owner._obj, 'value', owners[window])
+        api.EnumWindows.side_effect = lambda callback, _: [callback(window, 0) for window in owners]
+        with patch.object(driver, 'user32', api), \
+                patch.object(driver.ctypes, 'WINFUNCTYPE', lambda *_: lambda callback: callback, create=True):
+            self.assertEqual(driver.find_window()[0], 71)
+            self.assertEqual(driver.find_window(1002)[0], 72)
+            self.assertIsNone(driver.find_window(1003)[0])
+
     def test_default_profile_keys_emit_scancodes(self):
         # Scan set 1 expected by SDL's Windows message translator, not SDL enums.
         expected = {'space': (0x20, 0x39), 'lshift': (0x10, 0x2A),

@@ -351,6 +351,7 @@ enum class Choice {
     DynamicResolution, // "dynamic_resolution"
     PerformanceOverlay, // "performance_overlay"
     EngineSound, // "engine_sound"; read at launch
+    HudStyle, // "hud_style"; enum hud_style of guest/hud_style.h
     Count
 };
 std::span<const char* const> choice_names(Choice setting);

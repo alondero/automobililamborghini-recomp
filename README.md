@@ -73,6 +73,9 @@ is experimental and is not supported by release builds.
   World Driver Championship importer uses your own North American World Driver
   Championship cartridge to prepare 58 experimental layout and direction
   variants for Time Trials and Single Race.
+- **Modern race display.** A sharp new display with running order, lap
+  differences, a map and a radar. The original one stays the default. See
+  [race display](docs/modern-hud.md).
 - **Weather and experimental graphics.** The optional Japanese weather package
   adds wet races with Retro or Modern rain on desktop. The Debug tab also has
   pre-alpha Direct3D 12 ray-traced sunlight shadows. Graphics has an
@@ -93,6 +96,7 @@ is experimental and is not supported by release builds.
 - Frame rate: original rate, or display-rate presentation with interpolation
   (for example, 60 FPS on a 60 Hz display).
 - Widescreen: yes, with an expanded view and adjustable HUD width.
+- Race display: the original one, or a new one drawn at full resolution.
 - HD textures: yes, through the optional high-definition texture pack.
 - Mods: experimental code mods and texture packs.
 - Local multiplayer: yes, up to four players.

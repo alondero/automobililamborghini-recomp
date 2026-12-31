@@ -8,15 +8,19 @@
 
 #include "recomp.h"
 #include "../guest/hud_anchor.h"
+#include "lambo_hud_style.h"
 
 extern "C" void lambo_hud_anchor(uint8_t*, recomp_context*);
 extern "C" void lambo_hud_blue_bar_removed(uint8_t*, recomp_context*);
 extern "C" void lambo_get_tire_display(uint8_t*, recomp_context*);
+extern "C" void lambo_hud_style(uint8_t*, recomp_context*);
 namespace lambo::config {
 static bool hide_bar = false;
 bool remove_blue_hud_bar() { return hide_bar; }
 static bool show_tires = false;
 bool tire_display() { return show_tires; }
+static int chosen_style = 0;
+int choice(Choice setting) { return setting == Choice::HudStyle ? chosen_style : 0; }
 }
 
 static std::vector<int> requests;
@@ -66,6 +70,15 @@ int main() {
         lambo::config::show_tires = on;
         lambo_get_tire_display(rdram, &context);
         require(context.r2 == static_cast<gpr>(on), "the tire display query must follow the setting");
+    }
+    for (int style = 0; style < HUD_STYLE_COUNT; ++style) {
+        lambo::config::chosen_style = style;
+        lambo::hud::native_ready = false;
+        lambo_hud_style(rdram, &context);
+        require(context.r2 == HUD_STYLE_ORIGINAL, "without a native frontend the game must keep its HUD");
+        lambo::hud::native_ready = true;
+        lambo_hud_style(rdram, &context);
+        require(context.r2 == static_cast<gpr>(style), "the HUD style must follow the setting");
     }
     require(memory == before, "the setting queries must not write guest memory");
 

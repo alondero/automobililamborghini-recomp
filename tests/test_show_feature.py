@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -111,6 +112,18 @@ class ShowFeatureTests(unittest.TestCase):
             with Image.open(output) as sheet:
                 self.assertEqual(sheet.size, (96, 76))
                 self.assertLessEqual(set(colors), {color for _, color in sheet.getcolors(9999)})
+
+    def test_a_picture_is_only_taken_of_the_game_that_this_run_started(self):
+        windows = {71: "another game", 72: "this game"}
+        with mock.patch.object(show_feature.drive_input, "initialize_windows"), \
+                mock.patch.object(show_feature.drive_input, "find_window",
+                                  side_effect=lambda process: (process if process in windows else None, "")), \
+                mock.patch.object(show_feature.drive_input, "grab", side_effect=windows.get), \
+                show_feature.desktop_window(None) as picture:
+            with mock.patch.object(show_feature.run_game_scenario, "game_process", None):
+                self.assertIsNone(picture())
+            with mock.patch.object(show_feature.run_game_scenario, "game_process", 72):
+                self.assertEqual(picture(), "this game")
 
 
 if __name__ == "__main__":

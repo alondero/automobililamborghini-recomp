@@ -56,6 +56,7 @@
     "car_select_info": false,
     "tire_display": false,
     "remove_blue_hud_bar": false,
+    "hud_style": "Original",
     "engine_sound": "Original"
   }
 }

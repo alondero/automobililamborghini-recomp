@@ -20,11 +20,14 @@ HOST_RECORDS = [
         "brake_latch": "brake_latch", "steering_demand": "steering_demand",
         "steering_accumulator": "steering_accumulator", "light": "light",
         "physics_scratch": "tire_grip"}),
-    ("Racer", "LamboRacerRecord", {"status": "status", "pace_whole": "pace_whole", "pit_view": "pit_view"}),
+    ("Racer", "LamboRacerRecord", {
+        "active": "active", "status": "status", "rank": "rank", "place": "place", "lap": "lap",
+        "checkpoint_lap": "checkpoint_lap", "route": "route", "waypoint": "waypoint", "progress": "progress",
+        "in_tunnel": "in_tunnel", "pace_whole": "pace_whole", "pit_view": "pit_view", "fuel": "fuel"}),
     ("TrackHeader", "LamboTrackHeader", {
         "segments": "segment_list", "visibility": "visibility_list", "waypoints": "waypoint_list",
         "sectors": "sector_list", "vertices": "vertex_list", "starts": "starts", "sky_textures": "sky_textures"}),
-    ("StartRecord", "LamboStartRecord", {"x": "x", "y": "y", "z": "z", "heading": "heading"}),
+    ("StartRecord", "LamboStartRecord", {"x": "x", "y": "y", "z": "z", "heading": "heading", "route": "route"}),
     ("VisibilityRow", "LamboVisibilityRow", {"segment": "segment"}),
     ("TrackSegment", "LamboTrackSegment", {"road": "road"}),
 ]

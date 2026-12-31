@@ -9,8 +9,9 @@
  * commands through the shared cursor, advances the message timers, runs the
  * in-race menu, and advances the opening counter. Helper emitters stay outgoing
  * calls. Port presentation enters only through lambo_hud_anchor(), the
- * blue-strip query, the expanded-field rank text below and the optional tire
- * display in guest/tire_display.c; see docs/hud-dispatch-source.md. */
+ * blue-strip query, the expanded-field rank text below, the optional tire
+ * display in guest/tire_display.c and lambo_hud_style(), which leaves the
+ * drawing to the host; see docs/hud-dispatch-source.md. */
 
 #define LIST_BLUE_STRIP 0x80167170u
 
@@ -700,11 +701,21 @@ static void hud_countdown(void) {
     }
 }
 
+/* The host draws this race's 2D layer. The dispatcher must still run, because
+ * it also moves the countdown, the notices and the pause cursor, so its commands
+ * are dropped afterwards. The font list leaves the modes that the fade expects. */
+static void hud_drop_commands(u32 first) {
+    display_list_cursor = first;
+    hud_gfx(RUN_LIST, LIST_SMALL_FONT);
+}
+
 __attribute__((section(".recomp_patch")))
 void draw_race_hud(void) {
+    u32 first;
     lambo_hud_anchor(HUD_ANCHOR_SPLIT_WIDE_END);
     hud_gfx(RUN_LIST, LIST_VIEW_FULL);
     hud_gfx(LOAD_PROJECTION, rsp_address(SCREEN_MATRIX));
+    first = display_list_cursor;
     if (race_mode == MODE_DEMO) {
         if (control_scheme(0) == SCHEME_EMPTY) {
             hud_gfx(RUN_LIST, LIST_SMALL_FONT);
@@ -724,4 +735,5 @@ void draw_race_hud(void) {
         if (pause_menu == PAUSE_MENU) hud_menu();
     }
     if (race_phase >= PHASE_COUNTDOWN && pause_menu == PAUSE_OFF && start_ticks < START_END) hud_countdown();
+    if (race_mode != MODE_DEMO && lambo_hud_style() != HUD_STYLE_ORIGINAL) hud_drop_commands(first);
 }

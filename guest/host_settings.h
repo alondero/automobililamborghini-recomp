@@ -3,6 +3,7 @@
 
 #include "host_seam.h"
 #include "camera_orbit.h"
+#include "hud_style.h"
 #include "physics_options.h"
 
 /* Player settings, cheats and imported content. The host answers from its own
@@ -72,7 +73,8 @@ HOST_ANSWER(s32 lambo_scene_row_residual(u32 segment, u32 axis), 0)
 HOST_ANSWER(u32 lambo_scene_near_row(void), 0)
 HOST_ANSWER(s32 lambo_get_map_percent(void), 100)
 
-/* Heads-up display. */
+/* Heads-up display. One enum hud_style for this frame. */
+HOST_ANSWER(s32 lambo_hud_style(void), HUD_STYLE_ORIGINAL)
 HOST_ANSWER(s32 lambo_hud_blue_bar_removed(void), 0)
 HOST_ANSWER(s32 lambo_get_tire_display(void), 0)
 HOST_ANSWER(u32 lambo_get_digit_texture(s32 digit, u32 address), address)

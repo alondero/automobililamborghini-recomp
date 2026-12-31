@@ -18,7 +18,9 @@ typedef struct LamboStartRecord {
     int32_t y;
     int32_t z;
     int32_t heading; // degrees
-    uint8_t unknown_10[0x0C];
+    uint8_t unknown_10[4];
+    int32_t route; // of the course; in the table of all circuits' routes
+    uint8_t unknown_18[4];
 } LamboStartRecord;
 
 typedef struct LamboTrackHeader {

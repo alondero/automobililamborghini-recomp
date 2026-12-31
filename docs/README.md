@@ -38,6 +38,7 @@ Developers need evidence, ownership, and exact boundaries.
   and the limits.
 - [Presets and performance](presets-and-performance.md) covers the graphics presets,
   the performance display and dynamic resolution.
+- [Race display](modern-hud.md) covers the new display and its choices.
 - [Modern effects](modern-effects.md) covers smoke, sparks, exhaust flames and tire
   marks.
 - [HDR output](hdr.md) covers setup, limits, the presentation design and what has
@@ -85,6 +86,7 @@ status line before relying on a historical measurement.
 | [Race fields](race-fields.md) | Configurable competitors, relocated tables, grids and validation. |
 | [Car differences](CAR_DIFFERENCES.md) | Vehicle identity and measurement notes. |
 | [Car select info](car-select-info.md) | Optional car name and stats card, derivation and measurement. |
+| [Race display](modern-hud.md) | The native race display: styles, parts, checks and limits. |
 | [HUD notes](HUD.md) | Widescreen and HUD display-list evidence. |
 | [Interpolation](interpolation.md) | Frame interpolation behavior and regression evidence. |
 | [Camera sequences](camera-sequences.md) | Camera gate measurements and visual comparisons. |

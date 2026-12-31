@@ -142,6 +142,7 @@ SERVICE(func_800717E0)
 #undef SERVICE
 void lambo_hud_blue_bar_removed(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 void lambo_get_tire_display(uint8_t*, recomp_context* ctx) { ctx->r2 = enabled; }
+void lambo_hud_style(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 void lambo_hud_anchor(uint8_t* rdram, recomp_context* ctx) {
     const int request = static_cast<int>(ctx->r4);
     if (request != HUD_ANCHOR_PIN_RIGHT && request != HUD_ANCHOR_PIN_RESET) return;

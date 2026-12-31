@@ -57,8 +57,8 @@ def prepare_sources():
 # its "assets" subdirectory to files/assets, so assets/assets/ in the ZIP is
 # intentional. Keep this contract in sync with the launcher and assetcheck.
 REQUIRED_RUNTIME_ASSETS = [
-    "LatoLatin-Regular.ttf", "LatoLatin-Bold.ttf", "NotoEmoji-Regular.ttf",
-    "promptfont/promptfont.ttf", "recomp.rcss",
+    "LatoLatin-Regular.ttf", "LatoLatin-Bold.ttf", "LatoLatin-BoldItalic.ttf", "NotoEmoji-Regular.ttf",
+    "promptfont/promptfont.ttf", "recomp.rcss", "race_hud.rml", "race_hud.rcss",
 ]
 
 

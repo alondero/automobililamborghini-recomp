@@ -9,9 +9,10 @@ into evidence.png. Look at that image: a passing result does not check text or
 layout. Needs a build and the USA ROM (see BUILDING.md).
 
 On Linux the game runs in RT64 on a private virtual display with Mesa's software
-Vulkan driver, so no window opens and no GPU is needed. Elsewhere, or with
---renderer software, frames come from the 320x240 reference renderer. That one
-does not draw menus, text or the HUD.
+Vulkan driver, so no window opens and no GPU is needed. On Windows, --renderer rt64
+opens the game's window on your desktop and takes pictures of it. Without that option
+there, or with --renderer software, frames come from the 320x240 reference renderer.
+That one does not draw menus, text or the HUD.
 """
 import argparse
 import contextlib
@@ -28,6 +29,7 @@ import tempfile
 import threading
 import time
 
+import drive_input
 import run_game_scenario
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,7 +65,7 @@ def read_xwd(data):
 
 @contextlib.contextmanager
 def virtual_display(directory):
-    """Start Xvfb, point this process's children at it, and yield its framebuffer file."""
+    """Start Xvfb, point this process's children at it, and yield a function that takes a picture."""
     drivers = [path for root in ("/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d")
                for path in Path(root).glob("lvp_icd*.json")]
     if not shutil.which("Xvfb") or not drivers:
@@ -82,7 +84,7 @@ def virtual_display(directory):
             raise RuntimeError("Xvfb did not start")
         os.environ.pop("WAYLAND_DISPLAY", None)
         os.environ.update(DISPLAY=f":{number}", SDL_VIDEODRIVER="x11", VK_DRIVER_FILES=str(drivers[0]))
-        yield Path(directory) / "Xvfb_screen0"
+        yield lambda: read_xwd((Path(directory) / "Xvfb_screen0").read_bytes())
     finally:
         for name, value in previous.items():
             os.environ.pop(name, None)
@@ -92,11 +94,25 @@ def virtual_display(directory):
         server.wait()
 
 
-def record(framebuffer, directory, stop, interval=0.5):
+@contextlib.contextmanager
+def desktop_window(_directory):
+    """Yield a function that takes a picture of the game's window on the Windows desktop."""
+    drive_input.initialize_windows()
+
+    def picture():
+        process = run_game_scenario.game_process
+        window = drive_input.find_window(process)[0] if process else None
+        return drive_input.grab(window) if window else None
+    yield picture
+
+
+def record(picture, directory, stop, interval=0.5):
     """Save a reduced screenshot every interval, named by its wall-clock time."""
     while not stop.wait(interval):
         now = time.time()
-        frame = read_xwd(framebuffer.read_bytes())
+        frame = picture()
+        if frame is None:
+            continue
         frame.resize((frame.width * 3 // 5, frame.height * 3 // 5)).save(
             Path(directory) / f"{now:.3f}.png", compress_level=1)
 
@@ -221,9 +237,9 @@ def show_rt64(scenario, command, output):
         shots_directory = Path(temp) / "shots"
         shots_directory.mkdir()
         windowed, screens = rt64_scenario(scenario, temp)
-        with virtual_display(temp) as framebuffer:
+        with (desktop_window if sys.platform == "win32" else virtual_display)(temp) as picture:
             stop = threading.Event()
-            recorder = threading.Thread(target=record, args=(framebuffer, shots_directory, stop))
+            recorder = threading.Thread(target=record, args=(picture, shots_directory, stop))
             recorder.start()
             try:
                 status = run_game_scenario.main([str(windowed), *command, "--timeout", "600"])

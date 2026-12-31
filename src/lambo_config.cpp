@@ -130,6 +130,7 @@ constexpr const char* kSwitchNames[] = {"Off", "On"};
 constexpr const char* kOverlayNames[] = {"Off", "FPS only", "Detailed"};
 // The only choice whose default is not the original game, so that no player loses the sound they had.
 constexpr const char* kEngineSoundNames[] = {"Detailed", "Original"};
+constexpr const char* kHudStyleNames[] = {"Original", "Modern", "Minimal", "Hidden"};
 constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
 struct NamedChoice {
     const char* key;
@@ -143,6 +144,7 @@ constexpr NamedChoice kChoices[] = {
     {"dynamic_resolution", kSwitchNames},
     {"performance_overlay", kOverlayNames},
     {"engine_sound", kEngineSoundNames},
+    {"hud_style", kHudStyleNames},
 };
 static_assert(std::size(kChoices) == std::size_t(lambo::config::Choice::Count));
 std::array<std::atomic<int>, std::size(kChoices)> g_choices{};

@@ -65,6 +65,11 @@ PresetChange vfx(int value) {
                  [value] { port::set_choice(port::Choice::ModernVfx, value); });
 }
 
+PresetChange race_display(int value) {
+    return later(kEnhancements, "Race display", port::choice_names(port::Choice::HudStyle)[size_t(value)],
+                 [value] { port::set_choice(port::Choice::HudStyle, value); });
+}
+
 Changes camera(double speed_view, bool weight, double shake) {
     return {later(kEnhancements, "Speed view", speed_view > 0 ? "12" : "0", [speed_view] { port::set_camera_dynamic_fov(speed_view); }),
             later(kEnhancements, "Camera follows the car's weight", weight ? "On" : "Off", [weight] { port::set_camera_chase_dynamics(weight); }),
@@ -110,6 +115,7 @@ Changes authentic() {
     all.push_back(later(kEnhancements, "Hood and bumper views", "Off", [] { port::set_camera_extra_views(false); }));
     all.push_back(later(kEnhancements, "Car details on car select", "Off", [] { port::set_car_select_info(false); }));
     all.push_back(later(kEnhancements, "Tyre condition display", "Off", [] { port::set_tire_display(false); }));
+    all.push_back(race_display(0));
     all.push_back(later(kEnhancements, "Hide blue HUD bar", "Off", [] { port::set_remove_blue_hud_bar(false); }));
     all.push_back(later(kEnhancements, "Engine sound", "Original (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 1); }));
     all.push_back(shadows(false));
@@ -153,6 +159,7 @@ Changes modern(bool ultra) {
     add(all, camera_place(0.5, 0.7, 25, "50%", "70%", "25"));
     add(all, camera(12, true, 0.5));
     all.push_back(later(kEnhancements, "Engine sound", "Detailed (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 0); }));
+    all.push_back(race_display(1));
     // Off where the graphics card cannot run them, so no message appears later.
     all.push_back(shadows(ultra && !lambo::rt::shadow_feedback_using_unvalidated_backend() && !lambo::rt::shadow_feedback_capability_missing()));
     return all;

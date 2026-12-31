@@ -268,6 +268,7 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
     sync_value(enhancements, "modern_vfx", uint32_t(port::choice(port::Choice::ModernVfx)));
     sync_value(enhancements, "engine_sound", uint32_t(port::choice(port::Choice::EngineSound)));
+    sync_value(enhancements, "hud_style", uint32_t(port::choice(port::Choice::HudStyle)));
     sync_value(enhancements, "wdc_scenery_brightness", to_percent(port::wdc_scenery_brightness()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
@@ -609,6 +610,13 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         port::global_fog_scale(), 0, 200, port::set_global_fog_scale);
 
     // On screen
+    named_choice(enhancements, "hud_style", "Race display",
+        "What you see on top of the race.<br/><br/>"
+        "Modern: rev counter with shift lights, track map, lap times with the gap to your best lap, the running order, and a radar for cars close beside you.<br/><br/>"
+        "Minimal: speed, gear, position and lap only.<br/><br/>"
+        "Hidden: nothing but the countdown, warnings, pit stops and the pause menu.<br/><br/>"
+        "Original: the display of the N64 game.",
+        port::Choice::HudStyle);
     boolean(enhancements, "car_select_info", "Car details on car select",
         "Show each car's name, power, top speed and acceleration when choosing a car.",
         port::car_select_info(), port::set_car_select_info);
@@ -647,7 +655,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
                     {"camera_shake_strength"}, {"camera_extra_views"}}},
         {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},
         {"Sound", {{"engine_sound"}}},
-        {"On screen", {{"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
+        {"On screen", {{"hud_style"}, {"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});
 
