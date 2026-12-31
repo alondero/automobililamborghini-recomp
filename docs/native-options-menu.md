@@ -39,7 +39,8 @@ shows the current Arcade circuit. DIFFICULTY is the game's setting from the GAME
 screen. TIME BONUS is the saved `arcade_time_bonus` setting also shown in
 Enhancements: ORIGINAL is the original game, +2 SEC adds two seconds at every
 Arcade checkpoint, and +4 SEC adds four. Press B to return to the Arcade series
-screen.
+screen. Pressing B on car selection returns to ARCADE SETUP, so you can change
+the setup before choosing a car.
 
 - Press A to pick the next choice. Left and right also step through choices.
 - For a number, select an arrow and press A.
@@ -113,7 +114,12 @@ highlight and panel animation are the game's own.
   layout. SERIES reads `race_circuit` (0 basic, 3 pro) and sets it. DIFFICULTY
   binds `chosen_difficulty` and uses the ROM's `toggle_setting_button`
   (`0x8003DA98`). TIME BONUS uses the host option. START RACE sets `viewport` to 1
-  and opens screen 13 or 14, as the ROM's `start_car_selection` does.
+  and opens screen 13 or 14, as the ROM's `start_car_selection` does. Leaving
+  ARCADE SETUP for car selection pushes screen 37 onto the history stack, so B
+  on car selection returns here; another B returns to the Arcade series screen.
+  The ROM's per-screen Back table ends at screen 31, so
+  [guest/title_screens.c](../guest/title_screens.c) treats port screens as
+  returnable instead of indexing past `menu_can_return`.
 - The new option screens use ids 32 to 37. The original dispatcher
   `func_80038D6C` has no case for them. Its source,
   [guest/menu_screens.c](../guest/menu_screens.c), calls `native_options_frame()`
@@ -164,7 +170,10 @@ python tools/show_feature.py options-menu
 ~~~
 
 The `lambo_menu_items_parity` test also checks the Arcade series and ARCADE
-SETUP item lists, labels, panel, links and row steps. The scenario opens the
+SETUP item lists, labels, panel, links and row steps. The title-screen parity
+test checks that leaving ARCADE SETUP pushes it onto the history stack without
+reading past the ROM Back table, and the menu-input parity test checks that B on
+car selection returns to ARCADE SETUP. The scenario opens the
 OPTIONS pages (screens 32 to 36) from a replay, changes settings and checks the
 logged results. It fails if a screen was never drawn, and saves one frame of
 each as `evidence.png` for review. On Linux the frames come from
