@@ -60,6 +60,10 @@ struct QuickRaceView::Impl : Rml::EventListener {
         do cursor = (cursor + direction + kPlaces) % kPlaces; while (!usable(cursor));
         show();
     }
+    void other_button() {
+        cursor = cursor == kStart ? kBack : kStart;
+        show();
+    }
     void change(int direction) {
         if (cursor >= kRows) return;
         setup.step(Row(cursor), direction, limits);
@@ -77,8 +81,8 @@ struct QuickRaceView::Impl : Rml::EventListener {
             switch (event.GetParameter<int>("key_identifier", 0)) {
             case KI_UP: move(-1); break;
             case KI_DOWN: move(1); break;
-            case KI_LEFT: if (cursor >= kRows) move(-1); else change(-1); break;
-            case KI_RIGHT: if (cursor == kStart) move(1); else change(1); break;
+            case KI_LEFT: if (cursor >= kRows) other_button(); else change(-1); break;
+            case KI_RIGHT: if (cursor >= kRows) other_button(); else change(1); break;
             case KI_RETURN: case KI_NUMPADENTER: accept(); break;
             case KI_F: action = QuickRaceAction::Start; break;      // the frontend's Apply button
             case KI_ESCAPE: case KI_F15: action = QuickRaceAction::Back; break;

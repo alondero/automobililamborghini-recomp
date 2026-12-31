@@ -165,7 +165,7 @@ void tick(std::uint8_t* rdram) {
     // The title screens on, but not while a race loads. The save has been read by then.
     if (state < 3 || state == 7 || state > 16) return;
     const unsigned progress = MEM_HU(0, static_cast<gpr>(static_cast<std::int32_t>(kProgress)));
-    std::lock_guard lock(mutex);
+    std::unique_lock lock(mutex);
     known = true;
     progress_now = progress;
     if (!waiting || state > 8) return;
@@ -182,6 +182,7 @@ void tick(std::uint8_t* rdram) {
         reversed = 0;
         notice += std::string(notice.empty() ? "" : " ") + "Reverse circuits are still locked.";
     }
+    lock.unlock();
     LAMBO_LOG_INFO("quick-race", "mode=%d circuit=%d course=%d laps=%d model=%d level=%d reversed=%d manual=%d weather=%d cars=%d\n",
         request.launch[LAUNCH_MODE], request.launch[LAUNCH_CIRCUIT] + 1, request.course, request.launch[LAUNCH_LAPS], model,
         request.launch[LAUNCH_DIFFICULTY], reversed, request.launch[LAUNCH_MANUAL], request.weather, request.cars);

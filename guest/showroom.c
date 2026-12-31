@@ -110,7 +110,7 @@ void draw_showroom(void) {
     /* The original screen keeps its own pose of the car: nose down, in front of its panel. */
     volatile Vehicle *const car = &vehicles[static_tail];
     const f32 x = car->position_x, y = car->position_y, z = car->position_z;
-    const s16 tilt = car->rotation_x;
+    const s16 tilt = car->rotation_x, turn = car->rotation_y, moving_turn = vehicles[moving_tail].rotation_y;
     car->position_x = 0.0f;
     car->position_y = CAR_FLOOR;
     car->position_z = 0.0f;
@@ -125,8 +125,11 @@ void draw_showroom(void) {
     car->position_y = y;
     car->position_z = z;
     car->rotation_x = tilt;
+    car->rotation_y = turn;
+    vehicles[moving_tail].rotation_y = moving_turn;
     /* The items read the controller while they are drawn. The host shows them. */
     const u32 first = display_list_cursor;
     draw_menu_items();
     display_list_cursor = first;
+    draw_command(RUN_LIST, LIST_PLAIN_MODES);
 }

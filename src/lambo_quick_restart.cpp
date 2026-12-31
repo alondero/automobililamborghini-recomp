@@ -53,6 +53,7 @@ int objects_in_use(std::uint8_t* rdram) {
 } // namespace
 
 void request() { requested.store(true); }
+void drop() { requested.store(false); }
 
 bool tick(std::uint8_t* rdram) {
     if (!requested.exchange(false) || !enabled()) return false;

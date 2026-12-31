@@ -25,7 +25,8 @@ the next time it saves.
 sound and enters the race state, and the game's own race setup builds everything new. No
 menu is loaded. The pause menu, the results screen (`guest/native_options.c`) and the main
 dispatcher (`guest/game_states.c`) call it. `src/lambo_quick_restart.cpp` decides when a
-request may run.
+request may run. When another race starts first, for example from the quick race page, a
+waiting request is dropped.
 
 A championship counts its round up during setup, so its restart counts down first. The other
 modes do not count there.

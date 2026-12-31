@@ -45,7 +45,7 @@ std::string text_of(std::uint8_t* rdram, int number) {
     for (std::uint32_t i = 0; i < 24; ++i) {
         const int c = MEM_BU(0, at(from + i));
         if (c < 32 || c > 126) break;
-        if (c != '<' && c != '&') text += char(c); // it goes into a document
+        if (c != '<' && c != '>' && c != '&') text += char(c); // it goes into a document
     }
     return text;
 }
@@ -260,6 +260,7 @@ void tick(std::uint8_t* rdram) {
             shown_now = 0;
             std::lock_guard lock(mutex);
             newest = {};
+            stick_x = stick_y = 0;
         }
         return;
     }
@@ -287,6 +288,7 @@ void tick(std::uint8_t* rdram) {
     now.category = std::clamp(half(rdram, kModelDescriptors + std::uint32_t(model) * 24), 0, int(lambo::engine_audio::profile_count) - 1);
     now.engine_offered = lambo::engine_audio::enabled();
     if (now.engine_offered) sound(rdram, now.category, model, input.rev);
+    else silence();
     now.valid = true;
     now.player = player;
     now.players = std::clamp(half(rdram, LAMBO_GUEST_PLAYER_COUNT_ADDR), 1, 4);
