@@ -14,6 +14,7 @@
 #include "lambo_hud_style.h"
 #include "lambo_mirror.h"
 #include "lambo_vehicle.h"
+#include "hle/rt64_rigid_body.h"
 #include "rt64_extended_gbi.h"
 
 namespace {
@@ -86,6 +87,7 @@ void frame_shape() {
 }
 
 // Pushes and pops of one list; a mirror that leaks one changes the 2D layer after it.
+std::uint32_t view_group = 0;
 void count(std::uint32_t at, int& depth, bool& group, bool& mirrored) {
     for (int guard = 0; guard < 4096; ++guard, at += 8) {
         const std::uint32_t a = word(at), b = word(at + 4), code = a & 0xFFFFFF;
@@ -97,13 +99,48 @@ void count(std::uint32_t at, int& depth, bool& group, bool& mirrored) {
         case G_EX_PUSHSCISSOR_V1: case G_EX_PUSHVIEWPORT_V1: case G_EX_PUSHPROJMATRIX_V1: ++depth; break;
         case G_EX_POPOTHERMODE_V1: case G_EX_POPCOMBINE_V1: case G_EX_POPPRIMCOLOR_V1: case G_EX_POPGEOMETRYMODE_V1:
         case G_EX_POPSCISSOR_V1: case G_EX_POPVIEWPORT_V1: case G_EX_POPPROJMATRIX_V1: --depth; break;
-        case G_EX_MATRIXGROUP_V1: group = true; at += 8; mirrored = (word(at) >> 26) & 1; break;
+        case G_EX_MATRIXGROUP_V1: group = true; at += 8; view_group = word(at); mirrored = (view_group >> 26) & 1; break;
         case G_EX_POPMATRIXGROUP_V1: group = false; break;
         case G_EX_SETVIEWPORT_V1: case G_EX_SETSCISSOR_V1: at += 8; break;
         default: break;
         }
     }
     require(false, "a list has no end");
+}
+
+// The view of a car on a bumpy road: its place, and how far down it looks.
+constexpr float kEye[3] = {126.0f, 19.0f, -501.0f};
+hlslpp::float4x4 view_from(float pitch) {
+    const float c = std::cos(pitch), s = std::sin(pitch);
+    hlslpp::float4x4 view = hlslpp::float4x4::identity();
+    view[1][1] = c;
+    view[1][2] = s;
+    view[2][1] = -s;
+    view[2][2] = c;
+    view[3][0] = -kEye[0];
+    view[3][1] = -(kEye[1] * c - kEye[2] * s);
+    view[3][2] = -(kEye[1] * s + kEye[2] * c);
+    return view;
+}
+
+// RT64 makes frames between those of the game, the way the view's group asks for. The
+// glass is one unit above the road, far from the origin of the world: a turn that is
+// blended without its movement puts the eye below the road.
+void frames_between() {
+    const auto part = [](int shift) { return std::uint8_t((view_group >> shift) & 3); };
+    const float pitches[] = {0.0f, 0.02f, 0.0f, 0.02f, 0.01f, 0.03f};
+    RT64::RigidBody body;
+    for (std::size_t i = 1; i < std::size(pitches); ++i) {
+        const hlslpp::float4x4 before = view_from(pitches[i - 1]), now = view_from(pitches[i]);
+        body.updateLinear(before, now, part(3));
+        body.updateAngular(before, now, part(5), part(7), part(9));
+        body.updateDecomposition(now, (view_group >> 2) & 1);
+        for (const float weight : {0.25f, 0.5f, 0.75f}) {
+            const hlslpp::float4x4 eye = hlslpp::inverse(body.lerp(weight, before, now, true));
+            const float height = eye[3][1];
+            require(std::fabs(height - kEye[1]) < 0.1f, "a frame between two of the game moves the eye by " + std::to_string(height - kEye[1]));
+        }
+    }
 }
 } // namespace
 
@@ -124,6 +161,7 @@ int main() {
     require(drawing() && camera_set && lists.size() == 1, "the view begins");
     count(lists[0], depth, group, mirrored);
     require(depth == 6 && group && mirrored, "the view is marked as reversed, on saved state");
+    frames_between();
     lambo_mirror_end(memory.data());
     require(!drawing() && !camera_set && lists.size() == 2, "the view ends");
     count(lists[1], depth, group, mirrored);

@@ -172,9 +172,11 @@ extern "C" void lambo_mirror_begin(std::uint8_t* rdram) {
     list.command(0xEE000000u, 0);
     list.viewport(own->address + kGlassView);
     GfxCommand group[2]{};
-    gEXMatrixGroup(group, kViewGroup, G_EX_INTERPOLATE_DECOMPOSE, G_EX_PUSH, 1,
-                   G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO,
-                   G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO, G_EX_COMPONENT_SKIP,
+    // As RT64 treats the main view. Blending the turn apart from the movement puts the eye
+    // below the road, because the world's origin is far away.
+    gEXMatrixGroup(group, kViewGroup, G_EX_INTERPOLATE_SIMPLE, G_EX_PUSH, 1,
+                   G_EX_COMPONENT_INTERPOLATE, G_EX_COMPONENT_INTERPOLATE, G_EX_COMPONENT_INTERPOLATE,
+                   G_EX_COMPONENT_INTERPOLATE, G_EX_COMPONENT_INTERPOLATE, G_EX_COMPONENT_SKIP,
                    G_EX_COMPONENT_AUTO, G_EX_ORDER_AUTO, G_EX_EDIT_NONE,
                    G_EX_ASPECT_AUTO, G_EX_COMPONENT_SKIP, G_EX_COMPONENT_AUTO);
     gEXSetMatrixGroupMirroredInset(group);

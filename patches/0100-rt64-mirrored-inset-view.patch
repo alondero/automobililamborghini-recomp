@@ -239,6 +239,19 @@ diff --git a/src/render/rt64_scene_post_pass.h b/src/render/rt64_scene_post_pass
  
          bool deviceReady = false;
          bool deviceFailed = false;
+diff --git a/src/hle/rt64_game_frame.cpp b/src/hle/rt64_game_frame.cpp
+--- a/src/hle/rt64_game_frame.cpp
++++ b/src/hle/rt64_game_frame.cpp
+@@ -526,7 +526,8 @@
+                     viewProjMap.rigidBody.updateDecomposition(curView, projectionDecompose);
+                     // Explicit projection groups own their cut policy; anonymous
+                     // game cameras need a guard against interpolating through cuts.
+-                    if (curProjGroup.matrixId == G_EX_ID_AUTO) {
++                    // A mirrored inset only has a name to keep it apart from the main view.
++                    if ((curProjGroup.matrixId == G_EX_ID_AUTO) || curProjGroup.mirroredInset) {
+                         viewProjMap.rigidBody.resetOnCameraCut(prevView, curView);
+                     }
+                     viewProjMap.prevTransformIndex = prevProj.transformsIndex;
 diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
 --- a/src/hle/rt64_rsp.cpp
 +++ b/src/hle/rt64_rsp.cpp

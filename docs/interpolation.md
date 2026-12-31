@@ -43,6 +43,13 @@ interpolation; explicit projection tags retain control of their own policy.
 This prevents the singular midpoint of a front-to-rear camera reversal.
 It is an angular cut detector, not a detector of every possible camera teleport.
 
+The rear-view mirror's projection has a tag, so that RT64 never pairs it with the main
+view. It asks for the blend that an anonymous camera gets, and patch 0100 gives it the same
+cut guard. A camera must blend its turn and its movement together. The world's origin is
+hundreds of view units away and the road is one unit below the glass, so an old turn with a
+new movement puts the eye below the road. `G_EX_COMPONENT_AUTO` does that for one game frame
+each time the movement changes direction. `lambo_mirror` checks the height of the eye.
+
 ## Brake lamp
 
 A car draws a fifth part after its wheels while its brake lamp is lit. In the

@@ -354,9 +354,14 @@ if(BUILD_TESTING)
     add_executable(lambo_game_flow_seam_tests tests/test_game_flow_seams.cpp src/lambo_game_flow.cpp)
     target_include_directories(lambo_game_flow_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_game_flow_seams COMMAND lambo_game_flow_seam_tests)
-    add_executable(lambo_mirror_tests tests/test_mirror.cpp src/lambo_mirror.cpp src/lambo_mirror_shape.cpp src/lambo_log.cpp)
-    target_include_directories(lambo_mirror_tests PRIVATE src lib/rt64/include ${N64MR}/N64Recomp/include
+    add_executable(lambo_mirror_tests tests/test_mirror.cpp src/lambo_mirror.cpp src/lambo_mirror_shape.cpp src/lambo_log.cpp
+        lib/rt64/src/hle/rt64_rigid_body.cpp lib/rt64/src/common/rt64_math.cpp)
+    target_include_directories(lambo_mirror_tests PRIVATE src lib/rt64/include lib/rt64/src
+        lib/rt64/src/contrib/hlslpp/include ${N64MR}/N64Recomp/include
         ${N64MR}/librecomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    if(WIN32)
+        target_compile_definitions(lambo_mirror_tests PRIVATE NOMINMAX)
+    endif()
     add_test(NAME lambo_mirror COMMAND lambo_mirror_tests)
     add_executable(lambo_showroom_tests tests/test_showroom.cpp src/lambo_showroom.cpp src/lambo_engine_audio.cpp
         src/lambo_log.cpp)
