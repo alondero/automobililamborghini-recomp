@@ -4,7 +4,10 @@
 #include "lambo_driving_assists_runtime.h"
 #include "lambo_guest_calls.h"
 #include "lambo_main_loop_idle.h"
+#include "lambo_quick_race.h"
+#include "lambo_quick_restart.h"
 #include "lambo_race_snapshot.h"
+#include "lambo_showroom.h"
 #include "lambo_replay_runtime.h"
 #include "lambo_reset.h"
 #include "lambo_sound_runtime.h"
@@ -32,7 +35,8 @@ extern "C" void lambo_frame_begin(uint8_t* rdram, recomp_context* ctx) {
     recomp_context host = *ctx;
     ctx->r2 = FRAME_SKIP;
     if (lambo_reset_tick(rdram, &host)) return;
-    ctx->r2 = lambo_warp_tick(rdram) ? FRAME_LAUNCH : FRAME_RUN;
+    lambo::quick_race::tick(rdram);
+    ctx->r2 = lambo_warp_tick(rdram) ? FRAME_LAUNCH : lambo::restart::tick(rdram) ? FRAME_RESTART : FRAME_RUN;
 }
 
 // One enum launch_option in a0, its value in v0.
@@ -50,10 +54,12 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     lambo_camera_control_tick(rdram);
     lambo_physics_frame(rdram);
     lambo::race::publish(rdram);
+    lambo::restart::observe(rdram);
     lambo_settings_steps_tick(rdram);
     lambo_mod_frame(rdram, &host);
     lambo::weather::tick(rdram);
     lambo::sound::tick(rdram);
+    lambo::showroom::tick(rdram);
     lambo_achievements_game_tick(rdram);
 }
 

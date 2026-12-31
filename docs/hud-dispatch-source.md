@@ -112,7 +112,7 @@ three tables. The guest source reads the relocated tables directly.
 
 The dispatcher used to carry 180 generated hooks and 103 instruction patches:
 103 table relocations and 77 presentation hooks. All are removed from the
-generation inputs. The guest source reaches the host through four manual
+generation inputs. The guest source reaches the host through five manual
 guest calls and nothing else.
 
 ### `lambo_hud_anchor(request)`, `0x8F000050`
@@ -169,6 +169,11 @@ moves the display-list cursor back to where the dispatcher found it. The dispatc
 run in full by then, so its timers and the pause menu advance as usual. The
 [native race display](modern-hud.md) draws instead. Without a frontend the answer is
 always `HUD_STYLE_ORIGINAL`.
+
+### `lambo_quick_restart()`, `0x8F000190`
+
+Returns 1 in `v0` when [quick restart](quick-restart.md) is on. The pause menu then shows
+RESTART in every race.
 
 ### Two-digit places
 

@@ -178,7 +178,7 @@ Scheduler and host timing policy stay outside this function.
 
 The function used to carry 70 generated hooks and 52 instruction patches: 52
 table relocations and 18 presentation or marker hooks. All are removed from the
-generation inputs. The guest source reaches the host through three manual
+generation inputs. The guest source reaches the host through four manual
 calls. None receives a guest pointer.
 
 ### `lambo_flow_seam(request)`, `0x8F000058`
@@ -210,6 +210,11 @@ in `f0`. It is asked once per projection. Replaces five register hooks, and
 Takes the authored decision (fewer than three players) in `a0` and returns the
 decision in `v0`. It is asked once per viewport. The spectator view always
 draws the sky, as in the original.
+
+### `lambo_quick_restart()`, `0x8F000190`
+
+Returns whether the player allows a [quick restart](quick-restart.md) in `v0`. Then a
+restart outside a championship takes back no round, because setup counts none.
 
 ## Verification
 

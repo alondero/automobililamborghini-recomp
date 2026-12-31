@@ -3,6 +3,8 @@
 #include <iostream>
 #include <vector>
 
+#include "lambo_showroom.h"
+#include "lambo_vehicle.h"
 #include "recomp.h"
 #include "rt64_extended_gbi.h"
 
@@ -77,5 +79,19 @@ int main() {
                 "Lap transitions must preserve scenery/car identity separation");
         }
     }
+    // The showroom's car has no racing flag. Its parts are marked for reflections like a racing car's.
+    constexpr uint32_t kCar = 0x80000u;
+    halfword(0x80910000u + offsetof(LamboVehicleRecord, parent_object)) = -1;
+    const auto shown = [&](uint32_t object, int16_t flags, int16_t parent) {
+        const uint32_t record = 0x80910000u + object * 0x10Cu;
+        halfword(record) = flags;
+        halfword(record + uint32_t(offsetof(LamboVehicleRecord, parent_object))) = parent;
+        word(0x800A39CC) = static_cast<int32_t>(0x80400000);
+        lambo_interpolation_object_begin(rdram, object);
+        return (static_cast<uint32_t>(word(0x8040000C)) & kCar) != 0;
+    };
+    require(!shown(0, 1, -1) && !shown(1, 4, 0), "an object in the original menu is no car");
+    lambo::showroom::screen_open = true;
+    require(shown(0, 1, -1) && shown(1, 4, 0), "the showroom's car and its windows reflect");
     std::cout << "Interpolation object identities survive draw reordering\n";
 }

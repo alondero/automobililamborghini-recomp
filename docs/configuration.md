@@ -147,6 +147,8 @@ The port adds these keys:
 | performance_overlay | "Off" | "FPS only" or "Detailed" shows the speed of the game at the bottom of the screen. |
 | engine_sound | "Detailed" | "Original" plays the engines of the N64 game. Restart the game after changing it. |
 | hud_style | "Original" | The race display: "Original", "Modern", "Minimal" or "Hidden". See [race display](modern-hud.md). |
+| showroom | "Original" | The car select screen: "Original" or "Modern". See [showroom](showroom.md). |
+| quick_restart | "Off" | "On" adds RESTART to every pause menu and RACE AGAIN to the results. See [quick restart](quick-restart.md). |
 | weather | "Original" | "Original", "Sunset", "Night", "Wet", "Wet night" or "Changing". See [weather](weather.md). |
 | weather_round_1 to weather_round_12 | "Same" | The weather of a championship round. "Same" follows `weather`. |
 | rain_style | "Modern" | Rain in wet races: "Off", "Retro" or "Modern". |
@@ -297,6 +299,7 @@ most useful ones are:
 | `LAMBO_WARP_REVERSE` | Set a controlled race's direction: 0 forward, 1 reverse. |
 | `LAMBO_RACE_CARS` | Override the next eligible race's total field size (2..16). |
 | `LAMBO_RA_HOST` | Use another RetroAchievements server, such as the [test server](achievements.md#test-without-an-account). |
+| `LAMBO_QUICK_RESTART_AT` | Restart the race after these numbers of updates, such as `60,200`. Needs `quick_restart`. |
 | `LAMBO_WEATHER_TIME` | Fix the time of day of dynamic weather for a capture. See [weather](weather.md). |
 | `LAMBO_AUDIO_DUMP` | Record the mixed sound of a headless run to this WAV file. It holds sound from the game: do not publish it. |
 | `LAMBO_INPUT_RECORD`, `LAMBO_INPUT_REPLAY` | Record or replay input. |

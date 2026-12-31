@@ -95,8 +95,8 @@ controller profile choices persist.
 ## Startup launcher
 
 The port-owned paddock menu (`src/ui/lambo_launcher_menu.cpp`) places the
-POOTERMAN logo in a black rail beside five numbered actions: Start Engine,
-Settings, Mods & texture packs, Controls & players, and Quit. The rail footer
+POOTERMAN logo in a black rail beside six numbered actions: Start Engine,
+[Quick race](quick-race.md), Settings, Mods & texture packs, Controls & players, and Quit. The rail footer
 shows the validated USA ROM and the runtime project version. The logo supplies
 the wordmark; no repeated title or port description is needed.
 

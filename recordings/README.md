@@ -22,6 +22,15 @@ single-race selections using Start/A pulses, without a warp. Its RT64 scenario
 regresses menu assets being replaced while a previous graphics task still uses
 them. It is a transition/progress check, not a driven lap or sky-motion oracle.
 
+`showroom.jsonl` starts in menu state 6, goes to the car screen, revs the engine, turns the
+camera, looks closer, changes the paint, and then starts an arcade race and holds the
+accelerator. It was put together by hand from `menu-to-race-smoke.jsonl`. See
+[Showroom](../docs/showroom.md).
+
+`circuit-1-restart-and-finish.jsonl` is the first 400 frames of
+`circuit-1-time-trial-car-0.jsonl`, one neutral frame for the restart, and then that whole
+recording again. See [Quick restart](../docs/quick-restart.md).
+
 `steering-sweep.jsonl` holds the accelerator and steps the stick through small,
 medium, full and reversed deflections with neutral gaps. Run it with
 `LAMBO_STEERING_TRACE` to record the steering chain per update; see

@@ -7,6 +7,7 @@
 
 #include "lambo_physics.h"
 #include "lambo_scene_effects.h"
+#include "lambo_showroom.h"
 #include "recomp.h"
 
 static std::optional<LamboVehicleTelemetry> cars[4];
@@ -14,7 +15,13 @@ namespace lambo::physics {
 std::optional<LamboVehicleTelemetry> latest_sample(int player) { return cars[player - 1]; }
 }
 
-// lambo_car_paint.cpp has its own test.
+// lambo_showroom.cpp and lambo_car_paint.cpp have their own tests.
+static bool in_showroom = false;
+namespace lambo::showroom {
+bool draws(std::uint8_t*) { return in_showroom; }
+float shown() { return 0.5f; }
+std::shared_ptr<const lambo::paint::Scene> reflections() { return std::make_shared<lambo::paint::Scene>(); }
+}
 static int captures = 0;
 std::shared_ptr<const lambo::paint::Scene> lambo::paint::capture(std::uint8_t*) {
     ++captures;
@@ -80,6 +87,11 @@ int main() {
     publish(memory.data(), kRoots[0]);
     frame = take(kRoots[0]);
     require(!frame.race && frame.blur[0] == 0.0f && !frame.paint, "menus have no effects");
+    in_showroom = true;
+    publish(memory.data(), kRoots[0]);
+    frame = take(kRoots[0]);
+    require(!frame.race && frame.showroom && frame.showroom_light == 0.5f && frame.paint && frame.blur[0] == 0.0f, "the showroom has its own light");
+    in_showroom = false;
     require(captures > 0, "a race picture carries the light around the cars");
     publish(memory.data(), 0x80000000u);
     require(!take(0x80000000u).race, "an unknown task has no effects");

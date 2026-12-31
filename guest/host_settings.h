@@ -5,6 +5,7 @@
 #include "camera_orbit.h"
 #include "hud_style.h"
 #include "physics_options.h"
+#include "showroom.h"
 
 /* Player settings, cheats and imported content. The host answers from its own
  * state and writes no guest memory. An `authored` argument is the game's own
@@ -33,6 +34,10 @@ HOST_ANSWER(s32 lambo_is_race_clock_frozen(void), 0)
 
 /* Menus. Options are listed in option_ids.h. */
 HOST_ANSWER(s32 lambo_skip_copyright_screen(void), 0)
+/* Offer RESTART in every race and RACE AGAIN after one. */
+HOST_ANSWER(s32 lambo_quick_restart(void), 0)
+/* The car screen as a showroom: one enum showroom_part. */
+HOST_ANSWER(f32 lambo_showroom(s32 part), 0.0f)
 HOST_ANSWER(double lambo_get_menu_stick_sensitivity(void), 1.0)
 HOST_ANSWER(s32 lambo_option_value(s32 option), 0)
 HOST_ANSWER(s32 lambo_option_available(s32 option), 0)

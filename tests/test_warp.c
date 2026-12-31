@@ -16,12 +16,14 @@ void lambo_log_write(LamboLogLevel level, const char* tag, const char* format, .
 }
 void lambo_slip_rumble_reset(void) {}
 static int course_selected;
-void lambo_wdc_select_course(int course, int mode) { (void)course; (void)mode; ++course_selected; }
+static int last_course;
+void lambo_wdc_select_course(int course, int mode) { (void)mode; last_course = course; ++course_selected; }
 
 int lambo_warp_tick(uint8_t* rdram);
 int lambo_warp_option(int option);
 int lambo_warp_env_applied(void);
 void lambo_warp_request(int circuit0);
+void lambo_warp_race(const int* options, int course);
 
 static int failures;
 #define CHECK(condition) do { if (!(condition)) { \
@@ -82,6 +84,17 @@ int main(void) {
     CHECK(lambo_warp_option(LAUNCH_REVERSED) == LAUNCH_KEEP);
     CHECK(memcmp(rdram, expected, size) == 0);
     CHECK(course_selected == 0);
+
+    // The quick race page has checked its choices, and they arrive as they are.
+    const int race[LAUNCH_OPTION_COUNT] = {1, 0, 12, 23, 2, 0, 0, 1};
+    lambo_warp_race(race, 40);
+    CHECK(course_selected == 1 && last_course == 40);
+    MEM_H(0, state) = 7;
+    CHECK(lambo_warp_tick(rdram) == 0);     // a race is loading
+    MEM_H(0, state) = 5;
+    CHECK(lambo_warp_tick(rdram) == 1);
+    for (int i = 0; i < LAUNCH_OPTION_COUNT; ++i) CHECK(lambo_warp_option(i) == race[i]);
+    CHECK(lambo_warp_tick(rdram) == 0);
     free(expected);
     free(rdram);
     if (failures) return 1;

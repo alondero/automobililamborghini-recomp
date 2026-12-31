@@ -49,7 +49,8 @@ highlight.
 
 - Cars mirror the sky and the sun, not the track, other cars or lamps.
 - The paint colour does not tint the reflection.
-- The car on the menu screens has no reflections.
+- The car on the original menu screens has no reflections. In the [showroom](showroom.md)
+  it mirrors the hall's light boxes.
 
 ## Checks
 

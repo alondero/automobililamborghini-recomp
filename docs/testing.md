@@ -783,6 +783,9 @@ not physical-controller navigation or button placement. Reset completion needs
 a newer guest title sample after the game thread consumes each request; the
 pre-reset title snapshot cannot satisfy a later reset.
 
+`scenarios/quick-race.json` uses the same driver to press the keys of the
+[quick race](quick-race.md) page, once from the launcher and once during a race.
+
 Reviewers assess whether the scenarios exercise the behavior requested by the
 change, including its transitions and boundary cases. Passing existing
 scenarios does not establish coverage for a new requirement.

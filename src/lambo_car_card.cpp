@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "lambo_config.h"
+#include "lambo_showroom.h"
 #include "lambo_vehicle.h"
 #include "recomp.h"
 
@@ -179,7 +180,7 @@ size_t glyph_count(const CardText& text) {
 // Called by guest/game_states.c for every state's frame, just before the end-of-frame FULLSYNC/ENDDL, so the card draws over
 // the finished car-select screen and the stock frame is otherwise unchanged.
 extern "C" void lambo_car_card_draw(uint8_t* rdram) {
-    if (!lambo::config::car_select_info()) return;
+    if (!lambo::config::car_select_info() || lambo::showroom::active()) return; // the showroom has its own card
     // func_800028D0 dispatches all five steady menu phases to func_80038D6C
     // (runtime 0x8003816C). Returning from a race keeps phase 10, rather than
     // returning to the initial menu phase 6. Race/loading phases can retain

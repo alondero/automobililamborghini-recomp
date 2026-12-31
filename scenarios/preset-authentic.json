@@ -61,6 +61,8 @@
     "engine_sound": "Original",
     "environment_sounds": "Off",
     "tunnel_echo": "Off",
-    "exhaust_pops": "Off"
+    "exhaust_pops": "Off",
+    "showroom": "Original",
+    "quick_restart": "Off"
   }
 }

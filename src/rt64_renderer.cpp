@@ -43,6 +43,7 @@
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_night.h"
 #include "lambo_scene_effects.h"
+#include "lambo_showroom.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
 #include "lambo_stall_report.h"
@@ -518,6 +519,19 @@ public:
             }
         }
         const lambo::scene::Frame frame = lambo::scene::take(task->t.data_ptr);
+        if (frame.showroom) {
+            const lambo::showroom::Hall hall = lambo::showroom::hall(frame.showroom_light);
+            lights = {};
+            lights.enabled = 1;
+            lights.ambient = {hall.ambient[0], hall.ambient[1], hall.ambient[2]};
+            lights.color = {hall.color[0], hall.color[1], hall.color[2]};
+            lights.gain = hall.gain;
+            for (const auto& lamp : hall.lamps) {
+                lights.positionRange[lights.count] = {lamp.position[0], lamp.position[1], lamp.position[2], lamp.range};
+                lights.direction[lights.count] = {lamp.direction[0], lamp.direction[1], lamp.direction[2], lamp.cone};
+                ++lights.count;
+            }
+        }
         app->state->scenePost = scene_post(frame);
         app->state->surfaceReflection = car_reflections(frame.paint);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
@@ -581,7 +595,7 @@ public:
         static constexpr float kFullBlur = 0.11f, kVignette = 0.38f;
         static constexpr uint32_t kToneMaps[] = {SCENE_POST_TONE_ORIGINAL, SCENE_POST_TONE_FILMIC, SCENE_POST_TONE_VIBRANT};
         RT64::ScenePostSettings settings;
-        settings.active = frame.race;
+        settings.active = frame.race || frame.showroom;
         settings.toneMap = kToneMaps[port::choice(port::Choice::ToneMap)];
         settings.bloom = kBloom[port::choice(port::Choice::Bloom)];
         settings.vignette = port::post_vignette() ? kVignette : 0.0f;

@@ -15,6 +15,8 @@
 #include "guest_patch_data.inc"
 #include "option_ids.h"
 
+extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
+
 extern "C" void menu_items_reference(uint8_t*, recomp_context*);
 extern "C" void func_80042270(uint8_t*, recomp_context*);
 extern "C" void native_options_frame(uint8_t*, recomp_context*);

@@ -20,6 +20,8 @@
 #include "guest_patch_data.inc"
 #include "../guest/flow_seam.h"
 
+extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
+
 extern "C" void func_800030F8(uint8_t*, recomp_context*);
 extern "C" void func_800030F8_reference(uint8_t*, recomp_context*);
 extern "C" void lambo_flow_seam(uint8_t*, recomp_context*);

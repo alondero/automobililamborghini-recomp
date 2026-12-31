@@ -74,6 +74,14 @@ Changes surroundings(int on) {
     return all;
 }
 
+PresetChange showroom(int modern) {
+    return later(kEnhancements, "Car select", modern ? "Modern" : "Original", [modern] { port::set_choice(port::Choice::Showroom, modern); });
+}
+
+PresetChange quick_restart(int on) {
+    return later(kEnhancements, "Quick restart", on ? "On" : "Off", [on] { port::set_choice(port::Choice::QuickRestart, on); });
+}
+
 PresetChange race_display(int value) {
     return later(kEnhancements, "Race display", port::choice_names(port::Choice::HudStyle)[size_t(value)],
                  [value] { port::set_choice(port::Choice::HudStyle, value); });
@@ -132,6 +140,8 @@ Changes authentic() {
     all.push_back(later(kEnhancements, "Hide blue HUD bar", "Off", [] { port::set_remove_blue_hud_bar(false); }));
     all.push_back(later(kEnhancements, "Engine sound", "Original (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 1); }));
     add(all, surroundings(0));
+    all.push_back(showroom(0));
+    all.push_back(quick_restart(0));
     all.push_back(shadows(false));
     return all;
 }
@@ -174,6 +184,8 @@ Changes modern(bool ultra) {
     add(all, camera(12, true, 0.5));
     all.push_back(later(kEnhancements, "Engine sound", "Detailed (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 0); }));
     add(all, surroundings(1));
+    all.push_back(showroom(1));
+    all.push_back(quick_restart(1));
     all.push_back(race_display(1));
     // Off where the graphics card cannot run them, so no message appears later.
     all.push_back(shadows(ultra && !lambo::rt::shadow_feedback_using_unvalidated_backend() && !lambo::rt::shadow_feedback_capability_missing()));

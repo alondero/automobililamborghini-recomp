@@ -65,9 +65,11 @@ screen is not needed. The option is off by default.
 
 An update starts in this order:
 
-1. `lambo_frame_begin()` handles a pending reset, then a developer warp. It returns
-   an order from [launch_request.h](../guest/launch_request.h): run, skip, or launch.
-2. For a launch, the guest starts the race. See below.
+1. `lambo_frame_begin()` handles a pending reset, then a [quick race](quick-race.md) or a
+   developer warp, then a [quick restart](quick-restart.md). It returns an order from
+   [launch_request.h](../guest/launch_request.h): run, skip, launch or restart.
+2. For a launch, the guest starts the race. See below. For a restart, it does what RESTART
+   in the pause menu does.
 3. The guest waits before a race loads. State 7 replaces memory that queued menu
    frames still use, so the update is skipped until they are drawn. The main loop
    keeps receiving their completion messages. See [sky panorama](sky-panorama.md).
@@ -85,7 +87,7 @@ The main thread also calls the runtime's message and thread functions, through t
 starts a race for the port. The host decides when, and checks the ranges
 ([lambo_warp.c](../src/lambo_warp.c)); the guest owns every store and the order.
 
-1. Difficulty and direction, unless the request keeps the player's choice. The
+1. Difficulty, direction and the first player's gearbox, unless the request keeps the player's choice. The
    direction goes to the current race and to all eight rounds.
 2. Players, viewport 1, race mode, round 0, and the circuit and laps of round 0.
 3. It stops the music and the sound effects, while the old state is still set.

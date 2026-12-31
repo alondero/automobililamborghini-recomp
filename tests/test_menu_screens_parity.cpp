@@ -23,6 +23,7 @@ extern "C" void lambo_field_rank_text(uint8_t* rdram, int rank, int) {
     std::snprintf(text, sizeof(text), "%d", rank);
     write_text(rdram, text);
 }
+extern "C" void lambo_showroom(uint8_t*, recomp_context* ctx) { ctx->f0.fl = 0; }     // as the original
 extern "C" void lambo_is_pak_automatic(uint8_t*, recomp_context* ctx) { ctx->r2 = pak_automatic; }
 extern "C" void load_save_records(uint8_t* rdram, recomp_context*) {
     ++load_save_calls;
@@ -64,6 +65,10 @@ extern "C" void lambo_field_standings(uint8_t* rdram, recomp_context* ctx, int c
 #define REGISTERS low(ctx->r4), low(ctx->r5), low(ctx->r6), low(ctx->r7)
 
 PLAIN_SERVICE(func_80038110, "save lighting")
+// Only the showroom builds matrices here, and it is closed.
+SERVICE(func_80075500) { (void)rdram; (void)ctx; std::abort(); }
+SERVICE(func_80076338) { (void)rdram; (void)ctx; std::abort(); }
+SERVICE(func_80075278) { (void)rdram; (void)ctx; std::abort(); }
 PLAIN_SERVICE(func_8004384C, "3d view")
 PLAIN_SERVICE(func_800486D8, "panel")
 PLAIN_SERVICE(func_8004DDE8, "save screens")

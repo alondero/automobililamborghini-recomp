@@ -17,7 +17,8 @@ extern const u8 menu_options_logo[];
 /* ROM words this menu reuses. */
 enum { WORD_CONTROLLERS = 36, WORD_DONE = 29, WORD_GAME = 30, WORD_SOUND = 31,
        WORD_DIFFICULTY = 19, WORD_NOVICE = 20, WORD_EXPERT = 21,
-       WORD_BASIC_SERIES = 61, WORD_PRO_SERIES = 62 };
+       WORD_BASIC_SERIES = 61, WORD_PRO_SERIES = 62, WORD_RACE_AGAIN = 69 };
+enum { SCREEN_RESULTS = 25 };
 /* Item words at and above this index name an entry of texts[]. */
 enum { PORT_WORD = 0x400 };
 /* Guest rows use item_options values below -1; the host owns 0 and above. */
@@ -29,6 +30,7 @@ enum { ITEM_SERIES = -2, ITEM_DIFFICULTY = -3 };
 #define ROM_GAME_OPTIONS ROM_CALLBACK(0x8003eb78)   /* open_game_options_button */
 #define ROM_SOUND ROM_CALLBACK(0x8003eba0)          /* open_sound_options_button */
 #define ROM_CONTROLLERS ROM_CALLBACK(0x8003ebc8)    /* open_controller_options_button */
+#define ROM_CONTINUE ROM_CALLBACK(0x800408c0)       /* continue_after_race_button */
 #define ROM_TOGGLE_SETTING ROM_CALLBACK(0x8003da98) /* toggle_setting_button */
 
 enum { ROW_CHOICE, ROW_NUMBER, ROW_SIGNED, ROW_SERIES, ROW_DIFFICULTY };
@@ -329,11 +331,28 @@ static void build_arcade_screen(void) {
     pro->neighbor[3] = 0;
 }
 
+/* After a single race: the original's DONE, and RACE AGAIN where the results of a
+ * race for three or four players have it. */
+void restart_race(void);
+static void race_again(void) { restart_race(); }
+
+static void build_results(void) {
+    item_count = 0;
+    text_count = 0;
+    MenuItem *done = add_item(MENU_ITEM_BUTTON, 48, 185, ROM_CONTINUE, -1);
+    done->label = WORD_DONE;
+    done->neighbor[2] = done->neighbor[3] = 1;
+    MenuItem *again = add_item(MENU_ITEM_BUTTON, -48, 185, race_again, -1);
+    again->label = WORD_RACE_AGAIN;
+    again->neighbor[2] = again->neighbor[3] = 0;
+}
+
 /* Item list for a port-owned screen, or null for a ROM screen. */
 MenuItem *native_options_items(s32 screen) {
     if (screen == ARCADE_SERIES_SCREEN) build_arcade_screen();
     else if (screen == NATIVE_SCREEN_OPTIONS) build_options();
     else if (native_options_screen(screen)) build_page(&pages[screen - NATIVE_SCREEN_FIRST]);
+    else if (screen == SCREEN_RESULTS && race_mode == MODE_SINGLE_RACE && player_count < 3 && lambo_quick_restart()) build_results();
     else return 0;
     items[item_count].kind = -1;
     return items;

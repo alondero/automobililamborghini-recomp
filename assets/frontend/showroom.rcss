@@ -1,0 +1,40 @@
+/* The showroom. src/ui/lambo_showroom_view.cpp sets the place and the font size of the
+ * stand; everything in it is measured in em, so it scales as a whole. */
+body.showroom { width: 100%; height: 100%; font-family: LatoLatin; font-weight: bold; color: #f4f6f8; pointer-events: none; }
+body.showroom div, body.showroom hud-canvas { display: block; box-sizing: border-box; pointer-events: none; }
+.showroom .stand .off { display: none; }
+.stand { position: absolute; }
+
+.heading { position: absolute; left: 3.2em; top: 3em; width: 32em; height: 11em; border-left: 0.35em #ffcc00; }
+.chooser { position: absolute; left: 1.2em; top: 0; width: 20em; font-size: 1em; line-height: 1.3em; color: #ffcc00; letter-spacing: 0.12em; }
+.maker { position: absolute; left: 0.75em; top: 1em; width: 18em; font-size: 1.45em; line-height: 1.3em; color: #b4bcc6; letter-spacing: 0.22em; }
+.model { position: absolute; left: 0.27em; top: 0.72em; width: 8em; font-size: 4em; line-height: 1.2em; font-style: italic; white-space: nowrap; }
+.badges { position: absolute; left: 1.2em; top: 8.7em; width: 30em; height: 1.9em; }
+.badges .badge { display: inline-block; margin-right: 0.5em; padding: 0.2em 0.7em; font-size: 0.95em; line-height: 1.4em; letter-spacing: 0.08em; color: #0b0d11; background-color: #d9dee4; border-radius: 0.25em; }
+
+.card { position: absolute; right: 3.2em; top: 3em; width: 19em; height: 15.3em; padding: 0.9em 1.1em; background-color: #090b0fb8; border-radius: 0.4em; border-right: 0.35em #ffcc00; }
+.card .row { position: relative; height: 3em; }
+.card .key { position: absolute; left: 0; top: 0.35em; width: 9em; font-size: 0.9em; line-height: 1.3em; color: #9aa3ad; letter-spacing: 0.1em; }
+.card .value { position: absolute; right: 0; top: 0; width: 8em; font-size: 1.35em; line-height: 1.35em; text-align: right; }
+.card .track { position: absolute; left: 0; bottom: 0.45em; width: 100%; height: 0.32em; background-color: #ffffff26; border-radius: 0.16em; }
+.card .fill { position: absolute; left: 0; top: 0; height: 100%; width: 0; background-color: #ffcc00; border-radius: 0.16em; }
+.card .foot { position: absolute; left: 1.35em; right: 1.35em; bottom: 0.6em; font-size: 0.82em; line-height: 1.4em; color: #9aa3ad; letter-spacing: 0.06em; }
+
+.engine { position: absolute; right: 3.2em; top: 19.2em; width: 19em; height: 3.6em; background-color: #090b0fb8; border-radius: 0.4em; }
+.engine .revs { position: absolute; left: 1.1em; top: 0.7em; width: 9.6em; height: 2.2em; }
+.engine .rpm { position: absolute; right: 2.1em; top: 0.42em; width: 4em; font-size: 1.6em; line-height: 1.35em; text-align: right; }
+.engine .rpm-unit { position: absolute; right: 1.2em; top: 1.35em; width: 2.6em; font-size: 0.85em; line-height: 1.4em; text-align: right; color: #9aa3ad; }
+
+.controls { position: absolute; left: 0; bottom: 5.4em; width: 100%; height: 3em; text-align: center; }
+.controls .button { display: inline-block; margin: 0 0.35em; padding: 0 1.3em; height: 2.7em; background-color: #0c0f14d8; border: 0.12em #ffffff38; border-radius: 0.35em; }
+.controls .button .words { display: inline-block; line-height: 2.45em; letter-spacing: 0.08em; }
+.controls .button .choice { display: inline-block; line-height: 2.45em; margin-left: 0.8em; color: #ffcc00; letter-spacing: 0.08em; }
+.controls .button.arrow { padding: 0 0.9em; }
+.controls .button .point { display: inline-block; width: 1.1em; height: 2.45em; }
+.controls .button.selected { background-color: #ffcc00; border-color: #ffe27a; color: #0b0d11; }
+.controls .button.selected .choice { color: #0b0d11; }
+.controls .button.locked { opacity: 0.4; }
+
+.hints { position: absolute; left: 0; bottom: 2.4em; width: 100%; height: 1.8em; text-align: center; color: #d8dde4; }
+.hints .hint { display: inline-block; margin: 0 1em; font-size: 0.92em; line-height: 1.7em; }
+.hints .hint-key { display: inline-block; padding: 0 0.5em; margin-right: 0.45em; color: #f4f6f8; border: 0.1em #ffffff66; border-radius: 0.25em; line-height: 1.45em; }

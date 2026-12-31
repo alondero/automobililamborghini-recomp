@@ -560,7 +560,8 @@ static void hud_menu(void) {
         pause_entry_shown[PAUSE_RESTART] = pause_entry_shown[PAUSE_RETIRE];
         counter += 2;
     } else {
-        pause_entry_shown[PAUSE_RESTART] = 0;
+        pause_entry_shown[PAUSE_RESTART] = (s16)lambo_quick_restart();
+        counter = (s16)(counter + pause_entry_shown[PAUSE_RESTART]);
         if (player_count >= 3) {
             pause_entry_shown[PAUSE_RETIRE] = 1;
             counter += 1;

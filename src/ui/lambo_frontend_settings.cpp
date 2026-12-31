@@ -271,6 +271,8 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
     sync_value(enhancements, "modern_vfx", uint32_t(port::choice(port::Choice::ModernVfx)));
     sync_value(enhancements, "engine_sound", uint32_t(port::choice(port::Choice::EngineSound)));
+    sync_value(enhancements, "showroom", uint32_t(port::choice(port::Choice::Showroom)));
+    sync_value(enhancements, "quick_restart", uint32_t(port::choice(port::Choice::QuickRestart)));
     sync_value(enhancements, "main_volume", to_percent(port::volume(port::Volume::Main)));
     sync_value(enhancements, "music_volume", to_percent(port::volume(port::Volume::Music)));
     sync_value(enhancements, "engine_volume", to_percent(port::volume(port::Volume::Engine)));
@@ -572,6 +574,15 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Your car slides along walls and loses less speed. Off is the original game.",
         port::glancing_walls(), port::set_glancing_walls);
 
+    named_choice(enhancements, "showroom", "Car select",
+        "Modern shows the car on a turntable in a lit hall, with its figures. Turn the camera with the right stick or the mouse, "
+        "and rev the engine with R.",
+        port::Choice::Showroom);
+    named_choice(enhancements, "quick_restart", "Quick restart",
+        "Adds RESTART to the pause menu of every race and RACE AGAIN to the results of a single race. Ctrl+R restarts at once. "
+        "In the original game only a championship race has RESTART.",
+        port::Choice::QuickRestart);
+
     // Camera
     percent(enhancements, "camera_distance", "Distance",
         "How far the camera sits behind the car. 100% is the original game.",
@@ -705,7 +716,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Draw the sky. The original game leaves it out here.",
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
-        {"Races", {{"race_cars"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}}},
+        {"Races", {{"race_cars"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}}},
@@ -713,7 +724,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Weather and time of day", {{"weather"}, {"rain_style"}, {"rain_amount"}, {"rain_droplets"}}},
         {"Sound", {{"main_volume"}, {"music_volume"}, {"engine_volume"}, {"environment_volume"}, {"engine_sound"}, {"exhaust_pops"},
                    {"environment_sounds"}, {"tunnel_echo"}, {"custom_music"}}},
-        {"On screen", {{"hud_style"}, {"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
+        {"On screen", {{"hud_style"}, {"showroom"}, {"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"championship weather", weather_rounds, true},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});

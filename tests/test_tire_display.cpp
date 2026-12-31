@@ -13,6 +13,8 @@
 #include "guest_patch_data.inc"
 #include "recomp.h"
 
+extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
+
 extern "C" void func_80050860(uint8_t*, recomp_context*);
 
 namespace {

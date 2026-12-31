@@ -38,6 +38,7 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "skip_copyright_screen": (bool,),
     "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
     "hud_style": (str,), "custom_music": (str,), "environment_sounds": (str,), "tunnel_echo": (str,), "exhaust_pops": (str,),
+    "quick_restart": (str,), "showroom": (str,),
     "main_volume": (int, float), "music_volume": (int, float), "engine_volume": (int, float), "environment_volume": (int, float),
     "weather": (str,), "rain_style": (str,), "rain_amount": (int, float), "rain_droplets": (bool,),
     **{f"weather_round_{number}": (str,) for number in range(1, 13)},
@@ -99,11 +100,14 @@ def check_steps(steps: Any, comparisons: Any) -> None:
     """settings_steps change settings during a race; compare_frames checks the pictures (show_feature.py)."""
     if not isinstance(steps, list) or not isinstance(comparisons, list):
         raise ScenarioError("scenario.settings_steps and scenario.compare_frames must be lists")
-    last = 0
+    last = (8, 0)
     for step in steps:
         step = _dict(step, "scenario.settings_steps entry")
         values = _dict(step.get("set"), "scenario.settings_steps set")
-        if not {"frame", "set"} <= set(step) <= {"frame", "set", "orbit", "hold_ms"} or type(step["frame"]) is not int or step["frame"] <= last:
+        if not {"frame", "set"} <= set(step) <= {"frame", "set", "orbit", "hold_ms", "state"} or type(step["frame"]) is not int or type(step.get("state", 8)) is not int:
+            raise ScenarioError("a settings step needs a frame number and set")
+        here = (step.get("state", 8), step["frame"])
+        if step["frame"] <= (last[1] if here[0] == last[0] else 0):
             raise ScenarioError("a settings step needs a rising frame number and set")
         if set(values) - set(GRAPHICS_VALUES):
             raise ScenarioError("unsupported setting in scenario.settings_steps")
@@ -113,7 +117,7 @@ def check_steps(steps: Any, comparisons: Any) -> None:
         hold = step.get("hold_ms", 0)
         if type(hold) is not int or not 0 <= hold <= 10000:
             raise ScenarioError("a settings step's hold_ms must be 0 through 10000")
-        last = step["frame"]
+        last = here
     for comparison in comparisons:
         comparison = _dict(comparison, "scenario.compare_frames entry")
         if set(comparison) - {"steps", "box", "second_box", *FRAME_CHECKS} or not set(comparison) & set(FRAME_CHECKS):
@@ -237,15 +241,15 @@ def load_scenario(path: Path) -> dict[str, Any]:
                          "LAMBO_RT_SHADOW_CONTACT", "LAMBO_RT_SHADOW_CONTACT_DISTANCE",
                          "LAMBO_RT_SHADOW_SKY_DISTANCE", "LAMBO_RT_SHADOW_SKY_OPEN", "LAMBO_RT_SHADOW_CACHE",
                          "LAMBO_UI_ACCEPTANCE", "LAMBO_LAUNCHER",
-                         "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_AUDIO_DUMP", "LAMBO_WDC_COURSE",
+                         "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_AUDIO_DUMP", "LAMBO_QUICK_RESTART_AT", "LAMBO_WDC_COURSE",
                          "LAMBO_WEATHER_TIME", "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
                          "LAMBO_CAM_TRACE"}:
         raise ScenarioError("unsupported scenario developer variable")
     if any(type(value) is not str for value in developer.values()):
         raise ScenarioError("scenario.developer_env values must be a string")
     scenario["developer_env"] = developer
-    if developer.get("LAMBO_UI_ACCEPTANCE") not in (None, "quit", "reset"):
-        raise ScenarioError("LAMBO_UI_ACCEPTANCE must be quit or reset")
+    if developer.get("LAMBO_UI_ACCEPTANCE") not in (None, "quit", "reset", "quick-race"):
+        raise ScenarioError("LAMBO_UI_ACCEPTANCE must be quit, reset or quick-race")
     if developer.get("LAMBO_UI_ACCEPTANCE") and scenario.get("headless", True):
         raise ScenarioError("UI acceptance needs a windowed RT64 consumer")
     logs = scenario["expect"].get("log_contains", [])

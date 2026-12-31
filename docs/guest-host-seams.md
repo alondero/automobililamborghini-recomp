@@ -48,6 +48,8 @@ guest memory.
 | `lambo_is_race_clock_frozen` | `0x8F0000CC` | `0` |
 | `lambo_get_menu_stick_sensitivity` | `0x8F000008` | `1.0` |
 | `lambo_skip_copyright_screen` | `0x8F000174` | `0` |
+| `lambo_quick_restart` | `0x8F000190` | `0` |
+| `lambo_showroom` | `0x8F000194` | `0.0f` |
 | `lambo_option_value` | `0x8F000064` | `0` |
 | `lambo_option_available` | `0x8F000068` | `0` |
 | `lambo_option_step` | `0x8F00006C` | nothing |

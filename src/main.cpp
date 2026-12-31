@@ -83,6 +83,7 @@
 #include "lambo_analog_brake.h"
 #include "lambo_driving_assists.h"
 #include "lambo_harness_report.h"
+#include "lambo_quick_restart.h"
 #include "lambo_replay_runtime.h"
 #include "lambo_startup.h"
 #include "lambo_touch_steering.h"
@@ -785,6 +786,11 @@ static void input_sample() {
             if (f7 && !f7_prev) lambo_savestate_request_save();
             if (f8 && !f8_prev) lambo_savestate_request_load();
             f7_prev = f7; f8_prev = f8;
+
+            static bool restart_prev = false;
+            const bool restart_chord = (SDL_GetModState() & KMOD_CTRL) && ks[SDL_SCANCODE_R];
+            if (restart_chord && !restart_prev) lambo::restart::request();
+            restart_prev = restart_chord;
         }
     }
 

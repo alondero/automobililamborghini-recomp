@@ -58,7 +58,7 @@ def prepare_sources():
 # intentional. Keep this contract in sync with the launcher and assetcheck.
 REQUIRED_RUNTIME_ASSETS = [
     "LatoLatin-Regular.ttf", "LatoLatin-Bold.ttf", "LatoLatin-BoldItalic.ttf", "NotoEmoji-Regular.ttf",
-    "promptfont/promptfont.ttf", "recomp.rcss", "race_hud.rml", "race_hud.rcss",
+    "promptfont/promptfont.ttf", "recomp.rcss", "race_hud.rml", "race_hud.rcss", "showroom.rml", "showroom.rcss", "quick_race.rml", "quick_race.rcss",
 ]
 
 

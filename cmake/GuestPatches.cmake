@@ -80,6 +80,11 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
         target_include_directories(lambo_race_launch_tests PRIVATE src "${N64MR}/N64Recomp/include")
         lambo_test_guest_functions(lambo_race_launch_tests func_800028D0)
         add_test(NAME lambo_race_launch COMMAND lambo_race_launch_tests)
+        add_executable(lambo_quick_restart_tests tests/test_quick_restart.cpp src/lambo_quick_restart.cpp src/lambo_log.cpp)
+        target_include_directories(lambo_quick_restart_tests PRIVATE src "${N64MR}/N64Recomp/include"
+            "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include" "${N64MR}/thirdparty")
+        lambo_test_guest_functions(lambo_quick_restart_tests func_800028D0)
+        add_test(NAME lambo_quick_restart COMMAND lambo_quick_restart_tests)
         add_executable(lambo_brake_lamp_tests tests/test_brake_lamp.cpp src/lambo_interpolation.cpp)
         target_include_directories(lambo_brake_lamp_tests PRIVATE src lib/rt64/include "${N64MR}/N64Recomp/include")
         lambo_test_guest_functions(lambo_brake_lamp_tests func_80019D20 func_80029DCC func_8002A070

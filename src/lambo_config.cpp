@@ -130,6 +130,7 @@ constexpr const char* kSwitchNames[] = {"Off", "On"};
 constexpr const char* kOverlayNames[] = {"Off", "FPS only", "Detailed"};
 // The only choice whose default is not the original game, so that no player loses the sound they had.
 constexpr const char* kEngineSoundNames[] = {"Detailed", "Original"};
+constexpr const char* kShowroomNames[] = {"Original", "Modern"};
 constexpr const char* kHudStyleNames[] = {"Original", "Modern", "Minimal", "Hidden"};
 constexpr const char* kWeatherNames[] = {"Original", "Sunset", "Night", "Wet", "Wet night", "Changing"};
 constexpr const char* kWeatherRoundNames[] = {"Same", "Original", "Sunset", "Night", "Wet", "Wet night", "Changing"};
@@ -153,6 +154,8 @@ constexpr NamedChoice kChoices[] = {
     {"environment_sounds", kSwitchNames},
     {"tunnel_echo", kSwitchNames},
     {"exhaust_pops", kSwitchNames},
+    {"quick_restart", kSwitchNames},
+    {"showroom", kShowroomNames},
     {"weather", kWeatherNames},
     {"rain_style", kRainStyleNames},
     {"weather_round_1", kWeatherRoundNames},

@@ -41,6 +41,9 @@ Developers need evidence, ownership, and exact boundaries.
 - [Weather and time of day](weather.md) covers sunset, night, rain, changing races and
   championship rounds.
 - [Race display](modern-hud.md) covers the new display and its choices.
+- [Showroom](showroom.md) covers the car select screen with a camera you can turn.
+- [Quick race](quick-race.md) covers the page that sets up a race in one place.
+- [Quick restart](quick-restart.md) covers RESTART, RACE AGAIN and the key.
 - [Your own music](music.md) covers file names, formats and loops.
 - [Tyres, wind and tunnels](environment-audio.md) covers the sounds of the road and
   the volumes.

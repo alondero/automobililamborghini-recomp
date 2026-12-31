@@ -11,6 +11,7 @@
 static std::vector<std::string> calls;
 static int reset_result = 0;
 static int warp_result = 0;
+static bool restart_result = false;
 
 static gpr at(uint32_t address) { return static_cast<int32_t>(address); }
 
@@ -33,8 +34,14 @@ void lambo_car_card_draw(uint8_t*) { calls.push_back("car card"); }
 void lambo_main_loop_idle(uint8_t*) { calls.push_back("idle"); }
 }
 namespace lambo::race { void publish(uint8_t*) { calls.push_back("race snapshot"); } }
+namespace lambo::restart {
+bool tick(uint8_t*) { calls.push_back("restart"); return restart_result; }
+void observe(uint8_t*) { calls.push_back("restart watch"); }
+}
+namespace lambo::quick_race { void tick(uint8_t*) { calls.push_back("quick race"); } }
 namespace lambo::weather { void tick(uint8_t*) { calls.push_back("weather"); } }
 namespace lambo::sound { void tick(uint8_t*) { calls.push_back("sound"); } }
+namespace lambo::showroom { void tick(uint8_t*) { calls.push_back("showroom"); } }
 void lambo_achievements_game_tick(uint8_t*) { calls.push_back("achievements"); }
 
 using Calls = std::vector<std::string>;
@@ -54,7 +61,9 @@ int main() {
         require(ctx.r29 == at(0x80700000), "a host service changed the guest's stack pointer");
         return static_cast<int>(ctx.r2);
     };
-    require(run(lambo_frame_begin) == FRAME_RUN && calls == Calls{"reset", "warp"}, "an ordinary update runs");
+    require(run(lambo_frame_begin) == FRAME_RUN && calls == Calls{"reset", "quick race", "warp", "restart"}, "an ordinary update runs");
+    restart_result = true;
+    require(run(lambo_frame_begin) == FRAME_RESTART, "a quick restart makes the guest start the race again");
     warp_result = 1;
     require(run(lambo_frame_begin) == FRAME_LAUNCH, "a warp makes the guest start a race");
     reset_result = 1;
@@ -63,7 +72,7 @@ int main() {
     ctx.r4 = static_cast<gpr>(LAUNCH_LAPS);
     require(run(lambo_launch_option) == -LAUNCH_LAPS, "an option crosses in a0 and its value in v0");
     require(run(lambo_frame_run) == 55 &&
-            calls == Calls{"save state", "replay begin", "car trace", "camera probe", "camera control", "physics", "race snapshot", "settings steps", "mod frame", "weather", "sound", "achievements"},
+            calls == Calls{"save state", "replay begin", "car trace", "camera probe", "camera control", "physics", "race snapshot", "restart watch", "settings steps", "mod frame", "weather", "sound", "showroom", "achievements"},
             "an update that runs calls every service in order");
 
     calls.clear();

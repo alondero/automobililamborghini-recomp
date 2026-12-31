@@ -11,7 +11,7 @@ namespace lambo::ui {
 // Menu rows on the Paddock-split launcher: a brand rail carries
 // identity and system state, numbered rows carry the actions. The row model and action policy
 // compile without the RmlUi stack so host tests cover the native buttons.
-enum class PaddockTarget { Play, Settings, Mods, Controls, Quit };
+enum class PaddockTarget { Play, QuickRace, Settings, Mods, Controls, Quit };
 
 struct PaddockRow {
     const char* number;
@@ -22,13 +22,14 @@ struct PaddockRow {
 
 // Ordered row model for the Paddock menu. Kept inline in the header so the
 // host test and the native builder share one table that cannot drift.
-inline constexpr std::array<PaddockRow, 5> paddock_rows() {
+inline constexpr std::array<PaddockRow, 6> paddock_rows() {
     return {{
         {"01", "Start Engine", "Jump straight into the game", PaddockTarget::Play},
-        {"02", "Settings", "Tune graphics and driving", PaddockTarget::Settings},
-        {"03", "Mods & texture packs", "Install, enable and order mods and texture packs", PaddockTarget::Mods},
-        {"04", "Controls & players", "Remap inputs and assign up to four players", PaddockTarget::Controls},
-        {"05", "Quit", "Exit the game", PaddockTarget::Quit},
+        {"02", "Quick race", "Choose a circuit, a car and the weather, and drive", PaddockTarget::QuickRace},
+        {"03", "Settings", "Tune graphics and driving", PaddockTarget::Settings},
+        {"04", "Mods & texture packs", "Install, enable and order mods and texture packs", PaddockTarget::Mods},
+        {"05", "Controls & players", "Remap inputs and assign up to four players", PaddockTarget::Controls},
+        {"06", "Quit", "Exit the game", PaddockTarget::Quit},
     }};
 }
 
@@ -41,6 +42,7 @@ enum class LauncherSettingsPage { Current, Mods, Controls };
 struct LauncherActions {
     std::function<bool()> request_play;
     std::function<void()> hide_launcher;
+    std::function<void()> open_quick_race;
     std::function<void(LauncherSettingsPage)> open_settings;
     std::function<void()> request_quit;
 };
@@ -49,6 +51,9 @@ inline void activate_launcher(PaddockTarget target, const LauncherActions& actio
     switch (target) {
     case PaddockTarget::Play:
         if (actions.request_play()) actions.hide_launcher();
+        break;
+    case PaddockTarget::QuickRace:
+        actions.open_quick_race();
         break;
     case PaddockTarget::Settings:
         actions.open_settings(LauncherSettingsPage::Current);

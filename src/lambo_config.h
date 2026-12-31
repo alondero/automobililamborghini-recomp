@@ -358,6 +358,8 @@ enum class Choice {
     EnvironmentSounds, // "environment_sounds" (docs/environment-audio.md)
     TunnelEcho, // "tunnel_echo"
     ExhaustPops, // "exhaust_pops"
+    QuickRestart, // "quick_restart" (docs/quick-restart.md)
+    Showroom, // "showroom" (docs/showroom.md)
     Weather, // "weather"; Choice of lambo_weather.h
     RainStyle, // "rain_style"
     WeatherRound1, // "weather_round_1" to "weather_round_12"; RoundChoice of lambo_weather.h

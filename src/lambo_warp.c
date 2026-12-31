@@ -163,8 +163,18 @@ static int warpable(int state) {
 
 extern void lambo_slip_rumble_reset(void);
 
-// The race that the guest is starting. Game thread only.
+// The race that the guest is starting. Game thread only, like the one that waits.
 static int g_launch[LAUNCH_OPTION_COUNT];
+static int g_race[LAUNCH_OPTION_COUNT];
+static int g_race_waiting;
+
+// A race of the quick race page (src/lambo_quick_race.cpp), which has checked the choices.
+// Course 0 is a circuit of the game.
+void lambo_warp_race(const int* options, int course) {
+    memcpy(g_race, options, sizeof g_race);
+    g_race_waiting = 1;
+    lambo_wdc_select_course(course, options[LAUNCH_MODE]);
+}
 
 // One enum launch_option, asked by the guest while it starts the race.
 int lambo_warp_option(int option) {
@@ -178,6 +188,12 @@ int lambo_warp_tick(uint8_t* rdram) {
         g_warp_options_parsed = 1;
         parse_env_options();
         parse_env_request();
+    }
+    if (g_race_waiting && warpable((int16_t)MEM_H(0, (gpr)(int32_t)LAMBO_GUEST_GAME_STATE_ADDR))) {
+        g_race_waiting = 0;
+        memcpy(g_launch, g_race, sizeof g_launch);
+        lambo_slip_rumble_reset();
+        return 1;
     }
     if (!g_warp_options_valid) return 0;
     uint32_t req = atomic_load_explicit(&g_warp_request, memory_order_relaxed);
@@ -221,6 +237,7 @@ int lambo_warp_tick(uint8_t* rdram) {
     g_launch[LAUNCH_MODE] = mode;
     g_launch[LAUNCH_DIFFICULTY] = g_warp_difficulty >= 0 ? g_warp_difficulty : LAUNCH_KEEP;
     g_launch[LAUNCH_REVERSED] = reversed;
+    g_launch[LAUNCH_MANUAL] = LAUNCH_KEEP;
     if (g_wdc_course && circuit0 == 0) lambo_wdc_select_course(g_wdc_course, mode);
 
     atomic_store_explicit(&g_warp_circuit, circuit0 + 1, memory_order_relaxed);

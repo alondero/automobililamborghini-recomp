@@ -31,12 +31,12 @@ void make_lit_view_matrix(u32 matrix, u32 directions, f32 eye_x, f32 eye_y, f32 
 void draw_waving_cloth(u32 texture, u32 palette, s32 columns, s32 rows, s32 piece_width, s32 piece_height,
                    s32 width, s32 height, s32 step_x, s32 step_y, s32 kind);
 
-static void begin_frame(void) {
+static void begin_frame(f32 eye_x, f32 eye_y, f32 eye_z) {
     task_matrices = (u32)this_slot->matrices;
     display_list_cursor = task_matrices + sizeof this_slot->matrices;
     matrix_index = (s16)(task_index << 9);
     make_perspective_matrix(task_matrices, (u32)&perspective_scale, 40.0f, 1.33333337f, 1.0f, 1000.0f, 20.0f);
-    make_view_matrix(this_view_matrix, camera_x[1], camera_y[1], camera_z[1], 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+    make_view_matrix(this_view_matrix, eye_x, eye_y, eye_z, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     draw_command(SET_SEGMENT(SEGMENT_NONE), 0);
     draw_command(SET_SEGMENT(SEGMENT_ASSETS), rsp_address(asset_segment));
     draw_command(SET_SEGMENT(SEGMENT_PICTURE), rsp_address(this_slot->picture));
@@ -123,10 +123,15 @@ static void place(f32 x, f32 y) {
     add_matrix(MULTIPLY_MATRIX);
 }
 
+/* A camera that looks at the middle of the scene, and the menu's light. */
+void begin_menu_frame(f32 eye_x, f32 eye_y, f32 eye_z) {
+    begin_frame(eye_x, eye_y, eye_z);
+    set_fog_and_lights();
+}
+
 __attribute__((section(".recomp_patch")))
 void draw_menu_background(void) {
-    begin_frame();
-    set_fog_and_lights();
+    begin_menu_frame(camera_x[1], camera_y[1], camera_z[1]);
     draw_pattern();
     set_shine();
     place(-2.05f, -2.4f);

@@ -4,6 +4,7 @@
 #include "lambo_log.h"
 #include "lambo_reset_observation.h"
 #include <cstdlib>
+#include <initializer_list>
 #include <string_view>
 
 namespace lambo::ui {
@@ -12,7 +13,7 @@ namespace lambo::ui {
 // frontend mutex, after draw_hook has applied the real documents' updates.
 // Clicks use RmlUi's event path, including the header callbacks and prompts.
 // Guest state comes from the harness snapshot; this thread never touches RAM.
-inline void tick_frontend_acceptance(recompui::IconButton* reset, recompui::IconButton* quit) {
+inline void tick_frontend_acceptance(recompui::IconButton* reset, recompui::IconButton* quit, recompui::IconButton* quick_race) {
     static const char* requested = std::getenv("LAMBO_UI_ACCEPTANCE");
     if (!requested) return;
     const std::string_view mode(requested);
@@ -36,6 +37,57 @@ inline void tick_frontend_acceptance(recompui::IconButton* reset, recompui::Icon
         if (click(quit)) {
             phase = 1;
             LAMBO_LOG_INFO("acceptance", "pre-game header Quit clicked\n");
+        }
+        return;
+    }
+    if (mode == "quick-race") {
+        // One race from the launcher, then another from the settings menu during that race.
+        auto* rml = context.get_document()->GetContext();
+        const auto visible = [&](std::string_view title) -> Rml::ElementDocument* {
+            for (int i = 0; i < rml->GetNumDocuments(); ++i)
+                if (auto* document = rml->GetDocument(i); document->IsVisible() && document->GetInnerRML().find(title) != std::string::npos) return document;
+            return nullptr;
+        };
+        static std::size_t key = 0;
+        const auto type = [&](std::initializer_list<Rml::Input::KeyIdentifier> keys) {
+            if (key == keys.size()) return true;
+            rml->ProcessKeyDown(keys.begin()[key++], 0);
+            wait_frames = 24;
+            return false;
+        };
+        const int state = lambo::harness::snapshot().current_state;
+        using namespace Rml::Input;
+        if (phase == 0 && !ultramodern::is_game_started()) {
+            auto* launcher = visible("Quick race");
+            if (!launcher) return;
+            Rml::ElementList rows;
+            launcher->QuerySelectorAll(rows, "button");
+            for (auto* row : rows) if (row->GetInnerRML().find("Quick race") != std::string::npos) { row->Click(); phase = 1; wait_frames = 0; return; }
+        } else if (phase == 1 && visible("START RACE")) {
+            // Circuit 3, one lap, sunset or the next weather, manual gearbox.
+            if (type({KI_DOWN, KI_DOWN, KI_DOWN, KI_RIGHT, KI_RIGHT, KI_DOWN, KI_DOWN, KI_LEFT, KI_LEFT, KI_DOWN, KI_RIGHT,
+                      KI_DOWN, KI_DOWN, KI_DOWN, KI_DOWN, KI_DOWN, KI_RIGHT, KI_F})) {
+                phase = 2;
+                key = 0;
+                LAMBO_LOG_INFO("acceptance", "race started from the launcher\n");
+            }
+        } else if (phase == 2 && state == 8) {
+            static int racing = 0;
+            wait_frames = 0;
+            if (++racing < 20) return;
+            recompui::config::open();
+            phase = 3;
+        } else if (phase == 3 && click(quick_race)) {
+            phase = 4;
+        } else if (phase == 4 && visible("START RACE")) {
+            // Time trial with the other car that is always open, in another paint.
+            static int shown = 0;
+            if (!type({KI_DOWN, KI_DOWN, KI_RIGHT, KI_UP, KI_UP, KI_UP, KI_UP, KI_RIGHT, KI_UP, KI_RIGHT})) return;
+            wait_frames = 0;
+            if (++shown < 16) return;
+            rml->ProcessKeyDown(KI_F, 0);
+            phase = 5;
+            LAMBO_LOG_INFO("acceptance", "race started from the settings menu\n");
         }
         return;
     }
