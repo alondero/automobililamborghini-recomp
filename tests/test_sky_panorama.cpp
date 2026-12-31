@@ -48,8 +48,10 @@ namespace lambo::config { bool widescreen_sky_match() { return true; } }
 static uint32_t donor_sky;
 namespace lambo::wdc { void billboard_viewport(uint8_t*, bool) {} }
 namespace lambo::wdc { uint32_t active_sky(uint8_t*) { return donor_sky; } }
+static int allocations = 0;
 namespace recomp {
 void* alloc(uint8_t* rdram, size_t size) {
+    ++allocations;
     static size_t offset = 0x1000000;
     auto* result = rdram + offset;
     offset += (size + 15) & ~size_t(15);
@@ -386,6 +388,8 @@ int main() {
     }
     word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u);
     half(0x800CE6A6) = 0;
+    // Guest memory is never given back, so every kind of sky shares one piece of it.
+    require(allocations <= 2 * 4, "One piece of memory for each task and viewport");
 
     // The flare's line goes through the place where the sky's sun is drawn.
     half(0x800A2FB8) = 186;

@@ -507,6 +507,7 @@ public:
             lights.ambient = {night.ambient[0], night.ambient[1], night.ambient[2]};
             lights.color = {0.90f, 0.84f, 0.71f};
             lights.gain = 1.1f * night.lamps;
+            lights.sunShare = 1 - std::clamp(night.lamps, 0.0f, 1.0f); // dusk: the sun's shadows go as the lamps come
             static_assert(std::extent_v<decltype(lights.positionRange)> == 2 * std::tuple_size_v<decltype(night.cars)>);
             for (unsigned i=0; i<night.count; ++i) {
                 const auto& car = night.cars[i];
@@ -526,6 +527,7 @@ public:
             lights.ambient = {hall.ambient[0], hall.ambient[1], hall.ambient[2]};
             lights.color = {hall.color[0], hall.color[1], hall.color[2]};
             lights.gain = hall.gain;
+            static_assert(std::extent_v<decltype(lights.positionRange)> >= std::tuple_size_v<decltype(hall.lamps)>);
             for (const auto& lamp : hall.lamps) {
                 lights.positionRange[lights.count] = {lamp.position[0], lamp.position[1], lamp.position[2], lamp.range};
                 lights.direction[lights.count] = {lamp.direction[0], lamp.direction[1], lamp.direction[2], lamp.cone};

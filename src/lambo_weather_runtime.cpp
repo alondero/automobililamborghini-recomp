@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <iterator>
 
 #include "lambo_config.h"
 #include "lambo_guest_calls.h"
@@ -74,7 +75,7 @@ Settings settings() {
     result.race = Choice(port::choice(port::Choice::Weather));
     for (int i = 0; i < kRounds; ++i) result.rounds[std::size_t(i)] = RoundChoice(port::choice(port::weather_round(i)));
     constexpr RainStyle kStyles[] = {RainStyle::Modern, RainStyle::Retro, RainStyle::Off};
-    result.rain = {kStyles[port::choice(port::Choice::RainStyle)], int(std::lround(port::rain_amount() * 100)), port::rain_droplets()};
+    result.rain = {kStyles[std::clamp(port::choice(port::Choice::RainStyle), 0, int(std::size(kStyles)) - 1)], int(std::lround(port::rain_amount() * 100)), port::rain_droplets()};
     return result;
 }
 

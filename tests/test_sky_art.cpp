@@ -92,6 +92,22 @@ int main() {
         if (value > brightest) { brightest = value; where = x; }
     }
     require(brightest > 180 && where > 16 && where < 48, "the sun is painted where the game has it");
+    // Another race can have the sun elsewhere, another course in the same place, or its own artwork.
+    const auto pixels = [&](std::uint32_t tile) { std::vector<std::int32_t> out(1024); for (std::uint32_t i = 0; i < 1024; ++i) out[i] = word(tile + i * 4); return out; };
+    const auto at_90 = pixels(left);
+    const auto again = [&](std::uint32_t header) { require(lambo::sky::sunset_tile(rdram, 47, 4, 0, header) == left && allocations == 2, "it keeps its memory"); return pixels(left); };
+    half(0x800A2FB8) = 270;
+    const auto at_270 = again(kHeader);
+    require(at_270 != at_90, "the sun moves with the race");
+    half(0x800A2FB8) = 90;
+    require(again(kHeader) == at_90, "and back");
+    constexpr std::uint32_t kOther = 0x80210000u, kArt = 0x80320000u;
+    for (std::uint32_t i = 0; i < 16; ++i) word(kOther + std::uint32_t(offsetof(LamboTrackHeader, sky_textures)) + i * 4) = std::int32_t(kArt + i * 0x1000u);
+    for (std::uint32_t at = kArt; at < kArt + 0x10000u; at += 2) half(at) = std::int16_t(0xFFFF);
+    const auto cloudy = again(kOther);
+    require(cloudy != at_90, "another course has its own clouds");
+    for (std::uint32_t at = kArt; at < kArt + 0x10000u; at += 2) half(at) = std::int16_t(2 << 11 | 3 << 6 | 4 << 1 | 1);
+    require(again(kOther) != cloudy, "also when its artwork is loaded in the same place");
     for (int bad : {-1, 64}) require(lambo::sky::sunset_tile(rdram, bad, 0, 0, kHeader) == 0, "no tile outside the ring");
     require(lambo::sky::sunset_tile(rdram, 0, 0, 6, kHeader) == 0, "no tile for an unknown circuit");
     std::puts("PASS sky art");

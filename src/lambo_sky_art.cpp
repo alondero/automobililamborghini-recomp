@@ -108,14 +108,36 @@ Color sunset_color(std::uint8_t* rdram, std::uint32_t header, int track, double 
     return evening_color(smoothed, units, height, -half(rdram, 0x800A2FB8u) * kUnits / 360.0);
 }
 
+// What a column of tiles is made from: the place of the sun, and points of the artwork behind it
+// and next to it. Another race can change all of them without another circuit number.
+static std::uint32_t source_of(std::uint8_t* rdram, int column, std::uint32_t header) {
+    std::uint32_t sum = 2166136261u;
+    const auto add = [&](std::uint32_t value) { sum = (sum ^ value) * 16777619u; };
+    add(header);
+    add(std::uint32_t(half(rdram, 0x800A2FB8u)));
+    const double left = column * kUnits / 64, right = left + kUnits / 64;
+    const int first = int(wrap(left - 2) / kSkyTileUnits), last = int(wrap(right + 2) / kSkyTileUnits);
+    for (int row = 0; row < LAMBO_SKY_ROWS; ++row) for (const int tile : {first, last}) {
+        const std::uint32_t image = texture_of(rdram, header, row, tile);
+        add(image);
+        // 32 points on a slant, so that they are in every column and row of the picture.
+        for (std::uint32_t point = 0; image && point < 32; ++point) add(std::uint32_t(half(rdram, image + point * (64 + 2) * 2 % 4096)));
+    }
+    return sum;
+}
+
 std::uint32_t sunset_tile(std::uint8_t* rdram, int column, int row, int track, std::uint32_t header) {
-    static std::uint32_t tiles[6][8][64]{};
+    static struct { std::uint32_t address, source; } tiles[6][8][64]{};
     if (track < 0 || track >= 6 || row < 0 || row >= 8 || column < 0 || column >= 64) return 0;
-    std::uint32_t& address = tiles[track][row][column];
-    if (address) return address;
-    auto* allocation = static_cast<std::uint8_t*>(recomp::alloc(rdram, 4096));
-    if (!allocation) return 0;
-    address = 0x80000000u + std::uint32_t(allocation - rdram);
+    auto& [address, made_from] = tiles[track][row][column];
+    const std::uint32_t source = source_of(rdram, column, header);
+    if (address && made_from == source) return address;
+    if (!address) {
+        auto* allocation = static_cast<std::uint8_t*>(recomp::alloc(rdram, 4096));
+        if (!allocation) return 0;
+        address = 0x80000000u + std::uint32_t(allocation - rdram);
+    }
+    made_from = source;
     for (int y = 0; y < 32; ++y) for (int x = 0; x < 32; ++x) {
         const Color color = sunset_color(rdram, header, track, (column * 32 + x + 0.5) * kUnits / 2048,
                                          kTop - (row * 32 + 31 - y + 0.5) * (kTop - kBottom) / 256);
