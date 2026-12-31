@@ -23,7 +23,7 @@ writes normal settings, and you can change each of them later.
 | Track detail, draw distance | Original | Original | Enhanced, Far | Enhanced, Far |
 | Smoke, sparks and flames | Original | Original | Modern | Modern |
 | Fog and sky in 3-4 player races | Original | Original | Clearer, with sky | Clearer, with sky |
-| Camera distance, height, field of view | 100%, 100%, 0 | kept | 50%, 70%, 25 | 50%, 70%, 25 |
+| Camera distance, height, field of view | 100%, 100%, 0 | kept | 40%, 70%, 25 | 40%, 70%, 25 |
 | Speed view, car's weight, camera shake | Off | kept | 12, On, 50% | 12, On, 50% |
 | Hood and bumper views, fog | Original | kept | kept | kept |
 | Race display | Original | kept | Modern | Modern |
