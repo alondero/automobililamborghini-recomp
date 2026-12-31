@@ -249,8 +249,11 @@ int main(int argc, char** argv) {
             lost = !player.playing();
         }
         player.play(dying);
-        heard(4);
-        gave_out = !player.playing();
+        // The worker finds the end when it gets processor time; empty buffers do not wait for it.
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10); !gave_out && std::chrono::steady_clock::now() < until;) {
+            heard(1);
+            gave_out = !player.playing();
+        }
         leave = true;
         device.join();
         require(!lost, "a song that starts stays on");
