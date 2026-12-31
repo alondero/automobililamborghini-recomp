@@ -233,6 +233,29 @@ int main(int argc, char** argv) {
               !has(boxes, "course 1") && !has(boxes, "times 1") && !has(boxes, "radar 1"), "Minimal is speed, place and notices");
         boxes = h.layout(s, {.style = HUD_STYLE_HIDDEN}, window);
         for (const Box& box : boxes) check(box.name == "notice .words 1" || box.name.starts_with("sign"), box.name + " must hide");
+        check(has(boxes, "sign 1") && has(boxes, "sign-label 1"), "every style shows the way into the pits");
+        // Curves are advice: the plain picture of Hidden goes without them.
+        s.player[0].pit_sign = 0;
+        for (int turn = 1; turn <= race::kTurnSigns; ++turn) {
+            s.player[0].turn_sign = turn;
+            boxes = h.layout(s, {.style = HUD_STYLE_MINIMAL}, window);
+            check(has(boxes, "sign 1") && !has(boxes, "sign-label 1"), "a curve is no pit lane");
+            check(!has(h.layout(s, {.style = HUD_STYLE_HIDDEN}, window), "sign 1"), "Hidden has no curves");
+        }
+        s.player[0].turn_sign = 0;
+        s.player[0].pit_sign = 1;
+        // The game's own setting for the tyres.
+        check(!has(h.layout(s, {.style = HUD_STYLE_MINIMAL}, window), "wear 1"), "Minimal has no tyres of its own");
+        check(!has(h.layout(s, {.style = HUD_STYLE_HIDDEN, .tires = true}, window), "wear 1"), "Hidden stays hidden");
+        for (const int players : {1, 2, 3, 4}) {
+            const race::Snapshot field = full_race(players, 16);
+            boxes = h.layout(field, {.style = HUD_STYLE_MINIMAL, .tires = true}, window);
+            check_boxes(boxes, window);
+            check(has(boxes, "wear 1"), "Tyre Display adds them to Minimal");
+        }
+        race::Snapshot endless = s;
+        endless.pit_stops = false;
+        check(!has(h.layout(endless, {.style = HUD_STYLE_MINIMAL, .tires = true}, window), "wear 1"), "tyres last where there are no pits");
         for (const auto style : {HUD_STYLE_MODERN, HUD_STYLE_MINIMAL, HUD_STYLE_HIDDEN}) {
             race::Snapshot held = s;
             held.pause.open = true;
@@ -258,8 +281,9 @@ int main(int argc, char** argv) {
         for (const Box& box : h.layout(s, {.picture_aspect = 4.0f / 3.0f}, window))
             check(box.x >= 239 && box.x + box.w <= 1681, box.name + " must stay on the picture");
         where = "broken input";
-        s.player[0].car = -1;
         h.layout(s, {}, window);
+        s.player[0].car = -1;
+        check(h.layout(s, {}, window).empty(), "a player without a car has no display");
         s = full_race(1, 16);
         s.player[0].shift_speed = -5;
         s.player[0].engine_speed = 32767;

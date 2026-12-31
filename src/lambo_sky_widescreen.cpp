@@ -199,9 +199,11 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
     const bool two = share > 0;
     const auto quads = [&](Sky one) { return (LAMBO_SKY_ROWS * (is_fine(one) ? 4 : 1) + 2) * kSkySlices; };
     const int max_quads = quads(mix.below) + (two ? quads(mix.above) : 0);
-    const uint32_t buffer_size = max_quads * (64 + 9 * 8) + 192;
+    // Room for two fine skies: guest memory is never given back, so each kind cannot have its own.
+    constexpr int kMostQuads = 2 * (LAMBO_SKY_ROWS * 4 + 2) * kSkySlices;
+    constexpr uint32_t buffer_size = kMostQuads * (64 + 9 * 8) + 192;
     static std::map<std::pair<uint32_t, int>, uint32_t> buffers;
-    auto& buffer = buffers[{task, player + max_quads * 5}]; // a size has its own memory
+    auto& buffer = buffers[{task, player}];
     if (buffer == 0) {
         auto* allocation = static_cast<uint8_t*>(recomp::alloc(rdram, buffer_size));
         if (allocation == nullptr) {
@@ -228,8 +230,8 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
     const auto& edges = ring_edges();
     const auto point = [&](int edge, double height) { return lambo_sky_normal({edges[edge][0], height, edges[edge][2]}); };
     uint32_t loaded_image = 0;
-    bool replaced_art = false; // drawn by the port, with its own texture coordinates
     const auto draw_sky = [&](Sky kind) {
+        bool replaced_art = false; // drawn by the port, with its own texture coordinates
         const bool fine = is_fine(kind);
         const int divisions = fine ? 4 : 1;
         const int columns_per_tile = fine ? kSkySlicesPerTile : 1;

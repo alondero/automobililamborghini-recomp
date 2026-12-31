@@ -7,9 +7,9 @@
   "developer_env": {"LAMBO_LAUNCHER": "1", "LAMBO_UI_ACCEPTANCE": "quick-race"},
   "graphics": {"ar_option": "Expand", "hr_option": "Clamp16x9", "hud_style": "Modern", "weather": "Original"},
   "settings_steps": [
-    {"frame": 60, "set": {}, "hold_ms": 1500},
-    {"frame": 230, "set": {}, "hold_ms": 1500},
-    {"frame": 560, "set": {}, "hold_ms": 1500}
+    {"frame": 60, "set": {}, "hold_ms": 2500},
+    {"frame": 230, "set": {}, "hold_ms": 2500},
+    {"frame": 560, "set": {}, "hold_ms": 2500}
   ],
   "expect": {
     "max_state_at_least": 8,

@@ -97,6 +97,12 @@ int main(int argc, char** argv) {
         check(selected() == 11, "BACK is beside START RACE");
         key(KI_RETURN);
         check(view.take_action() == ui::QuickRaceAction::Back, "BACK");
+        for (const auto id : {KI_RIGHT, KI_LEFT}) {
+            key(id);
+            check(selected() == 10, "left and right go between the two buttons");
+            key(id);
+            check(selected() == 11, "and back again");
+        }
         // Down and up reach every line once, and come round.
         for (const auto direction : {KI_DOWN, KI_UP}) {
             const int from = selected();

@@ -36,6 +36,7 @@ void lambo_main_loop_idle(uint8_t*) { calls.push_back("idle"); }
 namespace lambo::race { void publish(uint8_t*) { calls.push_back("race snapshot"); } }
 namespace lambo::restart {
 bool tick(uint8_t*) { calls.push_back("restart"); return restart_result; }
+void drop() { calls.push_back("restart dropped"); }
 void observe(uint8_t*) { calls.push_back("restart watch"); }
 }
 namespace lambo::quick_race { void tick(uint8_t*) { calls.push_back("quick race"); } }
@@ -65,7 +66,8 @@ int main() {
     restart_result = true;
     require(run(lambo_frame_begin) == FRAME_RESTART, "a quick restart makes the guest start the race again");
     warp_result = 1;
-    require(run(lambo_frame_begin) == FRAME_LAUNCH, "a warp makes the guest start a race");
+    require(run(lambo_frame_begin) == FRAME_LAUNCH && calls == Calls{"reset", "quick race", "warp", "restart dropped"},
+            "a warp makes the guest start a race, and a restart asked for before it is of the old one");
     reset_result = 1;
     require(run(lambo_frame_begin) == FRAME_SKIP && calls == Calls{"reset"},
             "a pending reset skips the update before a warp");

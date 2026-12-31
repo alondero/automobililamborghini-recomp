@@ -30,24 +30,24 @@
       "frame": 640,
       "set": {},
       "orbit": "32:9",
-      "hold_ms": 1500
+      "hold_ms": 2500
     },
     {
       "state": 6,
       "frame": 740,
       "set": {},
       "orbit": "-140:14",
-      "hold_ms": 1500
+      "hold_ms": 2500
     },
     {
       "frame": 400,
       "set": {},
-      "hold_ms": 1500
+      "hold_ms": 2500
     },
     {
       "frame": 470,
       "set": {},
-      "hold_ms": 1500
+      "hold_ms": 2500
     }
   ],
   "expect": {

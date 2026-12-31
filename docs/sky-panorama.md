@@ -89,9 +89,11 @@ guest game thread while a view is drawn.
 | 0x80089054 | u16 mirror masks at circuit * 4 + row * 2 |
 | 0x8011F450 / 0x8011F5D0 | normal/mirrored vertex banks, two rows of twelve 16-byte vertices |
 
-Heap storage is keyed by task pointer and viewport. A buffer holds two rows and two
-caps of 64 slices, 256 quads, or 640 at night, where each row has four bands. A quad
-is 64 vertex bytes and at most nine commands. A texture is loaded only when it
+Heap storage is keyed by task pointer and viewport. A sky is two rows and two
+caps of 64 slices, 256 quads, or 640 at night and in the evening, where each row has four
+bands. While one sky changes into another, both are drawn. Heap memory is never given back,
+so each buffer has room for two skies of 640 quads from the start: 170 KiB for each task and
+viewport. A quad is 64 vertex bytes and at most nine commands. A texture is loaded only when it
 differs from the last one. RT64 starts a new draw call at each texture load, and
 frame interpolation pairs every call with each previous call of equal hash; see
 [Performance](performance.md#sky-panorama-texture-loads-2026-12-17). Three

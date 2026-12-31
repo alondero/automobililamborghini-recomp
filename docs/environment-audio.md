@@ -37,7 +37,7 @@ the mix leaves each sample as the game made it.
   keep the cartridge's sounds.
 - The game has no surface for kerbs. The rumble plays when some wheels are on asphalt and
   others are beside it.
-- The game marks the cars that are in a tunnel. The echo takes 1.8 seconds to fade by 60 dB.
+- The game marks the cars that are in a tunnel. The echo takes about 1.8 seconds to fade by 60 dB.
   It echoes the port's own sounds, and the game's sounds too while its song does not play.
 - The first pop comes within 50 ms of lifting off.
 

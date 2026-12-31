@@ -40,7 +40,7 @@ public:
     bool play(const Entry& entry);
     void stop(); // fades out
     void set_gain(float gain) { gain_.store(gain); }
-    bool playing() const { return playing_.load(); }  // falls when a file turns out to hold no sound
+    bool playing() const { return playing_.load() != 0; }  // falls when a file turns out to hold no sound
     std::uint64_t position() const { return position_.load(); } // frames of the file, as last heard
 
     // Audio thread: adds stereo. No locks, no memory requests, no file access.
@@ -51,14 +51,15 @@ private:
     void work();
     bool fill(Track& track, int pieces); // true when it added something
 
-    std::mutex mutex_; // owned_, stopping_worker_
+    std::mutex mutex_; // owned_, songs_, stopping_worker_
     std::condition_variable wake_;
     std::vector<std::unique_ptr<Track>> owned_;
+    std::uint64_t songs_ = 0;
     bool stopping_worker_ = false;
     std::atomic<Track*> incoming_{nullptr};
     std::atomic<unsigned> stops_{0};
     std::atomic<float> gain_{1};
-    std::atomic<bool> playing_{false};
+    std::atomic<std::uint64_t> playing_{0}; // the number of the song that was asked for, 0 for none
     std::atomic<std::uint64_t> position_{0};
     // Audio thread only.
     Track* active_ = nullptr;

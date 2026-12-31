@@ -60,6 +60,11 @@ python tools/show_feature.py scenarios/weather-matrix.json --renderer rt64
 - `tests/test_weather_core.cpp`: Original changes nothing, all values stay in range, and
   rounds, modes and player counts resolve correctly.
 - `tests/test_weather_runtime.cpp`: fog in guest memory, and the order of setting and mod.
+- `tests/test_sky_art.cpp`: the evening sky is made again when the sun or the artwork changes.
+- `tests/test_scene_spotlights.py`: runs the lamp functions of the shaders. At dusk the sun's
+  ray-traced shadows go by the same share as the headlights come.
+- `scenarios/dusk-shadows.json`: at the start of dusk, a car still throws its long ray-traced
+  shadow.
 - `scenarios/weather-matrix.json`: compares pictures on the starting grid. The evening sky
   is warmer than the day, the night is darker, the road in the headlights is brighter than
   the road at night beside them.
@@ -71,6 +76,5 @@ race with four players for Sunset and Night.
 
 - Long evening shadows need [ray-traced shadows](rt-shadows.md). The original shadow below a
   car keeps its size.
-- In a changing race, ray-traced shadows switch from the sun to the headlights at once.
 - With Rain off, a wet race keeps the circuit's own sky.
 - Linux, Android and Vulkan are not checked.

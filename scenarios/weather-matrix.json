@@ -32,7 +32,7 @@
     {
       "frame": 60,
       "set": {},
-      "hold_ms": 1500
+      "hold_ms": 2500
     },
     {
       "frame": 66,
@@ -43,7 +43,7 @@
     {
       "frame": 90,
       "set": {},
-      "hold_ms": 1500
+      "hold_ms": 2500
     },
     {
       "frame": 96,
@@ -54,7 +54,7 @@
     {
       "frame": 120,
       "set": {},
-      "hold_ms": 1500
+      "hold_ms": 2500
     },
     {
       "frame": 126,
@@ -65,7 +65,7 @@
     {
       "frame": 150,
       "set": {},
-      "hold_ms": 1500
+      "hold_ms": 2500
     },
     {
       "frame": 156,
@@ -76,7 +76,7 @@
     {
       "frame": 180,
       "set": {},
-      "hold_ms": 1500
+      "hold_ms": 2500
     }
   ],
   "expect": {

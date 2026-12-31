@@ -77,6 +77,31 @@ if(BUILD_TESTING)
     target_include_directories(lambo_music_stream_tests PRIVATE src tests ${N64MR}/thirdparty)
     target_link_libraries(lambo_music_stream_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_music_stream COMMAND lambo_music_stream_tests)
+    # The same test under ThreadSanitizer, where one runs. Without setarch, its fixed addresses
+    # collide with address randomization on some kernels, and only now and then.
+    find_program(LAMBO_SETARCH setarch)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING AND LAMBO_SETARCH)
+        set(probe "${CMAKE_CURRENT_BINARY_DIR}/thread_sanitizer_probe")
+        file(WRITE "${probe}.cpp" "int main() { return 0; }\n")
+        try_compile(LAMBO_THREAD_SANITIZER_BUILDS "${probe}" "${probe}.cpp"
+            CMAKE_FLAGS "-DCMAKE_CXX_FLAGS=-fsanitize=thread" "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread"
+            COPY_FILE "${probe}.exe")
+        set(LAMBO_THREAD_SANITIZER_RUNS 1)
+        if(LAMBO_THREAD_SANITIZER_BUILDS)
+            execute_process(COMMAND "${LAMBO_SETARCH}" -R "${probe}.exe"
+                RESULT_VARIABLE LAMBO_THREAD_SANITIZER_RUNS OUTPUT_QUIET ERROR_QUIET)
+        endif()
+        if(LAMBO_THREAD_SANITIZER_RUNS EQUAL 0)
+            add_executable(lambo_music_stream_threads_tests tests/test_music_stream.cpp src/lambo_music_stream.cpp
+                src/lambo_music_decoder.cpp src/lambo_vorbis.c src/lambo_log.cpp)
+            target_include_directories(lambo_music_stream_threads_tests PRIVATE src tests ${N64MR}/thirdparty)
+            target_compile_options(lambo_music_stream_threads_tests PRIVATE -fsanitize=thread -g)
+            target_link_options(lambo_music_stream_threads_tests PRIVATE -fsanitize=thread)
+            target_link_libraries(lambo_music_stream_threads_tests PRIVATE Threads::Threads)
+            add_test(NAME lambo_music_stream_threads
+                COMMAND "${LAMBO_SETARCH}" -R $<TARGET_FILE:lambo_music_stream_threads_tests>)
+        endif()
+    endif()
     add_executable(lambo_sound_runtime_tests tests/test_sound_runtime.cpp src/lambo_sound_runtime.cpp src/lambo_sound.cpp
         src/lambo_env_audio.cpp src/lambo_engine_audio.cpp src/lambo_achievement_chime.cpp src/lambo_music_stream.cpp
         src/lambo_music_decoder.cpp src/lambo_vorbis.c src/lambo_log.cpp)

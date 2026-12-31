@@ -106,6 +106,11 @@ int main() {
     race(SingleRace, Racing, 0);
     update();
     require(MEM_H(0, at(kState)) == 8 && calls.size() < 6, "a request that was refused does not wait");
+    lambo::restart::request();
+    lambo::restart::drop();
+    race(SingleRace, Countdown, 0);
+    update();
+    require(calls.size() < 6, "a race that starts from the menus does not start twice");
     setting = false;
     require(!restarted(), "not when it is turned off");
     std::cout << "PASS quick restart\n";

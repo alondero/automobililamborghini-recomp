@@ -12,6 +12,8 @@ constexpr float kLap = 100.0f;
 // A larger step in one update is the finish line, a reset or a loaded state, not driving.
 constexpr float kLargestStep = 4.0f;
 constexpr double kLongestGap = 99.9;
+// A thousand laps; also what keeps the conversions to int defined.
+bool known_progress(float progress) { return std::fabs(progress) <= 1000 * kLap; }
 
 template <typename... Args>
 std::string text(const char* format, Args... args) {
@@ -48,6 +50,10 @@ ShiftLights shift_lights(int engine_speed, int shift_speed) {
 void DeltaTracker::update(const race::Snapshot& snapshot, const race::Player& player, const race::Car& car) {
     if (!snapshot.valid) return;
     const Key key{snapshot.course ? snapshot.course->revision : std::uint32_t(snapshot.circuit), snapshot.reversed};
+    if (!known_progress(car.progress)) {
+        delta_.reset();
+        return;
+    }
     const int lap = int(std::floor(car.progress / kLap));
     if (snapshot.race != race_) {
         race_ = snapshot.race;
@@ -59,7 +65,7 @@ void DeltaTracker::update(const race::Snapshot& snapshot, const race::Player& pl
     }
     if (lap != lap_) {
         // The line. The trace is whole only when every part of the lap was driven.
-        if (lap == lap_ + 1 && filled_ >= kSteps - int(kLargestStep) && player.last_ticks > 0) {
+        if (lap == lap_ + 1 && filled_ >= kSteps - int(kLargestStep / kLap * kSteps) && player.last_ticks > 0) {
             for (int step = filled_ + 1; step <= kSteps; ++step) trace_[std::size_t(step)] = float(player.last_ticks) / race::kTicksPerSecond;
             const auto known = references_.find(key);
             if (known != references_.end()) last_lap_ = double(player.last_ticks - known->second.ticks) / race::kTicksPerSecond;
@@ -109,9 +115,11 @@ void GapTracker::update(const race::Snapshot& snapshot) {
     clock_ = snapshot.clock;
     for (std::size_t i = 0; i < passed_.size(); ++i) {
         const race::Car& car = snapshot.cars[i];
-        if (!car.present || !std::isfinite(car.progress) || car.progress < 0 || car.progress > 1.0e5f) continue;
+        if (!car.present || !known_progress(car.progress) || car.progress < 0) continue;
         auto& history = passed_[i];
         const int reached = int(car.progress);
+        // Nobody drives a lap between two updates: a loaded state, and the times before it are of another drive.
+        if (reached > first_[i] + int(history.size()) + int(kLap) || reached < first_[i] - int(kLap)) history.clear();
         if (history.empty()) {
             first_[i] = reached;
             history.push_back(float(clock_));

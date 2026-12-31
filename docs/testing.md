@@ -442,6 +442,10 @@ read depends on timing, so the test can pass without the lock.
 follows the guard in the same braced scope. The test suite runs both checks
 without a thread sanitizer.
 
+`lambo_music_stream_threads` is `lambo_music_stream` built with ThreadSanitizer. It fails when
+the thread that reads a song and the one that plays it touch the same memory at once. It is
+only registered on Linux, where a small program built that way starts.
+
 The complete list is the add_test list in CMakeLists.txt; keep this page
 updated when a test is added or renamed. Some tests are only registered when
 Python, generated functions, Windows, or an RT64 build is available.

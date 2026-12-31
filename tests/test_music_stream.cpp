@@ -3,6 +3,7 @@
 #include "music_fixtures.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -210,6 +211,51 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(150));
         require(listen(player, 4800)[2 * 4000 + 1] > 9000, "it goes on");
     }
+    { // The place is of the frame just heard, while the worker writes over the oldest ones. A loop of
+      // an odd length moves its pieces against the blocks. lambo_music_stream_threads watches the memory.
+        Player player;
+        player.set_gain(1);
+        require(player.play({folder / "ramp.wav", 77, 20000, 1}), "plays");
+        std::vector<std::int16_t> piece(2 * 64);
+        std::uint64_t highest = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (std::uint64_t heard = 64; heard < 300000; heard += 64) {
+            player.mix(piece.data(), 64, 48000);
+            const std::uint64_t place = player.position();
+            require(place <= heard && place < 20000 + 1024, "the place is in the loop");
+            highest = std::max(highest, place);
+            if (heard % (3 * 64) == 0) std::this_thread::sleep_until(start + std::chrono::microseconds(heard * 6));
+        }
+        require(highest > 18000, "and it goes on");
+    }
+    { // A song that gives out as the next one starts must not take that one's place.
+        std::vector<unsigned char> cut(kToneFlac, kToneFlac + sizeof kToneFlac);
+        cut.resize(cut.size() - 40); // the second of its two blocks, and with it the loop
+        const Entry dying{write("dying.flac", cut), 5200, 5290, 1}, good{folder / "ramp.wav", {}, {}, 1};
+        Player player;
+        std::atomic<bool> leave{false};
+        std::atomic<unsigned> mixes{0};
+        std::thread device([&] {
+            std::vector<std::int16_t> out(2 * 40000); // the whole of the dying song
+            while (!leave) { player.mix(out.data(), 40000, 192000); ++mixes; }
+        });
+        const auto heard = [&](unsigned count) { for (const unsigned from = mixes; mixes - from < count;) std::this_thread::yield(); };
+        bool lost = false, gave_out = false;
+        for (int round = 0; round < 300 && !lost; ++round) {
+            require(player.play(dying), "its beginning plays");
+            for (const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(round % 60 * 10); std::chrono::steady_clock::now() < until;) {}
+            require(player.play(good), "the next song plays");
+            heard(3);
+            lost = !player.playing();
+        }
+        player.play(dying);
+        heard(4);
+        gave_out = !player.playing();
+        leave = true;
+        device.join();
+        require(!lost, "a song that starts stays on");
+        require(gave_out, "a song that gives out is over");
+    }
     { // Missing, damaged and foreign files are refused, and what plays goes on.
         Player player;
         player.set_gain(1);
@@ -223,6 +269,11 @@ int main(int argc, char** argv) {
         damage("broken.ogg", kToneOgg, sizeof kToneOgg);
         const auto wav = ramp_wav(3000, 48000, 100, 2000);
         damage("broken.wav", wav.data(), 200);
+        // A comment block whose first text claims to be longer than any file.
+        std::vector<unsigned char> boast(kToneFlac, kToneFlac + sizeof kToneFlac);
+        std::fill_n(boast.begin() + 46, 4, (unsigned char)255);
+        const auto boasting = open(write("boast.flac", boast));
+        require(boasting && boasting->loop.start == 0 && boasting->loop.end == 0 && boasting->length == 5292, "comments that overrun their block are passed over");
         // A song that breaks off in the middle starts again from what there is.
         std::vector<unsigned char> half(kToneFlac, kToneFlac + sizeof kToneFlac);
         std::memset(half.data() + half.size() / 2, 0, half.size() / 2);

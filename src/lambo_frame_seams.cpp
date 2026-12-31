@@ -36,7 +36,12 @@ extern "C" void lambo_frame_begin(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = FRAME_SKIP;
     if (lambo_reset_tick(rdram, &host)) return;
     lambo::quick_race::tick(rdram);
-    ctx->r2 = lambo_warp_tick(rdram) ? FRAME_LAUNCH : lambo::restart::tick(rdram) ? FRAME_RESTART : FRAME_RUN;
+    if (lambo_warp_tick(rdram)) {
+        lambo::restart::drop();
+        ctx->r2 = FRAME_LAUNCH;
+        return;
+    }
+    ctx->r2 = lambo::restart::tick(rdram) ? FRAME_RESTART : FRAME_RUN;
 }
 
 // One enum launch_option in a0, its value in v0.
