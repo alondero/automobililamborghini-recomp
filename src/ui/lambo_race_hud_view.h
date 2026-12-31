@@ -13,6 +13,7 @@ namespace lambo::ui {
 struct RaceHudOptions {
     hud_style style = HUD_STYLE_MODERN;
     float picture_aspect = 0; // of the game's picture in the window; 0 fills the window
+    float mirror_bottom = 0;  // of the rear-view mirror, as a share of the picture's height; 0 without one
     bool tires = false;       // the game's Tyre Display setting; Modern always has them
 };
 

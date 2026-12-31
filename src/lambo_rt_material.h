@@ -107,6 +107,7 @@ enum NonCasterShadowDraw : uint32_t {
     NonCasterNativeHud = 3,
     NonCasterWorldCutout = 4,
     NonCasterTrailDecal = 5,
+    NonCasterMirroredInset = 6,
 };
 
 // Measured world-builder cutouts (coverage-times-alpha, opaque depth) discard
@@ -159,6 +160,7 @@ inline bool artistic_opaque_car_glass(const ShadowMaterial& material) {
 struct ShadowProjection {
     uint32_t type = 0, physicalAddress = 0, aspectMode = 0, geometry = 0;
     bool rectangleShader = false;
+    bool mirroredInset = false;
 };
 
 // USA static orthographic HUD matrix, loaded by the native needle/arrow path.
@@ -166,6 +168,8 @@ struct ShadowProjection {
 inline constexpr uint32_t native_hud_projection_address = 0x000A2C40u;
 
 inline uint32_t non_caster_reason(const ShadowProjection& projection, const ShadowMaterial& material) {
+    // The rear-view mirror draws the main view's world again; one copy casts for both.
+    if (projection.mirroredInset) return NonCasterMirroredInset;
     if (material.extended || !material.shaderMatches() || material.zCompare || material.zUpdate)
         return UnknownCasterRole;
     if (projection.type == 3 && projection.rectangleShader) return NonCasterScreenRectangle;

@@ -485,6 +485,11 @@ int main() {
            "camera movement persists");
     lambo::config::set_camera_dynamic_fov(500.0);
     lambo::config::set_camera_shake_strength(-3.0);
+    expect(json.at("rear_view_mirror") == "Off", "the rear-view mirror is off by default");
+    lambo::config::set_choice(lambo::config::Choice::RearViewMirror, 1);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("rear_view_mirror") == "On", "the rear-view mirror persists");
+    lambo::config::set_choice(lambo::config::Choice::RearViewMirror, 0);
     expect(lambo::config::camera_dynamic_fov() == 20.0 && lambo::config::camera_shake_strength() == 0.0,
            "camera movement clamps");
     lambo::config::set_camera_dynamic_fov(std::numeric_limits<double>::quiet_NaN());

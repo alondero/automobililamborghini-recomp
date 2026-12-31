@@ -158,5 +158,12 @@ int main() {
     match();
     require(current.frameMap.workloads[1].viewProjections[0].rigidBody.lerpRotation,
         "Anonymous camera policy overrode an explicit projection group's policy");
+    // A mirrored inset is a camera of the game too: it needs a name, so that it never
+    // pairs with the main view, and the same guard as an anonymous camera.
+    for (auto frame : {0u, 1u}) queue->workloads[frame].drawData.transformGroups[0].mirroredInset = true;
+    match();
+    const auto& inset = current.frameMap.workloads[1].viewProjections[0].rigidBody;
+    require(!inset.lerpRotation && !inset.lerpTranslation,
+        "Scene matching interpolated a mirrored inset through a camera cut");
     std::cout << "RT64 scene matching preserves object identity and camera cuts\n";
 }

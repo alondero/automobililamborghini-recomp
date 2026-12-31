@@ -100,6 +100,14 @@ axis. Drawn segment indices are appended to the list at `0x800B6758` (count at
 `0x800B6742`), ending with `-1`. That list has 21 slots; the stock walk writes
 at most 12.
 
+## Rear-view mirror
+
+The port can call the body once more in a frame, as view 0, for its
+[rear-view mirror](rear-view-mirror.md). For that view only, objects that are drawn
+without a test, other than the track, are tested for direction. The "drawn" mark of the
+last update is ignored, the four-player radius applies, and the walks stop when the frame
+has little room left. `is_mirror_view()` is false for views 1 to 4 and in the menus.
+
 ## Host seams
 
 The twenty generated hooks and 88 relocation instruction hooks that used to

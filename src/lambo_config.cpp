@@ -156,6 +156,7 @@ constexpr NamedChoice kChoices[] = {
     {"exhaust_pops", kSwitchNames},
     {"quick_restart", kSwitchNames},
     {"showroom", kShowroomNames},
+    {"rear_view_mirror", kSwitchNames},
     {"weather", kWeatherNames},
     {"rain_style", kRainStyleNames},
     {"weather_round_1", kWeatherRoundNames},

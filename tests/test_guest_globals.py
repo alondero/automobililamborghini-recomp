@@ -162,6 +162,19 @@ class GuestGlobalsTests(unittest.TestCase):
             named = {field for field in host_offsets if not field.startswith("unknown_")}
             self.assertEqual(named, set(fields))
 
+    def test_the_mirror_reads_the_guest_globals_that_it_names(self):
+        names = {place.split(":")[1]: address for (_, address), places in bindings().items() for place in places}
+        source = text(ROOT / "src/lambo_mirror.cpp")
+        read = re.findall(r"^constexpr std::uint32_t \w+ = 0x([0-9A-Fa-f]{8})u; +// (\w+)", source, re.MULTILINE)
+        self.assertEqual({"task_index", "matrix_index", "light_count", "display_list_cursor", "task_matrices"},
+                         {name for _, name in read})
+        for address, name in read:
+            with self.subTest(name=name):
+                self.assertEqual(names[name], int(address, 16))
+        # No address and no layout number beside them.
+        self.assertEqual(len(read), len(re.findall(r"\b0x80[0-9A-Fa-f]{6}u", source)))
+        self.assertNotRegex(source, r"0x1[cC]0")
+
     def test_linker_symbols_have_one_name_and_no_macro(self):
         symbols = re.findall(r"^(\w+) = (0x[0-9A-Fa-f]+);", text(GUEST / "symbols.ld"), re.MULTILINE)
         by_address = defaultdict(list)

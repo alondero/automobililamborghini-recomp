@@ -1,7 +1,7 @@
 #ifndef LAMBO_GUEST_FLOW_SEAM_H
 #define LAMBO_GUEST_FLOW_SEAM_H
 
-/* Requests sent by guest/game_flow.c through lambo_flow_seam(). Shared by the
+/* Requests sent by guest/game_flow.c and guest/mirror_view.c through lambo_flow_seam(). Shared by the
  * guest source, the host switch in src/lambo_game_flow.cpp and the parity
  * harness. Values are append-only: they cross the guest/host boundary in a0.
  * Meaning and ordering: docs/game-flow-source.md. */
@@ -14,7 +14,9 @@ enum flow_seam {
     FLOW_SEAM_PANEL_BEGIN = 5,
     FLOW_SEAM_PANEL_END = 6,
     FLOW_SEAM_RACE_RESTART = 7,
-    FLOW_SEAM_COUNT = 8
+    FLOW_SEAM_MIRROR_BEGIN = 8,
+    FLOW_SEAM_MIRROR_END = 9,
+    FLOW_SEAM_COUNT = 10
 };
 
 #endif

@@ -168,6 +168,26 @@ extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_
     return allowed ? float_bits(out) : authored_bits;
 }
 
+// The rear-view mirror is view 0 of guest/mirror_view.c, fixed to the car: no setting
+// widens it. Its cone reaches its corners, with room for the parts of a wide object.
+// The entry goes back to the last projection of a player's view after it.
+extern "C" void lambo_camera_begin_mirror(float vertical_fov, float aspect) {
+    constexpr double degree = 3.14159265358979323846 / 180.0, room = 5.0 * degree;
+    const double half_height = std::tan(double(vertical_fov) * degree / 2);
+    const double cone_cos = std::cos(std::atan(half_height * std::hypot(1.0, double(aspect))) + room);
+    unsigned long long bits;
+    std::memcpy(&bits, &cone_cos, sizeof(bits));
+    g_projections[0].authored_sky_vertical_fov.store(vertical_fov, std::memory_order_release);
+    g_projections[0].sky_vertical_fov.store(vertical_fov, std::memory_order_release);
+    g_projections[0].view_cone_cos_bits.store(bits, std::memory_order_release);
+}
+extern "C" void lambo_camera_end_mirror(void) {
+    const Projection& player = g_projections[1];
+    g_projections[0].authored_sky_vertical_fov.store(player.authored_sky_vertical_fov.load(), std::memory_order_release);
+    g_projections[0].sky_vertical_fov.store(player.sky_vertical_fov.load(), std::memory_order_release);
+    g_projections[0].view_cone_cos_bits.store(player.view_cone_cos_bits.load(), std::memory_order_release);
+}
+
 // Consumers also gate against current guest state: a scene outside the race
 // dispatcher may never call the FOV hooks. Strip the configured contribution
 // without requiring a new projection, retaining the last authored sky FOV.

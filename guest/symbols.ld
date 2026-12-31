@@ -158,3 +158,4 @@ lambo_music = 0x8F000188;
 lambo_music_refresh = 0x8F00018C;
 lambo_quick_restart = 0x8F000190;
 lambo_showroom = 0x8F000194;
+lambo_mirror_shown = 0x8F000198;

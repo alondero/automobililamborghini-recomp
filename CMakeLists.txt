@@ -354,6 +354,15 @@ if(BUILD_TESTING)
     add_executable(lambo_game_flow_seam_tests tests/test_game_flow_seams.cpp src/lambo_game_flow.cpp)
     target_include_directories(lambo_game_flow_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_game_flow_seams COMMAND lambo_game_flow_seam_tests)
+    add_executable(lambo_mirror_tests tests/test_mirror.cpp src/lambo_mirror.cpp src/lambo_mirror_shape.cpp src/lambo_log.cpp
+        lib/rt64/src/hle/rt64_rigid_body.cpp lib/rt64/src/common/rt64_math.cpp)
+    target_include_directories(lambo_mirror_tests PRIVATE src lib/rt64/include lib/rt64/src
+        lib/rt64/src/contrib/hlslpp/include ${N64MR}/N64Recomp/include
+        ${N64MR}/librecomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    if(WIN32)
+        target_compile_definitions(lambo_mirror_tests PRIVATE NOMINMAX)
+    endif()
+    add_test(NAME lambo_mirror COMMAND lambo_mirror_tests)
     add_executable(lambo_showroom_tests tests/test_showroom.cpp src/lambo_showroom.cpp src/lambo_engine_audio.cpp
         src/lambo_log.cpp)
     target_include_directories(lambo_showroom_tests PRIVATE src include ${N64MR}/N64Recomp/include
@@ -1306,6 +1315,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_wdc_heap.cpp
         src/lambo_camera_control.cpp # right-stick orbit and view button for guest/race_camera.c
         src/lambo_camera_dynamics.cpp # speed view, chase movement and shake
+        src/lambo_mirror.cpp   # frame and place of the rear-view mirror of guest/mirror_view.c
+        src/lambo_mirror_shape.cpp
         src/lambo_camera.cpp   # sense of speed: chase-camera distance/height + FOV delta float-bit shims for the hooks
         src/lambo_gpu_advisory.cpp  # outdated-Intel-driver detection and user advisory
         src/lambo_warp.c       # developer warp menu (Ctrl+Shift+1-6 / LAMBO_WARP)
@@ -1507,7 +1518,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/recomp.rcss")
 
         add_executable(lambo_race_hud_layout_tests tests/test_race_hud_layout.cpp src/ui/lambo_race_hud_view.cpp
-            src/ui/lambo_canvas.cpp src/lambo_race_hud_model.cpp src/lambo_car_card.cpp)
+            src/ui/lambo_canvas.cpp src/lambo_race_hud_model.cpp src/lambo_car_card.cpp src/lambo_mirror_shape.cpp)
         add_executable(lambo_showroom_layout_tests tests/test_showroom_layout.cpp src/ui/lambo_showroom_view.cpp
             src/ui/lambo_canvas.cpp src/lambo_car_card.cpp)
         target_include_directories(lambo_showroom_layout_tests PRIVATE src src/ui ${N64MR}/N64Recomp/include

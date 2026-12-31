@@ -13,6 +13,7 @@
 #include "lambo_render_aspect.h"
 #include "lambo_sky_art.h"
 #include "lambo_weather.h"
+#include "rt64_extended_gbi.h"
 
 extern "C" float lambo_sky_sun_line(uint8_t*, int, float);
 extern "C" void lambo_sky_backdrop_begin(uint8_t*);
@@ -46,6 +47,8 @@ uint32_t sky_tile(uint8_t*, int column, int row, int circuit) {
 extern "C" unsigned lambo_rain_active(uint8_t*) { return storm_sky || night_sky; }
 namespace lambo::config { bool widescreen_sky_match() { return true; } }
 static uint32_t donor_sky;
+static bool mirror_drawing = false;
+namespace lambo::mirror { bool drawing() { return mirror_drawing; } }
 namespace lambo::wdc { void billboard_viewport(uint8_t*, bool) {} }
 namespace lambo::wdc { uint32_t active_sky(uint8_t*) { return donor_sky; } }
 static int allocations = 0;
@@ -488,6 +491,21 @@ int main() {
             uint16_t(half(0x800a6738 + 48)) == 0x2000 &&
             half(0x800a6738 + 24) == 0, "Sky view matrix includes yaw and omits camera displacement");
     lambo_sky_backdrop_end(rdram);
+
+    // The rear-view mirror's sky is part of its small reversed picture; the others fill
+    // the window behind their view.
+    for (const bool mirror : {false, true}) {
+        mirror_drawing = mirror;
+        const uint32_t first = task + 0x300;
+        word(0x800A39CC) = static_cast<int32_t>(first);
+        lambo_sky_backdrop_begin(rdram);
+        uint32_t group = 0;
+        for (uint32_t at = first; at < uint32_t(word(0x800A39CC)); at += 8)
+            if (uint32_t(word(at)) == ((RT64_EXTENDED_OPCODE << 24) | G_EX_MATRIXGROUP_V1)) group = uint32_t(word(at + 8));
+        lambo_sky_backdrop_end(rdram);
+        require(group != 0 && ((group >> 26) & 1) == uint32_t(mirror), "Only the mirror's sky is marked as reversed");
+    }
+    mirror_drawing = false;
     std::cout << "At most " << most << " triangles a view\n";
     std::cout << "Sky display-list geometry, textures, task storage and bounds passed\n";
 }

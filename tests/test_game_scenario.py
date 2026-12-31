@@ -232,6 +232,7 @@ class ScenarioRunnerTests(unittest.TestCase):
                              ({"hpfb_option": "Maybe"}, "hpfb_option must be"),
                              ({"camera_dynamic_fov": True}, "camera_dynamic_fov must be int or float"),
                              ({"camera_extra_views": 1}, "camera_extra_views must be bool"),
+                             ({"rear_view_mirror": True}, "rear_view_mirror must be str"),
                              ({"texture_pack": "x"}, "unsupported scenario graphics setting")):
             path = self.scenario_dir / "bad-graphics.json"
             path.write_text(json.dumps({"schema": 1, "name": "bad", "graphics": bad}), encoding="utf-8")

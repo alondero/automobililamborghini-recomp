@@ -170,6 +170,26 @@ int main() {
             require(listed && listed->rejection == NonCasterTrailDecal, "tyre trail lost its non-caster identity");
         }
 
+        {
+            // The rear-view mirror repeats the world: same materials, other view.
+            Scene mirror = measured_scene();
+            const size_t main_view = mirror.draws.size();
+            for (size_t i = 0; i < main_view; ++i) {
+                PresentedDraw copy = mirror.draws[i];
+                copy.call += 100;
+                copy.projection.mirroredInset = true;
+                mirror.draws.push_back(copy);
+            }
+            AdmissionStats both;
+            const auto admitted = admit(mirror, both);
+            require(admitted && admitted->complete, "the mirror kept the scene incomplete");
+            require(admitted->geometry.size() == result->geometry.size() &&
+                admitted->receivers.size() == result->receivers.size() &&
+                admitted->overlays.size() == result->overlays.size(), "the mirror's copy of the world must not trace");
+            const auto* road_again = find(admitted->nonCasters, 101);
+            require(road_again && road_again->rejection == NonCasterMirroredInset, "the mirror lost its diagnostic identity");
+        }
+
         // Rectangle non-casters keep zero face extent.
         for (const auto& range : result->nonCasters) {
             if (range.draw == 6) require(range.faceStart == 0 && range.indexCount == 0, "rectangle gained a face range");

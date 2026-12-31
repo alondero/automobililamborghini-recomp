@@ -1,0 +1,331 @@
+diff --git a/include/rt64_extended_gbi.h b/include/rt64_extended_gbi.h
+--- a/include/rt64_extended_gbi.h
++++ b/include/rt64_extended_gbi.h
+@@ -339,6 +339,14 @@
+         (((GfxCommand *)(cmd)) + 1)->values.word1 = (unsigned)(scale_bits); \
+     )
+ 
++// Marks a projection group as a mirrored inset: a small picture inside the main
++// view whose projection matrix is reflected left to right. Triangles turn their
++// other side to the viewer, and effects made for the main view leave it out.
++#define gEXSetMatrixGroupMirroredInset(cmd) \
++    DOWHILE( \
++        (((GfxCommand *)(cmd)) + 1)->values.word0 |= PARAM(1, 1, 26); \
++    )
++
+ #define gEXMatrixGroupSimple(cmd, id, push, proj, pos, rot, persp, vert, tile, order, edit, tc, lookat) \
+     gEXMatrixGroup(cmd, id, G_EX_INTERPOLATE_SIMPLE, push, proj, pos, rot, G_EX_COMPONENT_SKIP, G_EX_COMPONENT_SKIP, persp, vert, tile, order, edit, G_EX_ASPECT_AUTO, tc, lookat)
+ 
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -577,10 +577,10 @@
+         };
+ 
+         // The scene effects belong between the last 3D draw and the first draw of the 2D layer.
+-        const bool scenePostActive = (framebuffer.scenePostPosition != SIZE_MAX) && (framebuffer.renderTargetDrawCall.fbStorage == fbStorage);
+-        auto recordScenePostPass = [&]() {
++        const bool scenePostActive = (framebuffer.renderTargetDrawCall.fbStorage == fbStorage);
++        auto recordScenePostPass = [&](bool inset) {
+             switchToDepthRead();
+-            if (recordScenePost(worker, framebuffer, fbStorage)) {
++            if (recordScenePost(worker, framebuffer, fbStorage, inset)) {
+                 switchToGraphicsPipeline();
+                 worker->commandList->setFramebuffer(fbStorage->colorWriteDepthRead.get());
+             }
+@@ -605,7 +605,11 @@
+             }
+ 
+             if (scenePostActive && (position == framebuffer.scenePostPosition)) {
+-                recordScenePostPass();
++                recordScenePostPass(false);
++            }
++
++            if (scenePostActive && (position == framebuffer.scenePostInsetPosition)) {
++                recordScenePostPass(true);
+             }
+ 
+             const uint32_t i = rasterScene.instanceIndices[position];
+@@ -779,7 +783,11 @@
+         }
+ 
+         if (scenePostActive && (framebuffer.scenePostPosition == rasterScene.instanceIndices.size())) {
+-            recordScenePostPass();
++            recordScenePostPass(false);
++        }
++
++        if (scenePostActive && (framebuffer.scenePostInsetPosition == rasterScene.instanceIndices.size())) {
++            recordScenePostPass(true);
+         }
+ 
+         // Mark targets for resolve.
+@@ -1523,18 +1531,23 @@
+         return (sunShadowPass != nullptr) ? sunShadowPass->finish() : SunShadowFrameResult();
+     }
+ 
+-    void FramebufferRenderer::noteScenePost(const Workload &workload, const GameCall &call, Framebuffer &framebuffer, uint32_t instanceIndex, size_t position) {
++    void FramebufferRenderer::noteScenePost(const Workload &workload, const Projection &proj, const GameCall &call, Framebuffer &framebuffer, uint32_t instanceIndex, size_t position) {
+         const InstanceDrawCall &drawCall = instanceDrawCallVector[instanceIndex];
+         const RenderRect &scissor = drawCall.triangles.scissor;
+         if ((drawCall.type != InstanceDrawCall::Type::IndexedTriangles) || scissor.isEmpty()) {
+             return;
+         }
+ 
+-        framebuffer.scenePostPosition = position;
++        const DrawData &drawData = workload.drawData;
++        const bool grouped = (proj.transformsIndex < drawData.viewProjTransformGroups.size());
++        const uint32_t groupIndex = grouped ? drawData.viewProjTransformGroups[proj.transformsIndex] : UINT32_MAX;
++        const bool inset = (groupIndex < drawData.transformGroups.size()) && drawData.transformGroups[groupIndex].mirroredInset;
++        std::vector<RenderRect> &views = inset ? framebuffer.scenePostInsetViews : framebuffer.scenePostViews;
++        (inset ? framebuffer.scenePostInsetPosition : framebuffer.scenePostPosition) = position;
+ 
+         // The views of a split screen do not overlap. Draws of one view can have smaller scissors than others.
+         bool found = false;
+-        for (RenderRect &view : framebuffer.scenePostViews) {
++        for (RenderRect &view : views) {
+             const bool overlaps = (scissor.left < view.right) && (scissor.right > view.left) && (scissor.top < view.bottom) && (scissor.bottom > view.top);
+             if (overlaps) {
+                 view.left = std::min(view.left, scissor.left);
+@@ -1547,12 +1560,11 @@
+         }
+ 
+         if (!found) {
+-            framebuffer.scenePostViews.push_back(scissor);
+-        }
+-
+-        const DrawData &drawData = workload.drawData;
++            views.push_back(scissor);
++        }
++
+         const uint32_t worldIndex = call.callDesc.minWorldMatrix;
+-        if ((workload.scenePost.emissiveMask != 0) && !drawCall.triangles.vertexTestZ && (worldIndex < drawData.worldTransformGroups.size())) {
++        if (!inset && (workload.scenePost.emissiveMask != 0) && !drawCall.triangles.vertexTestZ && (worldIndex < drawData.worldTransformGroups.size())) {
+             const uint32_t matrixId = drawData.transformGroups[drawData.worldTransformGroups[worldIndex]].matrixId;
+             if ((matrixId & workload.scenePost.emissiveMask) == workload.scenePost.emissiveValue) {
+                 framebuffer.scenePostEmissive.push_back(instanceIndex);
+@@ -1560,7 +1572,7 @@
+         }
+     }
+ 
+-    bool FramebufferRenderer::recordScenePost(RenderWorker *worker, Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage) {
++    bool FramebufferRenderer::recordScenePost(RenderWorker *worker, Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage, bool inset) {
+         const RenderTarget *colorTarget = fbStorage->colorTarget;
+         const RenderTarget *depthTarget = fbStorage->depthTarget;
+         if (scenePostPass == nullptr) {
+@@ -1578,7 +1590,7 @@
+         target.height = colorTarget->height;
+ 
+         std::function<void()> drawEmissive;
+-        if (!framebuffer.scenePostEmissive.empty()) drawEmissive = [&]() {
++        if (!inset && !framebuffer.scenePostEmissive.empty()) drawEmissive = [&]() {
+             worker->commandList->setGraphicsPipelineLayout(rendererPipelineLayout);
+             worker->commandList->setGraphicsDescriptorSet(descCommonSet->get(), 0);
+             worker->commandList->setGraphicsDescriptorSet(descTextureSet->get(), 1);
+@@ -1602,8 +1614,14 @@
+             }
+         };
+ 
+-        return scenePostPass->record(worker->device, worker->commandList.get(), shaderLibrary->interfaceShaderFormat, target, scenePostSettings,
+-            framebuffer.scenePostViews, drawEmissive);
++        ScenePostSettings settings = scenePostSettings;
++        if (inset) {
++            settings.motionBlur = {};
++            settings.vignette = 0.0f;
++        }
++
++        return scenePostPass->record(worker->device, worker->commandList.get(), shaderLibrary->interfaceShaderFormat, target, settings,
++            inset ? framebuffer.scenePostInsetViews : framebuffer.scenePostViews, drawEmissive);
+     }
+ 
+     void FramebufferRenderer::noteSurface(const Workload &workload, const Projection &proj, const GameCall &call, Framebuffer &framebuffer,
+@@ -1844,6 +1862,8 @@
+         scenePostSettings = p.curWorkload->scenePost;
+         framebuffer.scenePostPosition = SIZE_MAX;
+         framebuffer.scenePostViews.clear();
++        framebuffer.scenePostInsetPosition = SIZE_MAX;
++        framebuffer.scenePostInsetViews.clear();
+         framebuffer.scenePostEmissive.clear();
+         framebuffer.surfaceViews.clear();
+         surfaceSettings = p.curWorkload->surfaceReflection;
+@@ -2324,7 +2344,7 @@
+                 }
+ 
+                 if (scenePostEnabled && (proj.type == Projection::Type::Perspective)) {
+-                    noteScenePost(*p.curWorkload, call, framebuffer, instanceIndex, rasterScene.instanceIndices.size());
++                    noteScenePost(*p.curWorkload, proj, call, framebuffer, instanceIndex, rasterScene.instanceIndices.size());
+                 }
+ 
+                 globalCallIndex++;
+diff --git a/src/render/rt64_framebuffer_renderer.h b/src/render/rt64_framebuffer_renderer.h
+--- a/src/render/rt64_framebuffer_renderer.h
++++ b/src/render/rt64_framebuffer_renderer.h
+@@ -148,6 +148,9 @@
+             size_t scenePostPosition = SIZE_MAX;
+             std::vector<RenderRect> scenePostViews;
+             std::vector<uint32_t> scenePostEmissive;
++            // The same for a mirrored inset, which gets the colors of the scene but no effects of the lens.
++            size_t scenePostInsetPosition = SIZE_MAX;
++            std::vector<RenderRect> scenePostInsetViews;
+             // Reflections of each view, and the place in the scene right after their last surface.
+             struct SurfaceView {
+                 const Projection *projection = nullptr;
+@@ -215,8 +218,8 @@
+         SunShadowFrameResult finishSunShadow();
+         std::unique_ptr<SunShadowPass> sunShadowPass;
+         // Optional effects on the 3D scene; see rt64_scene_post_pass.h.
+-        void noteScenePost(const Workload &workload, const GameCall &call, Framebuffer &framebuffer, uint32_t instanceIndex, size_t position);
+-        bool recordScenePost(RenderWorker *worker, Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage);
++        void noteScenePost(const Workload &workload, const Projection &proj, const GameCall &call, Framebuffer &framebuffer, uint32_t instanceIndex, size_t position);
++        bool recordScenePost(RenderWorker *worker, Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage, bool inset);
+         double finishScenePost();
+         const RasterShaderUber *scenePostUber = nullptr;
+         ScenePostSettings scenePostSettings;
+diff --git a/src/render/rt64_scene_post_pass.cpp b/src/render/rt64_scene_post_pass.cpp
+--- a/src/render/rt64_scene_post_pass.cpp
++++ b/src/render/rt64_scene_post_pass.cpp
+@@ -270,12 +270,12 @@
+     }
+ 
+     void ScenePostPass::drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, uint32_t width, uint32_t height, const RenderPipeline *pipeline,
+-        const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants)
++        const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants, const RenderRect *part)
+     {
+         commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(destination.texture.get(), RenderTextureLayout::COLOR_WRITE));
+         commandList->setFramebuffer(destination.framebuffer.get());
+         commandList->setViewports(RenderViewport(0.0f, 0.0f, float(width), float(height)));
+-        commandList->setScissors(RenderRect(0, 0, int32_t(width), int32_t(height)));
++        commandList->setScissors((part != nullptr) ? *part : RenderRect(0, 0, int32_t(width), int32_t(height)));
+         commandList->setPipeline(pipeline);
+         commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(bind(device, input, second)), 0);
+         commandList->setGraphicsPushConstants(0, &constants);
+@@ -353,10 +353,25 @@
+         constants.highlightGain = 0.35f;
+         constants.emissiveGain = 3.0f;
+ 
++        // Only what the views show is read below.
++        RenderRect shown = views.front();
++        for (const RenderRect &view : views) {
++            shown.left = std::min(shown.left, view.left);
++            shown.top = std::min(shown.top, view.top);
++            shown.right = std::max(shown.right, view.right);
++            shown.bottom = std::max(shown.bottom, view.bottom);
++        }
++
++        shown = RenderRect(std::max(shown.left, 0), std::max(shown.top, 0), std::min(shown.right, int32_t(target.width)),
++            std::min(shown.bottom, int32_t(target.height)));
++        if (shown.isEmpty()) {
++            shown = RenderRect(0, 0, 1, 1);
++        }
++
+         const RenderPipeline *capturePipeline = (target.multisampling.sampleCount > 1) ? captureMS.get() : capture.get();
+-        drawLayer(device, commandList, scene, scene.width, scene.height, capturePipeline, target.color, target.color, constants);
++        drawLayer(device, commandList, scene, scene.width, scene.height, capturePipeline, target.color, target.color, constants, &shown);
+         if (emits) {
+-            drawLayer(device, commandList, glow, glow.width, glow.height, capturePipeline, emissive.texture.get(), emissive.texture.get(), constants);
++            drawLayer(device, commandList, glow, glow.width, glow.height, capturePipeline, emissive.texture.get(), emissive.texture.get(), constants, &shown);
+         }
+         else {
+             constants.emissiveGain = 0.0f;
+diff --git a/src/render/rt64_scene_post_pass.h b/src/render/rt64_scene_post_pass.h
+--- a/src/render/rt64_scene_post_pass.h
++++ b/src/render/rt64_scene_post_pass.h
+@@ -89,9 +89,9 @@
+         bool makeLayer(RenderDevice *device, uint32_t width, uint32_t height, Layer &layer);
+         std::unique_ptr<RenderPipeline> makePipeline(RenderDevice *device, const RenderShader *pixelShader, bool additive);
+         const RenderDescriptorSet *bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second);
+-        // Draws to the top left corner of the destination.
++        // Draws to the top left corner of the destination, or only the given part of it.
+         void drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, uint32_t width, uint32_t height, const RenderPipeline *pipeline,
+-            const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants);
++            const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants, const RenderRect *part = nullptr);
+ 
+         bool deviceReady = false;
+         bool deviceFailed = false;
+diff --git a/src/hle/rt64_game_frame.cpp b/src/hle/rt64_game_frame.cpp
+--- a/src/hle/rt64_game_frame.cpp
++++ b/src/hle/rt64_game_frame.cpp
+@@ -526,7 +526,8 @@
+                     viewProjMap.rigidBody.updateDecomposition(curView, projectionDecompose);
+                     // Explicit projection groups own their cut policy; anonymous
+                     // game cameras need a guard against interpolating through cuts.
+-                    if (curProjGroup.matrixId == G_EX_ID_AUTO) {
++                    // A mirrored inset only has a name to keep it apart from the main view.
++                    if ((curProjGroup.matrixId == G_EX_ID_AUTO) || curProjGroup.mirroredInset) {
+                         viewProjMap.rigidBody.resetOnCameraCut(prevView, curView);
+                     }
+                     viewProjMap.prevTransformIndex = prevProj.transformsIndex;
+diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
+--- a/src/hle/rt64_rsp.cpp
++++ b/src/hle/rt64_rsp.cpp
+@@ -1104,8 +1104,10 @@
+         const bool usesFog = geometryMode & G_FOG;
+         const bool computeSmoothNormals = !usesLighting;
+ 
+-        // Swap the indices around if and only if front face culling is enabled.
+-        if ((geometryMode & cullBothMask) == cullFrontMask) {
++        // Swap the indices around if front face culling is enabled. A mirrored projection turns every
++        // triangle around, so there it is the other way.
++        const bool mirrored = extended.viewProjMatrixIdStack[extended.viewProjMatrixIdStackSize - 1].mirroredInset;
++        if (((geometryMode & cullBothMask) == cullFrontMask) != mirrored) {
+             uint8_t swap = c;
+             c = a;
+             a = swap;
+@@ -1206,7 +1208,7 @@
+         state->updateDrawStatusAttribute(DrawAttribute::ExtendedType);
+     }
+ 
+-    void RSP::matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, float projectionFovScale, bool idIsAddress, bool editGroup) {
++    void RSP::matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, float projectionFovScale, bool mirroredInset, bool idIsAddress, bool editGroup) {
+         assert((idIsAddress == editGroup) && "This case is not supported yet.");
+ 
+         auto setGroupProperties = [=](TransformGroup* dstGroup, bool newGroup) {
+@@ -1225,6 +1227,7 @@
+                 dstGroup->aspectMode = aspect;
+                 dstGroup->editable = editable;
+                 dstGroup->projectionFovScale = projectionFovScale;
++                dstGroup->mirroredInset = mirroredInset;
+             }
+         };
+ 
+diff --git a/src/hle/rt64_rsp.h b/src/hle/rt64_rsp.h
+--- a/src/hle/rt64_rsp.h
++++ b/src/hle/rt64_rsp.h
+@@ -296,7 +296,7 @@
+         void setViewportAlign(uint16_t ori, int16_t offx, int16_t offy);
+         void vertexTestZ(uint8_t vtxIndex);
+         void endVertexTestZ();
+-        void matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, float projectionFovScale, bool idIsAddress, bool editGroup);
++        void matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, float projectionFovScale, bool mirroredInset, bool idIsAddress, bool editGroup);
+         void popMatrixId(uint8_t count, bool proj);
+         void forceBranch(bool force);
+         void extendRDRAM(bool isExtended);
+diff --git a/src/hle/rt64_transform_group.h b/src/hle/rt64_transform_group.h
+--- a/src/hle/rt64_transform_group.h
++++ b/src/hle/rt64_transform_group.h
+@@ -25,5 +25,6 @@
+         uint8_t aspectMode = G_EX_ASPECT_AUTO;
+         uint8_t editable = G_EX_EDIT_NONE;
+         float projectionFovScale = 1.0f;
++        bool mirroredInset = false; // Projections only, see gEXSetMatrixGroupMirroredInset.
+     };
+ };
+diff --git a/src/gbi/rt64_gbi_extended.cpp b/src/gbi/rt64_gbi_extended.cpp
+--- a/src/gbi/rt64_gbi_extended.cpp
++++ b/src/gbi/rt64_gbi_extended.cpp
+@@ -150,6 +150,7 @@
+             const uint8_t editable = (*dl)->p0(19, 1);
+             const uint8_t aspect = (*dl)->p0(20, 2);
+             const uint8_t lookat = (*dl)->p0(24, 2);
++            const bool mirroredInset = (*dl)->p0(26, 1) != 0;
+             float projectionFovScale = 1.0f;
+             const uint32_t projectionFovScaleBits = (*dl)->w1;
+             if (projectionFovScaleBits != 0) {
+@@ -159,7 +160,7 @@
+                     projectionFovScale = 1.0f;
+                 }
+             }
+-            state->rsp->matrixId(id, push, proj, mode, pos, rot, scale, skew, persp, vpos, vtc, tile, lookat, order, aspect, editable, projectionFovScale, idIsAddress, editGroup);
++            state->rsp->matrixId(id, push, proj, mode, pos, rot, scale, skew, persp, vpos, vtc, tile, lookat, order, aspect, editable, projectionFovScale, mirroredInset, idIsAddress, editGroup);
+         }
+ 
+         void matrixGroupV1(State *state, DisplayList **dl) {

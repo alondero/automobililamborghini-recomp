@@ -42,6 +42,8 @@ Developers need evidence, ownership, and exact boundaries.
   championship rounds.
 - [Race display](modern-hud.md) covers the new display and its choices.
 - [Showroom](showroom.md) covers the car select screen with a camera you can turn.
+- [Rear-view mirror](rear-view-mirror.md) covers the mirror of the in-car views, what it
+  shows and its limits.
 - [Quick race](quick-race.md) covers the page that sets up a race in one place.
 - [Quick restart](quick-restart.md) covers RESTART, RACE AGAIN and the key.
 - [Your own music](music.md) covers file names, formats and loops.

@@ -18,6 +18,9 @@ applies immediately.
 The start lights, messages, pit stop gauges and pause menu stay on with every choice. The Modern and
 Ultra presets choose Modern. The Authentic preset chooses Original.
 
+With the [rear-view mirror](rear-view-mirror.md) on, the start lights, messages and signs move
+below it, and the arcade clock moves to the right.
+
 Modern shows:
 
 - Your place, your lap and the running order with the time between cars.
