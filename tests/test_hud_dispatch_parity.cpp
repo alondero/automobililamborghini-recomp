@@ -126,8 +126,10 @@ void anchor(int id) {
 namespace lambo::config {
 static int hud_style_setting = 0;
 int choice(Choice setting) { return setting == Choice::HudStyle ? hud_style_setting : 0; }
-// The original has no such display; tests/test_tire_display.cpp covers it.
-bool tire_display() { return false; }
+// The original has no such display; tests/test_tire_display.cpp covers its picture.
+static bool tire_display_setting = false;
+static unsigned tire_display_queries = 0;
+bool tire_display() { ++tire_display_queries; return tire_display_setting; }
 bool remove_blue_hud_bar() {
     Call e{};
     e[0] = 0x200u;
@@ -507,8 +509,10 @@ bool native_style_keeps_the_race(const std::vector<uint8_t>& base) {
             matrices_used = 0;
             func_80050860(original.data(), &contexts[0]);
             lambo::config::hud_style_setting = 1 + static_cast<int>(n % 3u);
+            lambo::config::tire_display_setting = n % 2u != 0;
             matrices_used = 0;
             func_80050860(native.data(), &contexts[1]);
+            lambo::config::tire_display_setting = false;
             for (const auto& range : kRaceState)
                 if (std::memcmp(original.data() + (range[0] - 0x80000000u & ~3u), native.data() + (range[0] - 0x80000000u & ~3u),
                                 range[1] - range[0])) {

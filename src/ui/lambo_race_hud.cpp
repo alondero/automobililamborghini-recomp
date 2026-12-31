@@ -42,6 +42,7 @@ public:
         RaceHudOptions options;
         options.style = style;
         options.picture_aspect = picture_aspect();
+        options.tires = lambo::config::tire_display();
         view->update(snapshot, options, document->GetContext()->GetDimensions(), seconds);
         context.close();
         if (!shown) recompui::show_context(context, "");

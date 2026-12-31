@@ -93,6 +93,28 @@ void deltas() {
     const auto real = leap.drive(60);
     require(real && near(*real, 0), "a lap that was not driven must not become the reference");
 
+    // A fast car can be reported in steps of almost four percent, also over the line.
+    Driver coarse;
+    for (int laps = 0; laps < 2; ++laps) {
+        for (int i = 0; i < 26; ++i) coarse.frame(float(i) * 100 / 26, i * 2.0);
+        ++coarse.lap;
+        coarse.s.player[0].last_ticks = 52 * 60;
+        coarse.frame(0, 0);
+    }
+    require(coarse.tracker.last_lap_delta() && near(*coarse.tracker.last_lap_delta(), 0), "a lap in coarse steps was driven too");
+
+    // Progress that is no progress leaves the lap alone.
+    Driver odd;
+    odd.drive(60);
+    odd.frame(50, 30);
+    for (float bad : {std::nanf(""), INFINITY, -INFINITY, 1e30f, -1e30f}) {
+        odd.s.cars[0].progress = bad;
+        odd.tracker.update(odd.s, odd.s.player[0], odd.s.cars[0]);
+        require(!odd.tracker.delta(), "no delta without a place on the course");
+    }
+    odd.frame(51, 30.6);
+    require(odd.tracker.delta() && near(*odd.tracker.delta(), 0), "and the lap goes on");
+
     // The other direction is another course.
     Driver both;
     both.drive(60);
@@ -198,6 +220,27 @@ void order_and_gaps() {
     require(std::stod(from_leader[2].gap) >= std::stod(from_leader[1].gap) + 3.9, "the gaps behind add up too");
     s.phase = race::Countdown;
     for (const auto& row : race_hud::standings(s, passing, 0, 8)) require(row.gap.empty(), "no gaps before the start");
+
+    // A leap, as from a loaded save state, was not driven: nobody can be timed over it.
+    race_hud::GapTracker leaping;
+    s = single_race(2);
+    s.race = 78;
+    for (int i = 0; i <= 60; ++i) {
+        s.clock = i / 30.0;
+        s.cars[0].progress = 20 + float(i) / 30;
+        s.cars[1].progress = 19 + float(i) / 30;
+        leaping.update(s);
+    }
+    require(leaping.seconds(1, 0).has_value(), "a gap before the leap");
+    for (float far : {5000.0f, 99999.0f}) {
+        s.cars[0].progress = far;
+        leaping.update(s);
+        require(!leaping.seconds(1, 0), "a leap leaves no gap");
+    }
+    for (float bad : {std::nanf(""), INFINITY, -1.0f, 1e30f}) { s.cars[0].progress = bad; leaping.update(s); }
+    s.cars[0].progress = 30;
+    for (int i = 0; i < 90; ++i) { s.clock += 1 / 30.0; s.cars[0].progress += 1 / 30.0f; s.cars[1].progress = s.cars[0].progress - 1; leaping.update(s); }
+    require(leaping.seconds(1, 0) && near(*leaping.seconds(1, 0), 1, 0.05), "and the next gaps are measured again");
 }
 
 void radar() {
@@ -295,6 +338,22 @@ void snapshot() {
     require(s.player[0].name == "ANN LEE" && near(s.player[0].throttle, 0.5) && s.player[0].fuel == 40, "the player's car");
     require(near(s.player[0].tire[0], 0.5) && near(s.player[0].tire[2], 1), "tire wear is a share of a new tire");
     require(s.player[0].lap_ticks == 12 * 60 + 30 && s.player[0].best_ticks == race::kNoTime, "times");
+    // Signs: six curves and two sides of the pit lane.
+    const auto signs = [&](int turn, int pit) {
+        g.half(0x800986ce + 2, turn);
+        g.half(0x800986ee + 2, pit);
+        const auto player = race::read_snapshot(g.rdram).player[0];
+        return std::pair{player.turn_sign, player.pit_sign};
+    };
+    g.half(0x800986de + 2, 45);
+    g.half(0x800986fe + 2, 45);
+    require(signs(0, 0) == std::pair{1, 1} && signs(5, 1) == std::pair{6, 2}, "every sign of the game");
+    for (int bad : {-1, 6, 9, 10, 32767, -32768}) require(signs(bad, 0).first == 0, "no curve with an unknown picture");
+    for (int bad : {-1, 2, 32767, -32768}) require(signs(0, bad).second == 0, "no pit sign with an unknown picture");
+    g.half(LAMBO_RACER_FIELD(1, active), 0);
+    require(!race::read_snapshot(g.rdram).cars[0].present && race::read_snapshot(g.rdram).player[0].car == -1, "a racer that is not in the race has no display");
+    g.half(LAMBO_RACER_FIELD(1, active), 1);
+    g.memory = before;
     const auto course = race::read_course(g.rdram);
     require(course && course->line.size() == 4 && course->pits.size() == 1 && course->pits[0].size() == 2, "the course");
     require(course->finish.x == 100 && course->finish.z == 100 && course->high.x == 100, "the finish line and the bounds");

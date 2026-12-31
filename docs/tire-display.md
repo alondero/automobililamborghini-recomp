@@ -24,6 +24,10 @@ championship races when pit stops are on, for one or two players. It hides
 during a pit stop, because that screen has its own tyre gauge, and after you
 finish. It is not drawn for three or four players.
 
+This is about the original race display. With [another race display](modern-hud.md), Modern
+always shows its own tyre wear and fuel. Minimal shows them while this setting is on, for one
+to four players. Hidden never does.
+
 | Layout | Place |
 |---|---|
 | One player | Right side, above the rev counter. |

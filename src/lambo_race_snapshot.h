@@ -12,6 +12,7 @@ namespace lambo::race {
 
 inline constexpr int kPlayers = 4, kCars = 16, kNotices = 25;
 inline constexpr int kFirstComputerChannel = 5;
+inline constexpr int kTurnSigns = 6, kPitSigns = 2; // three curves to each side; the pit lane on the left and on the right
 
 enum Mode { TimeTrial, Arcade, SingleRace, Championship, Demo };
 enum Phase { Intro, Leaving, Countdown, Racing, TimeOut, Finished };
@@ -101,6 +102,5 @@ std::shared_ptr<Course> read_course(std::uint8_t* rdram);
 
 void publish(std::uint8_t* rdram);              // game thread, once per update
 Snapshot latest();                              // any thread
-void reset();
 
 } // namespace lambo::race

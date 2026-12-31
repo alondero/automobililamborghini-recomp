@@ -12,8 +12,8 @@ applies immediately.
 |---|---|
 | Original | The display of the original game. |
 | Modern | A sharp new display with more information. |
-| Minimal | Place, lap and speed only. |
-| Hidden | No display. |
+| Minimal | Place, lap and speed, and arrows before curves. |
+| Hidden | No display. The arrow into the pit lane still shows in a race with pit stops. |
 
 The start lights, messages, pit stop gauges and pause menu stay on with every choice. The Modern and
 Ultra presets choose Modern. The Authentic preset chooses Original.
@@ -26,7 +26,8 @@ Modern shows:
 - Speed, gear, engine speed and shift lights. The dial turns red when it is time to shift.
 - A map with north at the top.
 - A radar when another car is close. It shows in races with one player.
-- Tyre wear and fuel in races with pit stops.
+- Tyre wear and fuel in races with pit stops. Minimal shows them too when the
+  [tyre condition display](tire-display.md) is on.
 
 The game does not simulate tyre temperature, so the display shows wear only.
 
@@ -64,7 +65,7 @@ python tools/show_feature.py scenarios/modern-hud.json --renderer rt64
 ~~~
 
 - `tests/test_race_hud.cpp`: the snapshot and the arithmetic.
-- `tests/test_race_hud_layout.cpp`: nothing overlaps or leaves the screen from 640x480 to
+- `tests/test_race_hud_layout.cpp`: each style shows what the table says, and nothing overlaps or leaves the screen from 640x480 to
   5120x1440, for one to four players.
 - `tests/test_hud_dispatch_parity.cpp`: Original is unchanged, and the other styles change
   only the display list.

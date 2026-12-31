@@ -87,6 +87,18 @@ using Dots = std::array<Dot, race::kCars>;
 
 struct Row { Rml::Element *row, *place, *name, *gap; };
 
+// What the arrow in the middle stands for. The picture counts from 0, as in the game.
+struct Sign {
+    enum Kind { None, Curve, PitLane } kind = None;
+    int picture = 0;
+    bool operator==(const Sign&) const = default;
+};
+Sign sign_of(const race::Snapshot& snapshot, const race::Player& player) {
+    if (player.pit_sign > 0 && snapshot.pit_stops) return {Sign::PitLane, player.pit_sign - 1};
+    if (player.turn_sign > 0) return {Sign::Curve, player.turn_sign - 1};
+    return {};
+}
+
 constexpr float kDialFrom = 0.75f * kPi, kDialSweep = 1.5f * kPi;
 
 struct Pane {
@@ -101,7 +113,8 @@ struct Pane {
     race::Snapshot* snapshot = nullptr;
     const Dots* dots = nullptr;
     float rpm = 0, throttle = 0, brake = 0;
-    int thousands = 0, lamps = -1, sign = -1;
+    int thousands = 0, lamps = -1;
+    Sign sign;
     double blink = 0;
     std::uint32_t course = 0;
     std::uint64_t still = 0; // what the slow canvases last drew
@@ -270,10 +283,9 @@ struct Pane {
 
     void draw_sign(Painter& p) const {
         // One to three arrowheads, by how sharp the curve is.
-        const bool pit = sign >= 10;
-        const int kind = pit ? sign - 10 : sign;
-        const int heads = pit ? 1 : kind % 3 + 1;
-        const float way = pit ? (kind == 0 ? -1.0f : 1.0f) : (kind < 3 ? 1.0f : -1.0f);
+        const bool pit = sign.kind == Sign::PitLane;
+        const int heads = pit ? 1 : sign.picture % 3 + 1;
+        const float way = pit ? (sign.picture == 0 ? -1.0f : 1.0f) : (sign.picture < 3 ? 1.0f : -1.0f);
         const float tall = p.size.y * 0.4f, step = p.em * 1.5f;
         for (int i = 0; i < heads; ++i) {
             const float x = p.size.x / 2 + (float(i) - float(heads - 1) / 2) * step;
@@ -445,7 +457,8 @@ struct RaceHudView::Impl {
         }
     }
 
-    void update_pane(Pane& pane, hud_style style, bool fresh, double seconds) {
+    void update_pane(Pane& pane, const RaceHudOptions& options, bool fresh, double seconds) {
+        const hud_style style = options.style;
         const race::Player& player = pane.self();
         const bool modern = style == HUD_STYLE_MODERN, any = modern || style == HUD_STYLE_MINIMAL, split = snapshot.players > 1;
         const auto show = [&](const char* name, bool on) { writer.show(pane.find(name), on); return on; };
@@ -460,7 +473,6 @@ struct RaceHudView::Impl {
             refresh_map(pane, any);
             return;
         }
-        if (player.car < 0) return;
         const race::Car& car = snapshot.cars[std::size_t(player.car)];
         if (fresh) pane.delta.update(snapshot, player, car);
         const bool finished = car.status == race::FinishedRace || car.status == race::OutOfTime;
@@ -518,16 +530,17 @@ struct RaceHudView::Impl {
             for (const char* name : {"bad", "care", "good", "count"}) writer.flag(element, name, tone == name);
             notice_words(element, words);
         }
-        const int sign = !driving ? -1 : player.pit_sign > 0 && snapshot.pit_stops ? 9 + player.pit_sign : player.turn_sign > 0 ? player.turn_sign - 1 : -1;
-        const bool pit_sign = sign >= 10;
-        if (show("sign", sign >= 0 && (any || pit_sign)) && sign != pane.sign) pane.canvas("sign")->redraw();
-        if (show("sign-label", pit_sign)) writer.text(pane.find("sign-label"), "PIT LANE");
+        const Sign sign = driving ? sign_of(snapshot, player) : Sign{};
+        const bool pit_lane = sign.kind == Sign::PitLane;
+        const bool changed = sign != pane.sign;
         pane.sign = sign;
+        if (show("sign", pit_lane || (any && sign.kind == Sign::Curve)) && changed) pane.canvas("sign")->redraw();
+        if (show("sign-label", pit_lane)) writer.text(pane.find("sign-label"), "PIT LANE");
 
         refresh_map(pane, modern && !finished && !car.in_pit);
         if (show("radar", modern && driving && !split && snapshot.phase >= race::Racing)) pane.canvas("radar")->redraw();
 
-        if (show("wear", modern && driving && snapshot.pit_stops)) {
+        if (show("wear", (modern || (any && options.tires)) && driving && snapshot.pit_stops)) {
             writer.text(pane.find("fuel-value"), std::to_string(int(std::ceil(player.fuel))) + "%");
             std::uint64_t key = std::uint64_t(player.fuel * 5);
             for (const float tire : player.tire) key = key * 101 + std::uint64_t(tire * 100);
@@ -615,12 +628,12 @@ struct RaceHudView::Impl {
         for (std::size_t i = 0; i < panes.size(); ++i) {
             Pane& pane = panes[i];
             pane.spectator = snapshot.players == 3 && i == 3;
-            const bool used = snapshot.valid && !snapshot.viewing && (int(i) < snapshot.players || pane.spectator);
+            const bool used = snapshot.valid && !snapshot.viewing && (int(i) < snapshot.players ? snapshot.player[i].car >= 0 : pane.spectator);
             writer.show(pane.root, used);
             if (!used) continue;
             place(pane, int(i), options, window);
             writer.property(pane.root, "opacity", std::to_string(snapshot.brightness));
-            update_pane(pane, options.style, fresh, seconds);
+            update_pane(pane, options, fresh, seconds);
         }
         const bool paused = snapshot.valid && snapshot.pause.open;
         writer.show(shade, paused);

@@ -67,7 +67,7 @@ struct Guest {
 };
 
 bool in_memory(std::uint32_t address, std::uint32_t size) {
-    return address >= 0x80000000u && address < LAMBO_FIELD_BASE + LAMBO_FIELD_SIZE && size <= LAMBO_FIELD_BASE + LAMBO_FIELD_SIZE - address;
+    return address % 4 == 0 && address >= 0x80000000u && address < LAMBO_FIELD_BASE + LAMBO_FIELD_SIZE && size <= LAMBO_FIELD_BASE + LAMBO_FIELD_SIZE - address;
 }
 
 void read_car(const Guest& guest, int channel, Car& car) {
@@ -96,7 +96,7 @@ void read_player(const Guest& guest, int channel, int difficulty, Player& player
     using Record = LamboVehicleRecord;
     [[maybe_unused]] std::uint8_t* rdram = guest.rdram; // for MEM_B
     const int body = guest.half(LAMBO_FIELD_BODIES + std::uint32_t(channel) * 2);
-    if (body < 0 || body >= LAMBO_VEHICLE_CAPACITY) return;
+    if (body < 0 || body >= LAMBO_VEHICLE_CAPACITY || guest.half(LAMBO_RACER_FIELD(channel, active)) != 1) return;
     const std::uint32_t vehicle = LAMBO_VEHICLE_BASE + std::uint32_t(body) * std::uint32_t(sizeof(Record));
     const std::uint32_t category = std::uint32_t(guest.half(vehicle + offsetof(Record, category)));
     const std::uint32_t index = std::uint32_t(channel - 1);
@@ -139,8 +139,12 @@ void read_player(const Guest& guest, int channel, int difficulty, Player& player
     const std::uint32_t slot = std::uint32_t(channel) * 2;
     const int notice = guest.half(kNotice + slot);
     player.notice = notice > 0 && notice < kNotices ? notice : 0;
-    if (guest.half(kTurnSignTicks + slot) != 0) player.turn_sign = guest.half(kTurnSign + slot) + 1;
-    if (guest.half(kPitSignTicks + slot) != 0) player.pit_sign = guest.half(kPitSign + slot) + 1;
+    const auto sign = [&](std::uint32_t ticks, std::uint32_t picture, int pictures) {
+        const int number = guest.half(picture + slot);
+        return guest.half(ticks + slot) != 0 && number >= 0 && number < pictures ? number + 1 : 0;
+    };
+    player.turn_sign = sign(kTurnSignTicks, kTurnSign, kTurnSigns);
+    player.pit_sign = sign(kPitSignTicks, kPitSign, kPitSigns);
     player.lap_shown = guest.half(kNoticeBlocked + index * 2) != 0;
     player.lap_ticks = guest.time(kLapClock + index * 8);
     player.last_ticks = guest.time(kLastLap + index * 8);
@@ -290,14 +294,6 @@ void publish(std::uint8_t* rdram) {
 Snapshot latest() {
     std::lock_guard lock(store.mutex);
     return store.snapshot;
-}
-
-void reset() {
-    std::lock_guard lock(store.mutex);
-    store.snapshot = {};
-    store.racing = false;
-    store.course_key = 0;
-    store.course = nullptr;
 }
 
 } // namespace lambo::race
