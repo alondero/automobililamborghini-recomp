@@ -38,6 +38,7 @@ void load_song(u32 source, u32 bank, u32 bank_end);     /* loads a song */
 s32 start_music(s32 volume);                              /* starts it */
 void stop_music(void);                                   /* stops it */
 void set_music_volume(s32 volume);
+void refresh_music(void);
 void submit_graphics_task(void);
 
 static void play_song_at_volume(f64 scale) {
@@ -216,6 +217,7 @@ void run_game_state(void) {
     if (order == FRAME_LAUNCH) launch_race();
     if (must_wait_for_menu_frames()) return;
     lambo_frame_run();
+    refresh_music();
     step_state();
     step_fade();
     lambo_car_card();

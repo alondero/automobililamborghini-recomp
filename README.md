@@ -79,6 +79,9 @@ is experimental and is not supported by release builds.
 - **Modern race display.** A sharp new display with running order, lap
   differences, a map and a radar. The original one stays the default. See
   [race display](docs/modern-hud.md).
+- **Your own music, and sounds of the road.** Put songs in a folder and they
+  replace the game's. Tyres, wind, tunnel echo and exhaust pops are optional.
+  See [music](docs/music.md) and [sounds](docs/environment-audio.md).
 - **Experimental graphics.** The Debug tab has
   pre-alpha Direct3D 12 ray-traced sunlight shadows. Graphics has an
   experimental [HDR output](docs/hdr.md) option for HDR screens.

@@ -52,6 +52,7 @@ All of these run on the game thread. The natives are in
 | `lambo_main_loop_wait()` | `0x8F0000C4` | Both queues have been polled | `0x80001CA4` |
 | `lambo_frame_begin()` | `0x8F0000B0` | Before the state word is read | `0x80001CD0`, `0x80001CD4`, `0x80001CD8` |
 | `lambo_launch_option(option)` | `0x8F000134` | Once for each choice of a race that the warp starts | none |
+| `lambo_music_refresh()` | `0x8F00018C` | Each update that is not skipped | none |
 | `lambo_frame_run()` | `0x8F000138` | The update will run | the same three |
 | `lambo_skip_copyright_screen()` | `0x8F000174` | State 3 is about to open the copyright screen | none |
 | `lambo_car_card()` | `0x8F0000B4` | Before the two closing display list commands | `0x80002480` |

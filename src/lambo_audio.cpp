@@ -4,9 +4,10 @@
 // bridge; it is not hand-written and is absent until the ROM build runs.
 //
 // Design invariants:
-//  * Format: int16 stereo at 48 kHz initially. SDL is asked for AUDIO_S16LSB
-//    and 2 channels. The actual obtained spec may differ; queue_samples then
-//    converts through a persistent SDL_AudioStream (see g_stream).
+//  * Format: int16 stereo, asked for at 48 kHz. Only the rate may differ from what was
+//    asked, so that music joins the mix at the device's rate; SDL converts the format and
+//    the channels itself. queue_samples resamples the game's sound through a persistent
+//    SDL_AudioStream (see g_stream).
 //  * Thread model: the game's audio thread calls queue_samples (via the
 //    ultramodern shim). SDL device lifecycle work is pumped from the main
 //    thread; submission performs conversion and queueing but never device lifecycle calls.
@@ -30,8 +31,7 @@
 //    production is complete.
 
 #include "lambo_audio.h"
-#include "lambo_achievement_chime.h"
-#include "lambo_engine_audio.h"
+#include "lambo_sound.h"
 
 #include "lambo_log.h"
 
@@ -192,7 +192,7 @@ void open_device_if_due() {
     SDL_AudioSpec obtained{};
     const SDL_AudioDeviceID opened = SDL_OpenAudioDevice(/*device=*/nullptr, /*iscapture=*/0,
                                                         &want, &obtained,
-                                                        SDL_AUDIO_ALLOW_ANY_CHANGE);
+                                                        SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
     if (opened == 0) {
         mark_open_failure("SDL_OpenAudioDevice", subsystem_ready);
         return;
@@ -265,6 +265,25 @@ void pump_device() {
     open_device_if_due();
 }
 
+// A headless run has no device, but it can record what one would have got: LAMBO_AUDIO_DUMP
+// names a WAV file. It holds the game's own sounds, so it must never be published.
+const char* recording_path() {
+    static const char* path = std::getenv("LAMBO_AUDIO_DUMP");
+    return path && path[0] ? path : nullptr;
+}
+void record(const int16_t* stereo, size_t frames, uint32_t rate) {
+    static std::FILE* file = std::fopen(recording_path(), "wb");
+    static uint32_t bytes = 0;
+    if (!file || !frames) return;
+    bytes += uint32_t(frames * 4);
+    const uint32_t header[11] = {0x46464952u, bytes + 36, 0x45564157u, 0x20746d66u, 16, 0x00020001u, rate, rate * 4, 0x00100004u, 0x61746164u, bytes};
+    std::fseek(file, 0, SEEK_SET);
+    std::fwrite(header, 4, 11, file);
+    std::fseek(file, 0, SEEK_END);
+    std::fwrite(stereo, 4, frames, file);
+    std::fflush(file);
+}
+
 void submit(const int16_t* pcm, size_t sample_count) {
     if (pcm == nullptr || sample_count == 0) {
         return;
@@ -313,7 +332,7 @@ void submit(const int16_t* pcm, size_t sample_count) {
             }
         }
     }
-    if (headless) {
+    if (headless && !recording_path()) {
         return;
     }
 
@@ -338,14 +357,15 @@ void submit(const int16_t* pcm, size_t sample_count) {
         swapped[sample_count - 1] = pcm[sample_count - 1];
     }
 
-    lambo::engine_audio::mix(swapped.data(), sample_count / 2, desired_rate, generation);
-    lambo::achievements::chime::mix(swapped.data(), sample_count / 2, desired_rate);
+    lambo::sound::add_to_game(swapped.data(), sample_count / 2, desired_rate, generation);
 
-    // Cheap passthrough: native format + native channels + native rate.
-    const bool native_rate  = (uint32_t)obtained.freq == desired_rate;
-    const bool native_fmt   = obtained.format == AUDIO_S16LSB;
-    const bool native_chan  = obtained.channels == 2;
-    if (native_rate && native_fmt && native_chan) {
+    if (headless) {
+        lambo::sound::finish(swapped.data(), sample_count / 2, desired_rate);
+        record(swapped.data(), sample_count / 2, desired_rate);
+        return;
+    }
+    if ((uint32_t)obtained.freq == desired_rate) {
+        lambo::sound::finish(swapped.data(), sample_count / 2, desired_rate);
         queue_if_current(generation, swapped.data(), byte_count, "");
     } else {
         static thread_local std::vector<uint8_t> out;
@@ -385,10 +405,12 @@ void submit(const int16_t* pcm, size_t sample_count) {
         }
         if (fallback) {
             // Degraded fallback: queue unconverted (wrong rate beats silence).
+            lambo::sound::finish(swapped.data(), sample_count / 2, desired_rate);
             queue_if_current(generation, swapped.data(), byte_count, " (fallback)");
             return;
         }
         if (got > 0) {
+            lambo::sound::finish(reinterpret_cast<int16_t*>(out.data()), (size_t)got / 4, (uint32_t)obtained.freq);
             queue_if_current(generation, out.data(), (Uint32)got, " (stream)");
         }
     }
@@ -450,7 +472,7 @@ void set_frequency(uint32_t freq) {
     }
     g_desired_rate = freq;
     // We do not reopen the device on every set_frequency. SDL honours the
-    // requested rate via SDL_AUDIO_ALLOW_ANY_CHANGE at open time. If the
+    // requested rate via SDL_AUDIO_ALLOW_FREQUENCY_CHANGE at open time. If the
     // obtained spec rate does not match what the game asks for, the resampler
     // stream in submit() handles the conversion. This keeps the audio path light --
     // a reopen is heavy and would stall the game thread for tens of ms.

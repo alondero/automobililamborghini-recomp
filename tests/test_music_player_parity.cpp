@@ -71,6 +71,9 @@ void func_80079720(uint8_t* rdram, recomp_context* ctx) {
     globals(rdram);
     ctx->r2 = reply(3);
 }
+// The host without a recording: the game's own volume.
+void lambo_music(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r5; }
+void lambo_music_refresh(uint8_t*, recomp_context* ctx) { ctx->r2 = static_cast<gpr>(-1); }
 void func_80078E14(uint8_t* rdram, recomp_context* ctx) {
     std::vector<uint32_t> all = {low(ctx->r4), MEM_BU(8, ctx->r5)};
     for (uint32_t value : words(rdram, ctx->r5, {0, 4, 0xc, 0x10, 0x14, 0x18})) all.push_back(value);

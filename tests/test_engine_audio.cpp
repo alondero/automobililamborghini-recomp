@@ -235,5 +235,29 @@ int main(int argc, char** argv) {
         return band(sp, h, 1500, 6000) / total(sp);
     };
     require(blowoff(1) > blowoff(0) * 1.5, "959 turbo must hiss on lift-off");
+
+    // Exhaust cracks: loud within 50 ms of a lift at high revs, and only then.
+    auto loudest = [&](int car, float rpm, float after, bool pops) {
+        Pcm pcm(rate * 2 * 2);
+        Synth s; Controls c; c[0].gain = 0.55f; c[0].profile = car; c[0].rpm = rpm; c[0].throttle = 1; c[0].pops = pops;
+        s.mix(pcm.data(), rate, rate, c);
+        c[0].throttle = after;
+        s.mix(pcm.data() + rate * 2, rate, rate, c);
+        // The first 50 ms, against the lift without cracks.
+        int peak = 0;
+        for (size_t i = rate * 2; i < (rate + rate / 20) * 2; ++i) peak = std::max(peak, std::abs(int(pcm[i])));
+        return std::pair(peak, pcm);
+    };
+    for (int car = 0; car < int(profile_count); ++car) {
+        const float high = profile(car).redline_rpm * 0.85f;
+        const std::string name = std::string(" (") + profile(car).name + ")";
+        const auto with = loudest(car, high, 0, true), without = loudest(car, high, 0, false);
+        double most = 0;
+        for (size_t i = rate * 2; i < (rate + rate / 20) * 2; ++i)
+            most = std::max(most, std::abs(double(with.second[i]) - without.second[i]));
+        require(most > 0.5 * without.first, "a crack within 50 ms of the lift" + name + " " + std::to_string(most) + " of " + std::to_string(without.first));
+        require(loudest(car, 2000, 0, true).second == loudest(car, 2000, 0, false).second, "none at low revs" + name);
+        require(loudest(car, high, 1, true).second == loudest(car, high, 1, false).second, "none on the throttle" + name);
+    }
     std::cout << "engine audio tests passed\n";
 }

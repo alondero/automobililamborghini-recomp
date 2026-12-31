@@ -7,6 +7,7 @@
 #include "lambo_race_snapshot.h"
 #include "lambo_replay_runtime.h"
 #include "lambo_reset.h"
+#include "lambo_sound_runtime.h"
 #include "lambo_weather_runtime.h"
 #include "../guest/launch_request.h"
 
@@ -52,6 +53,7 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     lambo_settings_steps_tick(rdram);
     lambo_mod_frame(rdram, &host);
     lambo::weather::tick(rdram);
+    lambo::sound::tick(rdram);
     lambo_achievements_game_tick(rdram);
 }
 

@@ -11,6 +11,8 @@
 extern "C" void lambo_engine_sound(uint8_t*, recomp_context*);
 extern "C" void lambo_engine_sound_reset(uint8_t*, recomp_context*);
 using namespace lambo::engine_audio;
+static int replaced_sound = -1;
+namespace lambo::sound { bool replaces(int sound) { return sound == replaced_sound; } }
 static void require(bool ok, const char* why) {
     if (!ok) { std::cerr << why << '\n'; std::exit(1); }
 }
@@ -56,6 +58,11 @@ int main() {
     MEM_H(0, guest(0x800a2be2)) = 50;
     const bool silent = request(START, {.pitch = 0.6f, .volume = 18000, .pan = 64});
     require(silent == enabled(), "the cartridge engine follows the replacement switch");
+    // A tire sound that the port plays itself is silent in either mode; ending it is no request.
+    replaced_sound = 67;
+    require(request(START, {.id = 67}) && request(CHANGE, {.id = 67}) && !request(STOP, {.id = 67}) && !request(START, {.id = 74}),
+            "only the replaced tire sound is silent");
+    replaced_sound = -1;
     if (!enabled()) {
         std::vector<int16_t> pcm(1024, 42), original = pcm;
         mix(pcm.data(), pcm.size() / 2, 22050, 1);

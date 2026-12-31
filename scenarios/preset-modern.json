@@ -59,6 +59,9 @@
     "camera_chase_dynamics": true,
     "camera_shake_strength": 0.5,
     "hud_style": "Modern",
-    "engine_sound": "Detailed"
+    "engine_sound": "Detailed",
+    "environment_sounds": "On",
+    "tunnel_echo": "On",
+    "exhaust_pops": "On"
   }
 }

@@ -154,3 +154,5 @@ lambo_hud_style = 0x8F00017C;
 /* Computer drivers in the rain; docs/weather.md. */
 lambo_ai_turn_speed = 0x8F000180;
 lambo_ai_mistake_ticks = 0x8F000184;
+lambo_music = 0x8F000188;
+lambo_music_refresh = 0x8F00018C;

@@ -102,6 +102,9 @@ float rpm_from_pitch(float pitch, float idle_rpm) {
     return std::max(0.0f, pitch - 0.1f) * (8000 - idle_rpm) / 1.5f;
 }
 
+static std::atomic<bool> pops{false};
+void set_pops(bool on) { pops.store(on); }
+
 static std::atomic<bool> cartridge{false};
 void use_cartridge(bool on) { cartridge.store(on); }
 
@@ -226,6 +229,13 @@ void Synth::mix(int16_t* stereo, size_t frames, uint32_t rate, const Controls& c
             s.boost += (boost_target - s.boost) * (boost_target > s.boost ? boost_up : boost_down);
             if (p.turbo > 0 && s.prev_throttle - throttle_target > 0.5f && s.boost > 0.3f)
                 s.blowoff = std::max(s.blowoff, s.boost);
+            // Unburnt fuel lights in the hot pipe: one crack at once, up to three more behind it.
+            if (c.pops && s.prev_throttle - throttle_target > 0.4f && s.rpm > 0.55f * p.redline_rpm) {
+                s.pops_left = 2 + int(uniform(s.noise) * 3);
+                s.next_pop = 0.012f + 0.010f * uniform(s.noise);
+            }
+            if (s.pops_left) s.next_pop -= 1.0f / rate;
+            if (throttle_target > 0.3f || !c.pops) s.pops_left = 0;
             s.prev_throttle = throttle_target;
             s.blowoff *= blowoff_decay;
             s.since_lift = throttle_target < 0.05f ? s.since_lift + 1.0f / rate : 0;
@@ -254,6 +264,12 @@ void Synth::mix(int16_t* stereo, size_t frames, uint32_t rate, const Controls& c
                 float sharp = 0;
                 if (s.since_lift > 0.1f && s.since_lift < 1.8f && s.rpm > 0.45f * p.redline_rpm &&
                     uniform(s.noise) < 0.006f) { amp = 1.3f; sharp = 1; }
+                if (s.pops_left && s.next_pop <= 0) {
+                    amp = 2.6f;
+                    sharp = 1;
+                    --s.pops_left;
+                    s.next_pop = 0.045f + 0.11f * uniform(s.noise);
+                }
                 const float width = p.pulse_ms * 0.001f * rate *
                     std::clamp(0.75f + 0.25f * 3000 / std::max(s.rpm, 800.0f), 0.8f, 1.5f) *
                     s.cyl_width[cyl] * (sharp ? 0.4f : 1);
@@ -326,6 +342,7 @@ void mix(int16_t* stereo, size_t frames, uint32_t rate, uint64_t generation) {
         synth = {};
         previous_generation = generation;
     }
+    for (Control& control : snapshot) control.pops = pops.load();
     synth.mix(stereo, frames, rate, snapshot);
 }
 }

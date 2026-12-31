@@ -59,11 +59,31 @@ if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/CMakeLists.txt)
         "  git submodule update --init --recursive")
 endif()
 
+# stb_vorbis, which the renderer already ships.
+set(LAMBO_STB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/stb")
+set_source_files_properties(src/lambo_vorbis.c src/lambo_music_decoder.cpp PROPERTIES INCLUDE_DIRECTORIES "${LAMBO_STB_DIR}")
+
 if(BUILD_TESTING)
     add_executable(lambo_engine_audio_tests tests/test_engine_audio.cpp src/lambo_engine_audio.cpp)
     target_include_directories(lambo_engine_audio_tests PRIVATE src)
     target_link_libraries(lambo_engine_audio_tests PRIVATE Threads::Threads)
     add_test(NAME lambo_engine_audio COMMAND lambo_engine_audio_tests)
+    add_executable(lambo_env_audio_tests tests/test_env_audio.cpp src/lambo_env_audio.cpp)
+    target_include_directories(lambo_env_audio_tests PRIVATE src)
+    target_link_libraries(lambo_env_audio_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_env_audio COMMAND lambo_env_audio_tests)
+    add_executable(lambo_music_stream_tests tests/test_music_stream.cpp src/lambo_music_stream.cpp
+        src/lambo_music_decoder.cpp src/lambo_vorbis.c src/lambo_log.cpp)
+    target_include_directories(lambo_music_stream_tests PRIVATE src tests ${N64MR}/thirdparty)
+    target_link_libraries(lambo_music_stream_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_music_stream COMMAND lambo_music_stream_tests)
+    add_executable(lambo_sound_runtime_tests tests/test_sound_runtime.cpp src/lambo_sound_runtime.cpp src/lambo_sound.cpp
+        src/lambo_env_audio.cpp src/lambo_engine_audio.cpp src/lambo_achievement_chime.cpp src/lambo_music_stream.cpp
+        src/lambo_music_decoder.cpp src/lambo_vorbis.c src/lambo_log.cpp)
+    target_include_directories(lambo_sound_runtime_tests PRIVATE src include ${N64MR}/thirdparty
+        ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include ${N64MR}/ultramodern/include)
+    target_link_libraries(lambo_sound_runtime_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_sound_runtime COMMAND lambo_sound_runtime_tests)
     add_executable(lambo_engine_audio_runtime_tests tests/test_engine_audio_runtime.cpp
         src/lambo_engine_audio.cpp src/lambo_engine_audio_runtime.cpp src/lambo_log.cpp)
     target_include_directories(lambo_engine_audio_runtime_tests PRIVATE src
@@ -1032,6 +1052,8 @@ if(BUILD_TESTING)
             src/lambo_audio.cpp
             src/lambo_achievement_chime.cpp
             src/lambo_engine_audio.cpp
+            src/lambo_env_audio.cpp
+            src/lambo_sound.cpp
             src/lambo_log.cpp
         )
         target_include_directories(${target} PRIVATE
@@ -1147,6 +1169,12 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_audio.cpp    # SDL2 push-audio sink for the AI buffer
         src/lambo_engine_audio.cpp
         src/lambo_engine_audio_runtime.cpp
+        src/lambo_env_audio.cpp # wind, road, tires and the tunnel echo
+        src/lambo_music_decoder.cpp
+        src/lambo_music_stream.cpp # the player's own music
+        src/lambo_vorbis.c
+        src/lambo_sound.cpp # everything the port adds to the mix
+        src/lambo_sound_runtime.cpp
         src/lambo_audio_override.cpp # audio status getter override
         src/lambo_config.cpp   # persistent graphics.json -> GraphicsConfig
         src/lambo_player_name.cpp # remember player one's confirmed name for later name-entry screens

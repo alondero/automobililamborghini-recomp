@@ -193,6 +193,8 @@ void lambo_is_sun_hidden(uint8_t*, recomp_context*);
 void lambo_get_sun_line(uint8_t*, recomp_context*);
 void lambo_mod_boot(uint8_t*, recomp_context*);
 void lambo_engine_sound(uint8_t*, recomp_context*);
+void lambo_music(uint8_t*, recomp_context*);
+void lambo_music_refresh(uint8_t*, recomp_context*);
 void lambo_engine_sound_reset(uint8_t*, recomp_context*);
 void lambo_course_step(uint8_t*, recomp_context*);
 void lambo_wdc_draw_name(uint8_t*, recomp_context*);

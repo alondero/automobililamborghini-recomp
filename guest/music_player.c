@@ -1,3 +1,4 @@
+#include "host_presentation.h"
 #include "race_world.h"
 #include "sound_bank.h"
 
@@ -155,7 +156,7 @@ ENTRY void unload_music(void) { stop_music(); }
 ENTRY void start_music(s32 volume) {
     if (music_playing != 0) return;
     music_playing = 1;
-    set_song_volume(music_player, (s16)volume);
+    set_song_volume(music_player, (s16)lambo_music(MUSIC_START, (s16)volume));
     play_song(music_player);
 }
 
@@ -163,10 +164,18 @@ ENTRY void start_music(s32 volume) {
 ENTRY void stop_music(void) {
     if (music_playing == 0) return;
     music_playing = 0;
+    lambo_music(MUSIC_STOP, 0);
     stop_song(music_player);
     while (song_state(music_player) != 0) {}
 }
 
 ENTRY void set_music_volume(s32 volume) {
-    if (music_playing != 0) set_song_volume(music_player, (s16)volume);
+    if (music_playing != 0) set_song_volume(music_player, (s16)lambo_music(MUSIC_VOLUME, (s16)volume));
+}
+
+/* Once per update: a setting changed, or a recording that played in place of the song
+ * broke off. */
+__attribute__((noinline)) void refresh_music(void) {
+    const s32 volume = lambo_music_refresh();
+    if (volume >= 0 && music_playing != 0) set_song_volume(music_player, (s16)volume);
 }

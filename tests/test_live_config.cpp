@@ -313,6 +313,7 @@ int main() {
     for (int i = 0; i < int(Choice::Count); ++i) {
         const std::string first = lambo::config::choice_names(Choice(i))[0];
         const char* own = Choice(i) == Choice::EngineSound ? "Detailed" : Choice(i) == Choice::RainStyle ? "Modern"
+            : Choice(i) == Choice::CustomMusic ? "On"
             : Choice(i) >= Choice::WeatherRound1 && Choice(i) <= Choice::WeatherRound12 ? "Same" : nullptr;
         expect(own ? first == own : first == "Off" || first == "Original", "the default of a choice");
     }
@@ -336,6 +337,17 @@ int main() {
     lambo::config::set_choice(lambo::config::weather_round(11), 0);
     lambo::config::set_rain_amount(0.7);
 
+    // Volumes are full by default, bounded and saved by name.
+    using lambo::config::Volume;
+    for (int i = 0; i < int(Volume::Count); ++i) expect(lambo::config::volume(Volume(i)) == 1.0, "full volume by default");
+    lambo::config::set_volume(Volume::Music, 0.35);
+    lambo::config::set_volume(Volume::Engine, -4);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("music_volume") == 0.35 && read_json(path).at("engine_volume") == 0.0 && lambo::config::volume(Volume::Environment) == 1.0,
+           "volumes persist and are bounded");
+    lambo::config::merge_settings(R"({"music_volume":"loud","engine_volume":9})");
+    expect(lambo::config::volume(Volume::Engine) == 1.0, "a volume above the range is full");
+    lambo::config::set_volume(Volume::Music, 1);
 
     // Imported scenery brightness is a bounded share.
     expect(lambo::config::wdc_scenery_brightness() == 0.8, "scenery brightness default");
@@ -697,6 +709,7 @@ int main() {
     CHECK_BOOL(post_vignette); CHECK_BOOL(rain_droplets);
     CHECK_SET(rain_amount, port::rain_amount() == 1 ? 0.5 : 1);
     check_revision([] { port::set_choice(port::Choice::Bloom, port::choice(port::Choice::Bloom) ? 0 : 1); });
+    check_revision([] { port::set_volume(port::Volume::Main, port::volume(port::Volume::Main) == 1 ? 0.5 : 1); });
     CHECK_SET(wdc_scenery_brightness, port::wdc_scenery_brightness() == 0 ? 1 : 0);
     CHECK_SET(camera_distance_scale, port::camera_distance_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_height_scale, port::camera_height_scale() == 1 ? 2 : 1);

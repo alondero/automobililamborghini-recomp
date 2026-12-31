@@ -29,6 +29,7 @@ writes normal settings, and you can change each of them later.
 | Race display | Original | kept | Modern | Modern |
 | Car details, tyre display, blue HUD bar | Original | kept | kept | kept |
 | Engine sound (after a restart) | Original | kept | Detailed | Detailed |
+| Tyres and wind, tunnel echo, exhaust pops | Off | kept | On | On |
 | Ray-traced shadows | Off | Off | Off | On with DirectX 12 and ray tracing |
 
 Every preset keeps races, physics, driving, controllers, window size and texture packs.

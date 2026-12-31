@@ -36,6 +36,12 @@ HOST_EVENT(void lambo_wdc_draw_name(s32 circuit))
 
 /* Engine sounds; requests in guest/sound_effects.c. Nonzero when the host plays
  * the sound and the cartridge's must stay silent. */
+/* The song, which a recording of the player can replace. Answers with the volume
+ * that the cartridge's song must use. lambo_music_refresh() runs once per update
+ * and answers with a new volume, or -1. */
+enum music_request { MUSIC_START, MUSIC_VOLUME, MUSIC_STOP };
+HOST_ANSWER(s32 lambo_music(s32 request, s32 volume), volume)
+HOST_ANSWER(s32 lambo_music_refresh(void), -1)
 HOST_ANSWER(s32 lambo_engine_sound(s32 request, s32 sound, f32 pitch, s32 volume, s32 pan, s32 fields, s32 delay), 0)
 HOST_EVENT(void lambo_engine_sound_reset(void))
 

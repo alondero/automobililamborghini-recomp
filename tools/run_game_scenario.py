@@ -6,13 +6,16 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import wave
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +37,8 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "car_select_info": (bool,), "tire_display": (bool,), "remove_blue_hud_bar": (bool,),
     "skip_copyright_screen": (bool,),
     "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
-    "hud_style": (str,),
+    "hud_style": (str,), "custom_music": (str,), "environment_sounds": (str,), "tunnel_echo": (str,), "exhaust_pops": (str,),
+    "main_volume": (int, float), "music_volume": (int, float), "engine_volume": (int, float), "environment_volume": (int, float),
     "weather": (str,), "rain_style": (str,), "rain_amount": (int, float), "rain_droplets": (bool,),
     **{f"weather_round_{number}": (str,) for number in range(1, 13)},
     "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
@@ -42,6 +46,8 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
 # How a later picture may differ from an earlier one; tools/show_feature.py measures it.
 FRAME_CHECKS = ("identical", "changed_at_least", "changed_at_most", "detail_at_least", "detail_at_most", "warmer_at_least",
                 "brighter_at_least", "redder_at_least")
+# Where the player's own music can play (docs/music.md).
+MUSIC_PLACES = ("menu", "results", *(f"circuit-{number}" for number in range(1, 7)))
 LOG_VALUE_CHECKS = ("max_at_least", "max_at_most", "min_at_least", "min_at_most", "last_at_least", "last_at_most")
 
 
@@ -182,6 +188,9 @@ def load_scenario(path: Path) -> dict[str, Any]:
         if not scenario["state_load"].is_file():
             raise ScenarioError(f"state-load file does not exist: {scenario['state_load']}")
 
+    if "music_tone" in scenario and scenario["music_tone"] not in MUSIC_PLACES:
+        raise ScenarioError(f"scenario.music_tone must be one of: {', '.join(MUSIC_PLACES)}")
+
     inputs = _dict(scenario.setdefault("input", {}), "scenario.input")
     if "replay" in inputs:
         inputs["replay"] = _path(inputs["replay"], "scenario.input.replay", path.parent)
@@ -228,7 +237,7 @@ def load_scenario(path: Path) -> dict[str, Any]:
                          "LAMBO_RT_SHADOW_CONTACT", "LAMBO_RT_SHADOW_CONTACT_DISTANCE",
                          "LAMBO_RT_SHADOW_SKY_DISTANCE", "LAMBO_RT_SHADOW_SKY_OPEN", "LAMBO_RT_SHADOW_CACHE",
                          "LAMBO_UI_ACCEPTANCE", "LAMBO_LAUNCHER",
-                         "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_WDC_COURSE",
+                         "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_AUDIO_DUMP", "LAMBO_WDC_COURSE",
                          "LAMBO_WEATHER_TIME", "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
                          "LAMBO_CAM_TRACE"}:
         raise ScenarioError("unsupported scenario developer variable")
@@ -333,11 +342,22 @@ def stage_fixtures(scenario: dict[str, Any], artifact: Path) -> dict[str, Any]:
     if scenario["graphics"]:
         (artifact / "graphics.json").write_text(json.dumps(scenario["graphics"], indent=4) + "\n",
                                                 encoding="utf-8")
+    if "music_tone" in scenario:
+        (artifact / "music").mkdir()
+        write_tone(artifact / "music" / f"{scenario['music_tone']}.wav")
     (artifact / "fixtures.json").write_text(
         json.dumps({"schema": SCHEMA_VERSION, "fixtures": fixtures}, indent=2) + "\n",
         encoding="utf-8",
     )
     return runtime
+
+
+def write_tone(path: Path, rate: int = 48000) -> None:
+    """One second of 440 Hz, which loops without a step."""
+    samples = b"".join(struct.pack("<hh", *[round(8000 * math.sin(math.tau * 440 * index / rate))] * 2) for index in range(rate))
+    with wave.open(str(path), "wb") as file:
+        file.setparams((2, 2, rate, rate, "NONE", ""))
+        file.writeframes(samples)
 
 
 def build_environment(scenario: dict[str, Any], runtime: dict[str, Any], artifact: Path) -> dict[str, str]:
@@ -358,6 +378,8 @@ def build_environment(scenario: dict[str, Any], runtime: dict[str, Any], artifac
         "XDG_CONFIG_HOME": str(artifact / "user-config"),
     })
     environment.update(scenario.get("developer_env", {}))
+    if "LAMBO_AUDIO_DUMP" in environment:
+        environment["LAMBO_AUDIO_DUMP"] = str(artifact / Path(environment["LAMBO_AUDIO_DUMP"]).name)
     if scenario.get("settings_steps"):
         environment["LAMBO_SETTINGS_STEPS"] = json.dumps(scenario["settings_steps"])
     if "warp" in runtime:

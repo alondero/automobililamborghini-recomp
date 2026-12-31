@@ -58,6 +58,9 @@
     "tire_display": false,
     "remove_blue_hud_bar": false,
     "hud_style": "Original",
-    "engine_sound": "Original"
+    "engine_sound": "Original",
+    "environment_sounds": "Off",
+    "tunnel_echo": "Off",
+    "exhaust_pops": "Off"
   }
 }

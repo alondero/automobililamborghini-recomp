@@ -343,7 +343,8 @@ void set_hdr_highlights(double strength);
 // Settings with named values. graphics.json stores the name. The first value is the
 // default, and an unknown name is the default too. It is also the original game, but for
 // EngineSound: the detailed engines were on before the setting existed (docs/engine-audio.md).
-// RainStyle and the rounds only shape a weather that the player has chosen.
+// CustomMusic only matters once the player has put files in place. RainStyle and the rounds only
+// shape a weather that the player has chosen.
 enum class Choice {
     ToneMap, // "post_tonemap"
     Bloom,   // "post_bloom"
@@ -353,6 +354,10 @@ enum class Choice {
     PerformanceOverlay, // "performance_overlay"
     EngineSound, // "engine_sound"; read at launch
     HudStyle, // "hud_style"; enum hud_style of guest/hud_style.h
+    CustomMusic, // "custom_music"; does nothing without files (docs/music.md)
+    EnvironmentSounds, // "environment_sounds" (docs/environment-audio.md)
+    TunnelEcho, // "tunnel_echo"
+    ExhaustPops, // "exhaust_pops"
     Weather, // "weather"; Choice of lambo_weather.h
     RainStyle, // "rain_style"
     WeatherRound1, // "weather_round_1" to "weather_round_12"; RoundChoice of lambo_weather.h
@@ -362,6 +367,12 @@ enum class Choice {
 std::span<const char* const> choice_names(Choice setting);
 int choice(Choice setting); // An index in choice_names.
 void set_choice(Choice setting, int value);
+
+// Volumes from 0 to 1, stored as "main_volume" and so on; 1 is the default. They scale what the
+// game's own volume settings leave. Changes apply live.
+enum class Volume { Main, Music, Engine, Environment, Count };
+double volume(Volume which);
+void set_volume(Volume which, double share);
 
 // Weather and time of day (docs/weather.md); changes apply live.
 //   rain_amount   -- how much rain, 0.1 to 1, default 0.7

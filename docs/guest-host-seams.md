@@ -98,6 +98,8 @@ commands, or play a sound.
 | `lambo_wall_touch` | `0x8F00016C` | nothing |
 | `lambo_car_card` | `0x8F0000B4` | nothing |
 | `lambo_wdc_draw_name` | `0x8F0000F0` | nothing |
+| `lambo_music` | `0x8F000188` | `volume` |
+| `lambo_music_refresh` | `0x8F00018C` | `-1` |
 | `lambo_engine_sound` | `0x8F0000E4` | `0` |
 | `lambo_engine_sound_reset` | `0x8F0000E8` | nothing |
 | `lambo_vehicle_observe` | `0x8F000010` | nothing |

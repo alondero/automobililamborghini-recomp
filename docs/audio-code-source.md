@@ -46,6 +46,8 @@ A song is a standard MIDI file: the library checks for its `MThd` mark.
 
 ### Points to know
 
+- Each start, stop and volume change of a song goes through `lambo_music()`, so that the
+  port can play [the player's own music](music.md) and silence the song under it.
 - `func_800676B4` waits in a loop until the audio thread has stopped the music. The port
   answers its state question natively (`src/lambo_audio_override.cpp`) and lets other
   threads run there. The guest source must keep calling `func_80079720`.

@@ -46,6 +46,7 @@ void lambo_car_card_draw(uint8_t* rdram) {
     word(rdram, 0x800a39cc, static_cast<uint32_t>(MEM_W(0, address(0x800a39cc))) + 0x40);     // it draws
 }
 void lambo_car_card(uint8_t* rdram, recomp_context*) { lambo_car_card_draw(rdram); }
+void lambo_music_refresh(uint8_t*, recomp_context* ctx) { ctx->r2 = static_cast<gpr>(-1); }
 void lambo_frame_begin(uint8_t*, recomp_context* ctx) { ctx->r2 = skip ? FRAME_SKIP : FRAME_RUN; }
 void lambo_skip_copyright_screen(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 void lambo_launch_option(uint8_t*, recomp_context*) { std::abort(); }      // never without a launch

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "1d7d7df428eaa68c76a08edfb069459cab59a24131711cecb90cef8c73b3d3ee",
+  "input_sha256": "3da1f239ba30e3a089be443688d6410f75f9d0a4922f57798e714f0f8f304668",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -962,7 +962,8 @@
     {
       "usa": "0x800A2BE2",
       "uses": {
-        "src/lambo_engine_audio_runtime.cpp": 1
+        "src/lambo_engine_audio_runtime.cpp": 1,
+        "src/lambo_sound_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -986,6 +987,33 @@
               "function": "func_8003FBE4",
               "usa_pc": "0x8003F01C",
               "japan_pc": "0x80202100",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x800A2BE4",
+      "uses": {
+        "src/lambo_sound_runtime.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x80096F70",
+          "witness_count": 2,
+          "witnesses": [
+            {
+              "function": "func_8003FA78",
+              "usa_pc": "0x8003EEC0",
+              "japan_pc": "0x80201FA4",
+              "indexed": false
+            },
+            {
+              "function": "func_8003FB34",
+              "usa_pc": "0x8003EF70",
+              "japan_pc": "0x80202054",
               "indexed": false
             }
           ]
@@ -1920,6 +1948,7 @@
         "src/lambo_rain_runtime.cpp": 2,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1,
+        "src/lambo_sound_runtime.cpp": 1,
         "src/lambo_track_patch.cpp": 1,
         "src/lambo_wdc_track.cpp": 1
       },
@@ -2118,6 +2147,7 @@
         "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
+        "src/lambo_sound_runtime.cpp": 1,
         "src/lambo_vfx_runtime.cpp": 1
       },
       "status": "candidate",

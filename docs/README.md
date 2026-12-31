@@ -41,6 +41,9 @@ Developers need evidence, ownership, and exact boundaries.
 - [Weather and time of day](weather.md) covers sunset, night, rain, changing races and
   championship rounds.
 - [Race display](modern-hud.md) covers the new display and its choices.
+- [Your own music](music.md) covers file names, formats and loops.
+- [Tyres, wind and tunnels](environment-audio.md) covers the sounds of the road and
+  the volumes.
 - [Modern effects](modern-effects.md) covers smoke, sparks, exhaust flames and tire
   marks.
 - [HDR output](hdr.md) covers setup, limits, the presentation design and what has

@@ -59,6 +59,9 @@
     "hud_style": "Modern",
     "engine_sound": "Detailed",
     "hdr": true,
-    "rt_shadows": false
+    "rt_shadows": false,
+    "environment_sounds": "On",
+    "tunnel_echo": "On",
+    "exhaust_pops": "On"
   }
 }

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import wave
 from pathlib import Path
 
 
@@ -237,6 +238,18 @@ class ScenarioRunnerTests(unittest.TestCase):
                                       cwd=self.root, capture_output=True, text=True, timeout=10)
             self.assertEqual(rejected.returncode, 2, bad)
             self.assertIn(message, rejected.stderr)
+
+    def test_a_tone_can_replace_a_song(self) -> None:
+        completed, artifact = self.run_scenario({"schema": 1, "name": "tone", "music_tone": "circuit-2",
+                                                 "developer_env": {"LAMBO_AUDIO_DUMP": "sound.wav"}})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        with wave.open(str(artifact / "music" / "circuit-2.wav")) as file:
+            self.assertEqual((file.getnchannels(), file.getframerate(), file.getnframes()), (2, 48000, 48000))
+        for bad in ("circuit-7", "../menu", 1):
+            path = self.scenario_dir / "bad.json"
+            path.write_text(json.dumps({"schema": 1, "name": "bad", "music_tone": bad}), encoding="utf-8")
+            with self.assertRaises(run_game_scenario.ScenarioError):
+                run_game_scenario.load_scenario(path)
 
     def test_developer_env_is_allowlisted(self) -> None:
         developer = {"LAMBO_RT_SHADOW_FAULT": "as", "LAMBO_TEST_RESIZE": "300:1280x720",

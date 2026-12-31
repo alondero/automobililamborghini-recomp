@@ -46,6 +46,7 @@ void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
         for (gpr word = ctx->r29 - 0x200; word < at(0x807ff020u); word += 4)
             MEM_W(0, word) = static_cast<int32_t>(0xdeadbeefu);
 }
+void lambo_music_refresh(uint8_t*, recomp_context* ctx) { ctx->r2 = static_cast<gpr>(-1); }
 void lambo_frame_begin(uint8_t*, recomp_context* ctx) { ctx->r2 = order; }
 void lambo_skip_copyright_screen(uint8_t*, recomp_context* ctx) { ctx->r2 = skip_copyright ? 1 : 0; }
 void lambo_launch_option(uint8_t*, recomp_context* ctx) {

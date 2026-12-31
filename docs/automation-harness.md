@@ -160,6 +160,10 @@ A scenario can select these fields:
 }
 ```
 
+`music_tone` puts a tone of 440 Hz in the run's own music folder under the name of a place,
+for example `circuit-1`. `LAMBO_AUDIO_DUMP` in `developer_env` names a file in the folder of
+the run.
+
 `warp` uses the existing `circuit:laps:car:players` syntax. `warp_mode: 0` is
 time trial; omit it for the normal single-race mode (`2`). Modes 1 and 3 are
 the other player race modes; the menu's Arcade race measured as mode 1. Relative replay and

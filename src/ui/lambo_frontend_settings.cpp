@@ -271,6 +271,14 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
     sync_value(enhancements, "modern_vfx", uint32_t(port::choice(port::Choice::ModernVfx)));
     sync_value(enhancements, "engine_sound", uint32_t(port::choice(port::Choice::EngineSound)));
+    sync_value(enhancements, "main_volume", to_percent(port::volume(port::Volume::Main)));
+    sync_value(enhancements, "music_volume", to_percent(port::volume(port::Volume::Music)));
+    sync_value(enhancements, "engine_volume", to_percent(port::volume(port::Volume::Engine)));
+    sync_value(enhancements, "environment_volume", to_percent(port::volume(port::Volume::Environment)));
+    sync_value(enhancements, "environment_sounds", uint32_t(port::choice(port::Choice::EnvironmentSounds)));
+    sync_value(enhancements, "tunnel_echo", uint32_t(port::choice(port::Choice::TunnelEcho)));
+    sync_value(enhancements, "exhaust_pops", uint32_t(port::choice(port::Choice::ExhaustPops)));
+    sync_value(enhancements, "custom_music", uint32_t(port::choice(port::Choice::CustomMusic)));
     sync_value(enhancements, "hud_style", uint32_t(port::choice(port::Choice::HudStyle)));
     sync_value(enhancements, "weather", uint32_t(port::choice(port::Choice::Weather)));
     sync_value(enhancements, "rain_style", uint32_t(port::choice(port::Choice::RainStyle)));
@@ -667,6 +675,24 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     for (int round = 0; round < lambo::weather::kRounds; ++round) weather_rounds.push_back({weather_round_id(round)});
 
     // Sound
+    const auto volume = [&](const char* id, const char* name, const char* description, port::Volume which) {
+        percent(enhancements, id, name, description, port::volume(which), 0, 100, [which](double share) { port::set_volume(which, share); });
+    };
+    volume("main_volume", "Main volume", "Everything you hear in the game. The game's own volume settings work on top of this one.", port::Volume::Main);
+    volume("music_volume", "Music volume", "The game's songs, or your own music.", port::Volume::Music);
+    volume("engine_volume", "Engine volume", "The detailed engine sound.", port::Volume::Engine);
+    volume("environment_volume", "Tyre and wind volume", "The sounds that Tyres, wind and road adds.", port::Volume::Environment);
+    named_choice(enhancements, "environment_sounds", "Tyres, wind and road",
+        "Hear the wind at speed, the road and its kerbs, tyres that lose their grip, and water on a wet road. "
+        "Off is the original game.",
+        port::Choice::EnvironmentSounds);
+    named_choice(enhancements, "tunnel_echo", "Tunnel echo", "Engines and tyres echo in tunnels. Off is the original game.", port::Choice::TunnelEcho);
+    named_choice(enhancements, "exhaust_pops", "Exhaust pops",
+        "The exhaust cracks when you lift off at high engine speed. Needs the detailed engine sound. Off is the original game.", port::Choice::ExhaustPops);
+    named_choice(enhancements, "custom_music", "Your own music",
+        "Plays your music files in place of the game's songs. Put them in the folder called music beside the settings file. "
+        "Without files, the game's songs play.",
+        port::Choice::CustomMusic);
     named_choice(enhancements, "engine_sound", "Engine sound",
         "Detailed: engines that follow the engine speed and the pedal. Original: the engines of the N64 game. Restart the game after changing it.",
         port::Choice::EngineSound);
@@ -685,7 +711,8 @@ void create_frontend_settings(void (*create_mods_tab)()) {
                     {"camera_shake_strength"}, {"camera_extra_views"}}},
         {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},
         {"Weather and time of day", {{"weather"}, {"rain_style"}, {"rain_amount"}, {"rain_droplets"}}},
-        {"Sound", {{"engine_sound"}}},
+        {"Sound", {{"main_volume"}, {"music_volume"}, {"engine_volume"}, {"environment_volume"}, {"engine_sound"}, {"exhaust_pops"},
+                   {"environment_sounds"}, {"tunnel_echo"}, {"custom_music"}}},
         {"On screen", {{"hud_style"}, {"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
         {"championship weather", weather_rounds, true},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
