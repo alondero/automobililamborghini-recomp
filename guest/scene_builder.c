@@ -1,5 +1,6 @@
 #include "scene_builder.h"
 #include "camera_mount.h"
+#include "mirror_view.h"
 
 /* Recovered USA race scene builder, runtime 0x80009AC0..0x8000E468
  * (ROM 0xA6C0..0xF068). It runs on the game thread once per viewport and
@@ -193,7 +194,7 @@ ALWAYS_INLINE void find_hidden(s16 object, s16 *hidden) {
         if (row < 0) hide(object, hidden);
         return;
     }
-    if (object_flags & OBJECT_ALWAYS_DRAWN) return;
+    if ((object_flags & OBJECT_ALWAYS_DRAWN) && (!is_mirror_view() || (object_flags & OBJECT_TRACK))) return;
     if ((vehicle_of_channel[viewport] == object) && ((s32)camera_distance[viewport] < INSIDE_CAR) &&
         (camera_mount_of(viewport) != CAMERA_MOUNT_HOOD)) {
         hide(object, hidden);
@@ -480,7 +481,9 @@ ALWAYS_INLINE void test_segment(const TrackView *view) {
  * segment's visibility row that is in view. drawn_segments lists them all. */
 ALWAYS_INLINE void draw_track(s16 object) {
     TrackView view;
-    view.radius = lambo_scene_radius(visibility_radius(race_circuit, player_count), race_circuit, player_count);
+    /* The mirror is small, so it reaches no farther than a quarter of the screen. */
+    const s16 players = is_mirror_view() ? 4 : player_count;
+    view.radius = lambo_scene_radius(visibility_radius(race_circuit, players), race_circuit, players);
     view.segment_limit = lambo_scene_cone(segment_cone);
     view.point_limit = lambo_scene_cone(point_cone);
     camera_segment = camera_segments[viewport];
@@ -504,7 +507,7 @@ ALWAYS_INLINE void draw_track(s16 object) {
             }
         }
         counter += 1;
-    } while (lambo_scene_row_more(counter < VISIBLE_SEGMENTS, counter));
+    } while (lambo_scene_row_more(counter < VISIBLE_SEGMENTS, counter) && !is_mirror_full());
     drawn_segments[lambo_scene_drawn_slot((u32)(s32)drawn_count)] = NO_SEGMENT;
 }
 
@@ -587,7 +590,9 @@ ALWAYS_INLINE void draw_object(s16 object) {
         detail_bias += 1;
     }
     find_hidden(object, &hidden);
-    if (!(object_flags & (OBJECT_FIXED | OBJECT_MOVING)) || (hidden != 0)) {
+    /* The update clears these flags where the main view did not draw the track, and
+     * the mirror looks the other way. */
+    if ((!(object_flags & (OBJECT_FIXED | OBJECT_MOVING)) && !is_mirror_view()) || (hidden != 0)) {
         vehicles[object].matrix = NO_MATRIX;
         return;
     }
@@ -609,7 +614,7 @@ ALWAYS_INLINE void draw_object(s16 object) {
 __attribute__((section(".recomp_patch")))
 void draw_scene(s16 object) {
     lambo_scene_begin();
-    while (object != NO_OBJECT) {
+    while (object != NO_OBJECT && !is_mirror_full()) {
         lambo_scene_object_begin((u16)object);
         draw_object(object);
         lambo_scene_object_end();

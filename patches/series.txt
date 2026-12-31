@@ -62,6 +62,7 @@
 0095-rt64-scene-post-processing.patch
 0096-rt64-surface-reflections.patch
 0097-rt64-dynamic-resolution.patch
+0100-rt64-mirrored-inset-view.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows

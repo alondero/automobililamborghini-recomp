@@ -41,7 +41,10 @@ NATIVE(lambo_sky_backdrop_end)
 NATIVE(lambo_ws_quad_panel_bg_stretch)
 NATIVE(lambo_ws_quad_panel_bg_reset)
 NATIVE(lambo_field_restart)
+NATIVE(lambo_mirror_begin)
+NATIVE(lambo_mirror_end)
 #undef NATIVE
+void lambo_mirror_frame(void) { ran.push_back("lambo_mirror_frame"); }
 void lambo_vfx_restart(void) { ran.push_back("lambo_vfx_restart"); }
 unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram, int view) {
     received_view = view;
@@ -59,7 +62,7 @@ uint32_t lambo_sky_match_1p_guard(uint8_t* rdram, uint32_t authored) {
 int main() {
     uint8_t memory[16]{};
     const std::vector<std::pair<int, std::vector<std::string>>> expected = {
-        {FLOW_SEAM_TASK_BEGIN, {"lambo_rt_probe_task_begin", "lambo_rain_frame", "lambo_vfx_frame"}},
+        {FLOW_SEAM_TASK_BEGIN, {"lambo_rt_probe_task_begin", "lambo_rain_frame", "lambo_vfx_frame", "lambo_mirror_frame"}},
         {FLOW_SEAM_SPLIT_WIDE_BEGIN, {"lambo_ws_split_wide_begin"}},
         {FLOW_SEAM_SKY_BEGIN, {"lambo_sky_backdrop_begin"}},
         {FLOW_SEAM_SKY_END, {"lambo_sky_backdrop_end"}},
@@ -67,6 +70,8 @@ int main() {
         {FLOW_SEAM_PANEL_BEGIN, {"lambo_ws_quad_panel_bg_stretch"}},
         {FLOW_SEAM_PANEL_END, {"lambo_ws_quad_panel_bg_reset"}},
         {FLOW_SEAM_RACE_RESTART, {"lambo_field_restart", "lambo_vfx_restart"}},
+        {FLOW_SEAM_MIRROR_BEGIN, {"lambo_mirror_begin"}},
+        {FLOW_SEAM_MIRROR_END, {"lambo_mirror_end"}},
     };
     require(expected.size() == FLOW_SEAM_COUNT, "a request has no expected native");
     for (const auto& [request, natives] : expected) {

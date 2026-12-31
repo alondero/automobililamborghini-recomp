@@ -33,7 +33,10 @@ ShadowProjection shadow_projection(const RT64::Workload& workload, const RT64::P
     const auto& data = workload.drawData;
     if (projection.transformsIndex < data.viewProjTransformGroups.size()) {
         const uint32_t group = data.viewProjTransformGroups[projection.transformsIndex];
-        if (group < data.transformGroups.size()) result.aspectMode = data.transformGroups[group].aspectMode;
+        if (group < data.transformGroups.size()) {
+            result.aspectMode = data.transformGroups[group].aspectMode;
+            result.mirroredInset = data.transformGroups[group].mirroredInset;
+        }
     }
     if (projection.transformsIndex < data.viewProjTransformPhysicalAddresses.size())
         result.physicalAddress = data.viewProjTransformPhysicalAddresses[projection.transformsIndex];

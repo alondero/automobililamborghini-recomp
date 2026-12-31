@@ -273,6 +273,7 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "engine_sound", uint32_t(port::choice(port::Choice::EngineSound)));
     sync_value(enhancements, "showroom", uint32_t(port::choice(port::Choice::Showroom)));
     sync_value(enhancements, "quick_restart", uint32_t(port::choice(port::Choice::QuickRestart)));
+    sync_value(enhancements, "rear_view_mirror", uint32_t(port::choice(port::Choice::RearViewMirror)));
     sync_value(enhancements, "main_volume", to_percent(port::volume(port::Volume::Main)));
     sync_value(enhancements, "music_volume", to_percent(port::volume(port::Volume::Music)));
     sync_value(enhancements, "engine_volume", to_percent(port::volume(port::Volume::Engine)));
@@ -606,6 +607,10 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     boolean(enhancements, "camera_extra_views", "Hood and bumper views",
         "Adds two low views to the ones that Select (V on a keyboard) steps through. They come after the wide view.",
         port::camera_extra_views(), port::set_camera_extra_views);
+    named_choice(enhancements, "rear_view_mirror", "Rear-view mirror",
+        "A mirror at the top of the screen in the cockpit, hood and bumper views. It shows the road and the cars behind you.<br/><br/>"
+        "Only in races for one player.",
+        port::Choice::RearViewMirror);
 
     // Scenery
     const std::string custom_note = "<br/><br/>Custom: your own value from graphics.json.";
@@ -719,7 +724,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         {"Races", {{"race_cars"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
-                    {"camera_shake_strength"}, {"camera_extra_views"}}},
+                    {"camera_shake_strength"}, {"camera_extra_views"}, {"rear_view_mirror"}}},
         {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},
         {"Weather and time of day", {{"weather"}, {"rain_style"}, {"rain_amount"}, {"rain_droplets"}}},
         {"Sound", {{"main_volume"}, {"music_volume"}, {"engine_volume"}, {"environment_volume"}, {"engine_sound"}, {"exhaust_pops"},

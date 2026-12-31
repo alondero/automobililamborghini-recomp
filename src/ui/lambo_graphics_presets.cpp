@@ -134,6 +134,7 @@ Changes authentic() {
     add(all, camera_place(1.0, 1.0, 0, "100%", "100%", "0"));
     add(all, camera(0, false, 0));
     all.push_back(later(kEnhancements, "Hood and bumper views", "Off", [] { port::set_camera_extra_views(false); }));
+    all.push_back(later(kEnhancements, "Rear-view mirror", "Off", [] { port::set_choice(port::Choice::RearViewMirror, 0); }));
     all.push_back(later(kEnhancements, "Car details on car select", "Off", [] { port::set_car_select_info(false); }));
     all.push_back(later(kEnhancements, "Tyre condition display", "Off", [] { port::set_tire_display(false); }));
     all.push_back(race_display(0));

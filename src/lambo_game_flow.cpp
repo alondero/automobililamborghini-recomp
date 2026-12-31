@@ -1,4 +1,4 @@
-// Host side of the guest calls made by guest/game_flow.c, the source
+// Host side of the guest calls made by guest/game_flow.c and guest/mirror_view.c, the source
 // replacement for the USA race frame state machine func_800030F8. All three
 // run synchronously on the game thread and receive no guest pointer.
 // Request order and failure behavior: docs/game-flow-source.md.
@@ -10,6 +10,9 @@
 extern "C" {
 unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_t* rdram, int view);
 void lambo_field_restart(uint8_t* rdram);
+void lambo_mirror_frame(void);
+void lambo_mirror_begin(uint8_t* rdram);
+void lambo_mirror_end(uint8_t* rdram);
 void lambo_rt_probe_task_begin(uint8_t* rdram);
 void lambo_sky_backdrop_begin(uint8_t* rdram);
 void lambo_sky_backdrop_end(uint8_t* rdram);
@@ -27,6 +30,7 @@ extern "C" void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
         lambo_rt_probe_task_begin(rdram);
         lambo_rain_frame(rdram);
         lambo_vfx_frame(rdram);
+        lambo_mirror_frame();
         break;
     case FLOW_SEAM_SPLIT_WIDE_BEGIN: lambo_ws_split_wide_begin(rdram); break;
     case FLOW_SEAM_SKY_BEGIN: lambo_sky_backdrop_begin(rdram); break;
@@ -41,6 +45,8 @@ extern "C" void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
         lambo_field_restart(rdram);
         lambo_vfx_restart();
         break;
+    case FLOW_SEAM_MIRROR_BEGIN: lambo_mirror_begin(rdram); break;
+    case FLOW_SEAM_MIRROR_END: lambo_mirror_end(rdram); break;
     default: break;
     }
 }

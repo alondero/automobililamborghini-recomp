@@ -54,6 +54,7 @@
     "camera_chase_dynamics": false,
     "camera_shake_strength": 0.0,
     "camera_extra_views": false,
+    "rear_view_mirror": "Off",
     "car_select_info": false,
     "tire_display": false,
     "remove_blue_hud_bar": false,

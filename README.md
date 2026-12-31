@@ -79,6 +79,8 @@ is experimental and is not supported by release builds.
 - **Modern race display.** A sharp new display with running order, lap
   differences, a map and a radar. The original one stays the default. See
   [race display](docs/modern-hud.md).
+- **Rear-view mirror.** An optional mirror shows the cars behind you in the cockpit,
+  hood and bumper views. See [rear-view mirror](docs/rear-view-mirror.md).
 - **Showroom and quick restart.** Turn the camera round the car you are
   choosing and rev its engine. Restart any race from the pause menu. See
   [showroom](docs/showroom.md) and [quick restart](docs/quick-restart.md).

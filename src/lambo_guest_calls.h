@@ -197,6 +197,7 @@ void lambo_music(uint8_t*, recomp_context*);
 void lambo_music_refresh(uint8_t*, recomp_context*);
 void lambo_quick_restart(uint8_t*, recomp_context*);
 void lambo_showroom(uint8_t*, recomp_context*);
+void lambo_mirror_shown(uint8_t*, recomp_context*);
 void lambo_engine_sound_reset(uint8_t*, recomp_context*);
 void lambo_course_step(uint8_t*, recomp_context*);
 void lambo_wdc_draw_name(uint8_t*, recomp_context*);

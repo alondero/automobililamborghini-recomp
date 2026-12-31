@@ -6,6 +6,7 @@
 #include "lambo_canvas.h"
 #include "lambo_config.h"
 #include "lambo_hud_style.h"
+#include "lambo_mirror.h"
 #include "lambo_race_hud_view.h"
 #include "lambo_race_snapshot.h"
 
@@ -42,6 +43,7 @@ public:
         RaceHudOptions options;
         options.style = style;
         options.picture_aspect = picture_aspect();
+        options.mirror_bottom = mirror::shown_bottom();
         view->update(snapshot, options, document->GetContext()->GetDimensions(), seconds);
         context.close();
         if (!shown) recompui::show_context(context, "");

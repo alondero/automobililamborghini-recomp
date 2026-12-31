@@ -29,7 +29,7 @@ DEFAULT_MAX_VIS = 3600
 # Settings of graphics.json that any scenario may choose. The game limits the numbers.
 GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "camera_dynamic_fov": (int, float), "camera_chase_dynamics": (bool,),
-    "camera_shake_strength": (int, float), "camera_extra_views": (bool,),
+    "camera_shake_strength": (int, float), "camera_extra_views": (bool,), "rear_view_mirror": (str,),
     "res_option": (str,), "ar_option": (str,), "hr_option": (str,), "rr_option": (str,), "ds_option": (int,),
     "no_lod": (bool,), "no_lod_circuit": (list,), "draw_distance": (int, float), "fog_scale": (int, float),
     "widescreen_fog_match": (bool,), "widescreen_sky_match": (bool,), "hdr": (bool,),

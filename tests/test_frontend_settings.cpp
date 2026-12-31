@@ -784,7 +784,7 @@ int main(int argc, char** argv) {
         general.set_option_value("slip_rumble", true);
         general.set_option_value("menu_stick_sensitivity", 180.0);
         require(general.save_config(), "controller options did not save");
-        for (const char* key : {"automatic_pit_stops", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "camera_dynamic_fov", "camera_chase_dynamics", "camera_shake_strength", "camera_extra_views"})
+        for (const char* key : {"automatic_pit_stops", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "camera_dynamic_fov", "camera_chase_dynamics", "camera_shake_strength", "camera_extra_views", "rear_view_mirror"})
             require(enhancements.has_option(key), "missing enhancement");
         // One Track detail choice replaces the master switch and six circuit rows.
         // The fixture's circuit list matches no level, so it shows as Custom and
@@ -910,6 +910,9 @@ int main(int argc, char** argv) {
         enhancements.set_option_value("camera_chase_dynamics", true);
         enhancements.set_option_value("camera_shake_strength", 50.0);
         enhancements.set_option_value("camera_extra_views", true);
+        require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 0, "the mirror is off by default");
+        enhancements.set_option_value("rear_view_mirror", enum_value(enhancements, "rear_view_mirror", "On"));
+        require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 1, "the mirror applies live");
         require(lambo::config::camera_dynamic_fov() == 12 && lambo::config::camera_chase_dynamics() &&
                 lambo::config::camera_shake_strength() == .5 && lambo::config::camera_extra_views(),
                 "camera movement applies live");
@@ -927,6 +930,7 @@ int main(int argc, char** argv) {
                 saved.at("glancing_walls") == true, "physics persistence");
         require(saved.at("camera_dynamic_fov") == 12.0 && saved.at("camera_chase_dynamics") == true &&
                 saved.at("camera_shake_strength") == .5 && saved.at("camera_extra_views") == true, "camera movement persistence");
+        require(saved.at("rear_view_mirror") == "On", "mirror persistence");
         require(saved.at("remove_blue_hud_bar") == true, "blue HUD bar removal persistence");
         require(saved.at("car_select_info") == true, "car select info persistence");
         require(saved.at("tire_display") == true, "tire display persistence");

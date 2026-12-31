@@ -138,6 +138,7 @@ The port adds these keys:
 | camera_chase_dynamics | false | The chase camera follows acceleration, braking and corners. |
 | camera_shake_strength | 0 | Shake from kerbs, rough ground, landings and walls, 0 to 1. |
 | camera_extra_views | false | Add the hood and bumper views to the ones that Select steps through. |
+| rear_view_mirror | "Off" | "On" shows a mirror in the cockpit, hood and bumper views of a race for one player. See [rear-view mirror](rear-view-mirror.md). |
 | show_launcher | false | Show the launcher instead of booting directly into the game. |
 | skip_copyright_screen | false | Skip the copyright screen and go straight to the PRESS START screen. Takes effect on the next boot or reset. |
 | rt_shadows | false | Ray-traced sunlight shadows, pre-alpha. Set on the Debug tab. Expect bugs and lighting issues. Off keeps the original car shadow. |

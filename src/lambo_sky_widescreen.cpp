@@ -13,6 +13,7 @@
 #include <optional>
 
 #include "lambo_config.h"
+#include "lambo_mirror.h"
 #include "lambo_sky_panorama.h"
 #include "lambo_track.h"
 #include "lambo_rain.h"
@@ -393,12 +394,15 @@ extern "C" void lambo_sky_backdrop_begin(uint8_t* rdram) {
     gEXEnable(&enable);
     emit_group_commands(rdram, &enable, 1);
 
+    // The mirror's sky needs the same place and shape as its road, not the whole window's.
+    const bool mirror = lambo::mirror::drawing();
     GfxCommand group[2]{};
     gEXMatrixGroup(group, G_EX_ID_AUTO, G_EX_INTERPOLATE_DECOMPOSE, G_EX_PUSH, 1,
                    G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO,
                    G_EX_COMPONENT_AUTO, G_EX_COMPONENT_AUTO, G_EX_COMPONENT_SKIP,
                    G_EX_COMPONENT_AUTO, G_EX_ORDER_AUTO, G_EX_EDIT_NONE,
-                   G_EX_ASPECT_BACKDROP, G_EX_COMPONENT_SKIP, G_EX_COMPONENT_AUTO);
+                   mirror ? G_EX_ASPECT_AUTO : G_EX_ASPECT_BACKDROP, G_EX_COMPONENT_SKIP, G_EX_COMPONENT_AUTO);
+    if (mirror) gEXSetMatrixGroupMirroredInset(group);
     emit_group_commands(rdram, group, 2);
     s_backdrop_group_open = true;
     s_panorama_start = 0;

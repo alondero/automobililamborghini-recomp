@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "name": "rear-view-mirror",
+  "headless": false,
+  "warp": "1:1:0:1",
+  "warp_mode": 2,
+  "max_vis": 9600,
+  "input": {
+    "replay": "../recordings/circuit-1-time-trial-car-0.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "graphics": {
+    "ar_option": "Expand",
+    "hr_option": "Clamp16x9",
+    "res_option": "Auto",
+    "msaa_option": "MSAA2X",
+    "hud_style": "Modern",
+    "camera_extra_views": true,
+    "rear_view_mirror": "Off"
+  },
+  "developer_env": {
+    "LAMBO_CAMERA_VIEW": "6"
+  },
+  "settings_steps": [
+    {
+      "frame": 1086,
+      "set": {
+        "rear_view_mirror": "Off"
+      }
+    },
+    {
+      "frame": 1096,
+      "set": {
+        "rear_view_mirror": "Off"
+      },
+      "hold_ms": 2000
+    },
+    {
+      "frame": 1102,
+      "set": {
+        "rear_view_mirror": "On"
+      }
+    },
+    {
+      "frame": 1112,
+      "set": {
+        "rear_view_mirror": "On"
+      },
+      "hold_ms": 2000
+    },
+    {
+      "frame": 1290,
+      "set": {
+        "rear_view_mirror": "On"
+      }
+    },
+    {
+      "frame": 1300,
+      "set": {
+        "rear_view_mirror": "On"
+      },
+      "hold_ms": 2000
+    },
+    {
+      "frame": 1320,
+      "set": {
+        "hud_style": "Original"
+      }
+    },
+    {
+      "frame": 1330,
+      "set": {
+        "hud_style": "Original"
+      },
+      "hold_ms": 2000
+    },
+    {
+      "frame": 1350,
+      "set": {
+        "hud_style": "Modern",
+        "weather": "Wet night"
+      }
+    },
+    {
+      "frame": 1360,
+      "set": {
+        "hud_style": "Modern",
+        "weather": "Wet night"
+      },
+      "hold_ms": 2000
+    },
+    {
+      "frame": 1370,
+      "set": {
+        "weather": "Original",
+        "rear_view_mirror": "Off"
+      }
+    },
+    {
+      "frame": 1380,
+      "set": {
+        "weather": "Original",
+        "rear_view_mirror": "Off"
+      },
+      "hold_ms": 2000
+    }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "min_swaps": 60,
+    "log_values": [
+      {
+        "pattern": "\\[mirror\\] peak matrices=(\\d+)",
+        "max_at_most": 504
+      },
+      {
+        "pattern": "\\[mirror\\] peak .* words=(\\d+)",
+        "max_at_most": 6200
+      }
+    ]
+  },
+  "compare_frames": [
+    {
+      "steps": [
+        2,
+        4
+      ],
+      "box": [
+        0.37,
+        0.05,
+        0.63,
+        0.15
+      ],
+      "changed_at_least": 0.6
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "58fa6e7ee21d79863e1484d5c693e6970f198e78287251f04cad09977c8ad98a",
+  "input_sha256": "24e0884a509ea4ee6c4c6ee902f7e22a58cfe2852e712f8fb0460cf0cf6c7f59",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -331,6 +331,39 @@
       },
       "status": "unresolved",
       "candidates": []
+    },
+    {
+      "usa": "0x8008C184",
+      "uses": {
+        "src/lambo_mirror.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x80080854",
+          "witness_count": 29,
+          "witnesses": [
+            {
+              "function": "func_80006018",
+              "usa_pc": "0x80005424",
+              "japan_pc": "0x80006AD8",
+              "indexed": false
+            },
+            {
+              "function": "func_80006018",
+              "usa_pc": "0x80005478",
+              "japan_pc": "0x80006B2C",
+              "indexed": false
+            },
+            {
+              "function": "func_80006018",
+              "usa_pc": "0x8000549C",
+              "japan_pc": "0x80006B50",
+              "indexed": false
+            }
+          ]
+        }
+      ]
     },
     {
       "usa": "0x8008C188",
@@ -801,6 +834,39 @@
       "candidates": []
     },
     {
+      "usa": "0x800986B8",
+      "uses": {
+        "src/lambo_mirror.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8008ED08",
+          "witness_count": 266,
+          "witnesses": [
+            {
+              "function": "func_8000F068",
+              "usa_pc": "0x8000E53C",
+              "japan_pc": "0x800103D0",
+              "indexed": false
+            },
+            {
+              "function": "func_8000F068",
+              "usa_pc": "0x8000E578",
+              "japan_pc": "0x8001040C",
+              "indexed": false
+            },
+            {
+              "function": "func_8000F068",
+              "usa_pc": "0x8000E58C",
+              "japan_pc": "0x80010420",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "usa": "0x800986CE",
       "uses": {
         "src/lambo_race_snapshot.cpp": 1
@@ -1027,6 +1093,7 @@
       "usa": "0x800A2BFC",
       "uses": {
         "src/lambo_car_card.cpp": 1,
+        "src/lambo_mirror.cpp": 1,
         "src/lambo_rain_runtime.cpp": 4,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 2,
@@ -1187,6 +1254,14 @@
       "candidates": []
     },
     {
+      "usa": "0x800A2FBA",
+      "uses": {
+        "src/lambo_mirror.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
       "usa": "0x800A39C0",
       "uses": {
         "src/lambo_mod_gameplay.cpp": 1,
@@ -1256,6 +1331,7 @@
         "src/lambo_car_card.cpp": 1,
         "src/lambo_hud_widescreen.c": 1,
         "src/lambo_interpolation.cpp": 1,
+        "src/lambo_mirror.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1,

@@ -43,6 +43,8 @@ DISPATCHER = "func_800028D0"
 DISPATCH_TABLE = 0x8008D610
 SEAM_NAMES = ("TASK_BEGIN", "SPLIT_WIDE_BEGIN", "SKY_BEGIN", "SKY_END", "CAMERA_OVERLAY",
               "PANEL_BEGIN", "PANEL_END", "RACE_RESTART")
+# Sent by guest/mirror_view.c, which the original has no counterpart of.
+MIRROR_SEAM_NAMES = ("MIRROR_BEGIN", "MIRROR_END")
 
 
 def text(path):
@@ -106,14 +108,17 @@ class ReplacementWiringTests(unittest.TestCase):
         enum = dict((name, int(value)) for name, value in re.findall(
             r"FLOW_SEAM_(\w+) = (\d+)", text("guest/flow_seam.h")))
         count = enum.pop("COUNT")
-        self.assertEqual(enum, {name: index for index, name in enumerate(SEAM_NAMES)})
-        self.assertEqual(count, len(SEAM_NAMES))
-        self.assertEqual(build_flow_reference.SEAMS, enum)
+        names = SEAM_NAMES + MIRROR_SEAM_NAMES
+        self.assertEqual(enum, {name: index for index, name in enumerate(names)})
+        self.assertEqual(count, len(names))
+        self.assertEqual(build_flow_reference.SEAMS, {name: enum[name] for name in SEAM_NAMES})
         host = text("src/lambo_game_flow.cpp")
         sent = set(re.findall(r"FLOW_SEAM_(\w+)", text("guest/game_flow.c")))
-        for name in SEAM_NAMES:
+        for name in names:
             self.assertIn(f"case FLOW_SEAM_{name}:", host)
         self.assertEqual(sent, set(SEAM_NAMES))
+        mirror = set(re.findall(r"FLOW_SEAM_(\w+)", text("guest/mirror_view.c")))
+        self.assertEqual(mirror, {"SKY_BEGIN", "SKY_END", *MIRROR_SEAM_NAMES})
         self.assertEqual({name for _, name in build_flow_reference.SEAM_HOOKS}, sent)
 
     def test_frozen_hook_inventory(self):

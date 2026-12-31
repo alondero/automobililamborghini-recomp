@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "lambo_canvas.h"
+#include "lambo_mirror.h"
 #include "lambo_race_hud_view.h"
 #include "../guest/race_words.h"
 
@@ -201,6 +202,26 @@ int main(int argc, char** argv) {
             const auto boxes = h.layout(arcade, {}, window);
             check_boxes(boxes, window);
             check(has(boxes, "clock 1") && !has(boxes, "times 1"), "arcade races have a clock");
+
+            // The rear-view mirror is part of the game's picture, below this display.
+            const mirror::Glass glass = mirror::place(false, false);
+            const float unit = float(window.y) / 240, edge = 2.6f * unit;
+            const Box mirror_box{"mirror", float(window.x) / 2 - glass.width * unit / 2 - edge, glass.top * unit - edge,
+                                 glass.width * unit + edge * 2, glass.height * unit + edge * 2};
+            const ui::RaceHudOptions with_mirror{.mirror_bottom = mirror::bottom_share(glass)};
+            const auto check_mirror = [&](const race::Snapshot& shown, const char* what) {
+                where = size + " with the mirror, " + what;
+                auto parts = h.layout(shown, with_mirror, window);
+                parts.push_back(mirror_box);
+                check_boxes(parts, window);
+                return parts;
+            };
+            check_mirror(arcade, "arcade");
+            race::Snapshot mirrored = full_race(1, 16);
+            check(has(check_mirror(mirrored, "race"), "sign 1"), "the pit sign must show");
+            mirrored.start_ticks = 160;
+            mirrored.player[0].notice = mirrored.player[0].pit_sign = 0;
+            check(has(check_mirror(mirrored, "start"), "lamps 1"), "the countdown must show");
         }
         check(render.vertices > 1000 && render.finite, "the canvases must draw valid shapes");
 

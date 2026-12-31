@@ -197,6 +197,7 @@ it to existing natives. An unknown value is ignored.
 | `CAMERA_OVERLAY` | `0x80005114`, `0x800053F4` | Draw camera rain after a viewport, and before the 2D layer. |
 | `PANEL_BEGIN` | `0x800051D4` | Stretch the 3P map-panel background. |
 | `PANEL_END` | `0x80005208` | End that stretch. Sent after every played frame; the host ignores an unmatched end. |
+| `MIRROR_BEGIN`, `MIRROR_END` | none | Around the view of the [rear-view mirror](rear-view-mirror.md). Sent by `guest/mirror_view.c`, only while the mirror shows. |
 
 ### `lambo_flow_view_fov(degrees, view)`, `0x8F000164`
 
@@ -215,6 +216,12 @@ draws the sky, as in the original.
 
 Returns whether the player allows a [quick restart](quick-restart.md) in `v0`. Then a
 restart outside a championship takes back no round, because setup counts none.
+
+### `lambo_mirror_shown()`, `0x8F000198`
+
+Returns whether the player wants the [rear-view mirror](rear-view-mirror.md) and the
+renderer can draw it, in `v0`. It is asked once per frame, after the views and before the
+2D layer. With 0, the frame has no trace of the mirror.
 
 ## Verification
 

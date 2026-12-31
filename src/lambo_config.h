@@ -360,6 +360,7 @@ enum class Choice {
     ExhaustPops, // "exhaust_pops"
     QuickRestart, // "quick_restart" (docs/quick-restart.md)
     Showroom, // "showroom" (docs/showroom.md)
+    RearViewMirror, // "rear_view_mirror" (docs/rear-view-mirror.md)
     Weather, // "weather"; Choice of lambo_weather.h
     RainStyle, // "rain_style"
     WeatherRound1, // "weather_round_1" to "weather_round_12"; RoundChoice of lambo_weather.h

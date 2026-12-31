@@ -40,6 +40,7 @@ body.race-hud div, body.race-hud hud-canvas { display: block; box-sizing: border
 
 /* Middle: arcade clock, start lamps, notices, signs */
 .pane .clock { position: absolute; left: 50%; margin-left: -4.5em; top: 2.5em; width: 9em; height: 5.4em; text-align: center; border-top: 0.3em #ffcc00; }
+.pane.mirror .clock { left: auto; margin-left: 0; right: 2.5em; }
 .clock-label { font-size: 0.85em; line-height: 1.5em; color: #9aa3ad; letter-spacing: 0.12em; }
 .clock-value { font-size: 3em; line-height: 1.15em; }
 .clock.short .clock-value { color: #ff5a47; }

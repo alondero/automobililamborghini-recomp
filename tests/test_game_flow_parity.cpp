@@ -26,6 +26,10 @@ extern "C" void func_800030F8(uint8_t*, recomp_context*);
 extern "C" void func_800030F8_reference(uint8_t*, recomp_context*);
 extern "C" void lambo_flow_seam(uint8_t*, recomp_context*);
 
+// The rear-view mirror's setting; the oracle has none.
+static bool mirror_wanted = false;
+static unsigned mirror_questions = 0;
+
 namespace {
 constexpr uint32_t kCursor = 0x800a39ccu;
 constexpr uint32_t kRacers = 0x80902000u;
@@ -44,6 +48,11 @@ constexpr std::pair<size_t, size_t> kDirty[] = {
 // Id, arguments, digest of the shared state and display-list position.
 using Call = std::array<uint32_t, 12>;
 std::vector<Call> calls;
+// Calls made for the rear-view mirror, kept apart so that the rest of the frame can be
+// compared with the same frame without one.
+std::vector<Call> mirror_calls;
+bool in_mirror = false;
+uint32_t mirror_start = 0, mirror_end = 0;
 std::array<unsigned, 64> hits{};
 uint64_t frame_seed = 0;
 bool disturb = false;
@@ -112,6 +121,12 @@ Random service(int id, unsigned shape, uint8_t* rdram, recomp_context* ctx) {
     if (shape & S18) e[9] = static_cast<uint32_t>(MEM_W(0x18, ctx->r29));
     e[10] = state_digest(rdram);
     e[11] = static_cast<uint32_t>(word(rdram, kCursor));
+    if (in_mirror) {
+        mirror_calls.push_back(e);
+        Random m{frame_seed * 977ull + mirror_calls.size()};
+        m.next();
+        return m;
+    }
     calls.push_back(e);
     ++hits[static_cast<size_t>(id)];
     Random r{frame_seed * 0x9e3779b97f4a7c15ull + calls.size() * 1000003ull + static_cast<uint64_t>(id)};
@@ -175,6 +190,22 @@ void lambo_field_restart(uint8_t* rdram) { seam(rdram, FLOW_SEAM_RACE_RESTART); 
 unsigned int lambo_camera_fov_bits(unsigned int authored, uint8_t* rdram, int) { return field_of_view(rdram, authored); }
 uint32_t lambo_sky_match_1p_guard(uint8_t* rdram, uint32_t authored) { return sky(rdram, authored); }
 
+void lambo_mirror_shown(uint8_t* rdram, recomp_context* ctx) {
+    ++mirror_questions;
+    ctx->r2 = mirror_wanted;
+    in_mirror = mirror_wanted;
+    mirror_start = static_cast<uint32_t>(word(rdram, kCursor));
+}
+void lambo_mirror_frame(void) {}
+void lambo_mirror_begin(uint8_t* rdram) { emit(rdram, 0xe0000000u | FLOW_SEAM_MIRROR_BEGIN, 0); }
+void lambo_mirror_end(uint8_t* rdram) {
+    emit(rdram, 0xe0000000u | FLOW_SEAM_MIRROR_END, 0);
+    mirror_end = static_cast<uint32_t>(word(rdram, kCursor));
+}
+// Called by the mirror's own code only.
+void func_80037780(uint8_t* rdram, recomp_context* ctx) { service(29, A0, rdram, ctx); }
+void func_80076338(uint8_t* rdram, recomp_context* ctx) { service(30, A0, rdram, ctx); }
+
 // Frozen oracle hooks, independent of the production switch.
 void flow_reference_seam(uint8_t* rdram, int request) {
     static void (*const table[FLOW_SEAM_COUNT])(uint8_t*) = {
@@ -203,7 +234,9 @@ void func_80009158(uint8_t* rdram, recomp_context* ctx) {
 }
 void func_8000A6C0(uint8_t* rdram, recomp_context* ctx) {
     draw(4, A0, rdram, ctx);
-    half(rdram, 0x800b6742) = static_cast<int16_t>(half(rdram, 0x800b6742) + 3);
+    const int16_t first = half(rdram, 0x800b6742), added = in_mirror ? 5 : 3;
+    for (int16_t i = first; in_mirror && i >= 0 && i < 21; ++i) half(rdram, 0x800b6758u + i * 2u) = static_cast<int16_t>(700 + i);
+    half(rdram, 0x800b6742) = static_cast<int16_t>(first + added);
 }
 void func_8000F068(uint8_t* rdram, recomp_context* ctx) { draw(5, A0, rdram, ctx); }
 void func_800102D8(uint8_t* rdram, recomp_context* ctx) { draw(6, 0, rdram, ctx); }
@@ -237,7 +270,10 @@ void func_80032450(uint8_t* rdram, recomp_context* ctx) {
     if (disturb) half(rdram, 0x800a2dbe) = static_cast<int16_t>(half(rdram, 0x800a2dbe) ^ 1);
 }
 void func_80036854(uint8_t* rdram, recomp_context* ctx) { draw(14, 0, rdram, ctx); }
-void func_80050860(uint8_t* rdram, recomp_context* ctx) { draw(15, 0, rdram, ctx); }
+void func_80050860(uint8_t* rdram, recomp_context* ctx) {
+    in_mirror = false;      // the 2D layer comes next, with or without a mirror
+    draw(15, 0, rdram, ctx);
+}
 void func_800657CC(uint8_t* rdram, recomp_context* ctx) {
     Random r = service(16, 0, rdram, ctx);
     scratch(rdram, r);
@@ -257,6 +293,10 @@ void func_80071148(uint8_t* rdram, recomp_context* ctx) { draw(24, F12 | F14 | A
 void func_80075500(uint8_t* rdram, recomp_context* ctx) {
     Random r = service(25, A0 | A1 | A2 | A3 | S10 | S14 | S18, rdram, ctx);
     half(rdram, 0x800a2dbc) = static_cast<int16_t>(r.next());
+    if (!in_mirror) return;
+    // 1.5 across the view, as a fixed-point matrix stores it.
+    MEM_H(0, ctx->r4) = 1;
+    MEM_H(32, ctx->r4) = static_cast<int16_t>(0x8000);
 }
 void func_80075720(uint8_t* rdram, recomp_context* ctx) {
     Random r = service(26, F12, rdram, ctx);
@@ -818,6 +858,102 @@ bool snapshot_replay(Harness& h) {
     }
     return true;
 }
+
+#ifndef LAMBO_GUEST_VANILLA
+// The same frames with and without the rear-view mirror. The mirror may add one block of
+// commands before the 2D layer and use the drawing scratch listed here. Everything else,
+// and every other call with its arguments, must be the same: it cannot change a race.
+bool mirror_changes_no_race(Harness& h, unsigned& drawn_frames, unsigned& refused) {
+    constexpr std::pair<uint32_t, uint32_t> kScratch[] = {
+        {0x8009884c, 0x80098850}, {0x80098890, 0x80098894}, {0x800988d8, 0x800988dc}, // point being turned
+        {0x800a2f28, 0x800a2f2a},                       // segment of view 0
+        {0x80900100, 0x80900102},                       // camera of view 0: distance, place, direction
+        {0x80900600, 0x80900604}, {0x80900700, 0x80900704}, {0x80900800, 0x80900804},
+        {0x80900c00, 0x80900c04}, {0x80900d00, 0x80900d04},
+        // Overwritten here by the stand-ins of the drawing services, as by the real ones.
+        {0x8009869c, 0x8009869e}, {0x800986d8, 0x800986da}, {0x800986e8, 0x800986ea}, {0x800986f8, 0x800986fa},
+        {0x80098830, 0x80098832},
+        {kCursor, kCursor + 4}};
+    const auto frame = [&](std::vector<uint8_t>& memory, bool wanted, uint64_t seed) {
+        mirror_wanted = wanted;
+        in_mirror = false;
+        frame_seed = seed;
+        calls.clear();
+        mirror_calls.clear();
+        mirror_start = mirror_end = 0;
+        recomp_context ctx = fresh_context();
+        ctx.f_odd = &ctx.f0.u32h;
+        func_800030F8(memory.data(), &ctx);
+        mirror_wanted = false;
+        return calls;
+    };
+    const auto fail = [&](const char* what, uint64_t seed) {
+        std::cerr << "Mirror: " << what << " (seed " << seed << ")\n";
+        return false;
+    };
+    for (uint64_t seed = 1; seed <= 1000; ++seed) {
+        Random r{seed * 31};
+        r.next();
+        Fixture f;
+        f.seed = seed;
+        f.phase = r.pick({2, 3, 3, 3, 3, 5});
+        f.mode = r.pick({0, 1, 2, 3, 4});
+        f.players = r.pick({1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4});
+        f.pause = r.pick({0, 0, 0, 1});
+        f.field = r.pick({6, 16});
+        h.load(f);
+        auto* rdram = h.guest.data();
+        half(rdram, 0x80900102) = static_cast<int16_t>(r.pick({0, 0, 0, 100, 100, 101, 200}));   // distance of the camera
+        half(rdram, kRacers + 0x84 + 2) = static_cast<int16_t>(r.pick({0, 0, 0, 0, 0, 0, 0, 1, 2, 3}));      // running, or not
+        half(rdram, kRacers + 0x84 + 0x50) = static_cast<int16_t>(r.pick({0, 0, 0, 0, 0, 0, 0, 1}));
+        half(rdram, 0x800a39e0) = static_cast<int16_t>(r.pick({0, 0, 0, 0, 0x0008, 0x0002}));    // looking back
+        // The table of road sectors, which the mirror's view needs.
+        word(rdram, 0x800bf1c4) = static_cast<int32_t>(kTrack);
+        auto plain = h.guest, mirrored = h.guest;
+        const auto expected = frame(plain, false, seed);
+        if (!mirror_calls.empty()) return fail("off made a call of its own", seed);
+        const auto actual = frame(mirrored, true, seed);
+        const auto extra = static_cast<uint32_t>(word(mirrored.data(), kCursor)) - static_cast<uint32_t>(word(plain.data(), kCursor));
+        const bool drawn = mirror_end != 0;
+        const bool inside = half(h.guest.data(), 0x80900102) < 101 && half(h.guest.data(), kRacers + 0x84 + 2) == 0 &&
+            half(h.guest.data(), kRacers + 0x84 + 0x50) == 0 && half(h.guest.data(), 0x800a39e0) == 0;
+        if (drawn && (f.players != 1 || f.mode == 4 || !inside)) return fail("drawn where it must not be", seed);
+        if (extra != (drawn ? mirror_end - mirror_start : 0)) return fail("commands outside its block", seed);
+        ++(drawn ? drawn_frames : refused);
+        // The calls after the mirror are the same, only further on in the list.
+        if (expected.size() != actual.size()) return fail("changed the other calls", seed);
+        for (size_t i = 0; i < expected.size(); ++i) {
+            const bool after = expected[i][11] > mirror_start || (expected[i][11] == mirror_start && actual[i][11] != mirror_start);
+            if (!std::equal(expected[i].begin(), expected[i].begin() + 10, actual[i].begin()) ||
+                actual[i][11] != expected[i][11] + (drawn && after ? extra : 0)) return fail("changed another call", seed);
+        }
+        if (drawn) {
+            // Its projection turns left and right around: -1.5 across.
+            const uint32_t projection = static_cast<uint32_t>(word(mirrored.data(), 0x800a2bfc)) + 64;
+            if (half(mirrored.data(), projection) != -2 || half(mirrored.data(), projection + 32) != static_cast<int16_t>(0x8000))
+                return fail("not reversed", seed);
+            for (uint32_t i : {0u, 32u}) half(mirrored.data(), projection + i) = half(plain.data(), projection + i);
+            // Take its block out of the list; the rest must be the plain frame's commands.
+            const auto at = [](uint32_t a) { return static_cast<size_t>(a - 0x80000000u); };
+            const uint32_t end = static_cast<uint32_t>(word(mirrored.data(), kCursor));
+            const size_t rest = end - mirror_end;
+            std::memmove(mirrored.data() + at(mirror_start), mirrored.data() + at(mirror_end), rest);
+            std::memcpy(mirrored.data() + at(mirror_start) + rest, plain.data() + at(mirror_start) + rest, mirror_end - mirror_start);
+        }
+        for (size_t i = 0; i < kStackLow || i < kMemory; i += 2) {
+            if (i == kStackLow) i = kStackHigh & ~size_t(3);
+            if (std::memcmp(plain.data() + i, mirrored.data() + i, 2) == 0) continue;
+            const uint32_t where = 0x80000000u + static_cast<uint32_t>(i ^ 2);
+            bool scratch_value = false;
+            for (auto [low, high] : kScratch) scratch_value |= drawn && where >= low && where < high;
+            if (scratch_value) continue;
+            std::cerr << "at " << std::hex << where << std::dec << '\n';
+            return fail("changed a value of the game", seed);
+        }
+    }
+    return true;
+}
+#endif
 } // namespace
 
 int main(int argc, char** argv) {
@@ -937,6 +1073,19 @@ int main(int argc, char** argv) {
     fov_add = 0.0f;
     unsigned scripts = 0;
     if (!sequences(h, scripts) || !compare_all(h.reference, h.guest)) return 1;
+#ifndef LAMBO_GUEST_VANILLA
+    if (mirror_questions == 0 || !mirror_calls.empty()) {
+        std::cerr << "With the rear-view mirror off, the frame may only ask for the setting\n";
+        return 1;
+    }
+    unsigned mirrors = 0, refused = 0;
+    disturb = true;
+    if (!mirror_changes_no_race(h, mirrors, refused)) return 1;
+    if (mirrors < 100 || refused < 100) {
+        std::cerr << "The mirror was drawn " << mirrors << " times and refused " << refused << " times\n";
+        return 1;
+    }
+#endif
 
     // Every service, request and query must have run, or the matrix above no
     // longer covers the body.

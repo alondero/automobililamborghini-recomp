@@ -74,6 +74,9 @@ HOST_ANSWER(s32 lambo_is_sun_hidden(void), 0)
 /* Part 0 is sun_x of guest/sun_flare.c and part 1 the sky pitch for sun_y. */
 HOST_ANSWER(f32 lambo_get_sun_line(s32 part, f32 authored), authored)
 
+/* 1 when the player wants the rear-view mirror and the renderer can draw it. */
+HOST_ANSWER(s32 lambo_mirror_shown(void), 0)
+
 /* 0 when the host draws smoke, dust and tire marks instead of the game. */
 HOST_ANSWER(s32 lambo_original_effects(void), 1)
 

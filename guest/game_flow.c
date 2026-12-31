@@ -1,4 +1,5 @@
 #include "game_flow.h"
+#include "mirror_view.h"
 
 /* Recovered USA race frame state machine, runtime 0x800024F8..0x80005418
  * (ROM 0x30F8..0x6018). The top-level dispatcher calls it once per frame in
@@ -626,5 +627,6 @@ void run_race_frame(void) {
     else draw_spectator_view();
     if (player_count < 2 && race_circuit != 4) draw_lens_flare();
     lambo_flow_seam(FLOW_SEAM_CAMERA_OVERLAY);
+    draw_mirror();
     draw_race_hud();
 }

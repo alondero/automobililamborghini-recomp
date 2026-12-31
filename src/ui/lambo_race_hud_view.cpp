@@ -388,6 +388,8 @@ struct RaceHudView::Impl {
         return {float(index % 2) * w / 2, float(index / 2) * h / 2, w / 2, h / 2};
     }
 
+    static constexpr float kLampsTop = 9; // the highest of the middle parts, in race_hud.rcss
+
     void place(Pane& pane, int index, const RaceHudOptions& options, Rml::Vector2i window) {
         float w = float(window.x), h = float(window.y), left = 0, top = 0;
         if (options.picture_aspect > 0.1f) {
@@ -410,6 +412,11 @@ struct RaceHudView::Impl {
         writer.property(pane.root, "font-size", std::to_string(size) + "px");
         writer.flag(pane.root, "split", split);
         writer.flag(pane.root, "narrow", snapshot.players == 2 && snapshot.side_by_side);
+        // The rear-view mirror has the top of the middle; what belongs there moves down.
+        const bool mirror = !split && options.mirror_bottom > 0;
+        const float down = mirror ? std::max(0.0f, options.mirror_bottom * box.h / size - kLampsTop) : 0.0f;
+        writer.flag(pane.root, "mirror", mirror);
+        for (const char* part : {"lamps", "notice", "sign", "sign-label"}) writer.property(pane.find(part), "margin-top", em(down));
         if (index == 0) writer.property(pause, "font-size", std::to_string(std::max(9.0f, h * 16 / 1080)) + "px");
     }
 
