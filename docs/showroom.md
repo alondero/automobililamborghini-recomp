@@ -10,9 +10,13 @@ The car select screen becomes a hall with the car on a turntable.
 
 | To do this | Controller | Keyboard and mouse |
 | --- | --- | --- |
-| Look around | Right stick or the C buttons | C buttons, or drag with the left mouse button |
-| Look closer | Hold Z | Hold Z, or turn the mouse wheel |
+| Look around | Right stick or the C buttons | Arrow keys, or drag with the left mouse button |
+| Look closer | Hold Z | Hold Q, or turn the mouse wheel |
 | Rev the engine | Hold R | Hold R |
+| Go back | B | Left Shift |
+
+The keys are the ones you start with. See or change them in **Controls**. The screen
+shows the buttons of an N64 controller, in their colours.
 
 - The turntable waits while you look around.
 - The card shows power, torque, top speed and acceleration. Each bar runs from the

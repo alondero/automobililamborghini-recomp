@@ -109,6 +109,15 @@ int main(int argc, char** argv) {
                         check(std::abs(box.y - box_of(line->front(), "").y) < 1.5f, "a row breaks into two lines");
                         check(box.x >= 0 && box.x + box.w <= float(window.x), "a row leaves the window");
                     }
+                    Rml::ElementList does, pads;
+                    document->QuerySelectorAll(does, ".hint .does");
+                    document->QuerySelectorAll(pads, ".hint .pad");
+                    check(does.size() == 4 && pads.size() == 4, "every hint has a button and words");
+                    for (std::size_t i = 0; i < std::min(does.size(), pads.size()); ++i) {
+                        const Box word = box_of(does[i], ""), pad = box_of(pads[i], "");
+                        check(std::abs(word.y - box_of(does[0], "").y) < 1.5f, "the words of the hints share a line");
+                        check(std::abs(word.y + word.h / 2 - pad.y - pad.h / 2) < 0.2f * word.h, "a button sits level with its words");
+                    }
                     Rml::Element* bars = document->QuerySelector(".engine .revs");
                     Rml::Element* rpm = document->QuerySelector(".engine .rpm");
                     check(bars && rpm && box_of(bars, "").x + box_of(bars, "").w <= box_of(rpm, "").x + box_of(rpm, "").w - words_width(rpm), "the rev counter runs under its number");
@@ -126,6 +135,20 @@ int main(int argc, char** argv) {
         check(document->QuerySelector(".model")->GetInnerRML() == "DIABLO", "the model");
         check(document->QuerySelector(".choice")->GetInnerRML() == "AUTOMATIC", "the gearbox");
         check(document->QuerySelector(".engine")->IsClassSet("off"), "no rev counter while the engine is off");
+        // The letters are those of an N64 controller, so they must not look like keys of a keyboard.
+        const auto color = [&](const char* selector) {
+            Rml::Element* part = document->QuerySelector(selector);
+            return part ? part->GetComputedValues().background_color() : Rml::Colourb(0, 0, 0, 0);
+        };
+        const Rml::Colourb c = color(".hint .pad-c .dot"), b = color(".hint .pad-b"), z = color(".hint .pad-z"), r = color(".hint .pad-r");
+        check(c.red > 200 && c.green > 140 && c.blue < 60, "the C buttons are yellow");
+        check(b.green > b.red + 60 && b.green > b.blue + 60, "B is green");
+        for (const Rml::Colourb& grey : {z, r}) check(grey.alpha == 255 && std::abs(grey.red - grey.blue) < 24 && grey.red > 100, "Z and R are grey");
+        Rml::ElementList dots, keys;
+        document->QuerySelectorAll(dots, ".hint .pad-c .dot");
+        document->QuerySelectorAll(keys, ".hint-key");
+        check(dots.size() == 4, "there are four C buttons");
+        check(keys.empty(), "no hint is drawn as a key");
         showroom::Snapshot quiet = screen(2, 1);
         quiet.engine_offered = false;
         quiet.mph = true;

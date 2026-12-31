@@ -35,6 +35,17 @@ body.showroom div, body.showroom hud-canvas { display: block; box-sizing: border
 .controls .button.selected .choice { color: #0b0d11; }
 .controls .button.locked { opacity: 0.4; }
 
-.hints { position: absolute; left: 0; bottom: 2.4em; width: 100%; height: 1.8em; text-align: center; color: #d8dde4; }
-.hints .hint { display: inline-block; margin: 0 1em; font-size: 0.92em; line-height: 1.7em; }
-.hints .hint-key { display: inline-block; padding: 0 0.5em; margin-right: 0.45em; color: #f4f6f8; border: 0.1em #ffffff66; border-radius: 0.25em; line-height: 1.45em; }
+.hints { position: absolute; left: 0; bottom: 2.1em; width: 100%; height: 2.4em; text-align: center; color: #d8dde4; }
+.hints .hint { display: inline-block; vertical-align: top; margin: 0 1em; height: 2.4em; }
+.hints .does { display: inline-block; vertical-align: middle; font-size: 0.92em; line-height: 2.6em; }
+.hints .pad { display: inline-block; vertical-align: middle; position: relative; margin-right: 0.5em; height: 1.6em; line-height: 1.6em; text-align: center; color: #14171b; }
+.hints .pad-z { width: 1.6em; background-color: #a3a7ac; border-radius: 0.3em 0.3em 0.8em 0.8em; }
+.hints .pad-r { width: 2.6em; background-color: #a3a7ac; border-radius: 0.3em 1.1em 0.3em 0.3em; }
+.hints .pad-b { width: 1.6em; background-color: #12954a; border-radius: 0.8em; color: #ffffff; }
+.hints .pad-c { width: 2.4em; height: 2.4em; }
+.hints .pad-c .dot { position: absolute; width: 0.86em; height: 0.86em; background-color: #f7c10a; border-radius: 0.43em; }
+.hints .pad-c .up { left: 0.77em; top: 0; }
+.hints .pad-c .down { left: 0.77em; bottom: 0; }
+.hints .pad-c .left { left: 0; top: 0.77em; }
+.hints .pad-c .right { right: 0; top: 0.77em; }
+.hints .pad-c .letter { position: absolute; left: 0; top: 0; width: 100%; font-size: 0.9em; line-height: 2.667em; color: #ffffff; }

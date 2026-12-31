@@ -141,12 +141,15 @@ struct ShowroomView::Impl {
         }
         if (now != shown_controls) controls->SetInnerRML(shown_controls = now);
 
-        const auto hint = [](const char* key, const char* words) {
-            return std::string("<div class=\"hint\"><div class=\"hint-key\">") + key + "</div>" + words + "</div>";
+        // In the colours of an N64 controller: on a keyboard other keys do these things.
+        const auto hint = [](const std::string& kind, const std::string& face, const char* words) {
+            return "<div class=\"hint\"><div class=\"pad pad-" + kind + "\">" + face + "</div><div class=\"does\">" + words + "</div></div>";
         };
-        std::string hints = hint("C", "Look around") + hint("Z", "Close-up");
-        if (s.engine_offered) hints += hint("R", "Rev the engine");
-        hints += hint("B", "Back");
+        std::string cluster;
+        for (const char* side : {"up", "down", "left", "right"}) cluster += std::string("<div class=\"dot ") + side + "\"/>";
+        std::string hints = hint("c", cluster + "<div class=\"letter\">C</div>", "Look around") + hint("z", "Z", "Close-up");
+        if (s.engine_offered) hints += hint("r", "R", "Rev the engine");
+        hints += hint("b", "B", "Back");
         if (hints != shown_hints) find(".hints")->SetInnerRML(shown_hints = hints);
     }
 };

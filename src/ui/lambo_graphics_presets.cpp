@@ -181,7 +181,7 @@ Changes modern(bool ultra) {
     all.push_back(vfx(1));
     add(all, clear_split_screen(true));
     // Low and close behind the car, with a wide view.
-    add(all, camera_place(0.5, 0.7, 25, "50%", "70%", "25"));
+    add(all, camera_place(0.4, 0.7, 25, "40%", "70%", "25"));
     add(all, camera(12, true, 0.5));
     all.push_back(later(kEnhancements, "Engine sound", "Detailed (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 0); }));
     add(all, surroundings(1));
