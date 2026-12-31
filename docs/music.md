@@ -64,6 +64,8 @@ ctest --test-dir build -R "lambo_music|lambo_sound_runtime"
 python tools/run_game_scenario.py scenarios/custom-music.json
 ~~~
 
+On Linux the same test also runs under ThreadSanitizer, which watches the two threads.
+
 `tests/test_music_stream.cpp` checks loops to the exact sample, fades, volume, other sample
 rates, damaged files and that mixing requests no memory. The FLAC reader gave the same
 samples as ffmpeg for a 24-bit file of 20 seconds. `tests/test_sound_runtime.cpp` checks the

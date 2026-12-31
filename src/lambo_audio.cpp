@@ -409,8 +409,11 @@ void submit(const int16_t* pcm, size_t sample_count) {
             queue_if_current(generation, swapped.data(), byte_count, " (fallback)");
             return;
         }
+        if (got < 0) LAMBO_LOG("probe", "audio: SDL_AudioStreamGet failed: %s\n", SDL_GetError());
         if (got > 0) {
-            lambo::sound::finish(reinterpret_cast<int16_t*>(out.data()), (size_t)got / 4, (uint32_t)obtained.freq);
+            // Only the rate may differ from what was asked of SDL; other samples are left as they are.
+            if (obtained.format == AUDIO_S16LSB && obtained.channels == 2)
+                lambo::sound::finish(reinterpret_cast<int16_t*>(out.data()), (size_t)got / 4, (uint32_t)obtained.freq);
             queue_if_current(generation, out.data(), (Uint32)got, " (stream)");
         }
     }

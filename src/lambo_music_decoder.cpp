@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,6 +39,16 @@ bool go(std::FILE* file, std::uint64_t offset) {
 #else
     return fseeko(file, off_t(offset), SEEK_SET) == 0;
 #endif
+}
+// Nothing for a file whose size cannot be told.
+std::optional<std::uint64_t> size_of(std::FILE* file) {
+    if (std::fseek(file, 0, SEEK_END) != 0) return std::nullopt;
+#if defined(_WIN32)
+    const std::int64_t size = _ftelli64(file);
+#else
+    const std::int64_t size = ftello(file);
+#endif
+    return size >= 0 ? std::optional(std::uint64_t(size)) : std::nullopt;
 }
 std::uint32_t little(const std::uint8_t* at, int bytes) {
     std::uint32_t value = 0;
@@ -118,13 +129,8 @@ private:
         if (!format || !data_) return false;
         frame_bytes_ = channels_ * bits_ / 8;
         // A size from a broken recorder can point past the end of the file.
-        if (std::fseek(file_.get(), 0, SEEK_END) != 0) return false;
-#if defined(_WIN32)
-        const std::uint64_t whole = std::uint64_t(_ftelli64(file_.get()));
-#else
-        const std::uint64_t whole = std::uint64_t(ftello(file_.get()));
-#endif
-        length = whole > data_ ? std::min<std::uint64_t>(bytes, whole - data_) / frame_bytes_ : 0;
+        const auto whole = size_of(file_.get());
+        length = whole && *whole > data_ ? std::min<std::uint64_t>(bytes, *whole - data_) / frame_bytes_ : 0;
         return length > 0 && seek(0);
     }
     float sample(const std::uint8_t* at) const {
@@ -213,6 +219,7 @@ public:
 private:
     struct Place { std::uint64_t frame, offset; };
     static constexpr std::uint32_t kLargestBlock = 65535;
+    static constexpr std::uint32_t kLongestRun = 1u << 26; // of a sample of 25 bits, with nothing else in it
 
     // --- bits ---
     void restart(std::uint64_t offset) { from_ = offset; have_ = next_ = 0; bit_ = 0; held_ = 0; bad_ = false; }
@@ -238,7 +245,7 @@ private:
     }
     std::uint32_t zeros() {
         std::uint32_t count = 0;
-        while (!bad_ && bits(1) == 0) ++count;
+        while (!bad_ && bits(1) == 0) if (++count > kLongestRun) bad_ = true;
         return count;
     }
 
@@ -269,15 +276,26 @@ private:
             } else if (kind == 4 && size < 1u << 20) {
                 std::string text(size, '\0');
                 for (char& c : text) c = char(byte());
-                const auto number = [&](std::size_t p) { return p + 4 <= text.size() ? little(reinterpret_cast<const std::uint8_t*>(text.data()) + p, 4) : ~0u; };
-                std::size_t p = 4 + std::size_t(number(0));
-                const std::uint32_t count = p < text.size() ? number(p) : 0;
-                p += 4;
-                for (std::uint32_t i = 0; i < count && p + 4 <= text.size(); ++i) {
-                    const std::size_t bytes = number(p);
-                    if (bytes > text.size() - p - 4) break;
-                    tags.add(std::string_view(text).substr(p + 4, bytes));
-                    p += 4 + bytes;
+                // Lengths are compared with what is left, so that no sum of them can wrap.
+                std::string_view left = text;
+                const auto number = [&]() -> std::optional<std::uint32_t> {
+                    if (left.size() < 4) return std::nullopt;
+                    const std::uint32_t value = little(reinterpret_cast<const std::uint8_t*>(left.data()), 4);
+                    left.remove_prefix(4);
+                    return value;
+                };
+                const auto words = [&]() -> std::optional<std::string_view> {
+                    const auto bytes = number();
+                    if (!bytes || *bytes > left.size()) return std::nullopt;
+                    const std::string_view result = left.substr(0, *bytes);
+                    left.remove_prefix(*bytes);
+                    return result;
+                };
+                const auto count = words() ? number() : std::nullopt; // after the name of the encoder
+                for (std::uint32_t i = 0; count && i < *count; ++i) {
+                    const auto comment = words();
+                    if (!comment) break;
+                    tags.add(*comment);
                 }
             }
             if (!go(file_.get(), end)) return false;

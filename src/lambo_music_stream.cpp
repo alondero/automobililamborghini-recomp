@@ -70,13 +70,14 @@ struct Player::Track {
     std::unique_ptr<Decoder> decoder;
     Loop loop;
     float volume = 1;
+    std::uint64_t number = 0;       // counts the songs of this player
     unsigned stops = 0;             // stops before this song started; a later one is its own
     // Worker thread.
     std::uint64_t decoded = 0;      // place in the file
     std::uint64_t this_time = 0;    // frames since the last start or loop
     // One writer and one reader: the worker adds behind `written`, the audio thread takes from `taken`.
     std::vector<float> ring = std::vector<float>(kRing * 2);
-    std::vector<std::uint64_t> place = std::vector<std::uint64_t>(kRing / 1024); // of each 1024 frames
+    std::vector<std::uint64_t> place = std::vector<std::uint64_t>(kRing / 1024 + 1); // of each 1024 frames; a ring that starts inside one touches one more
     std::atomic<std::uint64_t> written{1}, taken{0}; // the cubic starts one silent frame early
     std::atomic<bool> failed{false}, done{false};
     // Audio thread.
@@ -118,8 +119,9 @@ bool Player::play(const Entry& entry) {
     Track* next = track.get();
     {
         std::lock_guard lock(mutex_);
+        next->number = ++songs_;
         owned_.push_back(std::move(track));
-        playing_.store(true);
+        playing_.store(next->number);
         // One that the audio thread never saw can go at once.
         if (Track* unheard = incoming_.exchange(next)) unheard->done.store(true);
     }
@@ -128,7 +130,7 @@ bool Player::play(const Entry& entry) {
 }
 
 void Player::stop() {
-    playing_.store(false);
+    playing_.store(0);
     if (Track* unheard = incoming_.exchange(nullptr)) unheard->done.store(true);
     stops_.fetch_add(1);
 }
@@ -197,11 +199,12 @@ void Player::mix(std::int16_t* stereo, std::size_t frames, std::uint32_t rate) {
         const double change = out ? -1 / (kFadeOut * rate) : 1 / (kFadeIn * rate);
         std::uint64_t at = track.taken.load(std::memory_order_relaxed);
         const std::uint64_t end = track.written.load(std::memory_order_acquire);
+        bool goes_on = true;
         for (std::size_t i = 0; i < frames; ++i) {
             if (!out) gain += (target - gain) * slew;
             track.fade = std::clamp(track.fade + change, 0.0, 1.0);
-            if (out && track.fade == 0) return false;
-            if (at + 3 >= end) return !track.failed.load(); // the worker is late: silence, and no jump
+            if (out && track.fade == 0) { goes_on = false; break; }
+            if (at + 3 >= end) { goes_on = !track.failed.load(); break; } // the worker is late: silence, and no jump
             const float t = float(track.part), level = gain * float(track.fade) * track.volume * 32767.0f;
             for (int c = 0; c < 2; ++c) {
                 const auto point = [&](std::uint64_t n) { return track.ring[std::size_t((at + n) % kRing) * 2 + std::size_t(c)]; };
@@ -214,21 +217,20 @@ void Player::mix(std::int16_t* stereo, std::size_t frames, std::uint32_t rate) {
             track.part += step;
             const auto whole = std::uint64_t(track.part);
             track.part -= double(whole);
-            at += whole;
-            track.taken.store(std::min(at, end), std::memory_order_release);
-            at = std::min(at, end);
+            at = std::min(at + whole, end);
         }
-        return true;
+        const std::uint64_t known = std::min(at, end - 1); // the worker may be writing the next one
+        if (!out) position_.store(track.place[std::size_t(known / 1024 % track.place.size())] + known % 1024);
+        // The worker may write over everything before this, so it comes after the last look.
+        track.taken.store(at, std::memory_order_release);
+        return goes_on;
     };
     if (leaving_ && !add(*leaving_, true, smooth_gain_)) let_go(leaving_);
-    if (active_) {
-        if (!add(*active_, false, smooth_gain_)) {
-            let_go(active_);
-            playing_.store(false);
-        } else {
-            const std::uint64_t taken = active_->taken.load(std::memory_order_relaxed);
-            position_.store(active_->place[std::size_t(taken / 1024 % active_->place.size())] + taken % 1024);
-        }
+    if (active_ && !add(*active_, false, smooth_gain_)) {
+        // The next song may have been asked for in the meantime.
+        std::uint64_t own = active_->number;
+        playing_.compare_exchange_strong(own, 0);
+        let_go(active_);
     }
     smooth_gain_ += (target - smooth_gain_) * float(1 - std::exp(-double(frames) / (kGainTime * rate)));
 }
