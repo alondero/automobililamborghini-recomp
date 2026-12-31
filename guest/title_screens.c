@@ -1,5 +1,6 @@
 #include "display_list.h"
 #include "menu_input.h"
+#include "native_options.h"
 #include "rom_ranges.h"
 #include "task_slot.h"
 #include "pak_state.h"
@@ -73,7 +74,9 @@ ENTRY void change_screen(s32 screen_argument) {
     const s16 screen = (s16)screen_argument;
     if (menu_screen == screen) return;
     if (screen >= 0) {
-        if (menu_can_return[menu_screen] != 0 && menu_history[menu_depth] != menu_screen) {
+        /* The ROM Back table ends at screen 31; port screens stay returnable. */
+        if ((native_options_screen(menu_screen) || menu_can_return[menu_screen] != 0) &&
+            menu_history[menu_depth] != menu_screen) {
             menu_history[menu_depth] = menu_screen;
             ++menu_depth;
         }

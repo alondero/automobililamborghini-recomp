@@ -1,11 +1,13 @@
 # Native option screens
 
 Status: **Experimental**. The menu item renderer is reconstructed in guest C and
-has ROM-oracle parity coverage. The port's option screens were checked in the
-running game on Linux with a software Vulkan driver at 4:3 and 16:9. Windows, Android,
-real GPUs and physical controllers are **Unverified** for these screens. So is entering fullscreen from
-the DISPLAY screen: the test display had no window manager. Window size and
-resolution changes were seen to apply at once.
+has ROM-oracle parity coverage. The OPTIONS pages (screens 32 to 36) were
+checked in the running game on Linux with a software Vulkan driver at 4:3 and
+16:9. The Arcade series and ARCADE SETUP screens (11 and 37) were checked on
+Windows with RT64 at 1600x900. Android and physical controllers are
+**Unverified**. So is entering fullscreen from the DISPLAY screen: the test
+display had no window manager. Window size and resolution changes were seen to
+apply at once.
 
 ## For players
 
@@ -20,10 +22,25 @@ original screens. The others hold the port's main settings:
 | VIEW | Camera distance, camera height, wide angle, car details, blue HUD bar |
 | GAMEPLAY | Cars per race, automatic pit stops, slip rumble, menu stick, tyre condition display |
 
-The original Arcade series screen (11) keeps its BASIC SERIES and PRO SERIES
-buttons and adds a TIME BONUS row below them: HARD is the original game,
-MODERATE +2S adds two seconds at every Arcade checkpoint, and EASY +4S adds
-four. It uses the same saved `arcade_time_bonus` setting as Enhancements.
+The original Arcade series screen (11) keeps its circuit maps, panel, BASIC
+SERIES button and PRO SERIES button. Choosing a series opens the ARCADE SETUP
+screen for it:
+
+| Row | Choices |
+| --- | --- |
+| SERIES | BASIC SERIES, PRO SERIES |
+| DIFFICULTY | NOVICE, EXPERT |
+| TIME BONUS | ORIGINAL, +2 SEC, +4 SEC |
+| START RACE | begins the race |
+
+START RACE is selected when the screen opens. Up and down move between rows.
+Press A to choose a row or advance it. Left and right also step a choice. SERIES
+shows the current Arcade circuit. DIFFICULTY is the game's setting from the GAME
+screen. TIME BONUS is the saved `arcade_time_bonus` setting also shown in
+Enhancements: ORIGINAL is the original game, +2 SEC adds two seconds at every
+Arcade checkpoint, and +4 SEC adds four. Press B to return to the Arcade series
+screen. Pressing B on car selection returns to ARCADE SETUP, so you can change
+the setup before choosing a car.
 
 - Press A to pick the next choice. Left and right also step through choices.
 - For a number, select an arrow and press A.
@@ -46,7 +63,7 @@ All addresses are USA runtime addresses. The ROM offset is the address minus
 
 | Item | Address | Contents |
 | --- | --- | --- |
-| Word pointers | `0x801E9FB0` | 109 string pointers. Buttons and values name words by index. Screen titles are words 72 + screen. Word 72 is empty and no item uses it. |
+| Word pointers | `0x801E9FB0` | 109 string pointers. Buttons and values name words by index. Screen titles are words 72 + screen. Word 72 is empty and no item uses it; port screen 37 borrows it. |
 | Item lists | `0x801EB320` | One list pointer per screen id, 1 to 31. |
 | Glyph advances | `0x801E9F38` | s16 per character, from space to `[`. |
 | Menu state | `0x80098560` | See [menu input](menu-input.md). |
@@ -90,18 +107,31 @@ highlight and panel animation are the game's own.
 
 - OPTIONS (screen 4) gets a longer item list in the START screen's two-column
   grid. Its ROM drawing case is unchanged. The Arcade series screen (11) uses a
-  port-owned item list for its button row and the TIME BONUS choice row; its
-  drawing case and circuit maps are the ROM's, with a taller panel for the row.
-- The new screens use ids 32 to 36. The original dispatcher `func_80038D6C` has no
-  case for them. Its source, [guest/menu_screens.c](../guest/menu_screens.c),
-  calls `native_options_frame()` before the switch and returns when that drew a
-  screen.
+  port-owned item list with only its two series buttons, at the ROM's positions
+  and links. Its drawing case, circuit maps and panel are the ROM's. Each button
+  opens ARCADE SETUP.
+- ARCADE SETUP (screen 37) uses a port-owned item list in the option-page
+  layout. SERIES reads `race_circuit` (0 basic, 3 pro) and sets it. DIFFICULTY
+  binds `chosen_difficulty` and uses the ROM's `toggle_setting_button`
+  (`0x8003DA98`). TIME BONUS uses the host option. START RACE sets `viewport` to 1
+  and opens screen 13 or 14, as the ROM's `start_car_selection` does. Leaving
+  ARCADE SETUP for car selection pushes screen 37 onto the history stack, so B
+  on car selection returns here; another B returns to the Arcade series screen.
+  The ROM's per-screen Back table ends at screen 31, so
+  [guest/title_screens.c](../guest/title_screens.c) treats port screens as
+  returnable instead of indexing past `menu_can_return`.
+- The new option screens use ids 32 to 37. The original dispatcher
+  `func_80038D6C` has no case for them. Its source,
+  [guest/menu_screens.c](../guest/menu_screens.c), calls `native_options_frame()`
+  before the switch and returns when that drew a screen.
 - Opening a screen and DONE use the ROM's own functions, `func_800383A8` and
   `0x8003EACC`, so history works as it does elsewhere. The ROM's per-screen
   Back table has no entry past its last screen, so
   [guest/menu_input.c](../guest/menu_input.c) enables Back for the port's ids.
 - Port text is not in the word table. The empty word 72, or the screen's title
-  word, points at port text during one draw call and is then restored.
+  word, points at port text during one draw call and is then restored. The ROM's
+  title words end at 72 + 36, so screen 37 borrows word 72 for its title as well;
+  [guest/menu_panel.c](../guest/menu_panel.c) uses the same lookup.
 - Text must fit the ROM's 96-pixel plates. The parity test measures every string
   with the ROM's own glyph advances.
 - Panels with five rows reach the logo, so they leave it out. The ROM's CIRCUIT,
@@ -135,13 +165,18 @@ row to a page. A page holds five rows.
 ## Checks
 
 ~~~text
-ctest --test-dir build -R "lambo_(menu_items_parity|menu_input_parity|native_options)"
+ctest --test-dir build -R "lambo_(menu_items_parity|menu_setup_parity|menu_input_parity|menu_screens_parity|native_options)"
 python tools/show_feature.py options-menu
 ~~~
 
-The scenario opens every port screen from a replay, changes
-settings and checks the logged results. It fails if a screen was never drawn, and
-saves one frame of each as `evidence.png` for review. On Linux the frames come from
+The `lambo_menu_items_parity` test also checks the Arcade series and ARCADE
+SETUP item lists, labels, panel, links and row steps. The title-screen parity
+test checks that leaving ARCADE SETUP pushes it onto the history stack without
+reading past the ROM Back table, and the menu-input parity test checks that B on
+car selection returns to ARCADE SETUP. The scenario opens the
+OPTIONS pages (screens 32 to 36) from a replay, changes settings and checks the
+logged results. It fails if a screen was never drawn, and saves one frame of
+each as `evidence.png` for review. On Linux the frames come from
 RT64 on a software Vulkan driver. Nothing checks their text or layout
 automatically, so [look at them](testing.md#feature-evidence).
 

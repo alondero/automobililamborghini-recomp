@@ -272,11 +272,7 @@ void set_up_menu_screen(void) {
     case 8: controller_screen(); break;
     case 9: panel(56, 16, 264, 230); enable_reverse(&ARCADE_ITEMS[ARCADE_DIRECTION]); break;
     case 10: championship_screen(); break;
-#ifndef LAMBO_GUEST_VANILLA
-    case ARCADE_SERIES_SCREEN: panel(24, 40, 296, 230); break;
-#else
     case ARCADE_SERIES_SCREEN: panel(24, 40, 296, 208); break;
-#endif
     case 12: circuit_screen(); break;
     case 13: case 14: case 15: case 16: case 17: car_screen(); break;
     case 18:

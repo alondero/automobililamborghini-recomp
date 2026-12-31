@@ -1,4 +1,5 @@
 #include "menu_input.h"
+#include "native_options.h"
 #include "display_list.h"
 /* Camera tables in race_world.h; fields of MenuState here. */
 #undef target_x
@@ -10,7 +11,6 @@
  * these while it builds a menu frame.
  * Evidence and contracts: docs/menu-code-source.md. */
 
-#define menu_titles ((const s32 *)0x801ea0d0u)      /* by screen */
 #define PANEL_STEP 8                        /* pixels per frame */
 #define SETTLED_OPACITY 200                 /* of 255; buttons react from here */
 
@@ -107,7 +107,8 @@ s32 draw_menu_panel(void) {
 
     if (left == menu_state.left && right == menu_state.right) {
         const s32 center = left + (((right & ~1) - (left & ~1)) >> 1);
-        draw_large_text(menu_titles[menu_state.screen], center - 2, top + 6, 1.0f, 255);
+        draw_large_text((s32)menu_words[native_options_title_word(menu_state.screen)],
+                        center - 2, top + 6, 1.0f, 255);
     }
     if (menu_state.screen != menu_state.next_screen) return 0;
     if (menu_state.shown_left != menu_state.left || menu_state.shown_top != menu_state.top) return 0;

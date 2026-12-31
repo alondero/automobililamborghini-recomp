@@ -71,7 +71,7 @@ PLAIN_SERVICE(func_8004DDE8, "save screens")
 SERVICE(native_options_frame) {
     record("port screen", rdram, {});
     const int screen = get_half(rdram, kState);
-    ctx->r2 = screen >= 32 && screen < 37;
+    ctx->r2 = screen >= 32 && screen < 38;
 }
 // Items run menu input, which can start a transition or move the selection.
 SERVICE(func_80042270) {

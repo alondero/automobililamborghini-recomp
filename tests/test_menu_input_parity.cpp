@@ -62,6 +62,11 @@ extern "C" void lambo_option_step(uint8_t*, recomp_context*) {
     std::cerr << "A ROM screen reached a port option\n";
     std::abort();
 }
+// The port's DIFFICULTY row uses the GAME screen's toggle callback.
+extern "C" void func_8003E698(uint8_t*, recomp_context*) {
+    std::cerr << "A ROM screen reached a port option\n";
+    std::abort();
+}
 extern "C" void switch_error(const char*, uint32_t, uint32_t) { std::abort(); }
 
 static bool compare(const std::vector<uint8_t>& expected, const std::vector<uint8_t>& actual, unsigned n) {
@@ -81,6 +86,57 @@ static bool compare(const std::vector<uint8_t>& expected, const std::vector<uint
     }
     return true;
 }
+
+#ifndef LAMBO_GUEST_VANILLA
+static int read_half(uint8_t* rdram, uint32_t a) { return MEM_H(0, address(a)); }
+static bool port_back_chain() {
+    std::vector<uint8_t> memory(0x924000, 0);
+    uint8_t* rdram = memory.data();
+    for (size_t i = 0; i < sizeof(guest_patch_data); ++i)
+        byte(rdram, 0x80801000 + (uint32_t)i, guest_patch_data[i]);
+    const auto press_back = [&]() {
+        recomp_context ctx{};
+        ctx.r29 = address(0x807ff000);
+        ctx.f_odd = &ctx.f0.u32h;
+        calls.clear();
+        samples = 0;
+        func_800427D4(rdram, &ctx);
+    };
+    // B on car selection returns to ARCADE SETUP.
+    std::memset(rdram + 0x98560, 0, 0x60);
+    half(rdram, 0x80089a94u + 13 * 2, 1);
+    half(rdram, 0x80098560u, 13);
+    half(rdram, 0x80098562u, 13);
+    half(rdram, 0x80098564u, 2);
+    half(rdram, 0x80098568u, 11);
+    half(rdram, 0x8009856au, 37);
+    half(rdram, 0x80098590u, 201);
+    half(rdram, 0x80098592u, 255);
+    half(rdram, 0x800ce6a6u, 1);
+    half(rdram, 0x800a39dau, 0);
+    half(rdram, 0x800a39f8u, 0);
+    half(rdram, 0x800a3a00u, 0x4000);
+    press_back();
+    if (read_half(rdram, 0x80098560u) != 13 || read_half(rdram, 0x80098562u) != 37 ||
+        read_half(rdram, 0x80098564u) != 1 || read_half(rdram, 0x8009856au) != -1 ||
+        (read_half(rdram, 0x800a3a00u) & 0x4000) != 0 || read_half(rdram, 0x80098596u) != -32)
+        return false;
+    // B on ARCADE SETUP returns to the Arcade series screen without reading
+    // the ROM Back table.
+    half(rdram, 0x80089a94u + 37 * 2, 0);
+    half(rdram, 0x80098560u, 37);
+    half(rdram, 0x80098562u, 37);
+    half(rdram, 0x80098590u, 201);
+    half(rdram, 0x80098592u, 255);
+    half(rdram, 0x800a39dau, 0);
+    half(rdram, 0x800a39f8u, 0);
+    half(rdram, 0x800a3a00u, 0x4000);
+    press_back();
+    return read_half(rdram, 0x80098560u) == 37 && read_half(rdram, 0x80098562u) == 11 &&
+           read_half(rdram, 0x80098564u) == 0 && read_half(rdram, 0x80098568u) == -1 &&
+           (read_half(rdram, 0x800a3a00u) & 0x4000) == 0 && read_half(rdram, 0x80098596u) == -32;
+}
+#endif
 
 int main() {
     std::vector<uint8_t> initial(0x924000), expected, actual;
@@ -162,5 +218,11 @@ int main() {
             ++count;
         }
     }
+#ifndef LAMBO_GUEST_VANILLA
+    if (!port_back_chain()) {
+        std::cerr << "Port back-chain test failed\n";
+        return 1;
+    }
+#endif
     std::cout << "PASS menu input ROM parity: " << count << " updates\n";
 }

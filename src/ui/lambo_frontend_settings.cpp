@@ -527,11 +527,11 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Refuel and change tyres for you. You still drive into the pits yourself.",
         port::automatic_pit_stops(), port::set_automatic_pit_stops);
     choice(enhancements, "arcade_time_bonus", "Arcade time bonus",
-        "Extra time added at each Arcade checkpoint. Hard is the original game. "
-        "Moderate adds 2 seconds, Easy adds 4 seconds.",
-        {{uint32_t(port::ArcadeTimeBonus::Hard), "Hard"},
-         {uint32_t(port::ArcadeTimeBonus::Moderate), "Moderate (+2s)"},
-         {uint32_t(port::ArcadeTimeBonus::Easy), "Easy (+4s)"}},
+        "Extra time added at each Arcade checkpoint. Original is the original game. "
+        "+2 sec adds 2 seconds, +4 sec adds 4 seconds.",
+        {{uint32_t(port::ArcadeTimeBonus::Hard), "Original"},
+         {uint32_t(port::ArcadeTimeBonus::Moderate), "+2 sec"},
+         {uint32_t(port::ArcadeTimeBonus::Easy), "+4 sec"}},
         uint32_t(port::arcade_time_bonus()),
         [](uint32_t value) { port::set_arcade_time_bonus(port::ArcadeTimeBonus(value)); });
 

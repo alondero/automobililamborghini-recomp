@@ -78,11 +78,47 @@ static std::vector<uint32_t> picture(uint8_t* rdram, Random& random, unsigned in
             narrow(random, random.pick({0, 1, 127, 128, 254, 255, 256, 256, 257, 300, -1, -200}))};
 }
 
+#ifndef LAMBO_GUEST_VANILLA
+static bool port_history(const std::vector<uint8_t>& base) {
+    for (int destination : {13, 14}) {
+        auto memory = base;
+        uint8_t* rdram = memory.data();
+        // Clear the Back table and the screen 37 slot read by the old bug.
+        // Leaving a port screen must not depend on any entry beyond screen 31.
+        for (uint32_t i = 0; i <= 37; ++i) half(rdram, 0x80089a94u + i * 2, 0);
+        half(rdram, kMenuScreen, 37);
+        half(rdram, 0x80098564u, 1);
+        for (uint32_t i = 0; i < 16; ++i) half(rdram, 0x80098568u + i * 2, -1);
+        half(rdram, 0x80098568u, 11);
+        run(func_800383A8, memory, {static_cast<uint32_t>(destination)}, kNoResult);
+        if (get_half(rdram, kMenuNext) != destination ||
+            get_half(rdram, 0x80098564u) != 2 ||
+            get_half(rdram, 0x80098568u) != 11 ||
+            get_half(rdram, 0x80098568u + 2) != 37) return false;
+    }
+    // A ROM screen still follows its own table entry.
+    auto memory = base;
+    uint8_t* rdram = memory.data();
+    for (uint32_t i = 0; i <= 37; ++i) half(rdram, 0x80089a94u + i * 2, 0);
+    half(rdram, kMenuScreen, 11);
+    half(rdram, 0x80098564u, 0);
+    for (uint32_t i = 0; i < 16; ++i) half(rdram, 0x80098568u + i * 2, -1);
+    run(func_800383A8, memory, {13}, kNoResult);
+    return get_half(rdram, kMenuNext) == 13 && get_half(rdram, 0x80098564u) == 0;
+}
+#endif
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
     int failed = 0;
 #define COMPARE(name) failed |= COMPARE_BODY(func_##name, base, 1500, &func_##name == &func_800383A8 ? change : screen, {});
     SCREENS(COMPARE)
     failed |= COMPARE_BODY(func_800454DC, base, 2000, picture, {});
+#ifndef LAMBO_GUEST_VANILLA
+    if (!port_history(base)) {
+        std::cerr << "change_screen port history test failed\n";
+        ++failed;
+    }
+#endif
     return failed;
 }
