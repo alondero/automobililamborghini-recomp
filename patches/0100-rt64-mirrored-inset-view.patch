@@ -59,7 +59,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
          }
  
          // Mark targets for resolve.
-@@ -1523,18 +1531,21 @@
+@@ -1523,18 +1531,23 @@
          return (sunShadowPass != nullptr) ? sunShadowPass->finish() : SunShadowFrameResult();
      }
  
@@ -73,7 +73,9 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
  
 -        framebuffer.scenePostPosition = position;
 +        const DrawData &drawData = workload.drawData;
-+        const bool inset = drawData.transformGroups[drawData.viewProjTransformGroups[proj.transformsIndex]].mirroredInset;
++        const bool grouped = (proj.transformsIndex < drawData.viewProjTransformGroups.size());
++        const uint32_t groupIndex = grouped ? drawData.viewProjTransformGroups[proj.transformsIndex] : UINT32_MAX;
++        const bool inset = (groupIndex < drawData.transformGroups.size()) && drawData.transformGroups[groupIndex].mirroredInset;
 +        std::vector<RenderRect> &views = inset ? framebuffer.scenePostInsetViews : framebuffer.scenePostViews;
 +        (inset ? framebuffer.scenePostInsetPosition : framebuffer.scenePostPosition) = position;
  
@@ -84,7 +86,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
              const bool overlaps = (scissor.left < view.right) && (scissor.right > view.left) && (scissor.top < view.bottom) && (scissor.bottom > view.top);
              if (overlaps) {
                  view.left = std::min(view.left, scissor.left);
-@@ -1547,12 +1558,11 @@
+@@ -1547,12 +1560,11 @@
          }
  
          if (!found) {
@@ -101,7 +103,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
              const uint32_t matrixId = drawData.transformGroups[drawData.worldTransformGroups[worldIndex]].matrixId;
              if ((matrixId & workload.scenePost.emissiveMask) == workload.scenePost.emissiveValue) {
                  framebuffer.scenePostEmissive.push_back(instanceIndex);
-@@ -1560,7 +1570,7 @@
+@@ -1560,7 +1572,7 @@
          }
      }
  
@@ -110,7 +112,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
          const RenderTarget *colorTarget = fbStorage->colorTarget;
          const RenderTarget *depthTarget = fbStorage->depthTarget;
          if (scenePostPass == nullptr) {
-@@ -1578,7 +1588,7 @@
+@@ -1578,7 +1590,7 @@
          target.height = colorTarget->height;
  
          std::function<void()> drawEmissive;
@@ -119,7 +121,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
              worker->commandList->setGraphicsPipelineLayout(rendererPipelineLayout);
              worker->commandList->setGraphicsDescriptorSet(descCommonSet->get(), 0);
              worker->commandList->setGraphicsDescriptorSet(descTextureSet->get(), 1);
-@@ -1602,8 +1612,14 @@
+@@ -1602,8 +1614,14 @@
              }
          };
  
@@ -136,7 +138,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
      }
  
      void FramebufferRenderer::noteSurface(const Workload &workload, const Projection &proj, const GameCall &call, Framebuffer &framebuffer,
-@@ -1844,6 +1860,8 @@
+@@ -1844,6 +1862,8 @@
          scenePostSettings = p.curWorkload->scenePost;
          framebuffer.scenePostPosition = SIZE_MAX;
          framebuffer.scenePostViews.clear();
@@ -145,7 +147,7 @@ diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuf
          framebuffer.scenePostEmissive.clear();
          framebuffer.surfaceViews.clear();
          surfaceSettings = p.curWorkload->surfaceReflection;
-@@ -2324,7 +2342,7 @@
+@@ -2324,7 +2344,7 @@
                  }
  
                  if (scenePostEnabled && (proj.type == Projection::Type::Perspective)) {

@@ -28,7 +28,7 @@ static inline s32 is_mirror_full(void) {
     return is_mirror_view() &&
            (matrix_index - (task_index * FRAME_MATRICES) > FRAME_MATRICES - MIRROR_SPARE_MATRICES ||
             light_count - (task_index * FRAME_LIGHTS) > FRAME_LIGHTS - MIRROR_SPARE_LIGHTS ||
-            (display_list_cursor - (task_matrices + 7 * 64)) / 4 > FRAME_LIST_WORDS - MIRROR_SPARE_WORDS);
+            (display_list_cursor - (task_matrices + FRAME_LIST_START)) / 4 > FRAME_LIST_WORDS - MIRROR_SPARE_WORDS);
 }
 
 void draw_mirror(void);

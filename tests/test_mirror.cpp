@@ -23,6 +23,7 @@ std::vector<std::uint8_t> memory(0x500000);
 int setting = 0;
 float target = 16.0f / 9.0f;
 bool room = true, camera_set = false;
+int task = 0;
 std::vector<std::uint32_t> lists;
 
 void require(bool condition, const std::string& message) {
@@ -35,7 +36,7 @@ std::uint32_t word(std::uint32_t at) { return std::uint32_t(*reinterpret_cast<st
 
 namespace lambo::config { int choice(Choice which) { return which == Choice::RearViewMirror ? setting : 0; } }
 namespace lambo::rain {
-int task_slot(std::uint8_t*) { return 0; }
+int task_slot(std::uint8_t*) { return task; }
 std::uint32_t task_storage(std::uint8_t*, std::uint32_t bytes) {
     require(bytes < 0x10000, "the mirror's own memory stays small");
     return room ? kStorage : 0;
@@ -173,6 +174,14 @@ int main() {
     require(shown_bottom() == 0, "and then it moves back");
     lambo_mirror_end(memory.data());
     require(lists.size() == 2, "an end without a begin does nothing");
+    // The lists of a view belong to the task that it began in, whatever the game says later.
+    lambo_mirror_begin(memory.data());
+    task = -1;
+    lambo_mirror_end(memory.data());
+    require(!drawing() && !camera_set && lists.size() == 4 && lists[2] == lists[0] && lists[3] == lists[1],
+            "a view that began also ends, in its own memory");
+    lambo_mirror_begin(memory.data());
+    require(!drawing() && lists.size() == 4, "a task that is not the game's gets no mirror");
     std::cout << "rear-view mirror tests passed\n";
     return 0;
 }

@@ -14,7 +14,10 @@ bool drawing();
 float shown_bottom();
 
 // Pixels of the original 320 by 240 picture.
-struct Glass { int left, top, width, height; };
+struct Glass {
+    int left, top, width, height;
+    bool operator==(const Glass&) const = default;
+};
 Glass place(bool original_hud, bool arcade);
 float bottom_share(const Glass& glass);     // with its frame
 

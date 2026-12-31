@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <utility>
 
 #include "../guest/mirror_shape.h"
 #include "lambo_config.h"
@@ -27,7 +28,7 @@ extern "C" void lambo_camera_end_mirror(void);
 namespace lambo::mirror {
 namespace {
 
-bool in_view = false, seen = false;     // now, and in this frame
+bool seen = false;                          // in this frame
 std::atomic<float> lower_edge{0};           // of the last frame's mirror, for the native display
 
 std::int32_t& word(std::uint8_t* rdram, std::uint32_t a) { return MEM_W(0, static_cast<gpr>(static_cast<std::int32_t>(a))); }
@@ -42,8 +43,9 @@ constexpr float kUnits = 12.8f;               // vertex units for each pixel: 40
 // Never paired with the main camera between two frames.
 constexpr std::uint32_t kViewGroup = 0x1F000001u;
 
-struct Memory { std::uint32_t address = 0; int top = -1; };
+struct Memory { std::uint32_t address = 0; Glass shape{}; };
 std::array<Memory, 2> memories;
+Memory* open = nullptr;                     // of the view that is being built
 
 Memory* memory(std::uint8_t* rdram) {
     const int slot = lambo::rain::task_slot(rdram);
@@ -122,20 +124,37 @@ constexpr std::array<std::uint32_t, 6> kPush{G_EX_PUSHOTHERMODE_V1, G_EX_PUSHCOM
 constexpr std::array<std::uint32_t, 6> kPop{G_EX_POPVIEWPORT_V1, G_EX_POPSCISSOR_V1, G_EX_POPGEOMETRYMODE_V1,
     G_EX_POPPRIMCOLOR_V1, G_EX_POPCOMBINE_V1, G_EX_POPOTHERMODE_V1};
 
+// Where the game counts what a frame has used, with the names of guest/guest_globals.h
+// (tests/test_guest_globals.py compares them). The first three are signed halfwords, the
+// others are addresses in a word, all in the byte order that MEM_H and MEM_W read. The game
+// thread owns them while it builds a race frame, and they grow with each command of the
+// guest, so a value holds only for the guest call that asks. Only a log line uses them: a
+// wrong value cannot change a frame. The guest's own check is is_mirror_full(). To replace
+// them, let the guest pass its counts with the call.
+constexpr std::uint32_t kTask = 0x8008C184u;        // task_index, 0 or 1
+constexpr std::uint32_t kNextMatrix = 0x800986B8u;  // matrix_index, on from 512 in task 1
+constexpr std::uint32_t kNextLight = 0x800A2FBAu;   // light_count, on from 32 in task 1
+constexpr std::uint32_t kListEnd = 0x800A39CCu;     // display_list_cursor
+constexpr std::uint32_t kTaskStart = 0x800A2BFCu;   // task_matrices, with the list behind them
+
 // What a frame has used of the memory that all of its views and the 2D layer share.
 struct Use { int matrices, lights, words; };
 Use use(std::uint8_t* rdram) {
-    const int slot = half(rdram, 0x8008C184u);
-    return {half(rdram, 0x800986B8u) - slot * FRAME_MATRICES, half(rdram, 0x800A2FBAu) - slot * FRAME_LIGHTS,
-            int(std::uint32_t(word(rdram, 0x800A39CCu)) - std::uint32_t(word(rdram, 0x800A2BFCu)) - 0x1C0u) / 4};
+    const int task = half(rdram, kTask);
+    const std::uint32_t list = std::uint32_t(word(rdram, kTaskStart)) + FRAME_LIST_START;
+    return {half(rdram, kNextMatrix) - task * FRAME_MATRICES, half(rdram, kNextLight) - task * FRAME_LIGHTS,
+            int(std::uint32_t(word(rdram, kListEnd)) - list) / 4};
 }
 Use before{};
+
+// RT64 is the renderer that takes them, and without it there is no aspect ratio.
+bool renderer_takes_extended_commands() { return lambo_sky_target_aspect() > 0; }
 
 } // namespace
 } // namespace lambo::mirror
 
 namespace lambo::mirror {
-bool drawing() { return in_view; }
+bool drawing() { return open != nullptr; }
 float shown_bottom() { return lower_edge.load(std::memory_order_relaxed); }
 } // namespace lambo::mirror
 
@@ -151,9 +170,9 @@ extern "C" void lambo_mirror_begin(std::uint8_t* rdram) {
     if (!own) return;
     before = use(rdram);
     const Glass glass = glass_now(rdram);
-    if (own->top != glass.top) {
+    if (own->shape != glass) {
         store_shape(rdram, own->address, glass);
-        own->top = glass.top;
+        own->shape = glass;
     }
     const int right = glass.left + glass.width, bottom = glass.top + glass.height;
     List list(rdram, own->address + kLists);
@@ -183,13 +202,15 @@ extern "C" void lambo_mirror_begin(std::uint8_t* rdram) {
     list.extended(group, 2);
     list.run();
     lambo_camera_begin_mirror(MIRROR_FIELD_OF_VIEW, float(MIRROR_WIDTH) / MIRROR_HEIGHT);
-    in_view = seen = true;
+    open = own;
+    seen = true;
     lower_edge.store(bottom_share(glass), std::memory_order_relaxed);
 }
 
 extern "C" void lambo_mirror_end(std::uint8_t* rdram) {
-    if (!in_view) return;
-    in_view = false;
+    // The same memory as at the beginning, so that what was pushed there is always popped.
+    const Memory* own = std::exchange(open, nullptr);
+    if (!own) return;
     lambo_camera_end_mirror();
     lambo::wdc::billboard_viewport(rdram, false);
     static Use peak{};
@@ -200,7 +221,6 @@ extern "C" void lambo_mirror_end(std::uint8_t* rdram) {
                   peak.matrices, FRAME_MATRICES, peak.lights, FRAME_LIGHTS, peak.words, FRAME_LIST_WORDS,
                   before.matrices, before.lights, before.words);
     }
-    const Memory* own = memory(rdram);
     List list(rdram, own->address + kLists + kListBytes);
     GfxCommand pop{};
     gEXPopMatrixGroup(&pop, 1);
@@ -233,9 +253,9 @@ extern "C" void lambo_mirror_end(std::uint8_t* rdram) {
     list.run();
 }
 
-// Asked once a frame, before the guest's own conditions. The mirror needs a renderer with
-// extended commands, and memory for its lists.
+// Asked once a frame, before the guest's own conditions. The mirror also needs memory for
+// its lists.
 extern "C" void lambo_mirror_shown(std::uint8_t* rdram, recomp_context* ctx) {
-    ctx->r2 = lambo::config::choice(lambo::config::Choice::RearViewMirror) == 1 && lambo_sky_target_aspect() > 0 &&
+    ctx->r2 = lambo::config::choice(lambo::config::Choice::RearViewMirror) == 1 && renderer_takes_extended_commands() &&
         memory(rdram) != nullptr;
 }
