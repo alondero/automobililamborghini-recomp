@@ -7,6 +7,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import wave
 from pathlib import Path
 
 
@@ -94,7 +95,8 @@ class ScenarioRunnerTests(unittest.TestCase):
         steps = [{"frame": 10, "set": {"post_bloom": "High"}}, {"frame": 20, "set": {"post_vignette": True}, "orbit": "-30:8", "hold_ms": 2500}]
         pair = {"steps": [1, 2], "box": [0, 0, 1, 0.5], "changed_at_least": 0.1}
         run_game_scenario.check_steps(steps, [pair])
-        for bad in ([{"frame": 20, "set": {}}, {"frame": 20, "set": {}}], [{"frame": 5}],
+        run_game_scenario.check_steps([{"frame": 90, "set": {}, "state": 6}, *steps], [pair])     # each game state counts its own updates
+        for bad in ([{"frame": 20, "set": {}}, {"frame": 20, "set": {}}], [{"frame": 5}], [{"frame": 5, "set": {}, "state": "menu"}], [{"frame": 9, "set": {}, "state": 6}, {"frame": 9, "set": {}, "state": 6}],
                     [{"frame": 5, "set": {}, "orbit": "left"}], [{"frame": 5, "set": {}, "hold_ms": 10001}], [{"frame": 5, "set": {}, "hold_ms": "9"}],
                     [{"frame": 5, "set": {"unknown": 1}}], [{"frame": 5, "set": {"post_vignette": "yes"}}]):
             with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
@@ -237,6 +239,18 @@ class ScenarioRunnerTests(unittest.TestCase):
                                       cwd=self.root, capture_output=True, text=True, timeout=10)
             self.assertEqual(rejected.returncode, 2, bad)
             self.assertIn(message, rejected.stderr)
+
+    def test_a_tone_can_replace_a_song(self) -> None:
+        completed, artifact = self.run_scenario({"schema": 1, "name": "tone", "music_tone": "circuit-2",
+                                                 "developer_env": {"LAMBO_AUDIO_DUMP": "sound.wav"}})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        with wave.open(str(artifact / "music" / "circuit-2.wav")) as file:
+            self.assertEqual((file.getnchannels(), file.getframerate(), file.getnframes()), (2, 48000, 48000))
+        for bad in ("circuit-7", "../menu", 1):
+            path = self.scenario_dir / "bad.json"
+            path.write_text(json.dumps({"schema": 1, "name": "bad", "music_tone": bad}), encoding="utf-8")
+            with self.assertRaises(run_game_scenario.ScenarioError):
+                run_game_scenario.load_scenario(path)
 
     def test_developer_env_is_allowlisted(self) -> None:
         developer = {"LAMBO_RT_SHADOW_FAULT": "as", "LAMBO_TEST_RESIZE": "300:1280x720",

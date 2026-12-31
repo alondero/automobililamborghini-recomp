@@ -1,5 +1,6 @@
 #include "lambo_config.h"
 #include "lambo_guest_calls.h"
+#include "lambo_hud_style.h"
 #include "../guest/hud_anchor.h"
 
 // Host side of the presentation seams called by guest/hud_dispatch.c, the
@@ -54,6 +55,12 @@ extern "C" void lambo_hud_anchor(uint8_t* rdram, recomp_context* ctx) {
 // neighbouring commands. Each frame asks again, so disabling restores it.
 extern "C" void lambo_hud_blue_bar_removed(uint8_t*, recomp_context* ctx) {
     ctx->r2 = lambo::config::remove_blue_hud_bar() ? 1 : 0;
+}
+
+// One enum hud_style in v0, asked at the end of every race frame but the demo's. Any
+// style but the original makes the guest drop its own 2D commands.
+extern "C" void lambo_hud_style(uint8_t*, recomp_context* ctx) {
+    ctx->r2 = static_cast<gpr>(lambo::hud::style());
 }
 
 // Returns 1 in v0 when the tire display is on. guest/tire_display.c asks each

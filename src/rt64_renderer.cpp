@@ -43,6 +43,7 @@
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_night.h"
 #include "lambo_scene_effects.h"
+#include "lambo_showroom.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
 #include "lambo_stall_report.h"
@@ -494,16 +495,19 @@ public:
         // afterwards. Production binds to the id RT64 reports as it publishes.
         const uint64_t next_workload = app->state->workloadId + 1;
         if (RT64::GetRenderEvidenceObserver()) evidence.remember(next_workload, probe);
-        shadows.remember(probe, rt_shadows, rt_shadows ? lambo::rt::production_shadow_settings(
-            lambo::config::rt_shadow_rays(), lambo::config::rt_shadow_softness()) : lambo::rt::ShadowSettings{});
         const auto night = lambo::night::take(task->t.data_ptr);
+        auto shadow_settings = rt_shadows ? lambo::rt::production_shadow_settings(
+            lambo::config::rt_shadow_rays(), lambo::config::rt_shadow_softness()) : lambo::rt::ShadowSettings{};
+        shadow_settings.sun_height = night.sun_height;
+        shadows.remember(probe, rt_shadows, shadow_settings);
         auto& lights = app->state->sceneLights;
         lights = {};
         if (night.active) {
             lights.enabled = 1;
-            lights.ambient = {0.11f, 0.13f, 0.20f};
+            lights.ambient = {night.ambient[0], night.ambient[1], night.ambient[2]};
             lights.color = {0.90f, 0.84f, 0.71f};
-            lights.gain = 0.65f;
+            lights.gain = 1.1f * night.lamps;
+            lights.sunShare = 1 - std::clamp(night.lamps, 0.0f, 1.0f); // dusk: the sun's shadows go as the lamps come
             static_assert(std::extent_v<decltype(lights.positionRange)> == 2 * std::tuple_size_v<decltype(night.cars)>);
             for (unsigned i=0; i<night.count; ++i) {
                 const auto& car = night.cars[i];
@@ -516,6 +520,20 @@ public:
             }
         }
         const lambo::scene::Frame frame = lambo::scene::take(task->t.data_ptr);
+        if (frame.showroom) {
+            const lambo::showroom::Hall hall = lambo::showroom::hall(frame.showroom_light);
+            lights = {};
+            lights.enabled = 1;
+            lights.ambient = {hall.ambient[0], hall.ambient[1], hall.ambient[2]};
+            lights.color = {hall.color[0], hall.color[1], hall.color[2]};
+            lights.gain = hall.gain;
+            static_assert(std::extent_v<decltype(lights.positionRange)> >= std::tuple_size_v<decltype(hall.lamps)>);
+            for (const auto& lamp : hall.lamps) {
+                lights.positionRange[lights.count] = {lamp.position[0], lamp.position[1], lamp.position[2], lamp.range};
+                lights.direction[lights.count] = {lamp.direction[0], lamp.direction[1], lamp.direction[2], lamp.cone};
+                ++lights.count;
+            }
+        }
         app->state->scenePost = scene_post(frame);
         app->state->surfaceReflection = car_reflections(frame.paint);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
@@ -579,7 +597,7 @@ public:
         static constexpr float kFullBlur = 0.11f, kVignette = 0.38f;
         static constexpr uint32_t kToneMaps[] = {SCENE_POST_TONE_ORIGINAL, SCENE_POST_TONE_FILMIC, SCENE_POST_TONE_VIBRANT};
         RT64::ScenePostSettings settings;
-        settings.active = frame.race;
+        settings.active = frame.race || frame.showroom;
         settings.toneMap = kToneMaps[port::choice(port::Choice::ToneMap)];
         settings.bloom = kBloom[port::choice(port::Choice::Bloom)];
         settings.vignette = port::post_vignette() ? kVignette : 0.0f;

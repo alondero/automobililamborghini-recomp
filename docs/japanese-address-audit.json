@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "5c50cafc945fbe191045d8224b5241ab852a2a7e68e1ee4a43eeea6cba8c149d",
+  "input_sha256": "4a943cc3c1f62a015a51ee0af3b5f1f1a60e480545756877512b6ec6a59b7dca",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -10,7 +10,7 @@
     {
       "usa": "0x80000000",
       "uses": {
-        "src/lambo_car_paint.cpp": 2,
+        "src/lambo_car_paint.cpp": 1,
         "src/lambo_crash.cpp": 3,
         "src/lambo_graphics_task.cpp": 1,
         "src/lambo_harness_report.cpp": 2,
@@ -23,9 +23,12 @@
         "src/lambo_night.cpp": 1,
         "src/lambo_no_lod.cpp": 1,
         "src/lambo_pedal_bridge.h": 1,
+        "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_rain.cpp": 2,
         "src/lambo_rain_runtime.cpp": 3,
         "src/lambo_rt_shadows.cpp": 2,
+        "src/lambo_showroom.cpp": 1,
+        "src/lambo_sky_art.cpp": 2,
         "src/lambo_sky_widescreen.cpp": 4,
         "src/lambo_track_patch.cpp": 1,
         "src/lambo_vfx_runtime.cpp": 1,
@@ -35,6 +38,7 @@
         "src/lambo_wdc_heap.cpp": 1,
         "src/lambo_wdc_scene_lists.h": 1,
         "src/lambo_wdc_track.cpp": 4,
+        "src/lambo_weather_runtime.cpp": 1,
         "src/libultra_stubs.c": 2,
         "src/stub_renderer.cpp": 6
       },
@@ -272,8 +276,8 @@
     {
       "usa": "0x80089054",
       "uses": {
-        "src/lambo_car_paint.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "candidate",
@@ -316,6 +320,22 @@
       "usa": "0x800891F0",
       "uses": {
         "src/lambo_steering.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x8008930C",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x8008C188",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -665,6 +685,7 @@
       "usa": "0x80098560",
       "uses": {
         "src/lambo_harness_report.cpp": 1,
+        "src/lambo_showroom.cpp": 1,
         "src/stub_renderer.cpp": 2
       },
       "status": "candidate",
@@ -772,8 +793,49 @@
       ]
     },
     {
+      "usa": "0x800986AE",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x800986CE",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x800986DE",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x800986EE",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x800986FE",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
       "usa": "0x80098768",
       "uses": {
+        "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_wdc_track.cpp": 1
       },
       "status": "unresolved",
@@ -831,6 +893,67 @@
       ]
     },
     {
+      "usa": "0x800987A8",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x800987E8",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x800987F8",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80098838",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80098850",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x800968A0",
+          "witness_count": 1,
+          "witnesses": [
+            {
+              "function": "func_8006AB20",
+              "usa_pc": "0x80069F64",
+              "japan_pc": "0x8005E194",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x80098CB0",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
       "usa": "0x80098F08",
       "uses": {
         "src/lambo_savestate.c": 1
@@ -841,7 +964,9 @@
     {
       "usa": "0x800A2BE2",
       "uses": {
-        "src/lambo_engine_audio_runtime.cpp": 1
+        "src/lambo_engine_audio_runtime.cpp": 1,
+        "src/lambo_showroom.cpp": 1,
+        "src/lambo_sound_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -865,6 +990,33 @@
               "function": "func_8003FBE4",
               "usa_pc": "0x8003F01C",
               "japan_pc": "0x80202100",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x800A2BE4",
+      "uses": {
+        "src/lambo_sound_runtime.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x80096F70",
+          "witness_count": 2,
+          "witnesses": [
+            {
+              "function": "func_8003FA78",
+              "usa_pc": "0x8003EEC0",
+              "japan_pc": "0x80201FA4",
+              "indexed": false
+            },
+            {
+              "function": "func_8003FB34",
+              "usa_pc": "0x8003EF70",
+              "japan_pc": "0x80202054",
               "indexed": false
             }
           ]
@@ -942,6 +1094,27 @@
       ]
     },
     {
+      "usa": "0x800A2D08",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x80097098",
+          "witness_count": 1,
+          "witnesses": [
+            {
+              "function": "func_800383A8",
+              "usa_pc": "0x8003784C",
+              "japan_pc": "0x801F9B3C",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "usa": "0x800A2DBE",
       "uses": {
         "src/lambo_sky_widescreen.cpp": 1,
@@ -1007,6 +1180,7 @@
       "uses": {
         "src/lambo_car_paint.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
+        "src/lambo_sky_art.cpp": 2,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "unresolved",
@@ -1015,7 +1189,8 @@
     {
       "usa": "0x800A39C0",
       "uses": {
-        "src/lambo_mod_gameplay.cpp": 1
+        "src/lambo_mod_gameplay.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1129,6 +1304,7 @@
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_pedal_bridge.h": 1,
         "src/lambo_replay_runtime.cpp": 1,
+        "src/lambo_showroom.cpp": 1,
         "src/lambo_steering.cpp": 1
       },
       "status": "candidate",
@@ -1184,9 +1360,18 @@
       "candidates": []
     },
     {
+      "usa": "0x800A4170",
+      "uses": {
+        "src/lambo_quick_race.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
       "usa": "0x800A4819",
       "uses": {
-        "src/lambo_player_name.cpp": 1
+        "src/lambo_player_name.cpp": 1,
+        "src/lambo_race_snapshot.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1284,6 +1469,39 @@
       },
       "status": "unresolved",
       "candidates": []
+    },
+    {
+      "usa": "0x800BF1C8",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x800C4E60",
+          "witness_count": 4,
+          "witnesses": [
+            {
+              "function": "func_80054FFC",
+              "usa_pc": "0x800551B0",
+              "japan_pc": "0x80042AF0",
+              "indexed": false
+            },
+            {
+              "function": "func_80054FFC",
+              "usa_pc": "0x800551F4",
+              "japan_pc": "0x80042B34",
+              "indexed": false
+            },
+            {
+              "function": "func_80055718",
+              "usa_pc": "0x800551B0",
+              "japan_pc": "0x80042AF0",
+              "indexed": false
+            }
+          ]
+        }
+      ]
     },
     {
       "usa": "0x800BF1CC",
@@ -1387,12 +1605,14 @@
         "src/lambo_camera_control.cpp": 1,
         "src/lambo_hud_widescreen.c": 1,
         "src/lambo_race_field.cpp": 1,
+        "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_scene_effects.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 2,
         "src/lambo_vehicle.h": 1,
-        "src/lambo_wdc_track.cpp": 1
+        "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 2
       },
       "status": "candidate",
       "candidates": [
@@ -1430,6 +1650,7 @@
         "src/lambo_interpolation.cpp": 1,
         "src/lambo_player_name.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
+        "src/lambo_showroom.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1,
         "src/lambo_vfx_runtime.cpp": 1
       },
@@ -1504,7 +1725,7 @@
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_mod_gameplay.cpp": 1,
-        "src/lambo_rain_runtime.cpp": 5,
+        "src/lambo_rain_runtime.cpp": 4,
         "src/lambo_replay_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_savestate.c": 1,
@@ -1513,6 +1734,7 @@
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_vehicle.h": 1,
         "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1,
         "src/stub_renderer.cpp": 3
       },
       "status": "candidate",
@@ -1537,6 +1759,8 @@
         "src/lambo_camera.cpp": 2,
         "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
+        "src/lambo_quick_restart.cpp": 1,
+        "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_wdc_track.cpp": 1
       },
@@ -1575,12 +1799,14 @@
         "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_mod_gameplay.cpp": 1,
+        "src/lambo_quick_restart.cpp": 1,
         "src/lambo_race_field.cpp": 1,
-        "src/lambo_rain_runtime.cpp": 2,
+        "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_vehicle.h": 1,
-        "src/lambo_wdc_track.cpp": 1
+        "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1613,7 +1839,8 @@
     {
       "usa": "0x800CE6BA",
       "uses": {
-        "src/lambo_race_field.cpp": 1
+        "src/lambo_race_field.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1678,6 +1905,14 @@
       ]
     },
     {
+      "usa": "0x800CE76E",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
       "usa": "0x800CE774",
       "uses": {
         "src/stub_renderer.cpp": 1
@@ -1686,14 +1921,49 @@
       "candidates": []
     },
     {
+      "usa": "0x800CE78C",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x800C4FDC",
+          "witness_count": 4,
+          "witnesses": [
+            {
+              "function": "func_80058464",
+              "usa_pc": "0x800578EC",
+              "japan_pc": "0x8004522C",
+              "indexed": false
+            },
+            {
+              "function": "func_80058530",
+              "usa_pc": "0x80057948",
+              "japan_pc": "0x80045288",
+              "indexed": false
+            },
+            {
+              "function": "func_80058530",
+              "usa_pc": "0x80057960",
+              "japan_pc": "0x800452A0",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "usa": "0x800CE794",
       "uses": {
         "src/lambo_car_paint.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_no_lod.cpp": 1,
+        "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_rain_runtime.cpp": 2,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1,
+        "src/lambo_sound_runtime.cpp": 1,
         "src/lambo_track_patch.cpp": 1,
         "src/lambo_wdc_track.cpp": 1
       },
@@ -1744,7 +2014,8 @@
     {
       "usa": "0x800CE7A8",
       "uses": {
-        "src/lambo_race_field.cpp": 1
+        "src/lambo_race_field.cpp": 1,
+        "src/lambo_race_snapshot.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1797,8 +2068,50 @@
       ]
     },
     {
+      "usa": "0x800CE7B0",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x800CE7BC",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x800C5074",
+          "witness_count": 3,
+          "witnesses": [
+            {
+              "function": "func_80032450",
+              "usa_pc": "0x80033274",
+              "japan_pc": "0x80039134",
+              "indexed": false
+            },
+            {
+              "function": "func_800717E0",
+              "usa_pc": "0x80070C94",
+              "japan_pc": "0x800650E4",
+              "indexed": false
+            },
+            {
+              "function": "func_800717E0",
+              "usa_pc": "0x80070D40",
+              "japan_pc": "0x80065190",
+              "indexed": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "usa": "0x800CE7C4",
       "uses": {
+        "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_wdc_track.cpp": 1
       },
       "status": "unresolved",
@@ -1816,7 +2129,9 @@
     {
       "usa": "0x800CE802",
       "uses": {
-        "src/lambo_car_card.cpp": 1
+        "src/lambo_car_card.cpp": 1,
+        "src/lambo_race_snapshot.cpp": 1,
+        "src/lambo_showroom.cpp": 1
       },
       "status": "candidate",
       "candidates": [
@@ -1845,8 +2160,11 @@
       "uses": {
         "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
+        "src/lambo_quick_restart.cpp": 1,
+        "src/lambo_race_snapshot.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
+        "src/lambo_sound_runtime.cpp": 1,
         "src/lambo_vfx_runtime.cpp": 1
       },
       "status": "candidate",
@@ -1876,6 +2194,14 @@
           ]
         }
       ]
+    },
+    {
+      "usa": "0x800CE810",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
     },
     {
       "usa": "0x80110D60",
@@ -2231,7 +2557,7 @@
     {
       "usa": "0x8011F450",
       "uses": {
-        "src/lambo_car_paint.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "candidate",
@@ -2265,7 +2591,7 @@
     {
       "usa": "0x8011F5D0",
       "uses": {
-        "src/lambo_car_paint.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 1
       },
       "status": "candidate",
@@ -2295,6 +2621,14 @@
           ]
         }
       ]
+    },
+    {
+      "usa": "0x80121750",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
     },
     {
       "usa": "0x801265B0",
@@ -2337,7 +2671,16 @@
       "usa": "0x8013D490",
       "uses": {
         "src/lambo_car_card.cpp": 1,
-        "src/lambo_engine_audio_runtime.cpp": 1
+        "src/lambo_engine_audio_runtime.cpp": 1,
+        "src/lambo_showroom.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x8013E0F0",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -2345,7 +2688,8 @@
     {
       "usa": "0x8013E290",
       "uses": {
-        "src/lambo_car_trace.c": 1
+        "src/lambo_car_trace.c": 1,
+        "src/lambo_race_snapshot.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -2353,7 +2697,8 @@
     {
       "usa": "0x8013E2D0",
       "uses": {
-        "src/lambo_car_trace.c": 1
+        "src/lambo_car_trace.c": 1,
+        "src/lambo_race_snapshot.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
@@ -2423,6 +2768,14 @@
       ]
     },
     {
+      "usa": "0x801797D0",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
       "usa": "0x801797E0",
       "uses": {
         "src/lambo_race_field.cpp": 1
@@ -2483,6 +2836,281 @@
       ]
     },
     {
+      "usa": "0x801E9FB0",
+      "uses": {
+        "src/lambo_showroom.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8023821C",
+          "witness_count": 2,
+          "witnesses": [
+            {
+              "function": "func_8004A3D8",
+              "usa_pc": "0x800499E0",
+              "japan_pc": "0x80209FA8",
+              "indexed": true
+            },
+            {
+              "function": "func_8004A3D8",
+              "usa_pc": "0x80049A14",
+              "japan_pc": "0x80209FDC",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x801EA8A0",
+      "uses": {
+        "src/lambo_showroom.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x8020FB38",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8021F488",
+          "witness_count": 3,
+          "witnesses": [
+            {
+              "function": "func_8006EC64",
+              "usa_pc": "0x8006ECA4",
+              "japan_pc": "0x800630F4",
+              "indexed": true
+            },
+            {
+              "function": "func_8006F068",
+              "usa_pc": "0x8006ECA4",
+              "japan_pc": "0x800630F4",
+              "indexed": true
+            },
+            {
+              "function": "func_80070E48",
+              "usa_pc": "0x800702E0",
+              "japan_pc": "0x80064730",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x8020FBA0",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8021F4F0",
+          "witness_count": 3,
+          "witnesses": [
+            {
+              "function": "func_8006EC64",
+              "usa_pc": "0x8006EAAC",
+              "japan_pc": "0x80062EFC",
+              "indexed": true
+            },
+            {
+              "function": "func_8006F068",
+              "usa_pc": "0x8006EAAC",
+              "japan_pc": "0x80062EFC",
+              "indexed": true
+            },
+            {
+              "function": "func_80070E48",
+              "usa_pc": "0x800702B4",
+              "japan_pc": "0x80064704",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x8020FBC0",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8021F510",
+          "witness_count": 2,
+          "witnesses": [
+            {
+              "function": "func_800717E0",
+              "usa_pc": "0x80070C3C",
+              "japan_pc": "0x8006508C",
+              "indexed": true
+            },
+            {
+              "function": "func_800717E0",
+              "usa_pc": "0x80070D04",
+              "japan_pc": "0x80065154",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x8020FBC8",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8021F518",
+          "witness_count": 3,
+          "witnesses": [
+            {
+              "function": "func_80070E48",
+              "usa_pc": "0x80070354",
+              "japan_pc": "0x800647A4",
+              "indexed": true
+            },
+            {
+              "function": "func_800717E0",
+              "usa_pc": "0x80070C30",
+              "japan_pc": "0x80065080",
+              "indexed": true
+            },
+            {
+              "function": "func_800717E0",
+              "usa_pc": "0x80070CF8",
+              "japan_pc": "0x80065148",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x8020FC9C",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8021F5EC",
+          "witness_count": 3,
+          "witnesses": [
+            {
+              "function": "func_8006FC68",
+              "usa_pc": "0x8006FEC4",
+              "japan_pc": "0x80064314",
+              "indexed": true
+            },
+            {
+              "function": "func_80070AB8",
+              "usa_pc": "0x8006FEC4",
+              "japan_pc": "0x80064314",
+              "indexed": true
+            },
+            {
+              "function": "func_80070E48",
+              "usa_pc": "0x800703B4",
+              "japan_pc": "0x80064804",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x8020FCA4",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x8021F5F4",
+          "witness_count": 4,
+          "witnesses": [
+            {
+              "function": "func_8006FC68",
+              "usa_pc": "0x80070174",
+              "japan_pc": "0x800645C4",
+              "indexed": true
+            },
+            {
+              "function": "func_8006FC68",
+              "usa_pc": "0x800701E0",
+              "japan_pc": "0x80064630",
+              "indexed": true
+            },
+            {
+              "function": "func_80070BE0",
+              "usa_pc": "0x80070174",
+              "japan_pc": "0x800645C4",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x80229CA8",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x802398F8",
+          "witness_count": 1,
+          "witnesses": [
+            {
+              "function": "func_8006FC68",
+              "usa_pc": "0x8006FCEC",
+              "japan_pc": "0x8006413C",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "usa": "0x80229CB0",
+      "uses": {
+        "src/lambo_race_snapshot.cpp": 1
+      },
+      "status": "candidate",
+      "candidates": [
+        {
+          "japan": "0x80239900",
+          "witness_count": 2,
+          "witnesses": [
+            {
+              "function": "func_8006FC68",
+              "usa_pc": "0x8006FD44",
+              "japan_pc": "0x80064194",
+              "indexed": true
+            },
+            {
+              "function": "func_80070E48",
+              "usa_pc": "0x800703C4",
+              "japan_pc": "0x80064814",
+              "indexed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
       "usa": "0x80251800",
       "uses": {
         "src/lambo_wdc_track.cpp": 1
@@ -2493,16 +3121,19 @@
     {
       "usa": "0x80800000",
       "uses": {
-        "src/lambo_car_paint.cpp": 2,
+        "src/lambo_car_paint.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_no_lod.cpp": 1,
         "src/lambo_rain.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
+        "src/lambo_showroom.cpp": 1,
+        "src/lambo_sky_art.cpp": 1,
         "src/lambo_sky_widescreen.cpp": 2,
         "src/lambo_track_patch.cpp": 1,
         "src/lambo_vfx_runtime.cpp": 1,
         "src/lambo_vi.cpp": 1,
-        "src/lambo_wdc_track.cpp": 1
+        "src/lambo_wdc_track.cpp": 1,
+        "src/lambo_weather_runtime.cpp": 1
       },
       "status": "unresolved",
       "candidates": []

@@ -92,6 +92,8 @@ void screen_rain(float width, float height, int player, float seconds, const Flo
 // Storm cloud brightness before quantization, in 5-bit RGBA16 channel steps.
 float cloud_level(int x, int y, bool modern);
 uint16_t cloud_pixel(int x, int y, bool modern);
+// RGBA32 pixel of the Modern sky, 2048 by 256 around and down from the top.
+uint32_t cloud_color(int x, int y);
 uint32_t hash(uint32_t value);
 
 // Producer instrumentation (game thread). docs/rain.md, "Cache lifecycle".
@@ -125,6 +127,10 @@ extern "C" void lambo_rain_camera(uint8_t* ram);
 // Track load and save-state load: drop cached geometry before the next frame.
 extern "C" void lambo_rain_invalidate(void);
 extern "C" unsigned lambo_rain_active(uint8_t* ram);
+// Style of the rain that is drawn: 0 none, 1 Retro, 2 Modern.
+extern "C" unsigned lambo_rain_style(uint8_t* ram);
 // Weather selection is independent of style Off and diagnostic rendering.
 extern "C" unsigned lambo_weather_fog_active(uint8_t* ram);
 extern "C" uint32_t lambo_rain_sky(uint8_t* ram, int tile, int row, uint32_t original);
+// 32x32 RGBA32 tile of the Modern sky, 64 around and 8 down; 0 when there is none.
+extern "C" uint32_t lambo_rain_cloud_tile(uint8_t* ram, int column, int row);

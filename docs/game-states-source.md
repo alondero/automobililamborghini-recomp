@@ -52,6 +52,7 @@ All of these run on the game thread. The natives are in
 | `lambo_main_loop_wait()` | `0x8F0000C4` | Both queues have been polled | `0x80001CA4` |
 | `lambo_frame_begin()` | `0x8F0000B0` | Before the state word is read | `0x80001CD0`, `0x80001CD4`, `0x80001CD8` |
 | `lambo_launch_option(option)` | `0x8F000134` | Once for each choice of a race that the warp starts | none |
+| `lambo_music_refresh()` | `0x8F00018C` | Each update that is not skipped | none |
 | `lambo_frame_run()` | `0x8F000138` | The update will run | the same three |
 | `lambo_skip_copyright_screen()` | `0x8F000174` | State 3 is about to open the copyright screen | none |
 | `lambo_car_card()` | `0x8F0000B4` | Before the two closing display list commands | `0x80002480` |
@@ -64,9 +65,11 @@ screen is not needed. The option is off by default.
 
 An update starts in this order:
 
-1. `lambo_frame_begin()` handles a pending reset, then a developer warp. It returns
-   an order from [launch_request.h](../guest/launch_request.h): run, skip, or launch.
-2. For a launch, the guest starts the race. See below.
+1. `lambo_frame_begin()` handles a pending reset, then a [quick race](quick-race.md) or a
+   developer warp, then a [quick restart](quick-restart.md). It returns an order from
+   [launch_request.h](../guest/launch_request.h): run, skip, launch or restart.
+2. For a launch, the guest starts the race. See below. For a restart, it does what RESTART
+   in the pause menu does.
 3. The guest waits before a race loads. State 7 replaces memory that queued menu
    frames still use, so the update is skipped until they are drawn. The main loop
    keeps receiving their completion messages. See [sky panorama](sky-panorama.md).
@@ -84,7 +87,7 @@ The main thread also calls the runtime's message and thread functions, through t
 starts a race for the port. The host decides when, and checks the ranges
 ([lambo_warp.c](../src/lambo_warp.c)); the guest owns every store and the order.
 
-1. Difficulty and direction, unless the request keeps the player's choice. The
+1. Difficulty, direction and the first player's gearbox, unless the request keeps the player's choice. The
    direction goes to the current race and to all eight rounds.
 2. Players, viewport 1, race mode, round 0, and the circuit and laps of round 0.
 3. It stops the music and the sound effects, while the old state is still set.

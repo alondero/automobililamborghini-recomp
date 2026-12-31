@@ -38,6 +38,15 @@ Developers need evidence, ownership, and exact boundaries.
   and the limits.
 - [Presets and performance](presets-and-performance.md) covers the graphics presets,
   the performance display and dynamic resolution.
+- [Weather and time of day](weather.md) covers sunset, night, rain, changing races and
+  championship rounds.
+- [Race display](modern-hud.md) covers the new display and its choices.
+- [Showroom](showroom.md) covers the car select screen with a camera you can turn.
+- [Quick race](quick-race.md) covers the page that sets up a race in one place.
+- [Quick restart](quick-restart.md) covers RESTART, RACE AGAIN and the key.
+- [Your own music](music.md) covers file names, formats and loops.
+- [Tyres, wind and tunnels](environment-audio.md) covers the sounds of the road and
+  the volumes.
 - [Modern effects](modern-effects.md) covers smoke, sparks, exhaust flames and tire
   marks.
 - [HDR output](hdr.md) covers setup, limits, the presentation design and what has
@@ -85,6 +94,7 @@ status line before relying on a historical measurement.
 | [Race fields](race-fields.md) | Configurable competitors, relocated tables, grids and validation. |
 | [Car differences](CAR_DIFFERENCES.md) | Vehicle identity and measurement notes. |
 | [Car select info](car-select-info.md) | Optional car name and stats card, derivation and measurement. |
+| [Race display](modern-hud.md) | The native race display: styles, parts, checks and limits. |
 | [HUD notes](HUD.md) | Widescreen and HUD display-list evidence. |
 | [Interpolation](interpolation.md) | Frame interpolation behavior and regression evidence. |
 | [Camera sequences](camera-sequences.md) | Camera gate measurements and visual comparisons. |

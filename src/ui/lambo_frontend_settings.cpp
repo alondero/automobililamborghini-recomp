@@ -18,6 +18,7 @@
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_frontend_input.h"
 #include "lambo_settings_prompts.h"
+#include "lambo_weather.h"
 #include "recompui/config.h"
 
 namespace lambo::ui {
@@ -179,6 +180,8 @@ void choice(Config& page, const std::string& id, const std::string& label, const
     });
 }
 
+std::string weather_round_id(int round) { return "weather_round_" + std::to_string(round + 1); }
+
 // A setting with named values, shown with the names of graphics.json.
 void named_choice(Config& page, const std::string& id, const std::string& label, const std::string& description,
                   lambo::config::Choice setting) {
@@ -268,6 +271,23 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "track_detail", uint32_t(track_detail()));
     sync_value(enhancements, "modern_vfx", uint32_t(port::choice(port::Choice::ModernVfx)));
     sync_value(enhancements, "engine_sound", uint32_t(port::choice(port::Choice::EngineSound)));
+    sync_value(enhancements, "showroom", uint32_t(port::choice(port::Choice::Showroom)));
+    sync_value(enhancements, "quick_restart", uint32_t(port::choice(port::Choice::QuickRestart)));
+    sync_value(enhancements, "main_volume", to_percent(port::volume(port::Volume::Main)));
+    sync_value(enhancements, "music_volume", to_percent(port::volume(port::Volume::Music)));
+    sync_value(enhancements, "engine_volume", to_percent(port::volume(port::Volume::Engine)));
+    sync_value(enhancements, "environment_volume", to_percent(port::volume(port::Volume::Environment)));
+    sync_value(enhancements, "environment_sounds", uint32_t(port::choice(port::Choice::EnvironmentSounds)));
+    sync_value(enhancements, "tunnel_echo", uint32_t(port::choice(port::Choice::TunnelEcho)));
+    sync_value(enhancements, "exhaust_pops", uint32_t(port::choice(port::Choice::ExhaustPops)));
+    sync_value(enhancements, "custom_music", uint32_t(port::choice(port::Choice::CustomMusic)));
+    sync_value(enhancements, "hud_style", uint32_t(port::choice(port::Choice::HudStyle)));
+    sync_value(enhancements, "weather", uint32_t(port::choice(port::Choice::Weather)));
+    sync_value(enhancements, "rain_style", uint32_t(port::choice(port::Choice::RainStyle)));
+    sync_value(enhancements, "rain_amount", to_percent(port::rain_amount()));
+    sync_value(enhancements, "rain_droplets", port::rain_droplets());
+    for (int round = 0; round < lambo::weather::kRounds; ++round)
+        sync_value(enhancements, weather_round_id(round), uint32_t(port::choice(port::weather_round(round))));
     sync_value(enhancements, "wdc_scenery_brightness", to_percent(port::wdc_scenery_brightness()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
@@ -554,6 +574,15 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Your car slides along walls and loses less speed. Off is the original game.",
         port::glancing_walls(), port::set_glancing_walls);
 
+    named_choice(enhancements, "showroom", "Car select",
+        "Modern shows the car on a turntable in a lit hall, with its figures. Turn the camera with the right stick or the mouse, "
+        "and rev the engine with R.",
+        port::Choice::Showroom);
+    named_choice(enhancements, "quick_restart", "Quick restart",
+        "Adds RESTART to the pause menu of every race and RACE AGAIN to the results of a single race. Ctrl+R restarts at once. "
+        "In the original game only a championship race has RESTART.",
+        port::Choice::QuickRestart);
+
     // Camera
     percent(enhancements, "camera_distance", "Distance",
         "How far the camera sits behind the car. 100% is the original game.",
@@ -609,6 +638,13 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         port::global_fog_scale(), 0, 200, port::set_global_fog_scale);
 
     // On screen
+    named_choice(enhancements, "hud_style", "Race display",
+        "What you see on top of the race.<br/><br/>"
+        "Modern: rev counter with shift lights, track map, lap times with the gap to your best lap, the running order, and a radar for cars close beside you.<br/><br/>"
+        "Minimal: speed, gear, position and lap only.<br/><br/>"
+        "Hidden: nothing but the countdown, warnings, pit stops and the pause menu.<br/><br/>"
+        "Original: the display of the N64 game.",
+        port::Choice::HudStyle);
     boolean(enhancements, "car_select_info", "Car details on car select",
         "Show each car's name, power, top speed and acceleration when choosing a car.",
         port::car_select_info(), port::set_car_select_info);
@@ -628,7 +664,46 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "0% looks like that game. 100% looks like that game with its gamma option on. Cars and the HUD stay the same.",
         port::wdc_scenery_brightness(), 0, 100, port::set_wdc_scenery_brightness);
 
+    // Weather and time of day
+    named_choice(enhancements, "weather", "Weather and time of day",
+        "The weather of every race.<br/><br/>"
+        "Sunset: a low sun, an evening sky and warm light.<br/><br/>"
+        "Night: a dark sky, and headlights on every car.<br/><br/>"
+        "Wet and Wet night: rain and spray. Computer drivers brake earlier.<br/><br/>"
+        "Changing: starts by day, goes through a sunset and ends at night.<br/><br/>"
+        "Original: the weather of the N64 game.",
+        port::Choice::Weather);
+    named_choice(enhancements, "rain_style", "Rain",
+        "Modern: fine streaks, ripples and drops on the camera. Retro: the look of the Japanese N64 game. Off: a wet race without falling rain.",
+        port::Choice::RainStyle);
+    percent(enhancements, "rain_amount", "Rain amount", "How hard it rains.", port::rain_amount(), 10, 100, port::set_rain_amount);
+    boolean(enhancements, "rain_droplets", "Rain on the camera", "Show drops and streaks on the camera.",
+        port::rain_droplets(), port::set_rain_droplets);
+    for (int round = 0; round < lambo::weather::kRounds; ++round)
+        named_choice(enhancements, weather_round_id(round), "Round " + std::to_string(round + 1),
+            "The weather of this championship round. Same: the weather you chose for every race.", port::weather_round(round));
+    std::vector<recompui::config::OptionLayout> weather_rounds;
+    for (int round = 0; round < lambo::weather::kRounds; ++round) weather_rounds.push_back({weather_round_id(round)});
+
     // Sound
+    const auto volume = [&](const char* id, const char* name, const char* description, port::Volume which) {
+        percent(enhancements, id, name, description, port::volume(which), 0, 100, [which](double share) { port::set_volume(which, share); });
+    };
+    volume("main_volume", "Main volume", "Everything you hear in the game. The game's own volume settings work on top of this one.", port::Volume::Main);
+    volume("music_volume", "Music volume", "The game's songs, or your own music.", port::Volume::Music);
+    volume("engine_volume", "Engine volume", "The detailed engine sound.", port::Volume::Engine);
+    volume("environment_volume", "Tyre and wind volume", "The sounds that Tyres, wind and road adds.", port::Volume::Environment);
+    named_choice(enhancements, "environment_sounds", "Tyres, wind and road",
+        "Hear the wind at speed, the road and its kerbs, tyres that lose their grip, and water on a wet road. "
+        "Off is the original game.",
+        port::Choice::EnvironmentSounds);
+    named_choice(enhancements, "tunnel_echo", "Tunnel echo", "Engines and tyres echo in tunnels. Off is the original game.", port::Choice::TunnelEcho);
+    named_choice(enhancements, "exhaust_pops", "Exhaust pops",
+        "The exhaust cracks when you lift off at high engine speed. Needs the detailed engine sound. Off is the original game.", port::Choice::ExhaustPops);
+    named_choice(enhancements, "custom_music", "Your own music",
+        "Plays your music files in place of the game's songs. Put them in the folder called music beside the settings file. "
+        "Without files, the game's songs play.",
+        port::Choice::CustomMusic);
     named_choice(enhancements, "engine_sound", "Engine sound",
         "Detailed: engines that follow the engine speed and the pedal. Original: the engines of the N64 game. Restart the game after changing it.",
         port::Choice::EngineSound);
@@ -641,13 +716,16 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Draw the sky. The original game leaves it out here.",
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
-        {"Races", {{"race_cars"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}}},
+        {"Races", {{"race_cars"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}}},
         {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},
-        {"Sound", {{"engine_sound"}}},
-        {"On screen", {{"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
+        {"Weather and time of day", {{"weather"}, {"rain_style"}, {"rain_amount"}, {"rain_droplets"}}},
+        {"Sound", {{"main_volume"}, {"music_volume"}, {"engine_volume"}, {"environment_volume"}, {"engine_sound"}, {"exhaust_pops"},
+                   {"environment_sounds"}, {"tunnel_echo"}, {"custom_music"}}},
+        {"On screen", {{"hud_style"}, {"showroom"}, {"car_select_info"}, {"tire_display"}, {"remove_blue_hud_bar"}}},
+        {"championship weather", weather_rounds, true},
         {"split-screen settings", {{"fog_match"}, {"sky_match"}}, true},
     }});
 

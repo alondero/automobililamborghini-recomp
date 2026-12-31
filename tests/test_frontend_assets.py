@@ -13,6 +13,13 @@ class FrontendAssetTests(unittest.TestCase):
     def test_shipped_assets(self):
         check_assets()
 
+    def test_stylesheet_colors_mean_the_same_in_every_parser(self):
+        # RecompFrontend's color parser takes the alpha of rgba() as 0 to 1, RmlUi's own as
+        # 0 to 255, so a layout test cannot see a panel that the game draws solid.
+        for sheet in (ROOT / "assets/frontend").glob("*.r[cm]*"):
+            with self.subTest(sheet=sheet.name):
+                self.assertNotIn("rgba(", sheet.read_text(encoding="utf-8"), "write the color as #rrggbbaa")
+
 
 def check_assets() -> None:
     assets = ROOT / "assets/frontend"

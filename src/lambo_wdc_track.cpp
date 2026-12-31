@@ -341,6 +341,14 @@ std::vector<TurnArrow> turn_arrows(const std::array<Point2, main_waypoints>& loo
 
 } // namespace
 
+std::vector<std::string> course_titles() {
+    std::vector<std::string> titles;
+    if (!catalog) return titles;
+    for (const Course& course : *catalog)
+        titles.emplace_back(course.title.data(), std::find(course.title.begin(), course.title.end(), '\0'));
+    return titles;
+}
+
 void set_runtime_catalog(std::unique_ptr<Catalog> next) {
     reset_scene_memory();
     clear_scene_state();
@@ -716,8 +724,8 @@ extern "C" uint32_t lambo_wdc_map_percent(uint8_t* rdram) {
 
 extern "C" void lambo_wdc_select_course(int course, int mode) {
     using namespace lambo::wdc;
-    if (!catalog || course < 1 || course > int(course_count)) return;
-    selection = course;
+    if (!catalog || course < 0 || course > int(course_count)) return;
+    selection = course; // 0 for the stock circuit
     selected_mode = mode;
 }
 

@@ -6,13 +6,16 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
+import wave
 from pathlib import Path
 from typing import Any
 
@@ -34,11 +37,18 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "car_select_info": (bool,), "tire_display": (bool,), "remove_blue_hud_bar": (bool,),
     "skip_copyright_screen": (bool,),
     "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
+    "hud_style": (str,), "custom_music": (str,), "environment_sounds": (str,), "tunnel_echo": (str,), "exhaust_pops": (str,),
+    "quick_restart": (str,), "showroom": (str,),
+    "main_volume": (int, float), "music_volume": (int, float), "engine_volume": (int, float), "environment_volume": (int, float),
+    "weather": (str,), "rain_style": (str,), "rain_amount": (int, float), "rain_droplets": (bool,),
+    **{f"weather_round_{number}": (str,) for number in range(1, 13)},
     "post_tonemap": (str,), "post_bloom": (str,), "post_motion_blur": (int, float), "post_vignette": (bool,),
 }
 # How a later picture may differ from an earlier one; tools/show_feature.py measures it.
 FRAME_CHECKS = ("identical", "changed_at_least", "changed_at_most", "detail_at_least", "detail_at_most", "warmer_at_least",
-                "brighter_at_least")
+                "brighter_at_least", "redder_at_least")
+# Where the player's own music can play (docs/music.md).
+MUSIC_PLACES = ("menu", "results", *(f"circuit-{number}" for number in range(1, 7)))
 LOG_VALUE_CHECKS = ("max_at_least", "max_at_most", "min_at_least", "min_at_most", "last_at_least", "last_at_most")
 
 
@@ -90,11 +100,14 @@ def check_steps(steps: Any, comparisons: Any) -> None:
     """settings_steps change settings during a race; compare_frames checks the pictures (show_feature.py)."""
     if not isinstance(steps, list) or not isinstance(comparisons, list):
         raise ScenarioError("scenario.settings_steps and scenario.compare_frames must be lists")
-    last = 0
+    last = (8, 0)
     for step in steps:
         step = _dict(step, "scenario.settings_steps entry")
         values = _dict(step.get("set"), "scenario.settings_steps set")
-        if not {"frame", "set"} <= set(step) <= {"frame", "set", "orbit", "hold_ms"} or type(step["frame"]) is not int or step["frame"] <= last:
+        if not {"frame", "set"} <= set(step) <= {"frame", "set", "orbit", "hold_ms", "state"} or type(step["frame"]) is not int or type(step.get("state", 8)) is not int:
+            raise ScenarioError("a settings step needs a frame number and set")
+        here = (step.get("state", 8), step["frame"])
+        if step["frame"] <= (last[1] if here[0] == last[0] else 0):
             raise ScenarioError("a settings step needs a rising frame number and set")
         if set(values) - set(GRAPHICS_VALUES):
             raise ScenarioError("unsupported setting in scenario.settings_steps")
@@ -104,10 +117,10 @@ def check_steps(steps: Any, comparisons: Any) -> None:
         hold = step.get("hold_ms", 0)
         if type(hold) is not int or not 0 <= hold <= 10000:
             raise ScenarioError("a settings step's hold_ms must be 0 through 10000")
-        last = step["frame"]
+        last = here
     for comparison in comparisons:
         comparison = _dict(comparison, "scenario.compare_frames entry")
-        if set(comparison) - {"steps", "box", *FRAME_CHECKS} or not set(comparison) & set(FRAME_CHECKS):
+        if set(comparison) - {"steps", "box", "second_box", *FRAME_CHECKS} or not set(comparison) & set(FRAME_CHECKS):
             raise ScenarioError(f"a frame comparison needs steps and one of: {', '.join(FRAME_CHECKS)}")
         pair = comparison.get("steps")
         if not isinstance(pair, list) or len(pair) != 2 or any(
@@ -179,6 +192,9 @@ def load_scenario(path: Path) -> dict[str, Any]:
         if not scenario["state_load"].is_file():
             raise ScenarioError(f"state-load file does not exist: {scenario['state_load']}")
 
+    if "music_tone" in scenario and scenario["music_tone"] not in MUSIC_PLACES:
+        raise ScenarioError(f"scenario.music_tone must be one of: {', '.join(MUSIC_PLACES)}")
+
     inputs = _dict(scenario.setdefault("input", {}), "scenario.input")
     if "replay" in inputs:
         inputs["replay"] = _path(inputs["replay"], "scenario.input.replay", path.parent)
@@ -225,15 +241,15 @@ def load_scenario(path: Path) -> dict[str, Any]:
                          "LAMBO_RT_SHADOW_CONTACT", "LAMBO_RT_SHADOW_CONTACT_DISTANCE",
                          "LAMBO_RT_SHADOW_SKY_DISTANCE", "LAMBO_RT_SHADOW_SKY_OPEN", "LAMBO_RT_SHADOW_CACHE",
                          "LAMBO_UI_ACCEPTANCE", "LAMBO_LAUNCHER",
-                         "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_WDC_COURSE",
-                         "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
+                         "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_AUDIO_DUMP", "LAMBO_QUICK_RESTART_AT", "LAMBO_WDC_COURSE",
+                         "LAMBO_WEATHER_TIME", "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
                          "LAMBO_CAM_TRACE"}:
         raise ScenarioError("unsupported scenario developer variable")
     if any(type(value) is not str for value in developer.values()):
         raise ScenarioError("scenario.developer_env values must be a string")
     scenario["developer_env"] = developer
-    if developer.get("LAMBO_UI_ACCEPTANCE") not in (None, "quit", "reset"):
-        raise ScenarioError("LAMBO_UI_ACCEPTANCE must be quit or reset")
+    if developer.get("LAMBO_UI_ACCEPTANCE") not in (None, "quit", "reset", "quick-race"):
+        raise ScenarioError("LAMBO_UI_ACCEPTANCE must be quit, reset or quick-race")
     if developer.get("LAMBO_UI_ACCEPTANCE") and scenario.get("headless", True):
         raise ScenarioError("UI acceptance needs a windowed RT64 consumer")
     logs = scenario["expect"].get("log_contains", [])
@@ -330,11 +346,22 @@ def stage_fixtures(scenario: dict[str, Any], artifact: Path) -> dict[str, Any]:
     if scenario["graphics"]:
         (artifact / "graphics.json").write_text(json.dumps(scenario["graphics"], indent=4) + "\n",
                                                 encoding="utf-8")
+    if "music_tone" in scenario:
+        (artifact / "music").mkdir()
+        write_tone(artifact / "music" / f"{scenario['music_tone']}.wav")
     (artifact / "fixtures.json").write_text(
         json.dumps({"schema": SCHEMA_VERSION, "fixtures": fixtures}, indent=2) + "\n",
         encoding="utf-8",
     )
     return runtime
+
+
+def write_tone(path: Path, rate: int = 48000) -> None:
+    """One second of 440 Hz, which loops without a step."""
+    samples = b"".join(struct.pack("<hh", *[round(8000 * math.sin(math.tau * 440 * index / rate))] * 2) for index in range(rate))
+    with wave.open(str(path), "wb") as file:
+        file.setparams((2, 2, rate, rate, "NONE", ""))
+        file.writeframes(samples)
 
 
 def build_environment(scenario: dict[str, Any], runtime: dict[str, Any], artifact: Path) -> dict[str, str]:
@@ -355,6 +382,8 @@ def build_environment(scenario: dict[str, Any], runtime: dict[str, Any], artifac
         "XDG_CONFIG_HOME": str(artifact / "user-config"),
     })
     environment.update(scenario.get("developer_env", {}))
+    if "LAMBO_AUDIO_DUMP" in environment:
+        environment["LAMBO_AUDIO_DUMP"] = str(artifact / Path(environment["LAMBO_AUDIO_DUMP"]).name)
     if scenario.get("settings_steps"):
         environment["LAMBO_SETTINGS_STEPS"] = json.dumps(scenario["settings_steps"])
     if "warp" in runtime:
@@ -417,12 +446,17 @@ def command_for(executable: Path) -> list[str]:
             else [str(executable), "--console", "--verbose"])
 
 
+game_process: int | None = None  # the game that run_process is waiting for
+
+
 def run_process(command: list[str], environment: dict[str, str], cwd: Path,
                 timeout: float) -> tuple[int | None, str, str, bool]:
+    global game_process
     process = subprocess.Popen(
         command, cwd=cwd, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt"
     )
+    game_process = process.pid
     try:
         stdout, stderr = process.communicate(timeout=timeout)
         return process.returncode, stdout, stderr, False
@@ -437,6 +471,8 @@ def run_process(command: list[str], environment: dict[str, str], cwd: Path,
                 pass
         stdout, stderr = process.communicate()
         return process.returncode, stdout, stderr, True
+    finally:
+        game_process = None
 
 
 def load_native_result(path: Path) -> dict[str, Any]:

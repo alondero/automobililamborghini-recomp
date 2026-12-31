@@ -37,7 +37,7 @@ SERVICE(func_80008ECC) SERVICE(func_80009008) SERVICE(func_80038520) SERVICE(fun
 SERVICE(func_80038794) SERVICE(func_80038818) SERVICE(func_80038BD8) SERVICE(func_80038C88)
 SERVICE(func_80038CD4) SERVICE(func_80038D20) SERVICE(func_80038D6C) SERVICE(func_8004DCC0)
 SERVICE(boot_pad_apply_calibration) SERVICE(func_800030F8) SERVICE(func_800674C0) SERVICE(func_80067658)
-SERVICE(func_800676B4) SERVICE(func_80067720) SERVICE(func_80006018)
+SERVICE(func_800676B4) SERVICE(func_80067720) SERVICE(func_80006018) SERVICE(func_80079680)
 SERVICE(lambo_car_card) SERVICE(lambo_frame_end)
 void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     note("lambo_frame_run", rdram);
@@ -46,6 +46,9 @@ void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
         for (gpr word = ctx->r29 - 0x200; word < at(0x807ff020u); word += 4)
             MEM_W(0, word) = static_cast<int32_t>(0xdeadbeefu);
 }
+void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+void lambo_flow_seam(uint8_t*, recomp_context*) { std::abort(); }     // never without a restart
+void lambo_music_refresh(uint8_t*, recomp_context* ctx) { ctx->r2 = static_cast<gpr>(-1); }
 void lambo_frame_begin(uint8_t*, recomp_context* ctx) { ctx->r2 = order; }
 void lambo_skip_copyright_screen(uint8_t*, recomp_context* ctx) { ctx->r2 = skip_copyright ? 1 : 0; }
 void lambo_launch_option(uint8_t*, recomp_context* ctx) {
@@ -86,19 +89,19 @@ int main() {
         MEM_H(0, at(0x800a2d04)) = 0;                                     // no fade
     }
     // With a menu frame queued, the update stops right after the launch.
-    request = {3, 2, 30, 7, 0, 1, 1};
+    request = {3, 2, 30, 7, 0, 1, 1, 1};
     std::vector<uint8_t> memory = menu;
     run(memory, 1);
     require(calls == std::vector<std::string>{"func_800676B4 6", "func_80008ECC 6"},
             "the sound stops before the race state begins, and nothing else runs");
     std::vector<std::pair<uint32_t, int>> stores = {
         {0x800ce7a4, 1}, {0x800ce7a8, 1}, {0x800ce6a4, 3}, {0x800ce6a6, 1}, {0x800ce6b4, 0}, {0x800ce6ba, 0},
-        {0x800ce6c0, 2}, {0x800ce6e0, 30}, {0x800ce7e8, 7}, {0x800ce7ea, 7}, {0x800ce7ec, 7}, {kState, 7}};
+        {0x800ce6c0, 2}, {0x800ce6e0, 30}, {0x800ce7e8, 7}, {0x800ce7ea, 7}, {0x800ce7ec, 7}, {0x800ce7f8, 1}, {kState, 7}};
     for (uint32_t round = 0; round < 8; ++round) stores.push_back({0x800ce700u + round * 2, 1});
     check(menu, memory, stores);
 
-    // Difficulty and direction keep the player's choice unless the request sets them.
-    request = {1, 5, 3, 0, 2, LAUNCH_KEEP, LAUNCH_KEEP};
+    // Difficulty, direction and gearbox keep the player's choice unless the request sets them.
+    request = {1, 5, 3, 0, 2, LAUNCH_KEEP, LAUNCH_KEEP, LAUNCH_KEEP};
     memory = menu;
     run(memory, 1);
     check(menu, memory, {{0x800ce6a4, 1}, {0x800ce6a6, 1}, {0x800ce6b4, 2}, {0x800ce6ba, 0},

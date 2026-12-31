@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "name": "quick-restart-and-showroom",
+  "headless": false,
+  "max_vis": 6000,
+  "timeout_seconds": 180,
+  "input": {
+    "replay": "../recordings/showroom.jsonl",
+    "start_state": 6,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "graphics": {
+    "ar_option": "Expand",
+    "hr_option": "Clamp16x9",
+    "msaa_option": "MSAA2X",
+    "car_reflections": "Modern",
+    "showroom": "Modern",
+    "hud_style": "Modern",
+    "quick_restart": "On",
+    "post_bloom": "Medium",
+    "post_tonemap": "Filmic"
+  },
+  "developer_env": {
+    "LAMBO_QUICK_RESTART_AT": "420"
+  },
+  "settings_steps": [
+    {
+      "state": 6,
+      "frame": 640,
+      "set": {},
+      "orbit": "32:9",
+      "hold_ms": 2500
+    },
+    {
+      "state": 6,
+      "frame": 740,
+      "set": {},
+      "orbit": "-140:14",
+      "hold_ms": 2500
+    },
+    {
+      "frame": 400,
+      "set": {},
+      "hold_ms": 2500
+    },
+    {
+      "frame": 470,
+      "set": {},
+      "hold_ms": 2500
+    }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "min_swaps": 60,
+    "min_abs_player_speed": 10,
+    "log_contains": [
+      "[showroom] engine on",
+      "restart=1 "
+    ],
+    "log_values": [
+      {
+        "pattern": "restart=\\d+ .*\\btook_ms=([\\d.]+)",
+        "max_at_most": 500
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bphase=([\\d.]+)",
+        "min_at_least": 2,
+        "max_at_most": 2
+      },
+      {
+        "pattern": "restart=\\d+ .*\\blap=([\\d.]+)",
+        "max_at_most": 0
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bclock=([\\d.]+)",
+        "max_at_most": 0
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bspeed=([\\d.]+)",
+        "max_at_most": 0
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bmoved=([\\d.]+)",
+        "max_at_most": 0.01
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bfuel=([\\d.]+)",
+        "min_at_least": 100
+      },
+      {
+        "pattern": "restart=\\d+ .*\\btires=([\\d.]+)",
+        "min_at_least": 1
+      }
+    ]
+  }
+}

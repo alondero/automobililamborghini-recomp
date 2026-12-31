@@ -15,6 +15,8 @@
 #include "guest_patch_data.inc"
 #include "option_ids.h"
 
+extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
+
 extern "C" void menu_items_reference(uint8_t*, recomp_context*);
 extern "C" void func_80042270(uint8_t*, recomp_context*);
 extern "C" void native_options_frame(uint8_t*, recomp_context*);
@@ -229,6 +231,7 @@ void port_screens(const std::vector<uint8_t>& initial) {
         counts[OPTION_TRACK_DETAIL] = TRACK_DETAIL_CUSTOM + 1;
         counts[OPTION_DRAW_DISTANCE] = DRAW_DISTANCE_CUSTOM + 1;
         counts[OPTION_ARCADE_TIME_BONUS] = ARCADE_TIME_BONUS_CHOICES;
+        counts[OPTION_WEATHER] = WEATHER_CHOICES;
         return counts;
     }();
     const std::set<uint32_t> numbers{OPTION_FRAME_LIMIT, OPTION_FOG, OPTION_CAMERA_DISTANCE, OPTION_CAMERA_HEIGHT,
@@ -312,7 +315,7 @@ void port_screens(const std::vector<uint8_t>& initial) {
         }
     }
     for (uint32_t id = 0; id < OPTION_COUNT; ++id)
-        if (id != OPTION_ARCADE_TIME_BONUS)
+        if (id != OPTION_ARCADE_TIME_BONUS && id != OPTION_WEATHER) // ARCADE SETUP
             require(shown.contains(id) != numbers.contains(id), "option " + std::to_string(id) + " has no row");
     for (const char* text : {"3840X2160", "UNLIMITED", "CUSTOM", "FULLSCREEN", "-20", "+60", "CONTROLLERS", "GAMEPLAY"})
         require(texts.contains(text), std::string("missing text ") + text);
@@ -380,10 +383,13 @@ void port_setup(const std::vector<uint8_t>& initial) {
     input_mode = 0;
     unavailable.clear();
     const char* const value_text[] = {"ORIGINAL", "+2 SEC", "+4 SEC"};
+    const char* const weather_text[] = {"ORIGINAL", "SUNSET", "NIGHT", "WET", "WET NIGHT", "CHANGING"};
     for (int series = 0; series < 2; ++series) {
         for (int difficulty = 0; difficulty < 2; ++difficulty) {
-            for (int value = 0; value < ARCADE_TIME_BONUS_CHOICES; ++value) {
+            for (int row = 0; row < ARCADE_TIME_BONUS_CHOICES * WEATHER_CHOICES; ++row) {
+                const int value = row % ARCADE_TIME_BONUS_CHOICES, weather = row / ARCADE_TIME_BONUS_CHOICES;
                 option_values[OPTION_ARCADE_TIME_BONUS] = value;
+                option_values[OPTION_WEATHER] = weather;
                 auto ram = initial;
                 auto* rdram = ram.data();
                 set_half(rdram, kState, 37);
@@ -401,14 +407,14 @@ void port_setup(const std::vector<uint8_t>& initial) {
                 require(std::equal(words.begin(), words.end(), ram.begin() + (kWords & 0xffffff)),
                         "Arcade setup ROM words were not restored");
                 const auto list = items(rdram);
-                require(list.size() == 7, "Arcade setup item count");
-                require(half(rdram, 0x8009859c) == 52 && half(rdram, 0x8009859e) == 84 &&
+                require(list.size() == 9, "Arcade setup item count");
+                require(half(rdram, 0x8009859c) == 52 && half(rdram, 0x8009859e) == 60 &&
                         half(rdram, 0x800985a0) == 268 && half(rdram, 0x800985a2) == 226,
                         "Arcade setup panel bounds");
-                require(list[0].kind == 1 && list[0].x == 0 && list[0].y == 120 &&
+                require(list[0].kind == 1 && list[0].x == 0 && list[0].y == 144 &&
                         list[0].availability >= 0 && list[0].activate >= 0x80801000 &&
                         list[0].activate < 0x80900000, "START RACE item");
-                require(list[0].neighbor == std::array<int, 4>{5, 1, -1, -1}, "START RACE neighbors");
+                require(list[0].neighbor == std::array<int, 4>{7, 1, -1, -1}, "START RACE neighbors");
                 require(list[1].kind == 1 && list[1].x == -48 && list[1].y == 48 &&
                         list[1].availability >= 0 && list[1].activate >= 0x80801000 &&
                         list[1].activate < 0x80900000, "SERIES row");
@@ -423,18 +429,21 @@ void port_setup(const std::vector<uint8_t>& initial) {
                         list[4].choice[0] == (difficulty ? 21 : 20), "DIFFICULTY value");
                 require(list[5].kind == 1 && list[5].x == -48 && list[5].y == 96 &&
                         list[5].availability >= 0 &&
-                        list[5].neighbor == std::array<int, 4>{3, 0, -1, -1}, "TIME BONUS row");
+                        list[5].neighbor == std::array<int, 4>{3, 7, -1, -1}, "TIME BONUS row");
                 require(list[6].kind == 0 && list[6].x == 48 && list[6].y == 96, "TIME BONUS value");
+                require(list[7].kind == 1 && list[7].x == -48 && list[7].y == 120 && list[7].availability >= 0 &&
+                        list[7].neighbor == std::array<int, 4>{5, 0, -1, -1}, "WEATHER row");
+                require(list[8].kind == 0 && list[8].x == 48 && list[8].y == 120, "WEATHER value");
                 std::set<std::string> buttons, values, titles;
                 for (const auto& entry : drawn) {
                     if (entry.id == 2) buttons.insert(entry.text);
                     if (entry.id == 3) values.insert(entry.text);
                     if (entry.id == 8) titles.insert(entry.text);
                 }
-                require(buttons.size() == 4 && buttons.contains("START RACE") && buttons.contains("SERIES") &&
+                require(buttons.size() == 5 && buttons.contains("WEATHER") && buttons.contains("START RACE") && buttons.contains("SERIES") &&
                         buttons.contains("DIFFICULTY") && buttons.contains("TIME BONUS"),
                         "Arcade setup button words");
-                require(values.size() == 3 && values.contains(series ? "PRO SERIES" : "BASIC SERIES") &&
+                require(values.size() == (value == 0 && weather == 0 ? 3u : 4u) && values.contains(weather_text[weather]) && values.contains(series ? "PRO SERIES" : "BASIC SERIES") &&
                         values.contains(difficulty ? "EXPERT" : "NOVICE") && values.contains(value_text[value]),
                         "Arcade setup value words");
                 require(titles.contains("[ARCADE SETUP["), "Arcade setup title");
@@ -448,7 +457,7 @@ void port_setup(const std::vector<uint8_t>& initial) {
         }
     }
 
-    option_values[OPTION_ARCADE_TIME_BONUS] = 0;
+    option_values[OPTION_ARCADE_TIME_BONUS] = option_values[OPTION_WEATHER] = 0;
     auto ram = initial;
     auto* rdram = ram.data();
     set_half(rdram, kState, 37);
@@ -525,7 +534,11 @@ void port_setup(const std::vector<uint8_t>& initial) {
         require(call(native_options_adjust, ram, direction).r2 == 0 && steps.empty(),
                 "vertical press does not step the Arcade time bonus");
     }
-    for (int item : {2, 4, 6}) {
+    set_half(rdram, kItem, 7);
+    steps.clear();
+    require(call(native_options_adjust, ram, 3).r2 == 1 && steps.size() == 1 &&
+            steps[0].first == OPTION_WEATHER && steps[0].second == 1, "right steps the weather");
+    for (int item : {2, 4, 6, 8}) {
         set_half(rdram, kItem, item);
         for (int direction = 0; direction < 4; ++direction) {
             steps.clear();

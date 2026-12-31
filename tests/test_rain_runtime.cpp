@@ -364,7 +364,17 @@ void run(uint8_t* ram) {
     require(counters().builds==built+3,"leaving the race clears the cache");
     // Shelter is decided from the cached camera segment.
     auto decodes=counters().decodes;
-    h(0x800BF1CC)=3; require(frame(1,{3}).cameras.empty(),"covered camera segment has no screen rain");
+    // The roof counts where the car is: record 3 is half open here, as beside a cliff.
+    auto car_at=[](float x,float z) {
+        const uint32_t v=LAMBO_VEHICLE_BASE; auto put=[&](size_t at,float f) { w(v+uint32_t(at))=std::bit_cast<int32_t>(f); };
+        h(v)=8; h(v+offsetof(LamboVehicleRecord,channel))=1;
+        put(offsetof(LamboVehicleRecord,position),x); put(offsetof(LamboVehicleRecord,position)+4,5); put(offsetof(LamboVehicleRecord,position)+8,z);
+        put(offsetof(LamboVehicleRecord,facing_x),0); put(offsetof(LamboVehicleRecord,facing_z),1);
+    };
+    h(0x800BF1CC)=3;
+    car_at(3*700+3000,700+3000); require(frame(1,{3}).cameras.empty(),"no screen rain on a car under a roof");
+    car_at(3*700-300,700+3000); require(frame(1,{3}).cameras.size()==1,"screen rain on a car beside the roof");
+    h(LAMBO_VEHICLE_BASE)=0;
     h(0x800BF1CC)=0; require(frame(1,{0}).cameras.size()==1,"open camera segment has screen rain");
     require(counters().decodes==decodes+3,"shelter reuses cached segments");
 
@@ -764,6 +774,19 @@ int main() {
     h(0x800CE794)=0;
     require(lambo_rain_sky(rdram,8,0,123)==123 && lambo_rain_sky(rdram,0,2,123)==123 &&
         heap::live_blocks()==blocks_before,"invalid tile allocates nothing");
+    // Modern clouds have their own fine tiles, one set for every circuit.
+    for (unsigned style:{0u,1u,2u}) {
+        w(0x80000100)=int32_t(style|(70<<8));
+        require(lambo_rain_style(rdram)==style,"the style tells Retro from Modern");
+    }
+    heap::refuse=true;
+    require(lambo_rain_cloud_tile(rdram,5,3)==0,"a full heap has no cloud tile");
+    heap::refuse=false;
+    for (int bad:{-1,64}) require(lambo_rain_cloud_tile(rdram,bad,0)==0 && lambo_rain_cloud_tile(rdram,0,bad)==0,"no cloud tile outside the ring");
+    const uint32_t cloud=lambo_rain_cloud_tile(rdram,5,3);
+    require(cloud && lambo_rain_cloud_tile(rdram,5,3)==cloud,"a cloud tile is made once");
+    for (int y=0;y<32;++y) for (int x=0;x<32;++x)
+        require(uint32_t(w(cloud+uint32_t(y*32+x)*4))==lambo::rain::cloud_color(5*32+x,3*32+31-y),"a cloud tile shows its part of the sky");
     // All style/circuit/tile combinations, including mirror and vertical order.
     for (unsigned style=1;style<=2;++style) for (int track=0;track<6;++track) {
         w(0x80000100)=int32_t(style|(70<<8)); h(0x800CE794)=int16_t(track);
@@ -796,7 +819,7 @@ int main() {
     w(0x80000100)=0;
     require(!lambo::night::take(0xc6e50).active,"night stays with the producing task");
     auto lamps=lambo::night::take(0xbf400);
-    require(lamps.active && lamps.count==1 && lamps.cars[0].forward_x==1,"copied pose survives a weather change");
+    require(lamps.active && lamps.sun_height<0.5f && lamps.count==1 && lamps.cars[0].forward_x==1,"copied pose survives a weather change");
     require(!lambo::night::take(0xbf400).active,"task pose is consumed once");
     h(LAMBO_VEHICLE_BASE)=0;
     cache::run(rdram);

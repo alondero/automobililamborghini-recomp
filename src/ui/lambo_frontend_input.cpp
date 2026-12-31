@@ -1,5 +1,6 @@
 #include "lambo_frontend_input.h"
 #include "lambo_camera_control.h"
+#include "lambo_showroom.h"
 #include "lambo_config.h"
 #include "lambo_driving_assists.h"
 #include "lambo_input_gate.h"
@@ -443,6 +444,16 @@ void sample_frontend_driving_assists() {
 }
 
 bool sample_frontend_camera(int player) {
+    if (lambo::showroom::active() && player == lambo::showroom::choosing_player()) {
+        lambo::camera::Stick stick;
+        const bool usable = !lambo::input_gate::guest_input_suppressed() && players::get_player_is_assigned(player) && players::get_player(player).controller;
+        if (usable) get_right_analog(player, &stick.x, &stick.y);
+        const float dead = lambo::camera::settings().deadzone;
+        const auto past = [dead](float value) { return std::abs(value) <= dead ? 0.0f : (value - std::copysign(dead, value)) / (1 - dead); };
+        lambo::showroom::publish_stick(past(stick.x), past(stick.y));
+        lambo::camera::publish_stick(player, {});
+        return usable;
+    }
     if (!lambo::camera::stick_active(player) || lambo::input_gate::guest_input_suppressed() ||
         !lambo::camera::settings().stick || !players::get_player_is_assigned(player) ||
         !players::get_player(player).controller) {
@@ -483,6 +494,11 @@ bool release_camera_event(const SDL_Event& event) {
 } // namespace
 
 bool handle_camera_event(const SDL_Event& event) {
+    if (lambo::showroom::active() && !lambo::input_gate::guest_input_suppressed()) {
+        if (event.type == SDL_MOUSEMOTION && (event.motion.state & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)))
+            lambo::showroom::drag(float(event.motion.xrel), float(event.motion.yrel));
+        if (event.type == SDL_MOUSEWHEEL) lambo::showroom::wheel(event.wheel.preciseY);
+    }
     if (release_camera_event(event)) return true;
     const bool button = event.type == SDL_CONTROLLERBUTTONDOWN && event.cbutton.button == SDL_CONTROLLER_BUTTON_BACK;
     const bool key = event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.scancode == SDL_SCANCODE_V;

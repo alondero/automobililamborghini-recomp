@@ -364,7 +364,7 @@ static inline void aim_ahead(f32 lane, f32 left, f32 right, s16 ahead) {
  * updates: the car aims to one side and does not brake for turns. */
 static inline void begin_mistake(void) {
     if (SELF->mistake_ticks != 0) return;
-    SELF->mistake_ticks = mistake_length[race_difficulty];
+    SELF->mistake_ticks = (s16)lambo_ai_mistake_ticks(mistake_length[race_difficulty]);
     SELF->mistake_delay = (s16)((SELF->rank * 16) + mistake_interval[race_difficulty]);
 }
 
@@ -458,7 +458,7 @@ static inline void drive_route(void) {
         press_race_throttle();
         return;
     }
-    work = (f32)((f64)turn_speed[race_difficulty] - ((f64)angle * 3.0));
+    work = (f32)((f64)lambo_ai_turn_speed(turn_speed[race_difficulty]) - ((f64)angle * 3.0));
     work = (f32)CAR->speed - work;
     if (BRAKE_ABOVE < (f64)work) {
         if (SELF->mistake_delay < 0 || SELF->mistake_ticks != 0) {

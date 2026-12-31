@@ -130,6 +130,12 @@ constexpr const char* kSwitchNames[] = {"Off", "On"};
 constexpr const char* kOverlayNames[] = {"Off", "FPS only", "Detailed"};
 // The only choice whose default is not the original game, so that no player loses the sound they had.
 constexpr const char* kEngineSoundNames[] = {"Detailed", "Original"};
+constexpr const char* kShowroomNames[] = {"Original", "Modern"};
+constexpr const char* kHudStyleNames[] = {"Original", "Modern", "Minimal", "Hidden"};
+constexpr const char* kWeatherNames[] = {"Original", "Sunset", "Night", "Wet", "Wet night", "Changing"};
+constexpr const char* kWeatherRoundNames[] = {"Same", "Original", "Sunset", "Night", "Wet", "Wet night", "Changing"};
+constexpr const char* kRainStyleNames[] = {"Modern", "Retro", "Off"};
+constexpr const char* kOwnMusicNames[] = {"On", "Off"};
 constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
 struct NamedChoice {
     const char* key;
@@ -143,6 +149,27 @@ constexpr NamedChoice kChoices[] = {
     {"dynamic_resolution", kSwitchNames},
     {"performance_overlay", kOverlayNames},
     {"engine_sound", kEngineSoundNames},
+    {"hud_style", kHudStyleNames},
+    {"custom_music", kOwnMusicNames},
+    {"environment_sounds", kSwitchNames},
+    {"tunnel_echo", kSwitchNames},
+    {"exhaust_pops", kSwitchNames},
+    {"quick_restart", kSwitchNames},
+    {"showroom", kShowroomNames},
+    {"weather", kWeatherNames},
+    {"rain_style", kRainStyleNames},
+    {"weather_round_1", kWeatherRoundNames},
+    {"weather_round_2", kWeatherRoundNames},
+    {"weather_round_3", kWeatherRoundNames},
+    {"weather_round_4", kWeatherRoundNames},
+    {"weather_round_5", kWeatherRoundNames},
+    {"weather_round_6", kWeatherRoundNames},
+    {"weather_round_7", kWeatherRoundNames},
+    {"weather_round_8", kWeatherRoundNames},
+    {"weather_round_9", kWeatherRoundNames},
+    {"weather_round_10", kWeatherRoundNames},
+    {"weather_round_11", kWeatherRoundNames},
+    {"weather_round_12", kWeatherRoundNames},
 };
 static_assert(std::size(kChoices) == std::size_t(lambo::config::Choice::Count));
 std::array<std::atomic<int>, std::size(kChoices)> g_choices{};
@@ -156,6 +183,20 @@ int parse_choice(const NamedChoice& choice, const std::string& name) {
 
 std::atomic<double> g_post_motion_blur{0.0};
 std::atomic_bool g_post_vignette{false};
+
+// Volumes, in the order of enum Volume.
+constexpr const char* kVolumes[] = {"main_volume", "music_volume", "engine_volume", "environment_volume"};
+static_assert(std::size(kVolumes) == std::size_t(lambo::config::Volume::Count));
+std::array<std::atomic<double>, std::size(kVolumes)> g_volumes{1.0, 1.0, 1.0, 1.0};
+double clamp_volume(double share) { return std::isfinite(share) ? std::clamp(share, 0.0, 1.0) : 1.0; }
+
+constexpr double kDefaultRainAmount = 0.7;
+std::atomic<double> g_rain_amount{kDefaultRainAmount};
+std::atomic_bool g_rain_droplets{true};
+
+double clamp_rain_amount(double share) {
+    return std::isfinite(share) ? std::clamp(share, 0.1, 1.0) : kDefaultRainAmount;
+}
 
 constexpr double kDefaultSceneryBrightness = 0.8;
 std::atomic<double> g_wdc_scenery_brightness{kDefaultSceneryBrightness};
@@ -371,7 +412,10 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"skip_copyright_screen", g_skip_copyright_screen.load()},
         {"post_motion_blur", g_post_motion_blur.load()},
         {"post_vignette", g_post_vignette.load()},
+        {"rain_amount", g_rain_amount.load()},
+        {"rain_droplets", g_rain_droplets.load()},
     });
+    for (std::size_t i = 0; i < std::size(kVolumes); ++i) result[kVolumes[i]] = g_volumes[i].load();
     for (std::size_t i = 0; i < std::size(kChoices); ++i) result[kChoices[i].key] = kChoices[i].names[g_choices[i].load()];
     return result;
 }
@@ -479,6 +523,17 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "post_vignette", post_vignette);
     g_post_motion_blur.store(clamp_or_zero(post_motion_blur, 1.0));
     g_post_vignette.store(post_vignette);
+    for (std::size_t i = 0; i < std::size(kVolumes); ++i) {
+        double share = 1.0;
+        from_or_default(j, kVolumes[i], share);
+        g_volumes[i].store(clamp_volume(share));
+    }
+    double rain_amount = kDefaultRainAmount;
+    bool rain_droplets = true;
+    from_or_default(j, "rain_amount", rain_amount);
+    from_or_default(j, "rain_droplets", rain_droplets);
+    g_rain_amount.store(clamp_rain_amount(rain_amount));
+    g_rain_droplets.store(rain_droplets);
     g_widescreen_fog_match.store(widescreen_fog_match);
     g_widescreen_sky_match.store(widescreen_sky_match);
     g_no_lod.store(no_lod);
@@ -1113,6 +1168,36 @@ void set_hdr_peak_brightness(int nits) {
     g_hdr_peak_brightness.store(snap_hdr_peak(nits));
     lambo::settings::changed();
     save_graphics_updates({{"hdr_peak_brightness", g_hdr_peak_brightness.load()}});
+}
+
+double volume(Volume which) {
+    return g_volumes[std::size_t(which)].load();
+}
+
+void set_volume(Volume which, double share) {
+    g_volumes[std::size_t(which)].store(clamp_volume(share));
+    lambo::settings::changed();
+    save_graphics_updates({{kVolumes[std::size_t(which)], volume(which)}});
+}
+
+double rain_amount() {
+    return g_rain_amount.load();
+}
+
+void set_rain_amount(double share) {
+    g_rain_amount.store(clamp_rain_amount(share));
+    lambo::settings::changed();
+    save_graphics_updates({{"rain_amount", g_rain_amount.load()}});
+}
+
+bool rain_droplets() {
+    return g_rain_droplets.load();
+}
+
+void set_rain_droplets(bool on) {
+    g_rain_droplets.store(on);
+    lambo::settings::changed();
+    save_graphics_updates({{"rain_droplets", on}});
 }
 
 double wdc_scenery_brightness() {

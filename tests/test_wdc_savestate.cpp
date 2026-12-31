@@ -213,6 +213,8 @@ int main(int argc, char** argv) {
     auto catalog = make_catalog();
     const lambo::wdc::Course* course = &(*catalog)[catalog_index];
     lambo::wdc::set_runtime_catalog(std::move(catalog));
+    assert(lambo::wdc::course_titles().size() == lambo::wdc::course_count);
+    assert(lambo::wdc::course_titles().front() == "SAVESTATE TEST");
     install_imported_state(rdram, *course);
     const size_t installed_scene_length = scene_length;
     const std::vector<uint8_t> installed_scene(
@@ -224,6 +226,7 @@ int main(int argc, char** argv) {
     assert(std::filesystem::exists(state_path));
 
     lambo::wdc::set_runtime_catalog(nullptr);
+    assert(lambo::wdc::course_titles().empty());
     std::fill(memory.begin(), memory.end(), 0);
     scene_length = 0;
     lambo::wdc::set_runtime_catalog(make_catalog());

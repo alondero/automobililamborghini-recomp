@@ -12,6 +12,9 @@ camera's own view matrix.
 
 ## The ring
 
+Night, rain and sunset use tiles of the port on the same ring. The sunset is made from the
+circuit's own artwork by `src/lambo_sky_art.*`; see [weather](weather.md).
+
 Eight tiles are a full turn, so the ring is 1024 units of artwork long and its
 radius is `1024 / 2 pi`, about 163 units. A unit of artwork therefore covers the
 same angle across and up, and the picture keeps its proportions in every direction.
@@ -86,9 +89,11 @@ guest game thread while a view is drawn.
 | 0x80089054 | u16 mirror masks at circuit * 4 + row * 2 |
 | 0x8011F450 / 0x8011F5D0 | normal/mirrored vertex banks, two rows of twelve 16-byte vertices |
 
-Heap storage is keyed by task pointer and viewport. A buffer holds two rows and two
-caps of 64 slices, 256 quads, or 640 at night, where each row has four bands. A quad
-is 64 vertex bytes and at most nine commands. A texture is loaded only when it
+Heap storage is keyed by task pointer and viewport. A sky is two rows and two
+caps of 64 slices, 256 quads, or 640 at night and in the evening, where each row has four
+bands. While one sky changes into another, both are drawn. Heap memory is never given back,
+so each buffer has room for two skies of 640 quads from the start: 170 KiB for each task and
+viewport. A quad is 64 vertex bytes and at most nine commands. A texture is loaded only when it
 differs from the last one. RT64 starts a new draw call at each texture load, and
 frame interpolation pairs every call with each previous call of equal hash; see
 [Performance](performance.md#sky-panorama-texture-loads-2026-12-17). Three

@@ -233,6 +233,16 @@ static void retire_players(void) {
     }
 }
 
+/* The same race again. The original offers it in a championship only, whose
+ * setup counts the round again. */
+__attribute__((noinline)) void restart_race(void) {
+    if (race_mode == MODE_CHAMPIONSHIP || !lambo_quick_restart()) race_round -= 1;
+    stop_music();
+    stop_race_effects();
+    lambo_flow_seam(FLOW_SEAM_RACE_RESTART);
+    game_state = STATE_RACE;
+}
+
 static void run_pause_menu(void) {
     reset_player_tire_sounds();
     scratch = (s16)(pressed_buttons(menu_port) & BUTTONS_CONFIRM);
@@ -245,11 +255,7 @@ static void run_pause_menu(void) {
         menu_repeat(menu_port) = 0;
         break;
     case 1: /* restart */
-        race_round -= 1;
-        stop_music();
-        stop_race_effects();
-        lambo_flow_seam(FLOW_SEAM_RACE_RESTART);
-        game_state = STATE_RACE;
+        restart_race();
         break;
     case 2: /* retire */
         if (player_count < 3) {

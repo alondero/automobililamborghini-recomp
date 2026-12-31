@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "name": "weather-matrix",
+  "headless": false,
+  "warp": "1:3:0:1",
+  "warp_mode": 2,
+  "max_vis": 9600,
+  "input": {
+    "replay": "../recordings/circuit-1-brake-and-pause.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "graphics": {
+    "ar_option": "Expand",
+    "hr_option": "Clamp16x9",
+    "res_option": "Auto",
+    "msaa_option": "MSAA2X",
+    "hud_style": "Hidden",
+    "car_reflections": "Modern",
+    "modern_vfx": "Modern",
+    "rain_style": "Modern",
+    "weather": "Original"
+  },
+  "settings_steps": [
+    {
+      "frame": 36,
+      "set": {
+        "weather": "Original"
+      }
+    },
+    {
+      "frame": 60,
+      "set": {},
+      "hold_ms": 2500
+    },
+    {
+      "frame": 66,
+      "set": {
+        "weather": "Sunset"
+      }
+    },
+    {
+      "frame": 90,
+      "set": {},
+      "hold_ms": 2500
+    },
+    {
+      "frame": 96,
+      "set": {
+        "weather": "Night"
+      }
+    },
+    {
+      "frame": 120,
+      "set": {},
+      "hold_ms": 2500
+    },
+    {
+      "frame": 126,
+      "set": {
+        "weather": "Wet"
+      }
+    },
+    {
+      "frame": 150,
+      "set": {},
+      "hold_ms": 2500
+    },
+    {
+      "frame": 156,
+      "set": {
+        "weather": "Wet night"
+      }
+    },
+    {
+      "frame": 180,
+      "set": {},
+      "hold_ms": 2500
+    }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "min_swaps": 60,
+    "log_contains": [
+      "choice=1 warm=1.00 dark=0.00 wet=0"
+    ],
+    "log_values": [
+      {
+        "pattern": "\\[rain\\] publish .*insertions=(\\d+)",
+        "max_at_least": 5,
+        "min_at_most": 0
+      },
+      {
+        "pattern": "\\[rain\\] publish .*segments=(\\d+)",
+        "max_at_least": 1,
+        "min_at_most": 0
+      }
+    ]
+  },
+  "compare_frames": [
+    {
+      "steps": [
+        2,
+        4
+      ],
+      "box": [
+        0.05,
+        0,
+        0.4,
+        0.15
+      ],
+      "redder_at_least": 1.25
+    },
+    {
+      "steps": [
+        6,
+        2
+      ],
+      "box": [
+        0.05,
+        0,
+        0.4,
+        0.15
+      ],
+      "brighter_at_least": 100
+    },
+    {
+      "steps": [
+        6,
+        6
+      ],
+      "box": [
+        0.8,
+        0.62,
+        0.95,
+        0.72
+      ],
+      "second_box": [
+        0.44,
+        0.42,
+        0.56,
+        0.47
+      ],
+      "brighter_at_least": 20
+    },
+    {
+      "steps": [
+        10,
+        2
+      ],
+      "box": [
+        0.05,
+        0,
+        0.4,
+        0.15
+      ],
+      "brighter_at_least": 100
+    },
+    {
+      "steps": [
+        10,
+        10
+      ],
+      "box": [
+        0.8,
+        0.62,
+        0.95,
+        0.72
+      ],
+      "second_box": [
+        0.44,
+        0.42,
+        0.56,
+        0.47
+      ],
+      "brighter_at_least": 20
+    },
+    {
+      "steps": [
+        2,
+        8
+      ],
+      "box": [
+        0,
+        0.6,
+        0.35,
+        1
+      ],
+      "changed_at_least": 0.5
+    }
+  ]
+}

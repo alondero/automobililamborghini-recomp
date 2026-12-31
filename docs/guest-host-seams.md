@@ -37,6 +37,8 @@ guest memory.
 | --- | --- | --- |
 | `lambo_vehicle_input` | `0x8F00000C` | 0; the steering settings hold the original dead zone, 4 |
 | `lambo_ai_maneuver_cap_query` | `0x8F000014` | 100 |
+| `lambo_ai_turn_speed` | `0x8F000180` | `authored` |
+| `lambo_ai_mistake_ticks` | `0x8F000184` | `authored` |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
 | `lambo_physics_option` | `0x8F000140` | `0` |
 | `lambo_arcade_checkpoint_bonus` | `0x8F000170` | `0` |
@@ -46,6 +48,8 @@ guest memory.
 | `lambo_is_race_clock_frozen` | `0x8F0000CC` | `0` |
 | `lambo_get_menu_stick_sensitivity` | `0x8F000008` | `1.0` |
 | `lambo_skip_copyright_screen` | `0x8F000174` | `0` |
+| `lambo_quick_restart` | `0x8F000190` | `0` |
+| `lambo_showroom` | `0x8F000194` | `0.0f` |
 | `lambo_option_value` | `0x8F000064` | `0` |
 | `lambo_option_available` | `0x8F000068` | `0` |
 | `lambo_option_step` | `0x8F00006C` | nothing |
@@ -69,6 +73,7 @@ guest memory.
 | `lambo_scene_row_residual` | `0x8F000040` | `0` |
 | `lambo_scene_near_row` | `0x8F000044` | `0` |
 | `lambo_get_map_percent` | `0x8F0000A4` | `100` |
+| `lambo_hud_style` | `0x8F00017C` | `HUD_STYLE_ORIGINAL` |
 | `lambo_hud_blue_bar_removed` | `0x8F000054` | `0` |
 | `lambo_is_pak_automatic` | `0x8F000178` | `0` |
 | `lambo_get_tire_display` | `0x8F000150` | `0` |
@@ -95,6 +100,8 @@ commands, or play a sound.
 | `lambo_wall_touch` | `0x8F00016C` | nothing |
 | `lambo_car_card` | `0x8F0000B4` | nothing |
 | `lambo_wdc_draw_name` | `0x8F0000F0` | nothing |
+| `lambo_music` | `0x8F000188` | `volume` |
+| `lambo_music_refresh` | `0x8F00018C` | `-1` |
 | `lambo_engine_sound` | `0x8F0000E4` | `0` |
 | `lambo_engine_sound_reset` | `0x8F0000E8` | nothing |
 | `lambo_vehicle_observe` | `0x8F000010` | nothing |

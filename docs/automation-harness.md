@@ -160,6 +160,10 @@ A scenario can select these fields:
 }
 ```
 
+`music_tone` puts a tone of 440 Hz in the run's own music folder under the name of a place,
+for example `circuit-1`. `LAMBO_AUDIO_DUMP` in `developer_env` names a file in the folder of
+the run.
+
 `warp` uses the existing `circuit:laps:car:players` syntax. `warp_mode: 0` is
 time trial; omit it for the normal single-race mode (`2`). Modes 1 and 3 are
 the other player race modes; the menu's Arcade race measured as mode 1. Relative replay and
@@ -243,7 +247,8 @@ runner still requires that at least one trace frame reached a game update.
 ## Changing settings during a run
 
 `settings_steps` changes player settings at fixed updates of the race, pause included.
-Settings that are left out keep their value. Nothing is saved. An optional `"orbit"`,
+A step with `"state"` counts the updates of that game state instead of the race, such as 6
+for the menus. Settings that are left out keep their value. Nothing is saved. An optional `"orbit"`,
 such as `"35:8"`, also turns the camera like `LAMBO_CAMERA_ORBIT`.
 
 `"hold_ms"` stops the race before that update for up to 10,000 milliseconds, so that a
@@ -260,12 +265,16 @@ show_feature.py captures only the held pictures.
 ]
 ~~~
 
-[show_feature.py](../tools/show_feature.py) captures one picture for each step.
+[show_feature.py](../tools/show_feature.py) captures one picture for each step. On Windows,
+`--renderer rt64` opens the game on your desktop and takes pictures of the window of its
+own run, so several runs can be open at once.
 `compare_frames` measures two of them inside a box of left, top, right and bottom, as
 parts of the picture. The checks are `identical`, `changed_at_least` and
 `changed_at_most` (share of pixels), `detail_at_least` and `detail_at_most` (steepness of
-edges, as a ratio) `brighter_at_least` (levels) and `warmer_at_least` (share of bright
-orange and yellow pixels, more than in the first picture). A recording that pauses the race
+edges, as a ratio), `brighter_at_least` (levels), `redder_at_least` (red divided by blue, as
+a ratio) and `warmer_at_least` (share of bright orange and yellow pixels, more than in the
+first picture). `second_box` measures the second picture in another place; with the same
+step twice it compares two places of one picture. A recording that pauses the race
 holds the scene still, so every difference comes from the settings. The headless runner
 applies the steps but captures no pictures for them.
 

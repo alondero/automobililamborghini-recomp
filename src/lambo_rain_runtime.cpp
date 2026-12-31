@@ -5,6 +5,7 @@
 #include "lambo_wdc_track.h"
 #include "lambo_render_aspect.h"
 #include "lambo_mod_gameplay.h"
+#include "lambo_weather.h"
 #include "lambo_sky_panorama.h"
 #include "lambo_log.h"
 #include "lambo_vehicle.h"
@@ -12,6 +13,7 @@
 #include "librecomp/addresses.hpp"
 #include "rt64_extended_gbi.h"
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -104,7 +106,8 @@ struct Segment {
     std::array<uint32_t,3> lists{}; // road, wall, scenery list pointers (+4/+8/+12)
     unsigned style=0;               // settings bits that shape geometry
     uint64_t generation=0;          // unique per build
-    bool sheltered=true;            // camera rain hidden in this segment
+    bool decoded=false;
+    std::vector<RoofPlane> roof;    // what keeps camera rain away from the car
     std::vector<uint32_t> vertices; // encoded guest vertex block; empty: no puddles
     std::vector<Puddle> ripples;
     float animated=NAN;             // ripple time encoded in `vertices`
@@ -147,11 +150,8 @@ void build(uint8_t* ram,Segment& segment,const std::array<uint32_t,3>& lists,uns
     bool decoded=decode(ram,lists[0],road);
     roof.clear();
     for (int i:{1,2}) if (decode(ram,lists[i],part)) roof_planes(part,roof);
-    // Segment coverage is conservative: hide screen rain for a covered road
-    // segment, including its portal. World puddles use per-face coverage.
-    segment.sheltered=!decoded || std::any_of(road.begin(),road.end(),[&](const Triangle& t) {
-        return floor(t) && covered((t.p[0]+t.p[1]+t.p[2])*(1.0f/3),roof);
-    });
+    segment.decoded=decoded;
+    segment.roof=roof;
     if (!decoded) return;
     puddle_mesh(road,roof,(s&3)==2,seconds,float((s>>8)&127)/100,mesh);
     if (mesh.vertices.size()>max_vertices) return;
@@ -316,27 +316,42 @@ bool append(uint8_t* ram,uint32_t list) {
     tasks[index].insertions.emplace_back(cursor,list);
     return true;
 }
-bool shelter(uint8_t* ram,unsigned s) {
+// Flag 8 marks a populated car slot (docs/race-fields.md); a free slot keeps a stale channel.
+uint32_t car_of(uint8_t* ram,int channel) {
+    for (uint32_t i=0;i<LAMBO_VEHICLE_CAPACITY;++i) {
+        const uint32_t v=LAMBO_VEHICLE_BASE+i*uint32_t(sizeof(LamboVehicleRecord));
+        if ((half(ram,v)&8) && half(ram,v+offsetof(LamboVehicleRecord,channel))==channel) return v;
+    }
+    return 0;
+}
+// Is the view's car under a roof? A banner or a bridge is over in a moment, so the
+// rain stops only when the road around the car is covered too.
+bool shelter(uint8_t* ram,unsigned s,int player) {
     int segment=half(ram,0x800BF1CC);
     uint32_t records=word(ram,0x800BF1D0);
     if (segment<0 || segment>=200 || !native(records,200*64)) return true;
     uint32_t record=records+segment*64;
-    return current(ram,record,s,segments.find(record)).sheltered;
+    const Segment& here=current(ram,record,s,segments.find(record));
+    if (!here.decoded) return true;
+    const uint32_t car=here.roof.empty() ? 0 : car_of(ram,player+1);
+    if (!car) return false;
+    auto number=[&](size_t offset) { return std::bit_cast<float>(word(ram,car+uint32_t(offset))); };
+    const Point at{number(offsetof(LamboVehicleRecord,position)),number(offsetof(LamboVehicleRecord,position)+4),
+        number(offsetof(LamboVehicleRecord,position)+8)};
+    const Point along{number(offsetof(LamboVehicleRecord,facing_x)),0,number(offsetof(LamboVehicleRecord,facing_z))};
+    constexpr float reach=400;      // four metres before and behind
+    return covered(at,here.roof) && (covered(at+along*reach,here.roof) || covered(at-along*reach,here.roof));
 }
 // The motion of a view's car: speed (vehicle+0x90, the speedometer's km/h)
 // and steering demand (vehicle+0xB2, about +-35 at full lock). View N follows
 // the car on controller channel N+1. Without one, the rain stays at rest.
 Motion car_motion(uint8_t* ram,int player) {
-    for (uint32_t i=0;i<LAMBO_VEHICLE_CAPACITY;++i) {
-        uint32_t vehicle=LAMBO_VEHICLE_BASE+i*uint32_t(sizeof(LamboVehicleRecord));
-        // Flag 8 marks a populated car slot (docs/race-fields.md); a free slot keeps a stale channel.
-        if (!(half(ram,vehicle)&8) || half(ram,vehicle+offsetof(LamboVehicleRecord,channel))!=player+1) continue;
-        float forward=std::clamp(float(word(ram,vehicle+offsetof(LamboVehicleRecord,speed)))/3.6f,-40.0f,120.0f);
-        float steer=std::clamp(float(half(ram,vehicle+offsetof(LamboVehicleRecord,steering_demand)))/35,-1.0f,1.0f);
-        // A car turns harder as it gains speed, up to about 0.6 rad/s; reversing turns the other way.
-        return {forward,steer*0.6f*std::clamp(forward/15,-1.0f,1.0f)};
-    }
-    return {};
+    const uint32_t vehicle=car_of(ram,player+1);
+    if (!vehicle) return {};
+    float forward=std::clamp(float(word(ram,vehicle+offsetof(LamboVehicleRecord,speed)))/3.6f,-40.0f,120.0f);
+    float steer=std::clamp(float(half(ram,vehicle+offsetof(LamboVehicleRecord,steering_demand)))/35,-1.0f,1.0f);
+    // A car turns harder as it gains speed, up to about 0.6 rad/s; reversing turns the other way.
+    return {forward,steer*0.6f*std::clamp(forward/15,-1.0f,1.0f)};
 }
 // Leaving the race or changing circuit starts a new epoch. Viewport count
 // does not change track geometry, so it is not part of the epoch.
@@ -386,8 +401,10 @@ extern "C" void lambo_rain_frame(uint8_t* ram) {
 }
 
 extern "C" unsigned lambo_rain_active(uint8_t* ram) { return settings(ram)!=0 || (lambo_night_active(ram) && lambo_sky_target_aspect()>0); }
+extern "C" unsigned lambo_rain_style(uint8_t* ram) { return settings(ram)&3; }
 extern "C" unsigned lambo_weather_fog_active(uint8_t* ram) {
-    return ram && half(ram,0x800CE6AC)==8 && half(ram,0x800CE6B4)!=4 && (lambo_rain_settings(ram)!=0 || lambo_night_active(ram));
+    const auto now=lambo::weather::now(ram);
+    return now.chosen || now.state!=lambo::weather::State{};
 }
 
 extern "C" void lambo_rain_publish(uint8_t* ram,uint32_t root,uint32_t bytes) {
@@ -397,7 +414,10 @@ extern "C" void lambo_rain_publish(uint8_t* ram,uint32_t root,uint32_t bytes) {
         lambo::night::publish(ram,index);
     auto& task=tasks[index];
     static unsigned sampled=0;
-    if (half(ram,0x800CE6AC)==8 && (++sampled<=4 || sampled%1800==0))
+    static uint32_t logged_settings=0;
+    static int until_logged=0; // the scene under a new weather is complete some frames later
+    if (const uint32_t current=lambo_rain_settings(ram); current!=logged_settings) { logged_settings=current; until_logged=8; }
+    if (half(ram,0x800CE6AC)==8 && (++sampled<=4 || sampled%1800==0 || (until_logged>0 && --until_logged==0)))
         LAMBO_LOG("rain", "publish slot=%d settings=%x insertions=%zu records=%u bytes=%u "
             "segments=%zu decodes=%llu builds=%llu full_writes=%llu ripple_writes=%llu "
             "road_buffers=%u/%u road_bytes=%llu peak_road_bytes=%llu heap_bytes=%llu peak_heap_bytes=%llu "
@@ -552,6 +572,17 @@ extern "C" uint32_t lambo_rain_sky(uint8_t* ram,int tile,int row,uint32_t origin
     return sky.buffer.address+(row*8+tile)*4096;
 }
 
+extern "C" uint32_t lambo_rain_cloud_tile(uint8_t* ram,int column,int row) {
+    static std::array<std::array<Buffer,64>,8> tiles; // immutable, as above
+    if (column<0 || column>=64 || row<0 || row>=8) return 0;
+    Buffer& tile=tiles[row][column];
+    if (tile.address) return tile.address;
+    if (!allocate(ram,tile,4096)) return 0;
+    for (int y=0;y<32;++y) for (int x=0;x<32;++x)
+        word(ram,tile.address+uint32_t(y*32+x)*4)=int32_t(cloud_color(column*32+x,row*32+31-y));
+    return tile.address;
+}
+
 namespace {
 // One fixed-size camera buffer per view and task slot serves either style, so
 // changing style between races never meets a smaller block.
@@ -670,7 +701,7 @@ extern "C" void lambo_rain_camera(uint8_t* ram) {
     float aspect=0;
     unsigned s=settings(ram,&aspect); int index=slot(ram);
     int players=half(ram,0x800CE6A4),player=half(ram,0x800CE6A6)-1;
-    if (!s || index<0 || players<1 || players>4 || player<0 || player>=players || shelter(ram,s)) return;
+    if (!s || index<0 || players<1 || players>4 || player<0 || player>=players || shelter(ram,s,player)) return;
     if ((s&3)==2) { modern_camera(ram,index,players,player,s,aspect); return; }
     // Retro: native-pixel rectangles. RT64 draws them on the 320x240 grid,
     // which is the chunky look this style asks for.

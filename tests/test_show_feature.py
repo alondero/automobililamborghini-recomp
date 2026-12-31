@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -51,12 +52,18 @@ class ShowFeatureTests(unittest.TestCase):
                 picture.paste((20 + light,) * 3, (0, 0, 20, 20))
                 frames[f"step {step}"] = Path(temp) / f"{step}.png"
                 picture.save(frames[f"step {step}"])
+            frames["step 5"] = Path(temp) / "5.png"
+            Image.new("RGB", (40, 20), (120, 80, 60)).save(frames["step 5"])
             good = [{"steps": [1, 2], "identical": True},
                     {"steps": [1, 3], "box": [0, 0, 0.5, 1], "changed_at_least": 1, "brighter_at_least": 89},
-                    {"steps": [1, 3], "box": [0.5, 0, 1, 1], "identical": True, "changed_at_most": 0}]
+                    {"steps": [1, 3], "box": [0.5, 0, 1, 1], "identical": True, "changed_at_most": 0},
+                    {"steps": [3, 3], "box": [0.5, 0, 0.9, 1], "second_box": [0, 0, 0.5, 1], "brighter_at_least": 89},
+                    {"steps": [1, 5], "redder_at_least": 1.9}]
             self.assertEqual(show_feature.failed_comparisons(good, frames), [])
             bad = [{"steps": [1, 3], "identical": True}, {"steps": [1, 2], "changed_at_least": 0.1},
-                   {"steps": [1, 3], "detail_at_most": 1}, {"steps": [1, 4], "identical": True}]
+                   {"steps": [1, 3], "detail_at_most": 1}, {"steps": [1, 4], "identical": True},
+                   {"steps": [3, 3], "box": [0, 0, 0.5, 1], "second_box": [0.5, 0, 1, 1], "brighter_at_least": 1},
+                   {"steps": [1, 3], "redder_at_least": 1.1}]
             self.assertEqual(len(show_feature.failed_comparisons(bad, frames)), len(bad))
 
     def test_frames_come_from_the_settled_part_of_each_screen(self):
@@ -111,6 +118,18 @@ class ShowFeatureTests(unittest.TestCase):
             with Image.open(output) as sheet:
                 self.assertEqual(sheet.size, (96, 76))
                 self.assertLessEqual(set(colors), {color for _, color in sheet.getcolors(9999)})
+
+    def test_a_picture_is_only_taken_of_the_game_that_this_run_started(self):
+        windows = {71: "another game", 72: "this game"}
+        with mock.patch.object(show_feature.drive_input, "initialize_windows"), \
+                mock.patch.object(show_feature.drive_input, "find_window",
+                                  side_effect=lambda process: (process if process in windows else None, "")), \
+                mock.patch.object(show_feature.drive_input, "grab", side_effect=windows.get), \
+                show_feature.desktop_window(None) as picture:
+            with mock.patch.object(show_feature.run_game_scenario, "game_process", None):
+                self.assertIsNone(picture())
+            with mock.patch.object(show_feature.run_game_scenario, "game_process", 72):
+                self.assertEqual(picture(), "this game")
 
 
 if __name__ == "__main__":

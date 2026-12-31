@@ -40,6 +40,10 @@ extern "C" void lambo_ai_maneuver_cap_query(uint8_t*, recomp_context* ctx) {
     ctx->r2 = static_cast<gpr>(static_cast<int32_t>(cap_value));
 }
 
+// The game's own weather: the values of its tables.
+extern "C" void lambo_ai_turn_speed(uint8_t*, recomp_context* ctx) { ctx->f0.fl = ctx->f12.fl; }
+extern "C" void lambo_ai_mistake_ticks(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
+
 static gpr address(uint32_t a) { return static_cast<gpr>(static_cast<int32_t>(a)); }
 static void half(uint8_t* rdram, uint32_t a, int v) { MEM_H(0, address(a)) = v; }
 static void word(uint8_t* rdram, uint32_t a, uint32_t v) { MEM_W(0, address(a)) = v; }

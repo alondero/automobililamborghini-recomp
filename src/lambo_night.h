@@ -7,8 +7,12 @@ struct Car {
     float x, y, z;
     float forward_x, forward_z;
 };
+// The light of one picture: day and rain leave it alone. docs/weather.md.
 struct Frame {
     bool active = false;
+    std::array<float,3> ambient{1,1,1}; // the 3D picture is multiplied with it
+    float lamps = 0;                    // strength of the headlights
+    float sun_height = 1;               // share of the height that the game gives the sun
     unsigned count = 0;
     std::array<Car,16> cars{};
 };

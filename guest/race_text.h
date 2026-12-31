@@ -1,18 +1,12 @@
 #ifndef LAMBO_GUEST_RACE_TEXT_H
 #define LAMBO_GUEST_RACE_TEXT_H
 
+#include "race_words.h"
 #include "types.h"
 
 /* The words of the race, by number. The large ones are the notices: `notice`
  * holds one of these numbers for each channel. */
 #define large_words ((const u32 *)0x8013e6bcu)
-enum {
-    NOTICE_TURN_AROUND = 1, NOTICE_WRONG_WAY, NOTICE_LAP_RECORD, NOTICE_GET_READY, NOTICE_BEST_LAP,
-    NOTICE_WINNER, NOTICE_CHECKPOINT, NOTICE_FINISH, NOTICE_GAME_OVER, NOTICE_RETIRE,
-    WORD_THREE, WORD_TWO, WORD_ONE, WORD_GO, NOTICE_LAST_LAP,
-    NOTICE_WORN_TIRES, NOTICE_FUEL_LOW, NOTICE_ALMOST_EMPTY, WORD_PRESS_START,
-    WORD_ST, WORD_ND, WORD_RD, WORD_TH, WORD_PLACE,     /* 1ST to 4TH, and what follows */
-};
 
 /* Drawn with the small font. */
 #define small_words ((const u32 *)0x8013e720u)

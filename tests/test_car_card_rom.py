@@ -122,7 +122,10 @@ class CarCardRomTests(unittest.TestCase):
         rom = ROM.read_bytes()
         self.assertAlmostEqual(struct.unpack_from(">d", rom, MPH_FACTOR_VRAM - 0x80000000 + 0xC00)[0], 0.621)
         categories = [struct.unpack_from(">H", rom, DESCRIPTORS + i * 24)[0] for i in range(24)]
-        self.assertEqual(categories, [c for c in (0, 4, 1, 2, 3, 5, 6, 7) for _ in range(3)])
+        order = (0, 4, 1, 2, 3, 5, 6, 7)
+        self.assertEqual(categories, [c for c in order for _ in range(3)])
+        page = (ROOT / "src" / "lambo_quick_race.cpp").read_text(encoding="utf-8")
+        self.assertIn(f"kCars{{{', '.join(map(str, order))}}}", page)
         for category, car in enumerate(source_cars()):
             with self.subTest(category=category, car=car[0]):
                 self.assertEqual(car[1:7], derived(rom, category))

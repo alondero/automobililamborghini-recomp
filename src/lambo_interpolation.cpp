@@ -1,6 +1,7 @@
 #include <cstdint>
 
 #include "recomp.h"
+#include "lambo_showroom.h"
 #include "lambo_vehicle.h"
 #include "rt64_extended_gbi.h"
 
@@ -26,6 +27,8 @@ constexpr uint32_t kCar = 0x80000u;
 bool is_car(uint8_t* rdram, int object) {
     if (object < 0 || object >= LAMBO_VEHICLE_CAPACITY) return false;
     const gpr record = static_cast<int32_t>(LAMBO_VEHICLE_BASE + uint32_t(object) * sizeof(LamboVehicleRecord));
+    // The showroom's car takes no part in a race, so the game does not flag it.
+    if (lambo::showroom::active() && MEM_H(offsetof(LamboVehicleRecord, parent_object), record) < 0) return true;
     return (MEM_HU(offsetof(LamboVehicleRecord, flags), record) & 8u) != 0;
 }
 
@@ -39,7 +42,7 @@ void begin_group(uint8_t* rdram, uint32_t object, uint32_t kind) {
     // Other scene records contain variable scenery draws and still need AUTO.
     const gpr record = static_cast<int32_t>(LAMBO_VEHICLE_BASE + object * sizeof(LamboVehicleRecord));
     const uint32_t flags = MEM_HU(offsetof(LamboVehicleRecord, flags), record);
-    const bool car = (flags & 8u) != 0;
+    const bool car = is_car(rdram, int(object));
     // A car's windows are an object of their own, at the place of the car.
     if (kind == 0 && (car || ((flags & 4u) && is_car(rdram, MEM_H(offsetof(LamboVehicleRecord, parent_object), record))))) kind |= kCar;
     // The frame builder iterates viewports 1..4 at 0x800CE6A6 (0x80004AA8 /

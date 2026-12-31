@@ -7,11 +7,12 @@
 
 #include "lambo_car_paint.h"
 #include "lambo_config.h"
-#include "lambo_mod_gameplay.h"
 #include "lambo_night.h"
 #include "lambo_rain.h"
 #include "lambo_scene_effects.h"
+#include "lambo_sky_art.h"
 #include "lambo_sky_panorama.h"
+#include "lambo_weather.h"
 #include "lambo_wdc_track.h"
 
 using namespace lambo::paint;
@@ -21,8 +22,12 @@ int lambo::config::choice(Choice) { return 0; }
 std::uint32_t lambo::wdc::active_sky(std::uint8_t*) { return 0; }
 std::uint32_t lambo::night::sky_color(int, int, int) { return 0; }
 std::uint16_t lambo::rain::cloud_pixel(int, int, bool) { return 0; }
-extern "C" unsigned lambo_rain_active(std::uint8_t*) { return 0; }
-extern "C" unsigned lambo_night_active(std::uint8_t*) { return 0; }
+std::uint32_t lambo::rain::cloud_color(int, int) { return 0; }
+extern "C" unsigned lambo_rain_style(std::uint8_t*) { return 0; }
+lambo::weather::Now lambo::weather::now(std::uint8_t*) { return {}; }
+std::uint32_t lambo::sky::texture_of(std::uint8_t*, std::uint32_t, int, int) { return 0; }
+lambo::sky::Color lambo::sky::circuit_color(std::uint8_t*, std::uint32_t, int, double, double) { return {}; }
+lambo::sky::Color lambo::sky::sunset_color(std::uint8_t*, std::uint32_t, int, double, double) { return {}; }
 
 static void require(bool condition, const char* message) {
     if (!condition) { std::fprintf(stderr, "FAILED: %s\n", message); std::exit(1); }

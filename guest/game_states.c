@@ -34,10 +34,12 @@ void draw_menu_screens(void);
 void set_up_pak_screens(void);
 void set_up_race(void);
 void run_race_frame(void);
+void restart_race(void);
 void load_song(u32 source, u32 bank, u32 bank_end);     /* loads a song */
 s32 start_music(s32 volume);                              /* starts it */
 void stop_music(void);                                   /* stops it */
 void set_music_volume(s32 volume);
+void refresh_music(void);
 void submit_graphics_task(void);
 
 static void play_song_at_volume(f64 scale) {
@@ -168,13 +170,15 @@ static __attribute__((noinline)) void step_fade(void) {
     }
 }
 
-/* Starts the race that the developer warp asks for, as the menu does: it stores
+/* Starts the race that the developer warp or the quick race page asks for, as the menu does: it stores
  * the players' choices, stops the sound and enters the race state. Race setup
  * then reads them. The circuit, laps and direction are those of round 0. */
 static __attribute__((noinline)) void launch_race(void) {
     const s32 difficulty = lambo_launch_option(LAUNCH_DIFFICULTY);
     const s32 reversed = lambo_launch_option(LAUNCH_REVERSED);
+    const s32 manual = lambo_launch_option(LAUNCH_MANUAL);
     if (difficulty != LAUNCH_KEEP) chosen_difficulty = (s16)difficulty;
+    if (manual != LAUNCH_KEEP) chosen_manual_gearbox[0] = (s16)manual;
     if (reversed != LAUNCH_KEEP) {
         race_reversed = (s16)reversed;
         for (s32 round = 0; round < ROUNDS; ++round) chosen_reversed[round] = (s16)reversed;
@@ -214,8 +218,10 @@ void run_game_state(void) {
     const s32 order = lambo_frame_begin();
     if (order == FRAME_SKIP) return;
     if (order == FRAME_LAUNCH) launch_race();
+    if (order == FRAME_RESTART) restart_race();
     if (must_wait_for_menu_frames()) return;
     lambo_frame_run();
+    refresh_music();
     step_state();
     step_fade();
     lambo_car_card();

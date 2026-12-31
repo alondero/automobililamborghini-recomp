@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "name": "quick-restart-finish",
+  "headless": true,
+  "warp": "1:1:0:1",
+  "warp_mode": 2,
+  "max_vis": 12000,
+  "timeout_seconds": 240,
+  "input": {
+    "replay": "../recordings/circuit-1-restart-and-finish.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "graphics": {
+    "quick_restart": "On"
+  },
+  "developer_env": {
+    "LAMBO_RACE_CARS": "2",
+    "LAMBO_QUICK_RESTART_AT": "400"
+  },
+  "expect": {
+    "max_state_at_least": 10,
+    "replay_complete": true,
+    "min_swaps": 60,
+    "min_abs_player_speed": 10,
+    "log_contains": [
+      "restart=1 ",
+      "ended after restarts=1 place=2 status=1 laps=1"
+    ],
+    "log_values": [
+      {
+        "pattern": "restart=\\d+ .*\\btook_ms=([\\d.]+)",
+        "max_at_most": 500
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bphase=([\\d.]+)",
+        "min_at_least": 2,
+        "max_at_most": 2
+      },
+      {
+        "pattern": "restart=\\d+ .*\\blap=([\\d.]+)",
+        "max_at_most": 0
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bclock=([\\d.]+)",
+        "max_at_most": 0
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bspeed=([\\d.]+)",
+        "max_at_most": 0
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bmoved=([\\d.]+)",
+        "max_at_most": 0.01
+      },
+      {
+        "pattern": "restart=\\d+ .*\\bfuel=([\\d.]+)",
+        "min_at_least": 100
+      },
+      {
+        "pattern": "restart=\\d+ .*\\btires=([\\d.]+)",
+        "min_at_least": 1
+      },
+      {
+        "pattern": "ended after .*\\brace=([\\d.]+)",
+        "min_at_least": 2400,
+        "max_at_most": 2900
+      }
+    ]
+  }
+}

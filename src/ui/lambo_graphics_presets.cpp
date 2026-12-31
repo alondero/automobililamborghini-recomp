@@ -1,6 +1,7 @@
 #include "lambo_graphics_presets.h"
 
 #include "lambo_config.h"
+#include "lambo_weather.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_setting_choices.h"
 
@@ -65,6 +66,27 @@ PresetChange vfx(int value) {
                  [value] { port::set_choice(port::Choice::ModernVfx, value); });
 }
 
+Changes surroundings(int on) {
+    Changes all;
+    for (const auto& [name, setting] : {std::pair{"Tyres, wind and road", port::Choice::EnvironmentSounds},
+                                        std::pair{"Tunnel echo", port::Choice::TunnelEcho}, std::pair{"Exhaust pops", port::Choice::ExhaustPops}})
+        all.push_back(later(kEnhancements, name, port::choice_names(setting)[size_t(on)], [setting, on] { port::set_choice(setting, on); }));
+    return all;
+}
+
+PresetChange showroom(int modern) {
+    return later(kEnhancements, "Car select", modern ? "Modern" : "Original", [modern] { port::set_choice(port::Choice::Showroom, modern); });
+}
+
+PresetChange quick_restart(int on) {
+    return later(kEnhancements, "Quick restart", on ? "On" : "Off", [on] { port::set_choice(port::Choice::QuickRestart, on); });
+}
+
+PresetChange race_display(int value) {
+    return later(kEnhancements, "Race display", port::choice_names(port::Choice::HudStyle)[size_t(value)],
+                 [value] { port::set_choice(port::Choice::HudStyle, value); });
+}
+
 Changes camera(double speed_view, bool weight, double shake) {
     return {later(kEnhancements, "Speed view", speed_view > 0 ? "12" : "0", [speed_view] { port::set_camera_dynamic_fov(speed_view); }),
             later(kEnhancements, "Camera follows the car's weight", weight ? "On" : "Off", [weight] { port::set_camera_chase_dynamics(weight); }),
@@ -104,14 +126,22 @@ Changes authentic() {
     add(all, track(TrackDetail::Original, "Original", 0, "Original"));
     all.push_back(later(kEnhancements, "Fog", "100%", [] { port::set_global_fog_scale(1.0); }));
     all.push_back(vfx(0));
+    all.push_back(later(kEnhancements, "Weather and time of day", "Original in every race", [] {
+        port::set_choice(port::Choice::Weather, 0);
+        for (int round = 0; round < lambo::weather::kRounds; ++round) port::set_choice(port::weather_round(round), 0);
+    }));
     add(all, clear_split_screen(false));
     add(all, camera_place(1.0, 1.0, 0, "100%", "100%", "0"));
     add(all, camera(0, false, 0));
     all.push_back(later(kEnhancements, "Hood and bumper views", "Off", [] { port::set_camera_extra_views(false); }));
     all.push_back(later(kEnhancements, "Car details on car select", "Off", [] { port::set_car_select_info(false); }));
     all.push_back(later(kEnhancements, "Tyre condition display", "Off", [] { port::set_tire_display(false); }));
+    all.push_back(race_display(0));
     all.push_back(later(kEnhancements, "Hide blue HUD bar", "Off", [] { port::set_remove_blue_hud_bar(false); }));
     all.push_back(later(kEnhancements, "Engine sound", "Original (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 1); }));
+    add(all, surroundings(0));
+    all.push_back(showroom(0));
+    all.push_back(quick_restart(0));
     all.push_back(shadows(false));
     return all;
 }
@@ -150,9 +180,13 @@ Changes modern(bool ultra) {
     all.push_back(vfx(1));
     add(all, clear_split_screen(true));
     // Low and close behind the car, with a wide view.
-    add(all, camera_place(0.5, 0.7, 25, "50%", "70%", "25"));
+    add(all, camera_place(0.4, 0.7, 25, "40%", "70%", "25"));
     add(all, camera(12, true, 0.5));
     all.push_back(later(kEnhancements, "Engine sound", "Detailed (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 0); }));
+    add(all, surroundings(1));
+    all.push_back(showroom(1));
+    all.push_back(quick_restart(1));
+    all.push_back(race_display(1));
     // Off where the graphics card cannot run them, so no message appears later.
     all.push_back(shadows(ultra && !lambo::rt::shadow_feedback_using_unvalidated_backend() && !lambo::rt::shadow_feedback_capability_missing()));
     return all;

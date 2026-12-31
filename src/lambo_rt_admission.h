@@ -68,6 +68,8 @@ struct ShadowSettings {
     // strength. Production keeps the last one seen; this default is the
     // Circuit 1 start-line key (155, 163, 98)/255.
     float key_luminance = 0.6143f;
+    // Share of its own height that the open-road sun has; less in the evening.
+    float sun_height = 1;
 };
 
 // All native player-one model/colour selectors are eligible. Caster and

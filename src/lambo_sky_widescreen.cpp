@@ -18,7 +18,8 @@
 #include "lambo_rain.h"
 #include "lambo_wdc_track.h"
 #include "lambo_night.h"
-#include "lambo_mod_gameplay.h"
+#include "lambo_sky_art.h"
+#include "lambo_weather.h"
 #include "librecomp/addresses.hpp"
 #include "recomp.h"
 #include "rt64_extended_gbi.h"
@@ -166,7 +167,10 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
 
     const auto sky = find_view(rdram, task);
     if (!sky) return;
-    if (const uint32_t shell = lambo::wdc::active_sky(rdram)) {
+    const lambo::weather::Now weather = lambo::weather::now(rdram);
+    // A chosen evening, night or storm goes before the sky of an imported course.
+    const bool own_sky = weather.chosen && weather.state != lambo::weather::State{};
+    if (const uint32_t shell = own_sky ? 0 : lambo::wdc::active_sky(rdram)) {
         load_rotation(rdram, *sky);
         call_list(rdram, shell);
         return;
@@ -183,14 +187,22 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
         -double(read_fixed(rdram, sky->view, 6)), -double(read_fixed(rdram, sky->view, 10))});
     if (forward == SkyVector{}) return;
 
-    const bool night = lambo_night_active(rdram) != 0;
-    const int divisions = night ? 4 : 1;
-    const int columns_per_tile = night ? kSkySlicesPerTile : 1;
-    const int image_rows = LAMBO_SKY_ROWS * divisions;
-    const int max_quads = (image_rows + 2) * kSkySlices;
-    const uint32_t buffer_size = max_quads * (64 + 9 * 8) + 96;
+    // One sky, or one that fades into the next. Night, evening and Modern clouds are the port's
+    // own pictures, 32x32 RGBA32 tiles for their fine gradients; day and Retro clouds have the
+    // original's layout.
+    using lambo::weather::Sky;
+    const lambo::weather::SkyMix mix = lambo::weather::sky(weather.state);
+    const bool fine_clouds = lambo_rain_style(rdram) == 2;
+    const auto is_fine = [&](Sky one) { return one == Sky::Night || one == Sky::Sunset || (one == Sky::Storm && fine_clouds); };
+    const int share = int(std::lround(mix.share * 255));
+    const bool two = share > 0;
+    const auto quads = [&](Sky one) { return (LAMBO_SKY_ROWS * (is_fine(one) ? 4 : 1) + 2) * kSkySlices; };
+    const int max_quads = quads(mix.below) + (two ? quads(mix.above) : 0);
+    // Room for two fine skies: guest memory is never given back, so each kind cannot have its own.
+    constexpr int kMostQuads = 2 * (LAMBO_SKY_ROWS * 4 + 2) * kSkySlices;
+    constexpr uint32_t buffer_size = kMostQuads * (64 + 9 * 8) + 192;
     static std::map<std::pair<uint32_t, int>, uint32_t> buffers;
-    auto& buffer = buffers[{task, night ? player + 5 : player}];
+    auto& buffer = buffers[{task, player}];
     if (buffer == 0) {
         auto* allocation = static_cast<uint8_t*>(recomp::alloc(rdram, buffer_size));
         if (allocation == nullptr) {
@@ -208,92 +220,118 @@ extern "C" void lambo_sky_extend_panorama(uint8_t* rdram) {
         word(cursor + 4) = static_cast<int32_t>(w1);
         cursor += 8;
     };
-    const bool storm = lambo_rain_active(rdram) != 0;
+    const bool smooth = lambo_rain_active(rdram) != 0 || is_fine(mix.below) || (two && is_fine(mix.above));
     GfxCommand state{};
     gEXPushOtherMode(&state);
     command(state.values.word0, state.values.word1);
     command(0xBA001301u, 0x00080000u); // Perspective-correct texture coordinates.
-    if (storm) command(0xBA000C02u, 0x00002000u); // Bilinear cloud sampling.
+    if (smooth) command(0xBA000C02u, 0x00002000u); // Bilinear sampling.
     const auto& edges = ring_edges();
     const auto point = [&](int edge, double height) { return lambo_sky_normal({edges[edge][0], height, edges[edge][2]}); };
     uint32_t loaded_image = 0;
-    bool replaced_art = false; // drawn by the port, with its own texture coordinates
-    // One texture's strips together, and a cap next to the row that it continues:
-    // RT64 splits a draw call at every texture load, and interpolation pairs
-    // same-texture calls quadratically (docs/performance.md, sky panorama).
-    const int groups = kSkyTiles * columns_per_tile;
-    const int group_slices = kSkySlices / groups;
-    for (int group = 0; group < groups; ++group) {
-        const int tile = group / columns_per_tile, subtile = group % columns_per_tile;
-        for (int band = 0; band < image_rows + 2; ++band) {
-            const bool top_cap = band == 0, bottom_cap = band == image_rows + 1;
-            const int image_row = std::clamp(band - 1, 0, image_rows - 1);
-            const int row = image_row / divisions;
-            const uint16_t mirrored = static_cast<uint16_t>(half(0x80089054u + track * 4 + row * 2));
-            // The two ROM vertex banks differ only in horizontal texture
-            // orientation. Copy the middle quad, including colour and UVs.
-            const uint32_t source = ((mirrored & (1u << tile)) ? 0x8011F5D0u : 0x8011F450u) + row * 192 + 64;
-            const double row_top = half(source + 2), row_step = (half(source + 2 * 16 + 2) - row_top) / divisions;
-            const double top = row_top + row_step * (image_row % divisions), bottom = top + row_step;
-            uint32_t tile_image = 0;
-            for (int slice = group * group_slices; slice < (group + 1) * group_slices; ++slice) {
-                const double edge_height = top_cap ? top : bottom;
-                const bool visible = top_cap || bottom_cap
-                    ? lambo_sky_in_view({point(slice, edge_height), point(slice + 1, edge_height),
-                                         {0.0, top_cap ? 1.0 : -1.0, 0.0}}, forward, half_angle)
-                    : lambo_sky_in_view({point(slice, top), point(slice + 1, top), point(slice, bottom),
-                                         point(slice + 1, bottom)}, forward, half_angle);
-                if (!visible) continue;
-                if (!tile_image) {
-                    const uint32_t original_image = word(textures +
-                        offsetof(LamboTrackHeader, sky_textures) + (row * LAMBO_SKY_TILES + tile) * 4);
-                    tile_image = night ? lambo::night::sky_tile(rdram, group, image_row, track)
-                                       : lambo_rain_sky(rdram, tile, row, original_image);
-                    if (!tile_image) return;
-                    replaced_art = tile_image != original_image;
-                }
-                for (int v = 0; v < 4; ++v) {
-                    // The original's order: right top, left top, left bottom, right bottom.
-                    const bool right = v == 0 || v == 3, upper = v < 2;
-                    const bool apex = top_cap ? upper : bottom_cap && !upper;
-                    // A cap repeats the edge of the artwork up to the point where the ring closes.
-                    const bool art_upper = top_cap || (!bottom_cap && upper);
-                    const int source_vertex = art_upper ? (right ? 0 : 1) : (right ? 3 : 2);
-                    for (int offset = 0; offset < 16; offset += 4) {
-                        word(vertex + v * 16 + offset) = word(source + source_vertex * 16 + offset);
+    const auto draw_sky = [&](Sky kind) {
+        bool replaced_art = false; // drawn by the port, with its own texture coordinates
+        const bool fine = is_fine(kind);
+        const int divisions = fine ? 4 : 1;
+        const int columns_per_tile = fine ? kSkySlicesPerTile : 1;
+        const int image_rows = LAMBO_SKY_ROWS * divisions;
+        // One texture's strips together, and a cap next to the row that it continues:
+        // RT64 splits a draw call at every texture load, and interpolation pairs
+        // same-texture calls quadratically (docs/performance.md, sky panorama).
+        const int groups = kSkyTiles * columns_per_tile;
+        const int group_slices = kSkySlices / groups;
+        for (int group = 0; group < groups; ++group) {
+            const int tile = group / columns_per_tile, subtile = group % columns_per_tile;
+            for (int band = 0; band < image_rows + 2; ++band) {
+                const bool top_cap = band == 0, bottom_cap = band == image_rows + 1;
+                const int image_row = std::clamp(band - 1, 0, image_rows - 1);
+                const int row = image_row / divisions;
+                const uint16_t mirrored = static_cast<uint16_t>(half(0x80089054u + track * 4 + row * 2));
+                // The two ROM vertex banks differ only in horizontal texture
+                // orientation. Copy the middle quad, including colour and UVs.
+                const uint32_t source = ((mirrored & (1u << tile)) ? 0x8011F5D0u : 0x8011F450u) + row * 192 + 64;
+                const double row_top = half(source + 2), row_step = (half(source + 2 * 16 + 2) - row_top) / divisions;
+                const double top = row_top + row_step * (image_row % divisions), bottom = top + row_step;
+                uint32_t tile_image = 0;
+                for (int slice = group * group_slices; slice < (group + 1) * group_slices; ++slice) {
+                    const double edge_height = top_cap ? top : bottom;
+                    const bool visible = top_cap || bottom_cap
+                        ? lambo_sky_in_view({point(slice, edge_height), point(slice + 1, edge_height),
+                                             {0.0, top_cap ? 1.0 : -1.0, 0.0}}, forward, half_angle)
+                        : lambo_sky_in_view({point(slice, top), point(slice + 1, top), point(slice, bottom),
+                                             point(slice + 1, bottom)}, forward, half_angle);
+                    if (!visible) continue;
+                    if (!tile_image) {
+                        const uint32_t original_image = word(textures +
+                            offsetof(LamboTrackHeader, sky_textures) + (row * LAMBO_SKY_TILES + tile) * 4);
+                        tile_image = kind == Sky::Night ? lambo::night::sky_tile(rdram, group, image_row, track)
+                            : kind == Sky::Sunset ? lambo::sky::sunset_tile(rdram, group, image_row, track, textures)
+                            : kind == Sky::Storm && fine ? lambo_rain_cloud_tile(rdram, group, image_row)
+                            : kind == Sky::Storm ? lambo_rain_sky(rdram, tile, row, original_image) : original_image;
+                        if (!tile_image) return false;
+                        replaced_art = tile_image != original_image;
                     }
-                    const SkyVector& edge = edges[slice + (right ? 1 : 0)];
-                    const double height = art_upper ? top : bottom;
-                    half(vertex + v * 16) = apex ? 0 : static_cast<int16_t>(std::lround(edge[0] * kSkyVertexScale));
-                    half(vertex + v * 16 + 2) = apex ? (top_cap ? kSkyApex : -kSkyApex)
-                                                     : static_cast<int16_t>(std::lround(height * kSkyVertexScale));
-                    half(vertex + v * 16 + 4) = apex ? 0 : static_cast<int16_t>(std::lround(edge[2] * kSkyVertexScale));
-                    const double fraction = (slice % kSkySlicesPerTile + (apex ? 0.5 : right ? 1.0 : 0.0)) / kSkySlicesPerTile;
-                    const double uv_left = half(source + (art_upper ? 1 : 2) * 16 + 8);
-                    const double uv_right = half(source + (art_upper ? 0 : 3) * 16 + 8);
-                    half(vertex + v * 16 + 8) = static_cast<int16_t>(std::lround(night
-                        ? (fraction * columns_per_tile - subtile) * 31 * 32
-                        : uv_left + fraction * (uv_right - uv_left)));
-                    if (replaced_art) half(vertex + v * 16 + 10) = art_upper ? 31 * 32 : 0;
+                    for (int v = 0; v < 4; ++v) {
+                        // The original's order: right top, left top, left bottom, right bottom.
+                        const bool right = v == 0 || v == 3, upper = v < 2;
+                        const bool apex = top_cap ? upper : bottom_cap && !upper;
+                        // A cap repeats the edge of the artwork up to the point where the ring closes.
+                        const bool art_upper = top_cap || (!bottom_cap && upper);
+                        const int source_vertex = art_upper ? (right ? 0 : 1) : (right ? 3 : 2);
+                        for (int offset = 0; offset < 16; offset += 4) {
+                            word(vertex + v * 16 + offset) = word(source + source_vertex * 16 + offset);
+                        }
+                        const SkyVector& edge = edges[slice + (right ? 1 : 0)];
+                        const double height = art_upper ? top : bottom;
+                        half(vertex + v * 16) = apex ? 0 : static_cast<int16_t>(std::lround(edge[0] * kSkyVertexScale));
+                        half(vertex + v * 16 + 2) = apex ? (top_cap ? kSkyApex : -kSkyApex)
+                                                         : static_cast<int16_t>(std::lround(height * kSkyVertexScale));
+                        half(vertex + v * 16 + 4) = apex ? 0 : static_cast<int16_t>(std::lround(edge[2] * kSkyVertexScale));
+                        const double fraction = (slice % kSkySlicesPerTile + (apex ? 0.5 : right ? 1.0 : 0.0)) / kSkySlicesPerTile;
+                        const double uv_left = half(source + (art_upper ? 1 : 2) * 16 + 8);
+                        const double uv_right = half(source + (art_upper ? 0 : 3) * 16 + 8);
+                        half(vertex + v * 16 + 8) = static_cast<int16_t>(std::lround(fine
+                            ? (fraction * columns_per_tile - subtile) * 31 * 32
+                            : uv_left + fraction * (uv_right - uv_left)));
+                        if (replaced_art) half(vertex + v * 16 + 10) = art_upper ? 31 * 32 : 0;
+                    }
+                    // Both formats use 4 KiB of TMEM and the same triangles as the original
+                    // emitter (0x8000FA48..0x8000FCDC), using vertex-cache slots 0..3.
+                    if (tile_image != loaded_image) {
+                        command(fine ? 0xFD180000u : 0xFD100000u, tile_image);
+                        command(fine ? 0xF5180000u : 0xF5100000u, fine ? 0x07094050u : 0x07094060u);
+                        command(0xE6000000u, 0);
+                        command(0xF3000000u, fine ? 0x073FF080u : 0x077FF080u);
+                        command(0xE7000000u, 0);
+                        command(fine ? 0xF5181000u : 0xF5102000u, fine ? 0x00094050u : 0x00094060u);
+                        command(0xF2000000u, fine ? 0x0007C07Cu : 0x000FC07Cu);
+                        loaded_image = tile_image;
+                    }
+                    command(0x0400103Fu, vertex);
+                    command(0xB1000204u, 0x00040600u);
+                    vertex += 64;
                 }
-                // The night panorama uses 32x32 RGBA32 tiles for fine dark gradients.
-                // Both formats use 4 KiB of TMEM and the same triangles as the original
-                // emitter (0x8000FA48..0x8000FCDC), using vertex-cache slots 0..3.
-                if (tile_image != loaded_image) {
-                    command(night ? 0xFD180000u : 0xFD100000u, tile_image);
-                    command(night ? 0xF5180000u : 0xF5100000u, night ? 0x07094050u : 0x07094060u);
-                    command(0xE6000000u, 0);
-                    command(0xF3000000u, night ? 0x073FF080u : 0x077FF080u);
-                    command(0xE7000000u, 0);
-                    command(night ? 0xF5181000u : 0xF5102000u, night ? 0x00094050u : 0x00094060u);
-                    command(0xF2000000u, night ? 0x0007C07Cu : 0x000FC07Cu);
-                    loaded_image = tile_image;
-                }
-                command(0x0400103Fu, vertex);
-                command(0xB1000204u, 0x00040600u);
-                vertex += 64;
             }
         }
+        return true;
+    };
+    if (!draw_sky(mix.below)) return;
+    if (two) {
+        GfxCommand save[2]{};
+        gEXPushCombineMode(&save[0]);
+        gEXPushPrimColor(&save[1]);
+        for (const GfxCommand& one : save) command(one.values.word0, one.values.word1);
+        command(0xE7000000u, 0);
+        // The original's colour, with alpha from the primitive colour instead of the vertex,
+        // blended over the sky below.
+        command(0xFCFFFFFFu, 0xFFFCF63Bu);
+        command(0xFA000000u, 0xFFFFFF00u | uint32_t(share));
+        command(0xB900031Du, 0x00504240u);
+        if (!draw_sky(mix.above)) return;
+        command(0xE7000000u, 0);
+        gEXPopPrimColor(&save[0]);
+        gEXPopCombineMode(&save[1]);
+        for (const GfxCommand& one : save) command(one.values.word0, one.values.word1);
     }
     gEXPopOtherMode(&state);
     command(state.values.word0, state.values.word1);
@@ -325,7 +363,7 @@ extern "C" float lambo_sky_sun_line(uint8_t* rdram, int part, float authored) {
     const uint32_t task = static_cast<uint32_t>(MEM_W(0, static_cast<gpr>(static_cast<int32_t>(0x800A2BFCu))));
     if (task != kFirstTask && task != kFirstTask + kTaskStride) return authored;
     const double heading = half(0x800A2FB8u) * kSkyPi / 180.0;
-    const SkyVector sun{kSkyRadius * std::sin(heading), kSkySunHeight, kSkyRadius * std::cos(heading)};
+    const SkyVector sun{kSkyRadius * std::sin(heading), kSkySunHeight * lambo::weather::sun_height(lambo::weather::now(rdram).state), kSkyRadius * std::cos(heading)};
     SkyVector seen{};
     for (unsigned axis = 0; axis < 3; ++axis)
         for (unsigned i = 0; i < 3; ++i) seen[axis] += sun[i] * read_fixed(rdram, task + 0xc0, i * 4 + axis) / 65536.0;

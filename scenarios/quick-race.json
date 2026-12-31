@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "name": "quick-race",
+  "headless": false,
+  "max_vis": 3000,
+  "timeout_seconds": 180,
+  "developer_env": {"LAMBO_LAUNCHER": "1", "LAMBO_UI_ACCEPTANCE": "quick-race"},
+  "graphics": {"ar_option": "Expand", "hr_option": "Clamp16x9", "hud_style": "Modern", "weather": "Original"},
+  "settings_steps": [
+    {"frame": 60, "set": {}, "hold_ms": 2500},
+    {"frame": 230, "set": {}, "hold_ms": 2500},
+    {"frame": 560, "set": {}, "hold_ms": 2500}
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "min_swaps": 60,
+    "log_contains": [
+      "race started from the launcher",
+      "mode=2 circuit=3 course=0 laps=1 model=0 level=0 reversed=0 manual=1 weather=1",
+      "race started from the settings menu",
+      "mode=0 circuit=3 course=0 laps=1 model=4 level=0 reversed=0 manual=1 weather=1"
+    ]
+  }
+}

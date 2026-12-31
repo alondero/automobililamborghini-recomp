@@ -91,6 +91,11 @@ from the existing `lambo_ai_maneuver_cap(rdram)` registration query through the
 o32 result register; it accepts no guest pointer and provides no guest memory
 access. With no registration, the value remains 100 and matches stock behavior.
 
+Two more calls let rain change the driving. `lambo_ai_mistake_ticks()` gets the length of a
+mistake and `lambo_ai_turn_speed()` the speed for a bend, both from the game's own tables,
+and each returns the value to use. They return the same value on a dry road. See
+[weather and time of day](weather.md).
+
 No host input sampling, package loading, file I/O, renderer policy, or mutable
 host gameplay state is owned by this function. All throttle, brake, steering,
 waypoint, counter, event-timer, and service-call ordering changes happen in

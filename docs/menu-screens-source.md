@@ -35,15 +35,17 @@ runs menu input.
 
 ## Port behavior
 
-Both parts used to be generated hooks inside this function:
+Option screens and larger fields used to be generated hooks inside this function:
 
 - **Option screens.** The source calls `native_options_frame()` before the
   original switch and returns if it drew a screen.
+- **Showroom.** When the [showroom](showroom.md) is on, screens 13 to 17 set up the chosen
+  car as before, and `draw_showroom()` then draws it in place of the menu's picture.
 - **Larger fields.** With more than six cars the results and standings tables
   use smaller row steps. With more than eight they use two columns of eight and
   names of at most seven letters. Places past sixth earn no points.
 
-Fields of up to six cars keep the original table. The source makes no host call.
+Fields of up to six cars keep the original table. `showroom_open()` asks the host; the rest makes no host call.
 
 ## Unreachable outcomes
 

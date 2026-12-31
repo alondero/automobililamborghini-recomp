@@ -1,0 +1,47 @@
+<rml>
+<head>
+    <title>Race display</title>
+    <link type="text/rcss" href="race_hud.rcss"/>
+</head>
+<body class="race-hud">
+    <!-- One for each player. The view makes the others as copies of this one. -->
+    <div class="pane">
+        <div class="slab place">
+            <div class="place-number"/><div class="place-of"/>
+            <div class="lap-label">LAP</div><div class="lap"/>
+        </div>
+        <div class="tower"/>
+        <div class="slab times">
+            <div class="time-label">LAP</div><div class="lap-time"/>
+            <div class="delta"/>
+            <div class="time-row"><div class="key">LAST</div><div class="value last"/></div>
+            <div class="time-row"><div class="key">BEST</div><div class="value best"/></div>
+            <div class="time-row record-row"><div class="key">RECORD</div><div class="value record"/></div>
+        </div>
+        <div class="slab clock"><div class="clock-label">TIME</div><div class="clock-value"/></div>
+        <hud-canvas class="lamps"/>
+        <div class="notice"/>
+        <hud-canvas class="sign"/><div class="sign-label"/>
+        <hud-canvas class="course"/><hud-canvas class="cars"/>
+        <hud-canvas class="radar"/>
+        <div class="slab wear"><hud-canvas class="wear-tires"/><div class="fuel-label">FUEL</div><div class="fuel-value"/><hud-canvas class="fuel"/></div>
+        <div class="cluster">
+            <hud-canvas class="tach"/>
+            <div class="numerals"/>
+            <div class="speed"/><div class="unit"/><div class="gear"/>
+        </div>
+        <div class="slab pit">
+            <div class="pit-title"/><div class="pit-time"/>
+            <hud-canvas class="pit-gauge"/>
+            <div class="pit-hint"/>
+        </div>
+        <div class="slab finish">
+            <div class="finish-title"/><div class="finish-place"/>
+            <div class="time-row"><div class="key">TOTAL TIME</div><div class="value finish-total"/></div>
+            <div class="time-row"><div class="key">BEST LAP</div><div class="value finish-best"/></div>
+        </div>
+    </div>
+    <div class="shade"/>
+    <div class="pause"><div class="pause-title">PAUSED</div></div>
+</body>
+</rml>

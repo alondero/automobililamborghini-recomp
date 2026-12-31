@@ -100,7 +100,7 @@ class ReplacementWiringTests(unittest.TestCase):
         declared = set(re.findall(r"^\w+ (func_[0-9A-F]{8})\(", header, re.M)) | set(service_names().values()) & called
         self.assertEqual(declared, set(CALL_EDGES))
         self.assertEqual(set(re.findall(r"\b(lambo_\w+)\(", source)),
-                         {"lambo_flow_seam", "lambo_flow_view_fov", "lambo_flow_sky_visible"})
+                         {"lambo_flow_seam", "lambo_flow_view_fov", "lambo_flow_sky_visible", "lambo_quick_restart"})
 
     def test_seam_requests_agree_across_guest_host_and_oracle(self):
         enum = dict((name, int(value)) for name, value in re.findall(

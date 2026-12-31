@@ -16,6 +16,9 @@
 
 #include "recomp.h"
 #include "guest_patch_data.inc"
+#include "lambo_hud_style.h"
+
+extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
 
 extern "C" void func_80050860(uint8_t*, recomp_context*);
 extern "C" void func_80050860_reference(uint8_t*, recomp_context*);
@@ -121,8 +124,12 @@ void anchor(int id) {
 } // namespace
 
 namespace lambo::config {
-// The original has no such display; tests/test_tire_display.cpp covers it.
-bool tire_display() { return false; }
+static int hud_style_setting = 0;
+int choice(Choice setting) { return setting == Choice::HudStyle ? hud_style_setting : 0; }
+// The original has no such display; tests/test_tire_display.cpp covers its picture.
+static bool tire_display_setting = false;
+static unsigned tire_display_queries = 0;
+bool tire_display() { ++tire_display_queries; return tire_display_setting; }
 bool remove_blue_hud_bar() {
     Call e{};
     e[0] = 0x200u;
@@ -470,9 +477,63 @@ struct Harness {
         return false;
     }
 };
+
+// A HUD style that the host draws may change nothing but the display list: the
+// countdown, notices, banners and pause menu run in the same function.
+bool native_style_keeps_the_race(const std::vector<uint8_t>& base) {
+    constexpr uint32_t kRaceState[][2] = {      // every halfword that the dispatcher owns
+        {0x80098696, 0x80098840}, {0x800987e0, 0x80098860}, {0x800a39f0, 0x800a3a20},
+        {0x800ce6a0, 0x800ce820}, {0x801797d0, 0x801797e0}, {0x80902000, 0x80902900}, {0x80910000, 0x80911200}};
+    unsigned dropped = 0;
+    for (unsigned n = 0; n < 400; ++n) {
+        Fixture f{};
+        f.seed = 90000 + n;
+        f.mode = static_cast<int>(n % 5u);
+        f.players = 1 + static_cast<int>(n % 4u);
+        f.layout = static_cast<int>(n >> 2 & 1u);
+        f.paused = n % 7u == 0;
+        f.field = n & 1u ? 16 : 6;
+        f.finished = static_cast<int>(n >> 3 & 3u);
+        f.forced = true;
+        f.start_phase = 2;
+        f.start_timer = static_cast<int>(n % 150u) * 2;
+        std::vector<uint8_t> original = base;
+        configure(original, f);
+        std::vector<uint8_t> native = original;
+        recomp_context contexts[2] = {fresh_context(), fresh_context()};
+        contexts[0].f_odd = &contexts[0].f0.u32h;
+        contexts[1].f_odd = &contexts[1].f0.u32h;
+        for (int step = 0; step < 3; ++step) {
+            const uint32_t before = static_cast<uint32_t>(word(native.data(), kCursor));
+            lambo::config::hud_style_setting = 0;
+            matrices_used = 0;
+            func_80050860(original.data(), &contexts[0]);
+            lambo::config::hud_style_setting = 1 + static_cast<int>(n % 3u);
+            lambo::config::tire_display_setting = n % 2u != 0;
+            matrices_used = 0;
+            func_80050860(native.data(), &contexts[1]);
+            lambo::config::tire_display_setting = false;
+            for (const auto& range : kRaceState)
+                if (std::memcmp(original.data() + (range[0] - 0x80000000u & ~3u), native.data() + (range[0] - 0x80000000u & ~3u),
+                                range[1] - range[0])) {
+                    std::cerr << "a native HUD style changed the race state after " << std::hex << range[0] << '\n';
+                    return false;
+                }
+            const uint32_t added = (static_cast<uint32_t>(word(native.data(), kCursor)) - before) / 8u;
+            if (f.mode == 4 ? word(native.data(), kCursor) != word(original.data(), kCursor) : added > 8) {
+                std::cerr << "a native HUD style left " << added << " commands in mode " << f.mode << '\n';
+                return false;
+            }
+            dropped += f.mode != 4;
+        }
+    }
+    lambo::config::hud_style_setting = 0;
+    return dropped != 0;
+}
 } // namespace
 
 int main(int argc, char** argv) {
+    lambo::hud::native_ready = true;
     const char* path = argc > 1 ? argv[1] : "Automobili Lamborghini (USA).z64";
     std::FILE* file = std::fopen(path, "rb");
     if (!file) {
@@ -591,6 +652,10 @@ int main(int argc, char** argv) {
         std::cerr << "HUD snapshot replay mismatch\n";
         return 1;
     }
+
+#ifndef LAMBO_GUEST_VANILLA
+    if (!native_style_keeps_the_race(h.base)) return 1;
+#endif
 
     // Every emitter, every presentation request and both strip states must
     // have been exercised, or the matrix above no longer covers the body.

@@ -23,6 +23,7 @@ struct Control {
     float rpm = 0;
     float throttle = -1;
     int profile = unknown_profile;
+    bool pops = false; // cracks in the exhaust right after a lift at high revs
 };
 using Controls = std::array<Control, voice_count>;
 
@@ -64,6 +65,8 @@ public:
         int next_cylinder = 0;
         float rpm = 0, rpm_mid = 0, throttle = 0, gain = 0, pan = 0.5f;
         float boost = 0, blowoff = 0, since_lift = 10, prev_throttle = 0;
+        float next_pop = 0; // seconds; counts down while pops are left
+        int pops_left = 0;
         float pipe_lp[2]{}, muffler_lp = 0, tail_hp_x = 0, tail_hp_y = 0, intake_lp = 0;
         float roar_lp = 0, muffler_coeff = 0, fuel = 0, flow_lp = 0, wander = 0, wander_lp = 0;
         // Fixed per-cylinder signature: charge, header delay and pulse width.
@@ -82,6 +85,8 @@ private:
     std::array<Voice, voice_count> voices_{};
 };
 
+// Live switch for the cracks (Control::pops).
+void set_pops(bool on);
 // The setting engine_sound, handed over before the game starts.
 void use_cartridge(bool on);
 // Launch-time switch: LAMBO_ENGINE_AUDIO=0 keeps the cartridge engines, 1 replaces them.

@@ -15,6 +15,8 @@ inline constexpr int kViews = 4;
 struct Frame {
     bool race = false;                  // the display list draws a race
     std::array<float, kViews> blur{};   // speed blur of each view, 0 to 1 of the setting
+    bool showroom = false;              // or the showroom
+    float showroom_light = 0;           // 0 while it is dark, 1 when it is lit
     std::shared_ptr<const lambo::paint::Scene> paint; // reflections on cars; null when off
 };
 

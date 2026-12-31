@@ -11,6 +11,8 @@
 #include "recomp.h"
 #include "lambo_sky_panorama.h"
 #include "lambo_render_aspect.h"
+#include "lambo_sky_art.h"
+#include "lambo_weather.h"
 
 extern "C" float lambo_sky_sun_line(uint8_t*, int, float);
 extern "C" void lambo_sky_backdrop_begin(uint8_t*);
@@ -19,24 +21,37 @@ static float sky_fov = 100.0f;
 static float sky_aspect = 32.0f / 9.0f;
 static bool night_sky;
 static bool storm_sky;
+static bool modern_rain;
+static lambo::weather::Now weather_now; // for skies that the port chose
 extern "C" float lambo_camera_sky_vertical_fov(uint8_t*) { return sky_fov; }
 extern "C" float lambo_sky_target_aspect() { return sky_aspect; }
 extern "C" uint32_t lambo_rain_sky(uint8_t*, int tile, int row, uint32_t original) {
     return storm_sky ? 0x80600000u + (row * 8 + tile) * 0x1000u : original;
 }
-extern "C" unsigned lambo_night_active(uint8_t*) { return night_sky; }
+extern "C" unsigned lambo_rain_style(uint8_t*) { return !storm_sky ? 0 : modern_rain ? 2 : 1; }
+extern "C" uint32_t lambo_rain_cloud_tile(uint8_t*, int column, int row) { return 0x80500000u + (row * 64 + column) * 0x100u; }
+namespace lambo::weather {
+Now now(uint8_t*) { return weather_now.chosen ? weather_now : Now{false, {0, night_sky ? 1.0f : 0.0f, storm_sky}}; }
+}
+namespace lambo::sky {
+uint32_t sunset_tile(uint8_t*, int column, int row, int track, uint32_t) {
+    return 0x80700000u + ((track * 8 + row) * 64 + column) * 0x100u;
+}
+}
 namespace lambo::night {
 uint32_t sky_tile(uint8_t*, int column, int row, int circuit) {
     return 0x80400000u + ((circuit * 8 + row) * 64 + column) * 0x100u;
 }
 }
-extern "C" unsigned lambo_rain_active(uint8_t*) { return storm_sky; }
+extern "C" unsigned lambo_rain_active(uint8_t*) { return storm_sky || night_sky; }
 namespace lambo::config { bool widescreen_sky_match() { return true; } }
 static uint32_t donor_sky;
 namespace lambo::wdc { void billboard_viewport(uint8_t*, bool) {} }
 namespace lambo::wdc { uint32_t active_sky(uint8_t*) { return donor_sky; } }
+static int allocations = 0;
 namespace recomp {
 void* alloc(uint8_t* rdram, size_t size) {
+    ++allocations;
     static size_t offset = 0x1000000;
     auto* result = rdram + offset;
     offset += (size + 15) & ~size_t(15);
@@ -62,6 +77,7 @@ struct Triangle {
     std::array<Vector, 3> at;
     std::array<std::array<double, 2>, 3> uv;
     uint32_t image;
+    double alpha; // over what is drawn before it
 };
 struct DecodedSky {
     std::vector<Triangle> triangles;
@@ -77,6 +93,7 @@ static DecodedSky decode_sky(uint8_t* rdram, uint32_t list) {
     const auto half = [&](uint32_t address) { return MEM_H(0, static_cast<gpr>(static_cast<int32_t>(address))); };
     DecodedSky out;
     uint32_t image = 0, loaded = 0, vertices = 0, previous = 0;
+    double alpha = 1;
     for (uint32_t cursor = list; cursor < list + 0x40000; cursor += 8) {
         const uint32_t w0 = word(cursor), w1 = word(cursor + 4);
         switch (w0 >> 24) {
@@ -93,6 +110,7 @@ static DecodedSky decode_sky(uint8_t* rdram, uint32_t list) {
             for (const uint32_t indices : {w0, w1}) {
                 Triangle triangle{};
                 triangle.image = loaded;
+                triangle.alpha = alpha;
                 for (int corner = 0; corner < 3; ++corner) {
                     const uint32_t vertex = vertices + ((indices >> (16 - corner * 8)) & 0xFF) / 2 * 16;
                     for (int axis = 0; axis < 3; ++axis) triangle.at[corner][axis] = half(vertex + axis * 2) / kSkyVertexScale;
@@ -102,6 +120,7 @@ static DecodedSky decode_sky(uint8_t* rdram, uint32_t list) {
                 out.triangles.push_back(triangle);
             }
             break;
+        case 0xFA: alpha = (w1 & 255) / 255.0; break;
         case 0xB8: out.ended = true; return out;
         default: out.modes.push_back(uint64_t(w0) << 32 | w1); break;
         }
@@ -110,7 +129,7 @@ static DecodedSky decode_sky(uint8_t* rdram, uint32_t list) {
 }
 
 // Where a direction from the middle of the ring meets the drawn sky.
-struct Hit { uint32_t image; double s, t; };
+struct Hit { uint32_t image; double s, t, alpha; };
 static std::vector<Hit> find_hits(const DecodedSky& sky, const Vector& direction) {
     std::vector<Hit> hits;
     for (const auto& triangle : sky.triangles) {
@@ -123,7 +142,7 @@ static std::vector<Hit> find_hits(const DecodedSky& sky, const Vector& direction
         if (volume == 0 || sum / volume <= 0) continue;
         const Vector share{weight[0] / sum, weight[1] / sum, weight[2] / sum};
         if (*std::min_element(share.begin(), share.end()) < -1e-9) continue;
-        Hit hit{triangle.image, 0, 0};
+        Hit hit{triangle.image, 0, 0, triangle.alpha};
         for (int i = 0; i < 3; ++i) { hit.s += share[i] * triangle.uv[i][0]; hit.t += share[i] * triangle.uv[i][1]; }
         hits.push_back(hit);
     }
@@ -236,7 +255,7 @@ int main() {
                 require(std::sqrt(dot(at, at)) * kSkyVertexScale / kSkyMatrixDivisor < 275.0,
                     "The sky must be nearer than every far plane");
         require(sky.loads == sky.texture_runs, "A texture must load once for each run of quads that sample it");
-        require(sky.modes.size() == 3u + storm_sky + 0u, "The list must save, set and restore the texture mode only");
+        require(sky.modes.size() == 3u + (storm_sky || night_sky), "The list must save, set and restore the texture mode only");
         most = std::max(most, sky.triangles.size());
         const double height = std::tan(sky_fov * kSkyPi / 360), width = height * sky_aspect * (two_player ? 2 : 1);
         for (int column = -4; column <= 4; ++column) for (int line = -4; line <= 4; ++line) {
@@ -262,6 +281,10 @@ int main() {
                 require(hit.image >= 0x80400000u && hit.image < 0x80600000u, "Night draws the port's artwork");
                 continue;
             }
+            if (storm_sky && modern_rain) {
+                require(hit.image >= 0x80500000u && hit.image < 0x80520000u, "Modern rain draws fine clouds");
+                continue;
+            }
             const uint32_t art = storm_sky ? 0x80600000u + (row * 8 + tile) * 0x1000u : word(0x80200254 + row * 32 + tile * 4);
             require(hit.image == art, "Texture selection must follow the line of sight");
             const bool mirror = (half(0x80089054 + track * 4 + row * 2) & (1 << tile)) != 0;
@@ -282,6 +305,7 @@ int main() {
                 if (night && storm) continue;
                 night_sky = night;
                 storm_sky = storm;
+                modern_rain = frame == 1;
                 for (int players : {1, 2, 4}) {
                     half(0x800CE6A4) = static_cast<int16_t>(players);
                     half(0x800CE6A6) = static_cast<int16_t>(players - 1);
@@ -299,6 +323,41 @@ int main() {
         }
     }
     night_sky = storm_sky = false;
+
+    // A changing race: one sky lies over the other, and each line of sight meets both.
+    const auto fade = [&](const lambo::weather::State& state, uint32_t below, uint32_t above, double share) {
+        weather_now = {true, state};
+        const DecodedSky sky = decode_sky(rdram, draw());
+        require(sky.ended, "A sky that fades must end");
+        for (int column = -3; column <= 3; ++column) {
+            Vector sight{};
+            for (int i = 0; i < 3; ++i) sight[i] = axes[0][i] * column * 0.13 + axes[1][i] * 0.11 - axes[2][i];
+            sight[0] += 1.3e-4; sight[2] += 0.7e-4;
+            double lower = 0, upper = 0;
+            for (const Hit& hit : find_hits(sky, sight)) {
+                const uint32_t art = hit.image & 0xFFF00000u;
+                if (art == below) { require(hit.alpha == 1 && upper == 0, "The lower sky is solid and comes first"); lower = 1; }
+                if (art == above) upper = hit.alpha;
+            }
+            require(lower == 1 && std::abs(upper - share) < 0.01, "Both skies cover the view");
+        }
+        return sky.modes.size();
+    };
+    half(0x800CE6A4) = 1; half(0x800CE6A6) = 0;
+    sky_aspect = 16.0f / 9.0f; sky_fov = 60.0f;
+    track_setup(0);
+    aim(0, {33, 6, 0});
+    fade({0.4f, 0, false}, 0x80300000u, 0x80700000u, 0.4);
+    fade({0.3f, 0.7f, false}, 0x80700000u, 0x80400000u, 0.7);
+    fade({1, 0, false}, 0x80700000u, 0x80900000u, 0);
+    fade({0, 1, true}, 0x80400000u, 0x80900000u, 0);
+    // A chosen evening goes before the sky of an imported course, and a chosen day does not.
+    donor_sky = 0x80123450u;
+    fade({1, 0, false}, 0x80700000u, 0x80900000u, 0);
+    weather_now = {true, {}};
+    require(draw() == donor_sky, "By day an imported course keeps its own sky");
+    donor_sky = 0;
+    weather_now = {};
     require(checked > 10000, "The lines of sight must reach the artwork");
     sky_aspect = 16.0f / 9.0f;
     sky_fov = 40.0f;
@@ -329,6 +388,8 @@ int main() {
     }
     word(0x800A2BFC) = static_cast<int32_t>(0x800BF240u);
     half(0x800CE6A6) = 0;
+    // Guest memory is never given back, so every kind of sky shares one piece of it.
+    require(allocations <= 2 * 4, "One piece of memory for each task and viewport");
 
     // The flare's line goes through the place where the sky's sun is drawn.
     half(0x800A2FB8) = 186;

@@ -12,6 +12,8 @@ bool apply_course(uint8_t* rdram, const Course& course);
 void rewrite_waypoint_events(uint8_t* rdram);
 bool preview_course(uint8_t* rdram, const Course* course);
 void set_runtime_catalog(std::unique_ptr<Catalog> catalog);
+// Of the courses that can be raced now; empty without them. After startup, from any thread.
+std::vector<std::string> course_titles();
 bool take_baseline_warning();
 // Whether an imported course has replaced the loaded circuit.
 bool course_installed(uint8_t* rdram);

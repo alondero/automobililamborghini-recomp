@@ -13,13 +13,25 @@
 // Guest layout schema of the records at LAMBO_FIELD_AI, one per channel from 1.
 // Use it like LamboVehicleRecord; guest/race_records.h has the full record.
 typedef struct LamboRacerRecord {
-    uint8_t unknown_00[2];
-    int16_t status; // 0 while the car races
-    uint8_t unknown_04[0x40];
+    int16_t active;
+    int16_t status; // 0 while the car races, 1 when it finished
+    int16_t rank;   // now
+    int16_t place;  // when it finished
+    int16_t lap;    // from 1
+    int16_t checkpoint_lap; // 0 before the first crossing of the line
+    int16_t route;
+    int16_t waypoint;
+    uint8_t unknown_10[0x10];
+    float progress; // percent of a lap, plus 100 for each checkpoint_lap
+    uint8_t unknown_24[4];
+    int16_t in_tunnel;
+    uint8_t unknown_2a[0x1A];
     int16_t pace_whole;
     uint8_t unknown_46[0x0A];
     int16_t pit_view; // nonzero while the pit camera is on
-    uint8_t unknown_52[0x32];
+    uint8_t unknown_52[6];
+    float fuel; // percent
+    uint8_t unknown_5c[0x28];
 } LamboRacerRecord;
 #define LAMBO_RACER_FIELD(channel, field) \
     (LAMBO_FIELD_AI + (uint32_t)(channel) * (uint32_t)sizeof(LamboRacerRecord) + \
@@ -27,6 +39,10 @@ typedef struct LamboRacerRecord {
 #ifdef __cplusplus
 static_assert(sizeof(LamboRacerRecord) == 0x84, "racer stride");
 static_assert(offsetof(LamboRacerRecord, status) == 0x02, "racer status offset");
+static_assert(offsetof(LamboRacerRecord, waypoint) == 0x0e, "racer waypoint offset");
+static_assert(offsetof(LamboRacerRecord, progress) == 0x20, "racer progress offset");
+static_assert(offsetof(LamboRacerRecord, in_tunnel) == 0x28, "racer tunnel offset");
+static_assert(offsetof(LamboRacerRecord, fuel) == 0x58, "racer fuel offset");
 static_assert(offsetof(LamboRacerRecord, pace_whole) == 0x44, "racer pace offset");
 static_assert(offsetof(LamboRacerRecord, pit_view) == 0x50, "racer pit view offset");
 #else

@@ -120,6 +120,7 @@ The port adds these keys:
 | handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
 | glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
 | arcade_time_bonus | hard | Extra seconds at each Arcade checkpoint: `hard` (0, the original game), `moderate` (+2) or `easy` (+4). Shown as Original, +2 sec and +4 sec on the Arcade setup screen and in Enhancements. |
+| hud_style | Original | What you see during a race: `Original`, `Modern`, `Minimal` or `Hidden`. Race display in Enhancements; applies immediately. See [race display](modern-hud.md). |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
 | car_select_info | false | Show the car's name and stats on the car select screen. Toggle Car details on car select in Enhancements; applies immediately. See [car select info](car-select-info.md). |
 | tire_display | false | Show the condition of each tyre in races with pit stops. Toggle Tyre condition display in Enhancements; applies immediately. See [tyre condition display](tire-display.md). |
@@ -145,6 +146,19 @@ The port adds these keys:
 | dynamic_resolution | "Off" | "On" lowers the resolution while the graphics card is too slow for the frame rate, and raises it again later. See [presets and performance](presets-and-performance.md). |
 | performance_overlay | "Off" | "FPS only" or "Detailed" shows the speed of the game at the bottom of the screen. |
 | engine_sound | "Detailed" | "Original" plays the engines of the N64 game. Restart the game after changing it. |
+| hud_style | "Original" | The race display: "Original", "Modern", "Minimal" or "Hidden". See [race display](modern-hud.md). |
+| showroom | "Original" | The car select screen: "Original" or "Modern". See [showroom](showroom.md). |
+| quick_restart | "Off" | "On" adds RESTART to every pause menu and RACE AGAIN to the results. See [quick restart](quick-restart.md). |
+| weather | "Original" | "Original", "Sunset", "Night", "Wet", "Wet night" or "Changing". See [weather](weather.md). |
+| weather_round_1 to weather_round_12 | "Same" | The weather of a championship round. "Same" follows `weather`. |
+| rain_style | "Modern" | Rain in wet races: "Off", "Retro" or "Modern". |
+| rain_amount | 0.7 | How much rain falls, 0.1 to 1. Shown as a percentage. |
+| rain_droplets | "On" | Drops on the picture in the rain. |
+| custom_music | "On" | "Off" plays the game's songs even when the `music` folder has files. See [your own music](music.md). |
+| main_volume, music_volume, engine_volume, environment_volume | 1 | Volumes, 0 to 1, on top of the game's own. |
+| environment_sounds | "Off" | Tyres, wind and road noise. See [tyres, wind and tunnels](environment-audio.md). |
+| tunnel_echo | "Off" | Engines and tyres echo in tunnels. |
+| exhaust_pops | "Off" | The exhaust cracks when you lift off at high engine speed. |
 | modern_vfx | "Original" | "Modern" has soft smoke and dust, wall sparks, exhaust flames and tire marks that stay. See [modern effects](modern-effects.md). |
 | car_reflections | "Off" | Paint, windows and wheels reflect the sky and the sun in a race: "Off", "Subtle" or "Modern". See [car reflections](car-reflections.md). |
 | post_bloom | "Off" | Glow around lights in a race: "Off", "Low", "Medium" or "High". See [post-processing](post-processing.md). |
@@ -285,6 +299,9 @@ most useful ones are:
 | `LAMBO_WARP_REVERSE` | Set a controlled race's direction: 0 forward, 1 reverse. |
 | `LAMBO_RACE_CARS` | Override the next eligible race's total field size (2..16). |
 | `LAMBO_RA_HOST` | Use another RetroAchievements server, such as the [test server](achievements.md#test-without-an-account). |
+| `LAMBO_QUICK_RESTART_AT` | Restart the race after these numbers of updates, such as `60,200`. Needs `quick_restart`. |
+| `LAMBO_WEATHER_TIME` | Fix the time of day of dynamic weather for a capture. See [weather](weather.md). |
+| `LAMBO_AUDIO_DUMP` | Record the mixed sound of a headless run to this WAV file. It holds sound from the game: do not publish it. |
 | `LAMBO_INPUT_RECORD`, `LAMBO_INPUT_REPLAY` | Record or replay input. |
 | `LAMBO_INPUT_START_STATE`, `LAMBO_INPUT_START_DELAY`, `LAMBO_INPUT_EXIT_ON_END` | Control replay start and exit. |
 | `LAMBO_CAMERA_ORBIT` | Fix the race camera's angles for a capture: `yaw:pitch` in degrees, such as `60:10`. Positive turns right and looks down. Pitch is clamped to -60..60. Anything else is ignored. |

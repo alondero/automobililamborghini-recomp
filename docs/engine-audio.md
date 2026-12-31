@@ -20,8 +20,9 @@ The replacement is enabled by default. Each car has its own engine layout:
 
 The sound follows the car's engine speed, accelerator, gear changes, volume
 and stereo pan. Lifting off the accelerator gives a quieter, hollow overrun
-with occasional pops; the turbocharged cars vent boost when you lift.
-Music, tyres, impacts and menu effects retain their cartridge sounds.
+with occasional pops. Turn the pops off with **Exhaust pops**. The turbocharged cars vent boost when you lift.
+Impacts and menu effects retain their cartridge sounds. For tyres, wind and tunnels see
+[tyres, wind and tunnels](environment-audio.md), and for music [your own music](music.md).
 No sound pack or additional download is required.
 
 For an original-audio comparison, set Engine sound to Original in Enhancements and
@@ -34,8 +35,8 @@ $env:LAMBO_ENGINE_AUDIO = '0'
 ./build/lamborghini_modern.exe
 ```
 
-The game's effects-volume control also scales the replacement. There is no
-separate engine volume slider in the port's settings.
+The game's effects-volume control also scales the replacement. **Engine volume** in the
+Sound section scales it alone.
 
 ## Replacement boundary
 

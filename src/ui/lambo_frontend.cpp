@@ -13,6 +13,9 @@
 #include "lambo_wdc_setup.h"
 #include "lambo_achievements_ui.h"
 #include "lambo_perf_overlay.h"
+#include "lambo_quick_race_page.h"
+#include "lambo_race_hud.h"
+#include "lambo_showroom_overlay.h"
 #include "lambo_texture_pack_ui.h"
 #include "lambo_wdc_track.h"
 #include "lambo_rt_shadow_feedback.h"
@@ -48,6 +51,7 @@ OverlayCaptureGate overlay;
 lambo::StartupController* startup = nullptr;
 recompui::IconButton* reset_button = nullptr;
 recompui::IconButton* quit_button = nullptr;
+recompui::IconButton* quick_race_button = nullptr;
 
 recompui::ModToggleNoticeProvider mod_toggle_notice_provider() {
     return [](const recomp::mods::ModDetails& details) {
@@ -92,6 +96,9 @@ void create_settings_header() {
     auto* right = recompui::config::get_config_modal()->get_header()->get_right();
     // Own this port's header actions so their visual and navigation order agree.
     right->clear_children();
+    quick_race_button = context.create_element<IconButton>(right, "icons/Flag.svg", ButtonStyle::Basic);
+    // Settings with unsaved changes ask first and stay open.
+    quick_race_button->add_pressed_callback([] { if (recompui::config::close()) open_quick_race(QuickRaceFrom::Settings); });
     reset_button = context.create_element<IconButton>(right, "icons/Reset.svg", ButtonStyle::Basic);
     reset_button->set_enabled(ultramodern::is_game_started());
     reset_button->add_pressed_callback([] {
@@ -161,6 +168,9 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     tick_wdc_setup();
     tick_texture_pack();
     tick_achievements_ui();
+    tick_race_hud();
+    tick_showroom();
+    tick_quick_race([] { return ultramodern::is_game_started() || (startup && !wdc_setup_busy() && startup->request_play()); });
     tick_perf_overlay();
     if (lambo::wdc::take_baseline_warning()) {
         recompui::open_notification("World Driver Championship track unavailable",
@@ -230,7 +240,7 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         }
     }
     draw_hook(commands, framebuffer);
-    tick_frontend_acceptance(reset_button, quit_button);
+    tick_frontend_acceptance(reset_button, quit_button, quick_race_button);
     overlay.publish_context_capture(recompui::is_context_capturing_input());
 }
 
@@ -240,11 +250,15 @@ void deinitialize() {
     shutdown_texture_pack();
     shutdown_achievements_ui();
     shutdown_perf_overlay();
+    shutdown_race_hud();
+    shutdown_showroom();
+    shutdown_quick_race();
     ready.store(false, std::memory_order_release);
     overlay.publish_context_capture(false);
     deinit_hook();
     reset_button = nullptr;
     quit_button = nullptr;
+    quick_race_button = nullptr;
 }
 }
 
@@ -259,6 +273,7 @@ void install_render_hooks() {
     recompui::programconfig::set_program_id(u8"LamborghiniRecomp");
     recompui::register_primary_font("LatoLatin-Regular.ttf", "LatoLatin");
     recompui::register_extra_font("LatoLatin-Bold.ttf");
+    recompui::register_extra_font("LatoLatin-BoldItalic.ttf");
     recompinput::players::set_player_count_range(1, 4);
     recompinput::players::set_single_player_mode(false);
     configure_frontend_input_defaults();
@@ -304,6 +319,7 @@ void install_render_hooks() {
         LauncherActions actions;
         actions.request_play = [] { return startup && !wdc_setup_busy() && startup->request_play(); };
         actions.hide_launcher = [] { recompui::hide_all_contexts(); };
+        actions.open_quick_race = [] { open_quick_race(QuickRaceFrom::Launcher); };
         actions.open_settings = [](LauncherSettingsPage page) {
             recompui::config::open();
             switch (page) {

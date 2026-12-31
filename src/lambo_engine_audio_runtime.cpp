@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lambo_engine_audio.h"
 #include "lambo_race_field.h"
+#include "lambo_sound_runtime.h"
 #include "lambo_vehicle.h"
 #include "recomp.h"
 #include "lambo_log.h"
@@ -57,6 +58,8 @@ extern "C" void lambo_engine_sound(uint8_t* rdram, recomp_context* ctx) {
     const int fields = MEM_W(0x14, ctx->r29);
     const int delay = MEM_W(0x18, ctx->r29);
     ctx->r2 = 0;
+    // The surroundings squeal in place of the cartridge's skid; stopping it changes nothing.
+    if (request != stop_playing && lambo::sound::replaces(id)) { ctx->r2 = 1; return; }
     if (!enabled() || id < 0x3e || id > 0x41) return;
     const size_t voice = id - 0x3e;
     ctx->r2 = 1;

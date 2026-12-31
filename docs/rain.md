@@ -1,12 +1,13 @@
 # Rain rendering
 
-Status: experimental raster effects for the USA port and JP weather package.
+Status: raster effects for the port's own [weather](weather.md) and for the older JP
+weather package.
 This is original rain artwork and geometry, not a reproduction of JP graphics.
 
 ## Player settings
 
-In the JP weather mod, choose Wet and select **Retro** or **Modern** under
-Rain style. Retro uses chunky pixel streaks, small square camera drops and flat
+Choose Wet, Wet night or Changing under **Weather and time of day**, and **Retro** or
+**Modern** under **Rain**. In the JP weather mod, choose Wet and a Rain style. Retro uses chunky pixel streaks, small square camera drops and flat
 puddle highlights. Modern draws thin, slanted streaks that fade from head to
 tail in three depth layers. They follow your car: as speed rises they stream
 out of the middle of the view and stretch, and steering sweeps them sideways.
@@ -78,8 +79,9 @@ display-list root; track assets and the native cursor remain unchanged.
 | `CAMERA_OVERLAY` request | guest call from the [race frame source](game-flow-source.md) after each completed viewport (original 0x80005114) and once before the HUD (0x800053F4) |
 | Vehicle pool 0x80910000, stride 0x10C | read only; +0 s16 flag 8 marks a populated car, +0x0E s16 channel, +0x90 s32 speed in km/h, +0xB2 s16 steering demand |
 
-The existing [sky producer](sky-panorama.md) supplies clouds through immutable
-per-style, per-circuit RGBA16 tiles. Their periodic noise wraps at the panorama
+The [sky producer](sky-panorama.md) draws Modern clouds from fine RGBA32 tiles, one
+set for all circuits, as it does for night and sunset. Retro clouds, and Modern ones when
+that set is not in use, are immutable per-style, per-circuit RGBA16 tiles. Their periodic noise wraps at the panorama
 boundary, and the circuit's mirror flags are accounted for. Original source
 texture hashes and assets are not changed. RGBA16 holds about nine steps of
 the cloud grey range. Every channel takes the same step, rounded to the
@@ -117,8 +119,7 @@ segment's rain geometry once. Only Modern ripples change from frame to frame.
 A cache entry belongs to one segment record address. Its key is the record's
 road, wall and scenery list pointers (+4, +8, +12) and the style and intensity
 settings. Camera droplets do not shape geometry. The entry keeps a host copy of
-the encoded vertex block, the Modern ripple frames and the segment's shelter
-result. It also records where the segment's guest road buffer is in each task
+the encoded vertex block and the Modern ripple frames. It also records where the segment's guest road buffer is in each task
 slot ([Road buffers](#road-buffers)). Decoded triangles and roof planes live in
 build scratch storage, not in the entry. The key pointers are compared, never
 followed, so a stale entry cannot read reloaded track memory.
@@ -202,7 +203,9 @@ The first four publications and every 1800th one are logged.
 ## Camera rain
 
 Camera rain is drawn over each view after its scene, from the camera
-insertion seam in the table above. A covered camera segment hides it.
+insertion seam in the table above. It stops while a roof is over the car of
+that view and over the road four metres before or behind it, as in a tunnel. A banner
+or a bridge does not stop it.
 
 RT64 draws rectangles on the native 320x240 grid. `convertViewportRect` rounds
 each rectangle edge up to a whole native pixel before it scales the rectangle
@@ -306,8 +309,10 @@ not a recorded Wet game replay or visual verification.
 Puddle highlights and lens highlights are stylized raster art. They do not
 reflect cars or refract the framebuffer. Rain does not splash on the road or
 the cars. Roof coverage uses horizontal triangles
-decoded from the same segment's wall/scenery lists. Camera rain is suppressed
-for the whole covered segment, so transitions at tunnel portals are conservative.
+decoded from the same segment's wall/scenery lists. Camera rain stops while the
+view's own car is under such a roof, and the road four metres before or behind it
+too. A start banner or a bridge therefore keeps no rain away, and neither does a
+cliff that hangs over the other half of the road.
 This is not a complete scene-wide shelter or collision system. Unsupported
 roof geometry cannot establish coverage.
 

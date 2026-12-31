@@ -3,7 +3,9 @@
 
 #include "host_seam.h"
 #include "camera_orbit.h"
+#include "hud_style.h"
 #include "physics_options.h"
+#include "showroom.h"
 
 /* Player settings, cheats and imported content. The host answers from its own
  * state and writes no guest memory. An `authored` argument is the game's own
@@ -14,6 +16,10 @@
 HOST_ANSWER(u32 lambo_vehicle_input(u32 port, u32 kind), kind == 2 ? 4 : 0)
 /* The throttle cap of a computer car that faces the wrong way. */
 HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)
+/* The speed that a computer car slows down to for a turn, and how long its driver's
+ * mistakes last. The weather changes both. */
+HOST_ANSWER(f32 lambo_ai_turn_speed(f32 authored), authored)
+HOST_ANSWER(s32 lambo_ai_mistake_ticks(s32 authored), authored)
 HOST_ANSWER(s32 lambo_get_automatic_pit_stops(void), 0)
 /* One enum physics_option for this update. */
 HOST_ANSWER(s32 lambo_physics_option(s32 option), 0)
@@ -28,6 +34,10 @@ HOST_ANSWER(s32 lambo_is_race_clock_frozen(void), 0)
 
 /* Menus. Options are listed in option_ids.h. */
 HOST_ANSWER(s32 lambo_skip_copyright_screen(void), 0)
+/* Offer RESTART in every race and RACE AGAIN after one. */
+HOST_ANSWER(s32 lambo_quick_restart(void), 0)
+/* The car screen as a showroom: one enum showroom_part. */
+HOST_ANSWER(f32 lambo_showroom(s32 part), 0.0f)
 HOST_ANSWER(double lambo_get_menu_stick_sensitivity(void), 1.0)
 HOST_ANSWER(s32 lambo_option_value(s32 option), 0)
 HOST_ANSWER(s32 lambo_option_available(s32 option), 0)
@@ -72,7 +82,8 @@ HOST_ANSWER(s32 lambo_scene_row_residual(u32 segment, u32 axis), 0)
 HOST_ANSWER(u32 lambo_scene_near_row(void), 0)
 HOST_ANSWER(s32 lambo_get_map_percent(void), 100)
 
-/* Heads-up display. */
+/* Heads-up display. One enum hud_style for this frame. */
+HOST_ANSWER(s32 lambo_hud_style(void), HUD_STYLE_ORIGINAL)
 HOST_ANSWER(s32 lambo_hud_blue_bar_removed(void), 0)
 HOST_ANSWER(s32 lambo_get_tire_display(void), 0)
 HOST_ANSWER(u32 lambo_get_digit_texture(s32 digit, u32 address), address)

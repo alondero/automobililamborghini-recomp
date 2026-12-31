@@ -73,8 +73,21 @@ is experimental and is not supported by release builds.
   World Driver Championship importer uses your own North American World Driver
   Championship cartridge to prepare 58 experimental layout and direction
   variants for Time Trials and Single Race.
-- **Weather and experimental graphics.** The optional Japanese weather package
-  adds wet races with Retro or Modern rain on desktop. The Debug tab also has
+- **Weather and time of day.** Race at sunset, at night with headlights, in the
+  rain, or from day into night. Each championship round can have its own
+  weather. See [weather](docs/weather.md).
+- **Modern race display.** A sharp new display with running order, lap
+  differences, a map and a radar. The original one stays the default. See
+  [race display](docs/modern-hud.md).
+- **Showroom and quick restart.** Turn the camera round the car you are
+  choosing and rev its engine. Restart any race from the pause menu. See
+  [showroom](docs/showroom.md) and [quick restart](docs/quick-restart.md).
+- **Quick race.** One page in the launcher sets up circuit, weather, cars and
+  laps, and starts the race. See [quick race](docs/quick-race.md).
+- **Your own music, and sounds of the road.** Put songs in a folder and they
+  replace the game's. Tyres, wind, tunnel echo and exhaust pops are optional.
+  See [music](docs/music.md) and [sounds](docs/environment-audio.md).
+- **Experimental graphics.** The Debug tab has
   pre-alpha Direct3D 12 ray-traced sunlight shadows. Graphics has an
   experimental [HDR output](docs/hdr.md) option for HDR screens.
 - **Race information and cheats.** Optional car-select cards show each car's
@@ -93,6 +106,7 @@ is experimental and is not supported by release builds.
 - Frame rate: original rate, or display-rate presentation with interpolation
   (for example, 60 FPS on a 60 Hz display).
 - Widescreen: yes, with an expanded view and adjustable HUD width.
+- Race display: the original one, or a new one drawn at full resolution.
 - HD textures: yes, through the optional high-definition texture pack.
 - Mods: experimental code mods and texture packs.
 - Local multiplayer: yes, up to four players.
@@ -312,10 +326,13 @@ publishes a full high-definition pack and smaller text and heads-up display
 Choose one overlapping pack at a time; each metadata archive contains its
 credits and licences. See [Texture packs](docs/TEXTURES.md).
 
-### Optional weather and rain
+### Weather and rain
 
-The experimental **JP weather** package is available as
-`lambo_jp_weather.nrm` alongside the release downloads. On desktop:
+Choose it in F1 settings, **Enhancements**, **Weather and time of day**. No
+mod is needed. See [weather](docs/weather.md).
+
+The older **JP weather** package still works while that setting is Original. It is
+available as `lambo_jp_weather.nrm` alongside the release downloads. On desktop:
 
 1. If the launcher is hidden, enable **Settings > General > Show launcher at
    startup**, Apply, then restart the game.

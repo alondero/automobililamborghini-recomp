@@ -1,0 +1,28 @@
+<rml>
+<head>
+    <title>Quick race</title>
+    <link type="text/rcss" href="quick_race.rcss"/>
+</head>
+<body class="quick-race">
+    <div class="stand">
+        <div class="heading">QUICK RACE</div>
+        <div class="rows"/>
+        <div class="card">
+            <div class="maker"/>
+            <div class="model"/>
+            <div class="badges"/>
+            <div class="stat"><div class="label">POWER</div><div class="figure"/><div class="track"><div class="fill"/></div></div>
+            <div class="stat"><div class="label">TORQUE</div><div class="figure"/><div class="track"><div class="fill"/></div></div>
+            <div class="stat"><div class="label">TOP SPEED</div><div class="figure"/><div class="track"><div class="fill"/></div></div>
+            <div class="stat"><div class="label">0-100 KM/H</div><div class="figure"/><div class="track"><div class="fill"/></div></div>
+        </div>
+        <div class="button start place" data-place="10">START RACE</div>
+        <div class="button back place" data-place="11">BACK</div>
+        <div class="hints">
+            <div class="hint"><div class="hint-key">Arrow keys</div>Choose</div>
+            <div class="hint"><div class="hint-key">F</div>Start race</div>
+            <div class="hint"><div class="hint-key">Esc</div>Back</div>
+        </div>
+    </div>
+</body>
+</rml>

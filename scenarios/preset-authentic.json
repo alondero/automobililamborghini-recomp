@@ -41,6 +41,7 @@
     "hdr": false,
     "no_lod": false,
     "draw_distance": 1.0,
+    "weather": "Original",
     "modern_vfx": "Original",
     "widescreen_fog_match": false,
     "widescreen_sky_match": false,
@@ -56,6 +57,12 @@
     "car_select_info": false,
     "tire_display": false,
     "remove_blue_hud_bar": false,
-    "engine_sound": "Original"
+    "hud_style": "Original",
+    "engine_sound": "Original",
+    "environment_sounds": "Off",
+    "tunnel_echo": "Off",
+    "exhaust_pops": "Off",
+    "showroom": "Original",
+    "quick_restart": "Off"
   }
 }

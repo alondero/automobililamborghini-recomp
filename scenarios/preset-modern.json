@@ -52,12 +52,18 @@
     "modern_vfx": "Modern",
     "widescreen_fog_match": true,
     "widescreen_sky_match": true,
-    "camera_distance_scale": 0.5,
+    "camera_distance_scale": 0.4,
     "camera_height_scale": 0.7,
     "camera_fov_add": 25.0,
     "camera_dynamic_fov": 12.0,
     "camera_chase_dynamics": true,
     "camera_shake_strength": 0.5,
-    "engine_sound": "Detailed"
+    "hud_style": "Modern",
+    "engine_sound": "Detailed",
+    "environment_sounds": "On",
+    "tunnel_echo": "On",
+    "exhaust_pops": "On",
+    "showroom": "Modern",
+    "quick_restart": "On"
   }
 }

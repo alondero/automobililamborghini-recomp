@@ -442,6 +442,10 @@ read depends on timing, so the test can pass without the lock.
 follows the guard in the same braced scope. The test suite runs both checks
 without a thread sanitizer.
 
+`lambo_music_stream_threads` is `lambo_music_stream` built with ThreadSanitizer. It fails when
+the thread that reads a song and the one that plays it touch the same memory at once. It is
+only registered on Linux, where a small program built that way starts.
+
 The complete list is the add_test list in CMakeLists.txt; keep this page
 updated when a test is added or renamed. Some tests are only registered when
 Python, generated functions, Windows, or an RT64 build is available.
@@ -782,6 +786,9 @@ substitute for that evidence. They exercise callbacks and runtime transitions,
 not physical-controller navigation or button placement. Reset completion needs
 a newer guest title sample after the game thread consumes each request; the
 pre-reset title snapshot cannot satisfy a later reset.
+
+`scenarios/quick-race.json` uses the same driver to press the keys of the
+[quick race](quick-race.md) page, once from the launcher and once during a race.
 
 Reviewers assess whether the scenarios exercise the behavior requested by the
 change, including its transitions and boundary cases. Passing existing

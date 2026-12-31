@@ -10,6 +10,7 @@
 #include "lambo_guest_calls.h"
 #include "lambo_log.h"
 #include "lambo_setting_choices.h"
+#include "lambo_weather.h"
 #include "ui/lambo_frontend_input.h"
 
 namespace lambo::native_options {
@@ -60,6 +61,7 @@ static_assert(int(HUDRatioMode::OptionCount) == HUD_POSITION_CHOICES);
 static_assert(int(Resolution::OptionCount) == RESOLUTION_CHOICES);
 static_assert(int(Antialiasing::OptionCount) == ANTIALIASING_CHOICES);
 static_assert(int(RefreshRate::OptionCount) == FRAME_RATE_CHOICES);
+static_assert(int(lambo::weather::Choice::Count) == WEATHER_CHOICES);
 
 template <typename Enum>
 Enum wrap(Enum current, int direction, Enum count) {
@@ -134,6 +136,7 @@ int32_t value(uint32_t option) {
     case OPTION_MENU_STICK: return percent(port::menu_stick_sensitivity());
     case OPTION_TIRE_DISPLAY: return port::tire_display();
     case OPTION_ARCADE_TIME_BONUS: return int32_t(port::arcade_time_bonus());
+    case OPTION_WEATHER: return port::choice(port::Choice::Weather);
     default: return 0;
     }
 }
@@ -234,6 +237,9 @@ void step(uint32_t option, int32_t direction) {
     case OPTION_ARCADE_TIME_BONUS:
         port::set_arcade_time_bonus(static_cast<port::ArcadeTimeBonus>(wrap(
             uint32_t(value(option)), direction, ARCADE_TIME_BONUS_CHOICES)));
+        break;
+    case OPTION_WEATHER:
+        port::set_choice(port::Choice::Weather, int(wrap(uint32_t(value(option)), direction, WEATHER_CHOICES)));
         break;
     default: break;
     }

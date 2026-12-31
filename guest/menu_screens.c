@@ -72,6 +72,8 @@ void draw_pak_screens(void);           /* save device screens */
 void find_save_file(void);           /* look for a save device */
 void load_save_records(void);         /* load the save file without asking */
 void draw_scene(s16 object);
+s32 showroom_open(void);                /* the port draws the car screen */
+void draw_showroom(void);
 
 static void emit(u32 w0, u32 w1) {
     MenuGfx *const command = (MenuGfx *)display_list_cursor;
@@ -280,30 +282,33 @@ static void begin_model(s32 bottom) {
     now_channel = 1;
 }
 
+/* The car of the player who is choosing. */
+void show_chosen_car(void) {
+    row = model_of_player[viewport];
+    show_car();
+    for (counter = 0; counter < WHEELS; ++counter) {
+        const ModelPart *source = &car_models[row].body[counter];
+        Part *part = &parts[part_index];
+        part->mesh = source->mesh;
+        part->unknown_0e = source->unknown_08;
+        part->unknown_10 = source->unknown_0a;
+        part->unknown_12 = source->unknown_0c;
+        part->tilt_angle = source->tilt_angle;
+        part->steer_angle = source->steer_angle;
+        part->roll_angle = source->roll_angle;
+        part->offset_x = source->offset_x;
+        part->height = (s16)(source->height - 5);
+        part->offset_z = source->offset_z;
+        part_index = part->next_part;
+    }
+}
+
 static void car_screen(void) {
     draw_menu_panel();
     draw_sunken_area(6, 30, -6, -68);
     draw_plain_area(6, 126, -6, -6);
     draw_menu_items();
-    if (menu_state.screen_delta >= 0) {
-        row = model_of_player[viewport];
-        show_car();
-        for (counter = 0; counter < WHEELS; ++counter) {
-            const ModelPart *source = &car_models[row].body[counter];
-            Part *part = &parts[part_index];
-            part->mesh = source->mesh;
-            part->unknown_0e = source->unknown_08;
-            part->unknown_10 = source->unknown_0a;
-            part->unknown_12 = source->unknown_0c;
-            part->tilt_angle = source->tilt_angle;
-            part->steer_angle = source->steer_angle;
-            part->roll_angle = source->roll_angle;
-            part->offset_x = source->offset_x;
-            part->height = (s16)(source->height - 5);
-            part->offset_z = source->offset_z;
-            part_index = part->next_part;
-        }
-    }
+    if (menu_state.screen_delta >= 0) show_chosen_car();
     vehicles[static_tail].rotation_y += 64;
     if (vehicles[static_tail].rotation_y > FULL_TURN) vehicles[static_tail].rotation_y -= FULL_TURN;
     vehicles[moving_tail].rotation_y = vehicles[static_tail].rotation_y;
@@ -622,6 +627,11 @@ static void victory_screen(void) {
 
 __attribute__((section(".recomp_patch")))
 void draw_menu_screens(void) {
+    if (showroom_open()) {
+        animate_fades();
+        draw_showroom();
+        return;
+    }
     if (menu_state.screen >= 18 && menu_state.screen < 21) begin_flat_screen();
     else draw_menu_background();
     animate_fades();

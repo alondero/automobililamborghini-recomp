@@ -1,0 +1,26 @@
+<rml>
+<head>
+    <title>Showroom</title>
+    <link type="text/rcss" href="showroom.rcss"/>
+</head>
+<body class="showroom">
+    <div class="stand">
+        <div class="heading">
+            <div class="chooser"/>
+            <div class="maker"/>
+            <div class="model"/>
+            <div class="badges"/>
+        </div>
+        <div class="card">
+            <div class="row"><div class="key">POWER</div><div class="value"/><div class="track"><div class="fill"/></div></div>
+            <div class="row"><div class="key">TORQUE</div><div class="value"/><div class="track"><div class="fill"/></div></div>
+            <div class="row"><div class="key">TOP SPEED</div><div class="value"/><div class="track"><div class="fill"/></div></div>
+            <div class="row"><div class="key sprint"/><div class="value"/><div class="track"><div class="fill"/></div></div>
+            <div class="foot"/>
+        </div>
+        <div class="engine"><hud-canvas class="revs"/><div class="rpm"/><div class="rpm-unit">RPM</div></div>
+        <div class="controls"/>
+        <div class="hints"/>
+    </div>
+</body>
+</rml>
