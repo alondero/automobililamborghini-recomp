@@ -54,12 +54,13 @@ namespace lambo::wdc { std::vector<std::string> course_titles() { return {}; } }
 extern "C" void lambo_warp_race(const int*, int) {}
 
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 4) return 2;
     NoRender render;
     Rml::SetRenderInterface(&render);
     if (!Rml::Initialise()) return 2;
     for (const char* font : {"LatoLatin-Regular.ttf", "LatoLatin-Bold.ttf", "LatoLatin-BoldItalic.ttf"})
         if (!Rml::LoadFontFace(std::string(argv[2]) + "/" + font)) return 2;
+    if (!Rml::LoadFontFace(argv[3])) return 2;
     ui::Canvas::register_element();
     Rml::Context* context = Rml::CreateContext("quick-race", {1920, 1080});
     Rml::ElementDocument* document = context->LoadDocument(argv[1]);
@@ -70,9 +71,27 @@ int main(int argc, char** argv) {
         limits.courses = {"Black Forest C", "New Zealand"};
         view.open(limits);
         document->Show();
-        const auto lay_out = [&](Rml::Vector2i window) {
+        const auto prompts_for = [](int variant) {
+            ui::QuickRacePrompts p;
+            if (variant == 0) {
+                p.choose = ui::Prompt{{{"\xC2\xA4", true, "Arrow keys"}}};
+                p.start = ui::Prompt{{{"F", true, "F"}}};
+                p.back = ui::Prompt{{{"", false, "Escape"}}};
+            } else if (variant == 1) {
+                p.choose = ui::prompt_from_name("Arrow keys");
+                p.start = ui::prompt_from_name("Not set");
+                p.back = ui::prompt_from_name("Left Shift");
+            } else {
+                p.choose = ui::Prompt{{{"\xE2\x86\x91", true, "Up"}, {"\xE2\x86\x93", true, "Down"},
+                                       {"\xE2\x86\x90", true, "Left"}, {"\xE2\x86\x92", true, "Right"}}};
+                p.start = ui::prompt_from_name("Left Shift");
+                p.back = ui::prompt_from_name("Not set");
+            }
+            return p;
+        };
+        const auto lay_out = [&](Rml::Vector2i window, const ui::QuickRacePrompts& prompts) {
             context->SetDimensions(window);
-            view.update(window, true);
+            view.update(window, prompts);
             context->Update();
             context->Render();
         };
@@ -88,7 +107,7 @@ int main(int argc, char** argv) {
         using namespace Rml::Input;
 
         where = "keys";
-        lay_out({1920, 1080});
+        lay_out({1920, 1080}, prompts_for(0));
         check(places().size() == quick_race::kRows + 2, "all the lines are there");
         check(selected() == 10, "the page opens on START RACE");
         key(KI_RETURN);
@@ -149,15 +168,35 @@ int main(int argc, char** argv) {
         // The page moves under a pointer that lies still, as when it opens.
         key(KI_UP);
         const int chosen = selected();
-        for (const Rml::Vector2i window : {Rml::Vector2i{1280, 720}, {3440, 1440}, {1920, 1080}}) lay_out(window);
+        for (const Rml::Vector2i window : {Rml::Vector2i{1280, 720}, {3440, 1440}, {1920, 1080}}) lay_out(window, prompts_for(0));
         document->Hide();
         context->Update();
         document->Show();
         context->Update();
         check(selected() == chosen, "a mouse that lies still must not move the selection");
-        view.update({1920, 1080}, false);
+        view.update({1920, 1080}, prompts_for(0));
         context->Update();
-        check(!document->QuerySelector(".hints")->IsVisible(), "a controller sees no keyboard keys");
+        check(document->QuerySelector(".hints")->IsVisible(), "a controller sees its own hints");
+        for (int variant = 0; variant < 3; ++variant) {
+            where = "hint layout " + std::to_string(variant);
+            for (const Rml::Vector2i window : {Rml::Vector2i{640, 480}, {1024, 768}, {1280, 800}, {1920, 1080}, {3440, 1440}, {5120, 1440}}) {
+                lay_out(window, prompts_for(variant));
+                const Box hints = box_of(document->QuerySelector(".hints"), "hints");
+                check(hints.w > 1 && hints.h > 1 && hints.x >= -0.5f && hints.x + hints.w <= float(window.x) + 0.5f &&
+                      hints.y + hints.h <= float(window.y) + 0.5f, "the hints stay inside the window");
+                Rml::ElementList all;
+                document->QuerySelectorAll(all, ".hint");
+                check(all.size() == 3, "all three hints are there");
+                for (Rml::Element* hint : all) {
+                    const Box box = box_of(hint, "hint");
+                    check(box.h <= hints.h + 0.5f, "a hint breaks onto two lines");
+                    check(box.y >= hints.y - 0.5f && box.y + box.h <= hints.y + hints.h + 0.5f, "a hint leaves the row");
+                    Rml::ElementList keys;
+                    hint->QuerySelectorAll(keys, ".prompt-glyph, .prompt-name");
+                    check(!keys.empty(), "a hint has a key");
+                }
+            }
+        }
 
         // Every car, every circuit and the longest words, at every size.
         for (const Rml::Vector2i window : {Rml::Vector2i{640, 480}, {1024, 768}, {1280, 800}, {1920, 1080}, {3440, 1440}, {5120, 1440}, {1080, 1920}})
@@ -167,7 +206,7 @@ int main(int argc, char** argv) {
                 key(KI_RIGHT);
                 while (selected() != int(Row::Car)) key(KI_DOWN);
                 key(KI_RIGHT);
-                lay_out(window);
+                lay_out(window, prompts_for(0));
                 std::vector<Box> boxes;
                 for (const char* part : {"heading", "rows", "card", "start", "back", "hints"}) boxes.push_back(box_of(document->QuerySelector(std::string(".") + part), part));
                 for (const Box& box : boxes)

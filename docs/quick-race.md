@@ -21,8 +21,16 @@ One page sets up a whole race. Open it in one of two ways:
 | Car, paint | The eight cars in three paints each |
 | Gearbox | Automatic or manual |
 
-Up and down choose a line. Left and right change it. F, or the Apply button of a controller,
-starts the race from any line.
+Up and down choose a line. Left and right change it. Your Apply control, F by
+default, starts the race from any line.
+
+The hints below the buttons show the keys or controller buttons for the device
+you are using. Choose shows the arrow keys on a keyboard and the D-pad on a
+controller, which are the keys that move around the page. Start race and Back
+show your Apply and Back controls from your Controls profile, so they follow
+remaps. They update when you pick up another device. An input with no binding
+shows **Not set**. See
+[controllers and input](controllers.md#player-facing-behavior).
 
 - Weather and cars are the same settings as on the Enhancements page. The page changes them
   when you start the race.
@@ -51,5 +59,6 @@ python tools/show_feature.py scenarios/quick-race.json --renderer rt64
 ~~~
 
 `lambo_quick_race_layout` walks through every line with the keys and the mouse, from 640x480
-to 5120x1440 and in a tall window. The scenario starts one race from the launcher and
+to 5120x1440 and in a tall window, and lays out keyboard, controller and long prompt names
+with PromptFont loaded. The scenario starts one race from the launcher and
 another from the settings menu during that race.

@@ -15,6 +15,7 @@
 #include "lambo_perf_overlay.h"
 #include "lambo_quick_race_page.h"
 #include "lambo_race_hud.h"
+#include "lambo_prompts.h"
 #include "lambo_showroom_overlay.h"
 #include "lambo_texture_pack_ui.h"
 #include "lambo_wdc_track.h"
@@ -281,6 +282,8 @@ void install_render_hooks() {
     create_frontend_settings(create_frontend_mods_tab);
     const bool new_profiles = !std::filesystem::exists(lambo::config::app_config_dir() / "controls-framework.json");
     recompui::config::finalize();
+    apply_prompt_icon_style();
+    refresh_prompt_descriptions();
     if (new_profiles) import_frontend_profiles();
     // Existing keyboard controls become a real, editable P1 profile. Do not
     // reset it on later launches. Other keyboard players have separate profiles.

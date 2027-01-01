@@ -5,6 +5,7 @@
 
 #include <memory>
 
+#include "lambo_prompt.h"
 #include "lambo_showroom.h"
 
 namespace lambo::ui {
@@ -21,7 +22,8 @@ public:
     explicit ShowroomView(Rml::ElementDocument* document);
     ~ShowroomView();
     // picture_aspect as in RaceHudOptions. `seconds` since the last call moves the bars.
-    void update(const showroom::Snapshot& snapshot, float picture_aspect, Rml::Vector2i window, double seconds);
+    void update(const showroom::Snapshot& snapshot, const ShowroomPrompts& prompts,
+                float picture_aspect, Rml::Vector2i window, double seconds);
 
 private:
     struct Impl;

@@ -13,6 +13,31 @@ keeps your choice until you close it. A controller that disconnects goes back to
 the same player when it returns.
 Bindings are stored in the RecompFrontend controller profile.
 
+On-screen prompts use the same profile as the game. Every prompt names the
+button you will really press: the key or pad button bound in **Controls**, with
+the pad's own pictures for Xbox, PlayStation, Nintendo, Steam and N64 pads.
+Keyboard prompts draw keys and plain names such as **Left Shift**; pads draw
+their face, shoulder and trigger pictures. A group of directions on one stick
+shows one stick picture, four arrow keys show the arrow-key picture, and mixed
+bindings show each button. An input with no binding shows **Not set**. Prompts
+change within a frame or two after a remap, and when you pick up the keyboard or
+another controller, connect a pad or remove one. Stick drift does not switch
+the pictures.
+
+**Button icons**, in **General**, chooses Automatic, Xbox, PlayStation, Nintendo
+or N64. Automatic follows the connected controller. Choose a brand when an
+adapter or Steam Input reports a different brand from the pad in your hands.
+Steam Deck's USB vendor and product ids are recognised as Steam, and the
+documented generic N64 USB pad as N64; SDL's own controller type decides the
+rest.
+
+Prompts are drawn on the showroom, the quick race page, the pit stop hints of
+the Modern race display, the menu footers, the Controls page and the settings
+descriptions that mention Select, V, the C buttons or R. Each player's own
+device and profile are used, so split-screen players see their own buttons.
+The original game's own pictures and texts, such as PRESS START and its race
+display, are unchanged.
+
 **Driving** holds the throttle and brake configuration and offers **Gyro
 steering** and **Auto-accelerate** for player one. The assists default to off and
 everything is saved when you select Apply. Button bindings remain in the

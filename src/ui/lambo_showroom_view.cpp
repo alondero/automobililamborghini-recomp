@@ -127,7 +127,7 @@ struct ShowroomView::Impl {
         foot->SetInnerRML(number("%d GEARS &#8226; %d RPM &#8226; %s", int(stats->gears), int(stats->rev_limit_rpm), column ? "EXPERT" : "NOVICE"));
     }
 
-    void buttons(const showroom::Snapshot& s) {
+    void buttons(const showroom::Snapshot& s, const ShowroomPrompts& prompts) {
         std::string now;
         for (std::size_t i = 0; i < s.items.size(); ++i) {
             const Item& item = s.items[i];
@@ -141,15 +141,14 @@ struct ShowroomView::Impl {
         }
         if (now != shown_controls) controls->SetInnerRML(shown_controls = now);
 
-        // In the colours of an N64 controller: on a keyboard other keys do these things.
-        const auto hint = [](const std::string& kind, const std::string& face, const char* words) {
-            return "<div class=\"hint\"><div class=\"pad pad-" + kind + "\">" + face + "</div><div class=\"does\">" + words + "</div></div>";
+        const auto hint = [](const Prompt& prompt, const char* words) {
+            std::string key = prompt_html(prompt);
+            if (key.empty()) key = "<span class=\"prompt-name\">Not set</span>";
+            return "<div class=\"hint\"><div class=\"pad\">" + key + "</div><div class=\"does\">" + words + "</div></div>";
         };
-        std::string cluster;
-        for (const char* side : {"up", "down", "left", "right"}) cluster += std::string("<div class=\"dot ") + side + "\"/>";
-        std::string hints = hint("c", cluster + "<div class=\"letter\">C</div>", "Look around") + hint("z", "Z", "Close-up");
-        if (s.engine_offered) hints += hint("r", "R", "Rev the engine");
-        hints += hint("b", "B", "Back");
+        std::string hints = hint(prompts.look, "Look around") + hint(prompts.close_up, "Close-up");
+        if (s.engine_offered) hints += hint(prompts.rev, "Rev the engine");
+        hints += hint(prompts.back, "Back");
         if (hints != shown_hints) find(".hints")->SetInnerRML(shown_hints = hints);
     }
 };
@@ -157,11 +156,12 @@ struct ShowroomView::Impl {
 ShowroomView::ShowroomView(Rml::ElementDocument* document) : impl_(std::make_unique<Impl>(document)) {}
 ShowroomView::~ShowroomView() = default;
 
-void ShowroomView::update(const showroom::Snapshot& s, float picture_aspect, Rml::Vector2i window, double seconds) {
+void ShowroomView::update(const showroom::Snapshot& s, const ShowroomPrompts& prompts,
+                          float picture_aspect, Rml::Vector2i window, double seconds) {
     Impl& v = *impl_;
     v.place(picture_aspect, window);
     v.car(s);
-    v.buttons(s);
+    v.buttons(s, prompts);
     v.stand->SetProperty("opacity", number("%.3f", s.shown));
     for (int i = 0; i < kBars; ++i) {
         const float wanted = s.shown < 0.5f ? 0 : car_bar(s.category, CarBar(i), s.difficulty);

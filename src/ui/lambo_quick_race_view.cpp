@@ -32,7 +32,7 @@ struct QuickRaceView::Impl : Rml::EventListener {
     Limits limits;
     int cursor = kStart;
     QuickRaceAction action = QuickRaceAction::None;
-    std::string shown_place;
+    std::string shown_place, shown_hints;
 
     explicit Impl(Rml::ElementDocument* from) : document(from) {
         stand = document->QuerySelector(".stand");
@@ -78,13 +78,17 @@ struct QuickRaceView::Impl : Rml::EventListener {
     void ProcessEvent(Rml::Event& event) override {
         if (event == Rml::EventId::Keydown) {
             using namespace Rml::Input;
+            // RecompFrontend translates the player's Apply and Back bindings
+            // (keyboard and controller) to these canonical action keys before
+            // RmlUi sees them. Up/Down/Left/Right come from arrow keys and the
+            // controller D-pad or left stick.
             switch (event.GetParameter<int>("key_identifier", 0)) {
             case KI_UP: move(-1); break;
             case KI_DOWN: move(1); break;
             case KI_LEFT: if (cursor >= kRows) other_button(); else change(-1); break;
             case KI_RIGHT: if (cursor >= kRows) other_button(); else change(1); break;
             case KI_RETURN: case KI_NUMPADENTER: accept(); break;
-            case KI_F: action = QuickRaceAction::Start; break;      // the frontend's Apply button
+            case KI_F: action = QuickRaceAction::Start; break;      // the frontend's Apply action
             case KI_ESCAPE: case KI_F15: action = QuickRaceAction::Back; break;
             default: return;
             }
@@ -160,9 +164,18 @@ void QuickRaceView::open(const Limits& limits) {
     impl_->action = QuickRaceAction::None;
     impl_->show();
 }
-void QuickRaceView::update(Rml::Vector2i window, bool keyboard) {
+void QuickRaceView::update(Rml::Vector2i window, const QuickRacePrompts& prompts) {
     impl_->place(window);
-    impl_->hints->SetClass("off", !keyboard);
+    const auto hint = [](const Prompt& prompt, const char* words) {
+        std::string key = prompt_html(prompt);
+        if (key.empty()) key = "<span class=\"prompt-name\">Not set</span>";
+        return "<div class=\"hint\"><div class=\"hint-key\">" + key + "</div>" + words + "</div>";
+    };
+    std::string hints = hint(prompts.choose, "Choose") + hint(prompts.start, "Start race") + hint(prompts.back, "Back");
+    if (hints != impl_->shown_hints) {
+        impl_->hints->SetInnerRML(impl_->shown_hints = hints);
+    }
+    impl_->hints->SetClass("off", false);
 }
 QuickRaceAction QuickRaceView::take_action() { return std::exchange(impl_->action, QuickRaceAction::None); }
 Request QuickRaceView::request() const { return impl_->setup.request(); }

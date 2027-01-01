@@ -7,6 +7,7 @@
 #include "lambo_config.h"
 #include "lambo_hud_style.h"
 #include "lambo_mirror.h"
+#include "lambo_prompts.h"
 #include "lambo_race_hud_view.h"
 #include "lambo_race_snapshot.h"
 
@@ -45,6 +46,8 @@ public:
         options.picture_aspect = picture_aspect();
         options.mirror_bottom = mirror::shown_bottom();
         options.tires = lambo::config::tire_display();
+        for (int player = 0; player < race::kPlayers; ++player)
+            options.pit[std::size_t(player)] = pit_prompts(player);
         view->update(snapshot, options, document->GetContext()->GetDimensions(), seconds);
         context.close();
         if (!shown) recompui::show_context(context, "");

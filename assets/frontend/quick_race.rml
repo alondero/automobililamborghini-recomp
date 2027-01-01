@@ -18,11 +18,7 @@
         </div>
         <div class="button start place" data-place="10">START RACE</div>
         <div class="button back place" data-place="11">BACK</div>
-        <div class="hints">
-            <div class="hint"><div class="hint-key">Arrow keys</div>Choose</div>
-            <div class="hint"><div class="hint-key">F</div>Start race</div>
-            <div class="hint"><div class="hint-key">Esc</div>Back</div>
-        </div>
+        <div class="hints"/>
     </div>
 </body>
 </rml>

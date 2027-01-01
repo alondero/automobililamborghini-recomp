@@ -5,6 +5,7 @@
 
 #include <memory>
 
+#include "lambo_prompt.h"
 #include "lambo_race_snapshot.h"
 #include "../guest/hud_style.h"
 
@@ -15,6 +16,8 @@ struct RaceHudOptions {
     float picture_aspect = 0; // of the game's picture in the window; 0 fills the window
     float mirror_bottom = 0;  // of the rear-view mirror, as a share of the picture's height; 0 without one
     bool tires = false;       // the game's Tyre Display setting; Modern always has them
+    // Finished per-player pit prompts; empty uses the words without a device name.
+    std::array<PitPrompts, race::kPlayers> pit{};
 };
 
 class RaceHudView {

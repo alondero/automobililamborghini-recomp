@@ -8,15 +8,19 @@ Turn it on in F1 settings, **Enhancements**, **On screen**, **Car select**: Orig
 
 The car select screen becomes a hall with the car on a turntable.
 
-| To do this | Controller | Keyboard and mouse |
+| To do this | Default keyboard and mouse | Default controller |
 | --- | --- | --- |
-| Look around | Right stick or the C buttons | Arrow keys, or drag with the left mouse button |
-| Look closer | Hold Z | Hold Q, or turn the mouse wheel |
-| Rev the engine | Hold R | Hold R |
-| Go back | B | Left Shift |
+| Look around | IJKL, or drag with the left mouse button | Right stick or the C buttons |
+| Look closer | Hold Z, or turn the mouse wheel | Hold Z (LT on Xbox, L2 on PlayStation) |
+| Rev the engine | Hold E | Hold R (RT on Xbox, R2 on PlayStation) |
+| Go back | C | B (Xbox B, Circle on PlayStation) |
 
-The keys are the ones you start with. See or change them in **Controls**. The screen
-shows the buttons of an N64 controller, in their colours.
+The hints at the bottom of the screen show the buttons of the device you are
+using and the bindings in **Controls**. They update after a remap or when you
+pick up another device. Keyboard prompts show the key or its name; controller
+prompts use that pad's pictures. An input with no binding shows **Not set**.
+**Button icons**, in **General**, overrides automatic pad detection. See
+[controllers and input](controllers.md#player-facing-behavior).
 
 - The turntable waits while you look around.
 - The card shows power, torque, top speed and acceleration. Each bar runs from the
@@ -52,5 +56,6 @@ ctest --test-dir build -R "lambo_showroom|lambo_menu_screens_parity|lambo_interp
 python tools/show_feature.py scenarios/quick-restart-and-showroom.json --renderer rt64
 ~~~
 
-`lambo_showroom_layout` lays out the texts for all eight cars from 640x480 to 5120x1440.
+`lambo_showroom_layout` lays out the texts for all eight cars from 640x480 to 5120x1440,
+with keyboard, plain-name and four-glyph prompts, and loads PromptFont.
 The scenario visits the showroom, revs the engine, drives off and restarts the race.

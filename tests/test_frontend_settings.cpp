@@ -27,6 +27,7 @@
 #include "recompui/config.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "recompinput/profiles.h"
+#include "recompinput/prompt.h"
 #include "recompinput/input_events.h"
 #include "recompinput/input_state.h"
 
@@ -391,6 +392,9 @@ int main(int argc, char** argv) {
         require(!lambo::ui::refresh_frontend_settings(), "clean settings did not short-circuit");
         require(lambo::ui::refresh_frontend_settings(true), "queued page change skipped refresh");
         require(!lambo::ui::refresh_frontend_settings(), "forced refresh did not settle");
+        recompinput::prompts::notify_bindings_changed();
+        require(lambo::ui::refresh_frontend_settings(), "prompt revision change skipped settings refresh");
+        require(!lambo::ui::refresh_frontend_settings(), "prompt refresh did not settle");
         lambo::config::set_window_size({1920, 1080});
         require(lambo::ui::refresh_frontend_settings(), "external window resize missed revision");
         auto& window_graphics = recompui::config::get_graphics_config();
@@ -646,6 +650,18 @@ int main(int argc, char** argv) {
         general.set_option_value("show_launcher", true);
         general.save_config();
         require(lambo::config::show_launcher(), "launcher preference did not apply");
+        require(general.get_option("button_icons").name == "Button icons",
+                "Button icons setting is missing");
+        general.set_option_value("button_icons", uint32_t(1));
+        require(recompinput::prompts::icon_style() == recompinput::prompts::ButtonIconStyle::Automatic,
+                "unapplied Button icons change escaped");
+        require(general.save_config() &&
+                recompinput::prompts::icon_style() == recompinput::prompts::ButtonIconStyle::Xbox,
+                "Button icons choice did not apply");
+        general.set_option_value("button_icons", uint32_t(0));
+        require(general.save_config() &&
+                recompinput::prompts::icon_style() == recompinput::prompts::ButtonIconStyle::Automatic,
+                "Button icons did not return to Automatic");
         lambo::config::flush_pending_graphics_updates();
         { std::ifstream file(path / "graphics.json"); nlohmann::json launcher; file >> launcher;
           require(launcher.at("show_launcher") == true, "launcher preference did not persist"); }
@@ -1065,6 +1081,15 @@ int main(int argc, char** argv) {
             "default keyboard tab/back bindings did not translate to menu actions");
         require(translated_key(SDL_SCANCODE_F2, SDLK_F2).key.keysym.scancode == SDL_SCANCODE_F2,
             "keyboard menu translation hid the physical scancode from binding scans");
+        // Quick Race listens for the canonical Apply/Back action keys, so a
+        // remapped keyboard key must translate to the same F/F15 the view takes.
+        profiles::set_input_binding(p1, GameInput::APPLY_MENU, 0, InputField::keyboard(SDL_SCANCODE_G));
+        profiles::set_input_binding(p1, GameInput::BACK_MENU, 0, InputField::keyboard(SDL_SCANCODE_H));
+        require(translated_key(SDL_SCANCODE_G, SDLK_g).key.keysym.sym == SDLK_f &&
+                translated_key(SDL_SCANCODE_H, SDLK_h).key.keysym.sym == SDLK_F15,
+            "remapped Apply/Back keys did not reach Quick Race's action keys");
+        profiles::set_input_binding(p1, GameInput::APPLY_MENU, 0, InputField::keyboard(SDL_SCANCODE_F));
+        profiles::set_input_binding(p1, GameInput::BACK_MENU, 0, InputField::keyboard(SDL_SCANCODE_F2));
         // A custom Toggle key becomes the canonical Escape action; the then-unbound
         // physical Escape no longer bypasses the binding as a fixed menu key.
         profiles::clear_input_binding(p1, GameInput::TOGGLE_MENU);

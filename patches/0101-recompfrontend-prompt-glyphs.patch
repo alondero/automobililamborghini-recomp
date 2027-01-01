@@ -1,0 +1,1246 @@
+diff --git a/recompinput/include/recompinput/input_types.h b/recompinput/include/recompinput/input_types.h
+index f5ed6c0..0cd9293 100644
+--- a/recompinput/include/recompinput/input_types.h
++++ b/recompinput/include/recompinput/input_types.h
+@@ -57,6 +57,20 @@ namespace recompinput {
+     };
+     #undef DEFINE_INPUT
+ 
++    // Which pictures promptfont uses for a controller's buttons. Keyboard is
++    // the keyboard key set; Generic is for controllers SDL does not identify.
++    enum class PadGlyphSet {
++        Keyboard,
++        Generic,
++        Xbox,
++        PlayStation3,
++        PlayStation4,
++        PlayStation5,
++        Nintendo,
++        Steam,
++        N64,
++    };
++
+     // What type of source an input comes from (SDL_Scancode, SDL_GameControllerButton, SDL_GameControllerAxis, SDL_BUTTON, etc.)
+     enum class InputType {
+         None = 0, // Using zero for None ensures that default initialized InputFields are unbound.
+@@ -73,6 +87,7 @@ namespace recompinput {
+         // Represents a single source input. e.g. A keyboard's shift key, or a controller's R trigger
+         int32_t input_id;
+         std::string to_string() const;
++        std::string to_string(PadGlyphSet glyph_set) const;
+         auto operator<=>(const InputField& rhs) const = default;
+ 
+         static InputField keyboard(SDL_Scancode key) {
+diff --git a/recompinput/include/recompinput/prompt.h b/recompinput/include/recompinput/prompt.h
+new file mode 100644
+index 0000000..0a4e2d2
+--- /dev/null
++++ b/recompinput/include/recompinput/prompt.h
+@@ -0,0 +1,75 @@
++#pragma once
++
++#include <cstdint>
++#include <functional>
++#include <string>
++#include <vector>
++
++#include "recompinput.h"
++
++namespace recompinput::prompts {
++
++// Which pictures promptfont uses for controller buttons. Automatic follows the
++// connected controller; the others are player choices for adapters and Steam
++// Input that report a different brand than the pad in the player's hands.
++enum class ButtonIconStyle {
++    Automatic = 0,
++    Xbox,
++    PlayStation,
++    Nintendo,
++    N64,
++};
++
++struct PromptGlyph {
++    // PromptFont characters, empty when this input has no glyph.
++    std::string glyph;
++    // Font family for glyph: "promptfont" when glyph is nonempty, empty otherwise.
++    std::string font;
++    // Plain-language name, always set ("Left Shift", "L2", "Not set").
++    std::string text;
++};
++
++using Prompt = std::vector<PromptGlyph>;
++
++void set_icon_style(ButtonIconStyle style);
++ButtonIconStyle icon_style();
++// Changes when the icon style, a binding or the active device changes so
++// views that cache prompts know to rebuild them.
++std::uint32_t revision();
++// Call after editing a profile's bindings so cached prompts rebuild.
++void notify_bindings_changed();
++
++PadGlyphSet glyph_set_for_controller(SDL_GameController* controller);
++PadGlyphSet glyph_set_for_player(int player_index);
++// The device the player of this prompt would use right now. Tracks the last
++// real key/button/stick use and changes when a controller connects or leaves.
++InputDevice active_device_for_player(int player_index);
++int active_profile_for_player(int player_index, InputDevice device);
++bool binding_matches_device(const InputField& field, InputDevice device);
++InputField active_binding_for_player(int player_index, GameInput input, bool* found = nullptr);
++// The first binding of this input that belongs to the active device. An input
++// with no matching binding returns a single "Not set" part.
++Prompt for_input(int player_index, GameInput input);
++Prompt for_field(const InputField& field, PadGlyphSet set);
++// Inputs that do not come from the profile, such as Select/V and the showroom
++// mouse. The active device chooses which fixed input is shown.
++Prompt for_fixed(int player_index, SDL_Scancode keyboard_key, SDL_GameControllerButton controller_button);
++Prompt for_mouse(int button);
++// Fixed menu navigation that the frontend always reads as direction keys:
++// arrow keys on a keyboard and the D-pad on a controller, regardless of
++// Controls bindings.
++Prompt for_navigation(int player_index);
++// Existing to_string behavior with an explicit pad glyph set.
++std::string to_string(const InputField& field, PadGlyphSet set);
++// Clears the last-device state after a controller connects, disconnects or is
++// reassigned, so the next prompt reflects the new device immediately.
++void reset_active_devices();
++void note_event(const SDL_Event& event);
++
++// Test seam: virtual SDL controllers may report SDL_CONTROLLER_TYPE_VIRTUAL.
++// Tests can provide the type through this lookup without changing detection.
++using ControllerTypeLookup = std::function<PadGlyphSet(SDL_GameController*)>;
++void set_controller_type_lookup(ControllerTypeLookup lookup);
++void reset_for_tests();
++
++} // namespace recompinput::prompts
+diff --git a/recompinput/include/recompinput/recompinput.h b/recompinput/include/recompinput/recompinput.h
+index 855ec2e..045e5ab 100644
+--- a/recompinput/include/recompinput/recompinput.h
++++ b/recompinput/include/recompinput/recompinput.h
+@@ -14,4 +14,5 @@ namespace recompinput {
+ #include "input_mapping.h"
+ #include "players.h"
+ #include "input_state.h"
++#include "prompt.h"
+ #include "promptfont.h"
+diff --git a/recompinput/src/input_events.cpp b/recompinput/src/input_events.cpp
+index 1224589..c40afe7 100644
+--- a/recompinput/src/input_events.cpp
++++ b/recompinput/src/input_events.cpp
+@@ -39,6 +39,7 @@ void purge_deferred_controller_profiles() {
+ }
+ 
+ bool sdl_event_filter(void* userdata, SDL_Event* event) {
++    prompts::note_event(*event);
+     switch (event->type) {
+     case SDL_EventType::SDL_KEYDOWN:
+     {
+diff --git a/recompinput/src/input_types.cpp b/recompinput/src/input_types.cpp
+index c6786e6..5d29592 100644
+--- a/recompinput/src/input_types.cpp
++++ b/recompinput/src/input_types.cpp
+@@ -1,4 +1,5 @@
+ #include "recompinput.h"
++#include "recompinput/prompt.h"
+ #include <string>
+ #include <array>
+ #include <unordered_map>
+@@ -85,184 +86,12 @@ const std::string& get_game_input_enum_name(GameInput input) {
+     return game_input_enum_names.at(static_cast<size_t>(input));
+ }
+ 
+-static std::string controller_button_to_string(SDL_GameControllerButton button) {
+-    switch (button) {
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_A:
+-        return PF_GAMEPAD_A;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_B:
+-        return PF_GAMEPAD_B;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_X:
+-        return PF_GAMEPAD_X;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_Y:
+-        return PF_GAMEPAD_Y;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_BACK:
+-        return PF_XBOX_VIEW;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_GUIDE:
+-        return PF_GAMEPAD_HOME;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_START:
+-        return PF_XBOX_MENU;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_LEFTSTICK:
+-        return PF_ANALOG_L_CLICK;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+-        return PF_ANALOG_R_CLICK;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+-        return PF_XBOX_LEFT_SHOULDER;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+-        return PF_XBOX_RIGHT_SHOULDER;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_UP:
+-        return PF_DPAD_UP;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+-        return PF_DPAD_DOWN;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+-        return PF_DPAD_LEFT;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+-        return PF_DPAD_RIGHT;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_MISC1:
+-        return PF_STEAM_OPTIONS;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_PADDLE1:
+-        return PF_GAMEPAD_L4;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_PADDLE2:
+-        return PF_GAMEPAD_R4;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_PADDLE3:
+-        return PF_GAMEPAD_L5;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_PADDLE4:
+-        return PF_GAMEPAD_R5;
+-    case SDL_GameControllerButton::SDL_CONTROLLER_BUTTON_TOUCHPAD:
+-        return PF_SONY_TOUCHPAD;
+-    default:
+-        return recompinput::unknown_device_input;
+-    }
+-}
+-
+-static std::unordered_map<SDL_Scancode, std::string> scancode_codepoints{
+-    {SDL_SCANCODE_LEFT, PF_KEYBOARD_LEFT},
+-    // NOTE: UP and RIGHT are swapped with promptfont.
+-    {SDL_SCANCODE_UP, PF_KEYBOARD_RIGHT},
+-    {SDL_SCANCODE_RIGHT, PF_KEYBOARD_UP},
+-    {SDL_SCANCODE_DOWN, PF_KEYBOARD_DOWN},
+-    {SDL_SCANCODE_A, PF_KEYBOARD_A},
+-    {SDL_SCANCODE_B, PF_KEYBOARD_B},
+-    {SDL_SCANCODE_C, PF_KEYBOARD_C},
+-    {SDL_SCANCODE_D, PF_KEYBOARD_D},
+-    {SDL_SCANCODE_E, PF_KEYBOARD_E},
+-    {SDL_SCANCODE_F, PF_KEYBOARD_F},
+-    {SDL_SCANCODE_G, PF_KEYBOARD_G},
+-    {SDL_SCANCODE_H, PF_KEYBOARD_H},
+-    {SDL_SCANCODE_I, PF_KEYBOARD_I},
+-    {SDL_SCANCODE_J, PF_KEYBOARD_J},
+-    {SDL_SCANCODE_K, PF_KEYBOARD_K},
+-    {SDL_SCANCODE_L, PF_KEYBOARD_L},
+-    {SDL_SCANCODE_M, PF_KEYBOARD_M},
+-    {SDL_SCANCODE_N, PF_KEYBOARD_N},
+-    {SDL_SCANCODE_O, PF_KEYBOARD_O},
+-    {SDL_SCANCODE_P, PF_KEYBOARD_P},
+-    {SDL_SCANCODE_Q, PF_KEYBOARD_Q},
+-    {SDL_SCANCODE_R, PF_KEYBOARD_R},
+-    {SDL_SCANCODE_S, PF_KEYBOARD_S},
+-    {SDL_SCANCODE_T, PF_KEYBOARD_T},
+-    {SDL_SCANCODE_U, PF_KEYBOARD_U},
+-    {SDL_SCANCODE_V, PF_KEYBOARD_V},
+-    {SDL_SCANCODE_W, PF_KEYBOARD_W},
+-    {SDL_SCANCODE_X, PF_KEYBOARD_X},
+-    {SDL_SCANCODE_Y, PF_KEYBOARD_Y},
+-    {SDL_SCANCODE_Z, PF_KEYBOARD_Z},
+-    {SDL_SCANCODE_0, PF_KEYBOARD_0},
+-    {SDL_SCANCODE_1, PF_KEYBOARD_1},
+-    {SDL_SCANCODE_2, PF_KEYBOARD_2},
+-    {SDL_SCANCODE_3, PF_KEYBOARD_3},
+-    {SDL_SCANCODE_4, PF_KEYBOARD_4},
+-    {SDL_SCANCODE_5, PF_KEYBOARD_5},
+-    {SDL_SCANCODE_6, PF_KEYBOARD_6},
+-    {SDL_SCANCODE_7, PF_KEYBOARD_7},
+-    {SDL_SCANCODE_8, PF_KEYBOARD_8},
+-    {SDL_SCANCODE_9, PF_KEYBOARD_9},
+-    {SDL_SCANCODE_ESCAPE, PF_KEYBOARD_ESCAPE},
+-    {SDL_SCANCODE_F1, PF_KEYBOARD_F1},
+-    {SDL_SCANCODE_F2, PF_KEYBOARD_F2},
+-    {SDL_SCANCODE_F3, PF_KEYBOARD_F3},
+-    {SDL_SCANCODE_F4, PF_KEYBOARD_F4},
+-    {SDL_SCANCODE_F5, PF_KEYBOARD_F5},
+-    {SDL_SCANCODE_F6, PF_KEYBOARD_F6},
+-    {SDL_SCANCODE_F7, PF_KEYBOARD_F7},
+-    {SDL_SCANCODE_F8, PF_KEYBOARD_F8},
+-    {SDL_SCANCODE_F9, PF_KEYBOARD_F9},
+-    {SDL_SCANCODE_F10, PF_KEYBOARD_F10},
+-    {SDL_SCANCODE_F11, PF_KEYBOARD_F11},
+-    {SDL_SCANCODE_F12, PF_KEYBOARD_F12},
+-    {SDL_SCANCODE_F13, "F13"},
+-    {SDL_SCANCODE_F14, "F14"},
+-    {SDL_SCANCODE_F15, "F15"},
+-    {SDL_SCANCODE_F16, "F16"},
+-    {SDL_SCANCODE_F17, "F17"},
+-    {SDL_SCANCODE_F18, "F18"},
+-    {SDL_SCANCODE_F19, "F19"},
+-    {SDL_SCANCODE_F20, "F20"},
+-    {SDL_SCANCODE_F21, "F21"},
+-    {SDL_SCANCODE_F22, "F22"},
+-    {SDL_SCANCODE_F23, "F23"},
+-    {SDL_SCANCODE_F24, "F24"},
+-    {SDL_SCANCODE_PRINTSCREEN, PF_KEYBOARD_PRINT_SCREEN},
+-    {SDL_SCANCODE_SCROLLLOCK, PF_KEYBOARD_SCROLL_LOCK},
+-    {SDL_SCANCODE_PAUSE, PF_KEYBOARD_PAUSE},
+-    {SDL_SCANCODE_INSERT, PF_KEYBOARD_INSERT},
+-    {SDL_SCANCODE_HOME, PF_KEYBOARD_HOME},
+-    {SDL_SCANCODE_PAGEUP, PF_KEYBOARD_PAGE_UP},
+-    {SDL_SCANCODE_DELETE, PF_KEYBOARD_DELETE},
+-    {SDL_SCANCODE_END, PF_KEYBOARD_END},
+-    {SDL_SCANCODE_PAGEDOWN, PF_KEYBOARD_PAGE_DOWN},
+-    {SDL_SCANCODE_SPACE, PF_KEYBOARD_SPACE},
+-    {SDL_SCANCODE_BACKSPACE, PF_KEYBOARD_BACKSPACE},
+-    {SDL_SCANCODE_TAB, PF_KEYBOARD_TAB},
+-    {SDL_SCANCODE_RETURN, PF_KEYBOARD_ENTER},
+-    {SDL_SCANCODE_CAPSLOCK, PF_KEYBOARD_CAPS},
+-    {SDL_SCANCODE_NUMLOCKCLEAR, PF_KEYBOARD_NUM_LOCK},
+-    {SDL_SCANCODE_LSHIFT, "L" PF_KEYBOARD_SHIFT},
+-    {SDL_SCANCODE_RSHIFT, "R" PF_KEYBOARD_SHIFT},
+-};
+-
+-static std::string keyboard_input_to_string(SDL_Scancode key) {
+-    if (scancode_codepoints.find(key) != scancode_codepoints.end()) {
+-        return scancode_codepoints[key];
+-    }
+-    return recompinput::unknown_device_input;
+-}
+-
+-static std::string controller_axis_to_string(int axis) {
+-    bool positive = axis > 0;
+-    SDL_GameControllerAxis actual_axis = SDL_GameControllerAxis(abs(axis) - 1);
+-    switch (actual_axis) {
+-    case SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_LEFTX:
+-        return positive ? PF_ANALOG_L_RIGHT : PF_ANALOG_L_LEFT;
+-    case SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_LEFTY:
+-        return positive ? PF_ANALOG_L_DOWN : PF_ANALOG_L_UP;
+-    case SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_RIGHTX:
+-        return positive ? PF_ANALOG_R_RIGHT : PF_ANALOG_R_LEFT;
+-    case SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_RIGHTY:
+-        return positive ? PF_ANALOG_R_DOWN : PF_ANALOG_R_UP;
+-    case SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_TRIGGERLEFT:
+-        return positive ? PF_XBOX_LEFT_TRIGGER : PF_XBOX_LEFT_TRIGGER_PULL;
+-    case SDL_GameControllerAxis::SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
+-        return positive ? PF_XBOX_RIGHT_TRIGGER : PF_XBOX_RIGHT_TRIGGER_PULL;
+-    default:
+-        return recompinput::unknown_device_input;
+-        //! Does not render correctly. Have not encountered any unknown axis yet.
+-        // return "Axis " + std::to_string(actual_axis) + (positive ? '+' : '-');
+-    }
++std::string recompinput::InputField::to_string() const {
++    return prompts::to_string(*this, PadGlyphSet::Generic);
+ }
+ 
+-std::string recompinput::InputField::to_string() const {
+-    switch (input_type) {
+-    case InputType::None:
+-        return "";
+-    case InputType::ControllerDigital:
+-        return controller_button_to_string((SDL_GameControllerButton)input_id);
+-    case InputType::ControllerAnalog:
+-        return controller_axis_to_string(input_id);
+-    case InputType::Keyboard:
+-        return keyboard_input_to_string((SDL_Scancode)input_id);
+-    default:
+-        return recompinput::unknown_device_input;
+-    }
++std::string recompinput::InputField::to_string(PadGlyphSet glyph_set) const {
++    return prompts::to_string(*this, glyph_set);
+ }
+ 
+ };
+diff --git a/recompinput/src/players.cpp b/recompinput/src/players.cpp
+index da52c8b..7a32814 100644
+--- a/recompinput/src/players.cpp
++++ b/recompinput/src/players.cpp
+@@ -143,6 +143,7 @@ static void assign_player_profile(int player_index) {
+     } else {
+         profiles::set_input_profile_for_player(player_index, profiles::get_or_create_mp_keyboard_profile_index(player_index), InputDevice::Keyboard);
+     }
++    prompts::reset_active_devices();
+ }
+ 
+ void players::set_player_controller(int player_index, SDL_GameController* controller) {
+diff --git a/recompinput/src/profiles.cpp b/recompinput/src/profiles.cpp
+index 8c99775..e0efa70 100644
+--- a/recompinput/src/profiles.cpp
++++ b/recompinput/src/profiles.cpp
+@@ -3,6 +3,7 @@
+ #include <iomanip>
+ #include <string>
+ #include "recompinput/profiles.h"
++#include "recompinput/prompt.h"
+ #include "./json.h"
+ #include "xxHash/xxh3.h"
+ 
+@@ -67,8 +68,9 @@ namespace recompinput {
+ 
+     void profiles::set_input_binding(int profile_index, GameInput input, size_t binding_index, InputField value) {
+         input_mapping& cur_input_mapping = input_profiles[profile_index].mappings.at(static_cast<size_t>(input));
+-        if (binding_index < cur_input_mapping.size()) {
++        if (binding_index < cur_input_mapping.size() && cur_input_mapping[binding_index] != value) {
+             cur_input_mapping[binding_index] = value;
++            prompts::notify_bindings_changed();
+         }
+     }
+ 
+@@ -202,15 +204,18 @@ namespace recompinput {
+     void profiles::set_input_profile_for_player(int player_index, int profile_index, InputDevice device) {
+         switch (device) {
+         case InputDevice::Controller:
++            if (players_input_profile_indices[player_index].first == profile_index) return;
+             players_input_profile_indices[player_index].first = profile_index;
+             break;
+         case InputDevice::Keyboard:
++            if (players_input_profile_indices[player_index].second == profile_index) return;
+             players_input_profile_indices[player_index].second = profile_index;
+             break;
+         default:
+             assert(false && "Unknown input device.");
+-            break;
++            return;
+         }
++        prompts::notify_bindings_changed();
+     }
+ 
+     int profiles::get_input_profile_for_player(int player_index, InputDevice device) {
+diff --git a/recompinput/src/prompt.cpp b/recompinput/src/prompt.cpp
+new file mode 100644
+index 0000000..a651cc5
+--- /dev/null
++++ b/recompinput/src/prompt.cpp
+@@ -0,0 +1,597 @@
++#include "recompinput/prompt.h"
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdlib>
++#include <mutex>
++#include <string>
++#include <unordered_map>
++#include <utility>
++
++#include "recompinput/players.h"
++#include "recompinput/profiles.h"
++#include "recompinput/input_state.h"
++
++namespace recompinput::prompts {
++namespace {
++
++std::mutex prompt_mutex;
++ButtonIconStyle current_style = ButtonIconStyle::Automatic;
++std::uint32_t current_revision = 1;
++std::array<InputDevice, max_num_players_supported> last_devices = [] {
++    std::array<InputDevice, max_num_players_supported> devices{};
++    devices.fill(InputDevice::COUNT);
++    return devices;
++}();
++ControllerTypeLookup controller_type_lookup;
++
++PromptGlyph glyph(std::string glyph_text, std::string text) {
++    return {std::move(glyph_text), "promptfont", std::move(text)};
++}
++
++PromptGlyph plain(std::string text) {
++    return {"", "", std::move(text)};
++}
++
++Prompt not_set() {
++    return {plain("Not set")};
++}
++
++Prompt single(PromptGlyph part) {
++    return {std::move(part)};
++}
++
++bool keyboard_available_for(int player_index) {
++    if (player_index < 0 || !players::get_player_is_assigned(player_index)) return false;
++    if (players::is_single_player_mode() && player_index == 0) return true;
++    return players::get_player(player_index).keyboard_enabled;
++}
++
++bool controller_available_for(int player_index) {
++    if (player_index < 0 || !players::get_player_is_assigned(player_index)) return false;
++    auto* controller = players::get_player(player_index).controller;
++    return controller != nullptr && SDL_GameControllerGetAttached(controller) == SDL_TRUE;
++}
++
++int player_using_joystick(SDL_JoystickID id) {
++    const int count = int(players::get_number_of_assigned_players());
++    for (int player = 0; player < count; ++player) {
++        auto* controller = players::get_player(player).controller;
++        if (!controller) continue;
++        if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)) == id) return player;
++    }
++    return -1;
++}
++
++std::pair<const char*, const char*> keyboard_name(SDL_Scancode key) {
++    switch (key) {
++#define LOWER(c) SDL_SCANCODE_##c
++    case LOWER(LEFT): return {PF_KEYBOARD_LEFT, "Left arrow"};
++    case LOWER(UP): return {PF_KEYBOARD_RIGHT, "Up arrow"};
++    case LOWER(RIGHT): return {PF_KEYBOARD_UP, "Right arrow"};
++    case LOWER(DOWN): return {PF_KEYBOARD_DOWN, "Down arrow"};
++    case LOWER(A): return {PF_KEYBOARD_A, "A"};
++    case LOWER(B): return {PF_KEYBOARD_B, "B"};
++    case LOWER(C): return {PF_KEYBOARD_C, "C"};
++    case LOWER(D): return {PF_KEYBOARD_D, "D"};
++    case LOWER(E): return {PF_KEYBOARD_E, "E"};
++    case LOWER(F): return {PF_KEYBOARD_F, "F"};
++    case LOWER(G): return {PF_KEYBOARD_G, "G"};
++    case LOWER(H): return {PF_KEYBOARD_H, "H"};
++    case LOWER(I): return {PF_KEYBOARD_I, "I"};
++    case LOWER(J): return {PF_KEYBOARD_J, "J"};
++    case LOWER(K): return {PF_KEYBOARD_K, "K"};
++    case LOWER(L): return {PF_KEYBOARD_L, "L"};
++    case LOWER(M): return {PF_KEYBOARD_M, "M"};
++    case LOWER(N): return {PF_KEYBOARD_N, "N"};
++    case LOWER(O): return {PF_KEYBOARD_O, "O"};
++    case LOWER(P): return {PF_KEYBOARD_P, "P"};
++    case LOWER(Q): return {PF_KEYBOARD_Q, "Q"};
++    case LOWER(R): return {PF_KEYBOARD_R, "R"};
++    case LOWER(S): return {PF_KEYBOARD_S, "S"};
++    case LOWER(T): return {PF_KEYBOARD_T, "T"};
++    case LOWER(U): return {PF_KEYBOARD_U, "U"};
++    case LOWER(V): return {PF_KEYBOARD_V, "V"};
++    case LOWER(W): return {PF_KEYBOARD_W, "W"};
++    case LOWER(X): return {PF_KEYBOARD_X, "X"};
++    case LOWER(Y): return {PF_KEYBOARD_Y, "Y"};
++    case LOWER(Z): return {PF_KEYBOARD_Z, "Z"};
++    case LOWER(0): return {PF_KEYBOARD_0, "0"};
++    case LOWER(1): return {PF_KEYBOARD_1, "1"};
++    case LOWER(2): return {PF_KEYBOARD_2, "2"};
++    case LOWER(3): return {PF_KEYBOARD_3, "3"};
++    case LOWER(4): return {PF_KEYBOARD_4, "4"};
++    case LOWER(5): return {PF_KEYBOARD_5, "5"};
++    case LOWER(6): return {PF_KEYBOARD_6, "6"};
++    case LOWER(7): return {PF_KEYBOARD_7, "7"};
++    case LOWER(8): return {PF_KEYBOARD_8, "8"};
++    case LOWER(9): return {PF_KEYBOARD_9, "9"};
++    case LOWER(ESCAPE): return {PF_KEYBOARD_ESCAPE, "Escape"};
++    case LOWER(F1): return {PF_KEYBOARD_F1, "F1"};
++    case LOWER(F2): return {PF_KEYBOARD_F2, "F2"};
++    case LOWER(F3): return {PF_KEYBOARD_F3, "F3"};
++    case LOWER(F4): return {PF_KEYBOARD_F4, "F4"};
++    case LOWER(F5): return {PF_KEYBOARD_F5, "F5"};
++    case LOWER(F6): return {PF_KEYBOARD_F6, "F6"};
++    case LOWER(F7): return {PF_KEYBOARD_F7, "F7"};
++    case LOWER(F8): return {PF_KEYBOARD_F8, "F8"};
++    case LOWER(F9): return {PF_KEYBOARD_F9, "F9"};
++    case LOWER(F10): return {PF_KEYBOARD_F10, "F10"};
++    case LOWER(F11): return {PF_KEYBOARD_F11, "F11"};
++    case LOWER(F12): return {PF_KEYBOARD_F12, "F12"};
++    case LOWER(F13): return {"F13", "F13"};
++    case LOWER(F14): return {"F14", "F14"};
++    case LOWER(F15): return {"F15", "F15"};
++    case LOWER(F16): return {"F16", "F16"};
++    case LOWER(F17): return {"F17", "F17"};
++    case LOWER(F18): return {"F18", "F18"};
++    case LOWER(F19): return {"F19", "F19"};
++    case LOWER(F20): return {"F20", "F20"};
++    case LOWER(F21): return {"F21", "F21"};
++    case LOWER(F22): return {"F22", "F22"};
++    case LOWER(F23): return {"F23", "F23"};
++    case LOWER(F24): return {"F24", "F24"};
++    case LOWER(PRINTSCREEN): return {PF_KEYBOARD_PRINT_SCREEN, "Print Screen"};
++    case LOWER(SCROLLLOCK): return {PF_KEYBOARD_SCROLL_LOCK, "Scroll Lock"};
++    case LOWER(PAUSE): return {PF_KEYBOARD_PAUSE, "Pause"};
++    case LOWER(INSERT): return {PF_KEYBOARD_INSERT, "Insert"};
++    case LOWER(HOME): return {PF_KEYBOARD_HOME, "Home"};
++    case LOWER(PAGEUP): return {PF_KEYBOARD_PAGE_UP, "Page Up"};
++    case LOWER(DELETE): return {PF_KEYBOARD_DELETE, "Delete"};
++    case LOWER(END): return {PF_KEYBOARD_END, "End"};
++    case LOWER(PAGEDOWN): return {PF_KEYBOARD_PAGE_DOWN, "Page Down"};
++    case LOWER(SPACE): return {PF_KEYBOARD_SPACE, "Space"};
++    case LOWER(BACKSPACE): return {PF_KEYBOARD_BACKSPACE, "Backspace"};
++    case LOWER(TAB): return {PF_KEYBOARD_TAB, "Tab"};
++    case LOWER(RETURN): return {PF_KEYBOARD_ENTER, "Enter"};
++    case LOWER(CAPSLOCK): return {PF_KEYBOARD_CAPS, "Caps Lock"};
++    case LOWER(NUMLOCKCLEAR): return {PF_KEYBOARD_NUM_LOCK, "Num Lock"};
++    default: return {nullptr, nullptr};
++#undef LOWER
++    }
++}
++
++PromptGlyph keyboard_key(SDL_Scancode key) {
++    if (key == SDL_SCANCODE_LSHIFT) return glyph(std::string("L") + PF_KEYBOARD_SHIFT, "Left Shift");
++    if (key == SDL_SCANCODE_RSHIFT) return glyph(std::string("R") + PF_KEYBOARD_SHIFT, "Right Shift");
++    if (key == SDL_SCANCODE_LCTRL) return glyph(PF_KEYBOARD_CONTROL, "Left Ctrl");
++    if (key == SDL_SCANCODE_RCTRL) return glyph(PF_KEYBOARD_CONTROL, "Right Ctrl");
++    if (key == SDL_SCANCODE_LALT) return glyph(PF_KEYBOARD_ALT, "Left Alt");
++    if (key == SDL_SCANCODE_RALT) return glyph(PF_KEYBOARD_ALT, "Right Alt");
++    if (key == SDL_SCANCODE_LGUI) return glyph(PF_KEYBOARD_SUPER, "Left Super");
++    if (key == SDL_SCANCODE_RGUI) return glyph(PF_KEYBOARD_SUPER, "Right Super");
++    if (const auto [glyph_text, name] = keyboard_name(key); glyph_text != nullptr) return glyph(glyph_text, name);
++    switch (key) {
++    case SDL_SCANCODE_MINUS: return plain("Minus");
++    case SDL_SCANCODE_EQUALS: return plain("Equals");
++    case SDL_SCANCODE_LEFTBRACKET: return plain("Left Bracket");
++    case SDL_SCANCODE_RIGHTBRACKET: return plain("Right Bracket");
++    case SDL_SCANCODE_BACKSLASH: return plain("Backslash");
++    case SDL_SCANCODE_SEMICOLON: return plain("Semicolon");
++    case SDL_SCANCODE_APOSTROPHE: return plain("Apostrophe");
++    case SDL_SCANCODE_GRAVE: return plain("Grave Accent");
++    case SDL_SCANCODE_COMMA: return plain("Comma");
++    case SDL_SCANCODE_PERIOD: return plain("Period");
++    case SDL_SCANCODE_SLASH: return plain("Slash");
++    case SDL_SCANCODE_KP_0: return plain("Keypad 0");
++    case SDL_SCANCODE_KP_1: return plain("Keypad 1");
++    case SDL_SCANCODE_KP_2: return plain("Keypad 2");
++    case SDL_SCANCODE_KP_3: return plain("Keypad 3");
++    case SDL_SCANCODE_KP_4: return plain("Keypad 4");
++    case SDL_SCANCODE_KP_5: return plain("Keypad 5");
++    case SDL_SCANCODE_KP_6: return plain("Keypad 6");
++    case SDL_SCANCODE_KP_7: return plain("Keypad 7");
++    case SDL_SCANCODE_KP_8: return plain("Keypad 8");
++    case SDL_SCANCODE_KP_9: return plain("Keypad 9");
++    case SDL_SCANCODE_KP_PERIOD: return plain("Keypad .");
++    case SDL_SCANCODE_KP_DIVIDE: return plain("Keypad /");
++    case SDL_SCANCODE_KP_MULTIPLY: return plain("Keypad *");
++    case SDL_SCANCODE_KP_MINUS: return plain("Keypad -");
++    case SDL_SCANCODE_KP_PLUS: return plain("Keypad +");
++    case SDL_SCANCODE_KP_ENTER: return plain("Keypad Enter");
++    case SDL_SCANCODE_KP_EQUALS: return plain("Keypad =");
++    default: return plain("Key " + std::to_string(int(key)));
++    }
++}
++
++PromptGlyph controller_button(SDL_GameControllerButton button, PadGlyphSet set) {
++    const bool playstation = set == PadGlyphSet::PlayStation3 || set == PadGlyphSet::PlayStation4 ||
++                             set == PadGlyphSet::PlayStation5;
++    const bool nintendo = set == PadGlyphSet::Nintendo;
++    const bool xbox = set == PadGlyphSet::Xbox || set == PadGlyphSet::Steam;
++    const bool n64 = set == PadGlyphSet::N64;
++    switch (button) {
++    case SDL_CONTROLLER_BUTTON_A:
++        if (playstation) return glyph(PF_SONY_A, "Cross");
++        if (nintendo) return glyph(PF_GAMEPAD_B, "A"); // SDL reports Switch face buttons by label: A is on the right.
++        if (xbox) return glyph(PF_XBOX_A, "A");
++        if (n64) return glyph(PF_GAMEPAD_A, "A");
++        return glyph(PF_GAMEPAD_A, "A");
++    case SDL_CONTROLLER_BUTTON_B:
++        if (playstation) return glyph(PF_SONY_B, "Circle");
++        if (nintendo) return glyph(PF_GAMEPAD_A, "B"); // B is at the bottom on a Switch pad.
++        if (xbox) return glyph(PF_XBOX_B, "B");
++        if (n64) return glyph(PF_GAMEPAD_B, "B");
++        return glyph(PF_GAMEPAD_B, "B");
++    case SDL_CONTROLLER_BUTTON_X:
++        if (playstation) return glyph(PF_SONY_X, "Square");
++        if (nintendo) return glyph(PF_GAMEPAD_Y, "X"); // X is at the top on a Switch pad.
++        if (xbox) return glyph(PF_XBOX_X, "X");
++        if (n64) return glyph(PF_GAMEPAD_X, "X");
++        return glyph(PF_GAMEPAD_X, "X");
++    case SDL_CONTROLLER_BUTTON_Y:
++        if (playstation) return glyph(PF_SONY_Y, "Triangle");
++        if (nintendo) return glyph(PF_GAMEPAD_X, "Y"); // Y is on the left on a Switch pad.
++        if (xbox) return glyph(PF_XBOX_Y, "Y");
++        if (n64) return glyph(PF_GAMEPAD_Y, "Y");
++        return glyph(PF_GAMEPAD_Y, "Y");
++    case SDL_CONTROLLER_BUTTON_BACK:
++        if (set == PadGlyphSet::PlayStation3) return glyph(PF_GAMEPAD_SELECT, "Select");
++        if (set == PadGlyphSet::PlayStation4) return glyph(PF_SONY_SHARE, "Share");
++        if (set == PadGlyphSet::PlayStation5) return glyph(PF_SONY_DUALSENSE_SHARE, "Create");
++        if (nintendo) return glyph(PF_NINTENDO_MINUS, "Minus");
++        if (set == PadGlyphSet::Steam) return glyph(PF_STEAM_OPTIONS, "View");
++        if (xbox) return glyph(PF_XBOX_VIEW, "View");
++        if (n64) return glyph(PF_GAMEPAD_SELECT, "Select");
++        return glyph(PF_GAMEPAD_SELECT, "Select");
++    case SDL_CONTROLLER_BUTTON_GUIDE:
++        if (set == PadGlyphSet::Steam) return glyph(PF_STEAM_MENU, "Steam");
++        if (playstation) return glyph(PF_GAMEPAD_HOME, "PS");
++        if (nintendo) return glyph(PF_GAMEPAD_HOME, "Home");
++        if (xbox) return glyph(PF_GAMEPAD_HOME, "Guide");
++        return glyph(PF_GAMEPAD_HOME, "Home");
++    case SDL_CONTROLLER_BUTTON_START:
++        if (set == PadGlyphSet::PlayStation3) return glyph(PF_GAMEPAD_START, "Start");
++        if (set == PadGlyphSet::PlayStation4) return glyph(PF_SONY_OPTIONS, "Options");
++        if (set == PadGlyphSet::PlayStation5) return glyph(PF_SONY_DUALSENSE_OPTIONS, "Options");
++        if (nintendo) return glyph(PF_NINTENDO_PLUS, "Plus");
++        if (set == PadGlyphSet::Steam) return glyph(PF_STEAM_MENU, "Menu");
++        if (xbox) return glyph(PF_XBOX_MENU, "Menu");
++        if (n64) return glyph(PF_GAMEPAD_START, "Start");
++        return glyph(PF_GAMEPAD_START, "Start");
++    case SDL_CONTROLLER_BUTTON_LEFTSTICK:
++        return glyph(PF_ANALOG_L_CLICK, "L3");
++    case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
++        return glyph(PF_ANALOG_R_CLICK, "R3");
++    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
++        if (playstation) return glyph(PF_SONY_LEFT_SHOULDER, "L1");
++        if (nintendo) return glyph(PF_NINTENDO_LEFT_SHOULDER, "L");
++        if (xbox) return glyph(PF_XBOX_LEFT_SHOULDER, "LB");
++        if (n64) return glyph(PF_NINTENDO_LEFT_SHOULDER, "L");
++        return plain("LB");
++    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
++        if (playstation) return glyph(PF_SONY_RIGHT_SHOULDER, "R1");
++        if (nintendo) return glyph(PF_NINTENDO_RIGHT_SHOULDER, "R");
++        if (xbox) return glyph(PF_XBOX_RIGHT_SHOULDER, "RB");
++        if (n64) return glyph(PF_NINTENDO_RIGHT_SHOULDER, "R");
++        return plain("RB");
++    case SDL_CONTROLLER_BUTTON_DPAD_UP:
++        if (set == PadGlyphSet::Xbox || set == PadGlyphSet::Steam) return glyph(PF_XBOX_DPAD_UP, "D-pad Up");
++        if (nintendo) return glyph(PF_NINTENDO_DPAD_UP, "D-pad Up");
++        return glyph(PF_DPAD_UP, "D-pad Up");
++    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
++        if (set == PadGlyphSet::Xbox || set == PadGlyphSet::Steam) return glyph(PF_XBOX_DPAD_DOWN, "D-pad Down");
++        if (nintendo) return glyph(PF_NINTENDO_DPAD_DOWN, "D-pad Down");
++        return glyph(PF_DPAD_DOWN, "D-pad Down");
++    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
++        if (set == PadGlyphSet::Xbox || set == PadGlyphSet::Steam) return glyph(PF_XBOX_DPAD_LEFT, "D-pad Left");
++        if (nintendo) return glyph(PF_NINTENDO_DPAD_LEFT, "D-pad Left");
++        return glyph(PF_DPAD_LEFT, "D-pad Left");
++    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
++        if (set == PadGlyphSet::Xbox || set == PadGlyphSet::Steam) return glyph(PF_XBOX_DPAD_RIGHT, "D-pad Right");
++        if (nintendo) return glyph(PF_NINTENDO_DPAD_RIGHT, "D-pad Right");
++        return glyph(PF_DPAD_RIGHT, "D-pad Right");
++    case SDL_CONTROLLER_BUTTON_MISC1:
++        return glyph(PF_STEAM_OPTIONS, "Share");
++    case SDL_CONTROLLER_BUTTON_PADDLE1: return glyph(PF_GAMEPAD_L4, "L4");
++    case SDL_CONTROLLER_BUTTON_PADDLE2: return glyph(PF_GAMEPAD_R4, "R4");
++    case SDL_CONTROLLER_BUTTON_PADDLE3: return glyph(PF_GAMEPAD_L5, "L5");
++    case SDL_CONTROLLER_BUTTON_PADDLE4: return glyph(PF_GAMEPAD_R5, "R5");
++    case SDL_CONTROLLER_BUTTON_TOUCHPAD: return glyph(PF_SONY_TOUCHPAD, "Touchpad");
++    default:
++        return plain("Button " + std::to_string(int(button)));
++    }
++}
++
++PromptGlyph controller_axis(int raw_id, PadGlyphSet set) {
++    const bool positive = raw_id > 0;
++    const SDL_GameControllerAxis axis = SDL_GameControllerAxis(std::abs(raw_id) - 1);
++    const bool playstation = set == PadGlyphSet::PlayStation3 || set == PadGlyphSet::PlayStation4 ||
++                             set == PadGlyphSet::PlayStation5;
++    const bool nintendo = set == PadGlyphSet::Nintendo;
++    const bool xbox = set == PadGlyphSet::Xbox || set == PadGlyphSet::Steam;
++    const bool n64 = set == PadGlyphSet::N64;
++    switch (axis) {
++    case SDL_CONTROLLER_AXIS_LEFTX:
++        if (positive) return glyph(PF_ANALOG_L_RIGHT, "Left stick right");
++        return glyph(PF_ANALOG_L_LEFT, "Left stick left");
++    case SDL_CONTROLLER_AXIS_LEFTY:
++        if (positive) return glyph(PF_ANALOG_L_DOWN, "Left stick down");
++        return glyph(PF_ANALOG_L_UP, "Left stick up");
++    case SDL_CONTROLLER_AXIS_RIGHTX:
++        if (positive) return glyph(PF_ANALOG_R_RIGHT, "Right stick right");
++        return glyph(PF_ANALOG_R_LEFT, "Right stick left");
++    case SDL_CONTROLLER_AXIS_RIGHTY:
++        if (positive) return glyph(PF_ANALOG_R_DOWN, "Right stick down");
++        return glyph(PF_ANALOG_R_UP, "Right stick up");
++    case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
++        if (playstation) return glyph(PF_SONY_LEFT_TRIGGER, "L2");
++        if (nintendo) return glyph(PF_NINTENDO_LEFT_TRIGGER, "ZL");
++        if (n64) return glyph(PF_NINTENDO_BUTTON_Z, "Z");
++        if (xbox) return glyph(PF_XBOX_LEFT_TRIGGER, "LT");
++        return plain("Left trigger");
++    case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
++        if (playstation) return glyph(PF_SONY_RIGHT_TRIGGER, "R2");
++        if (nintendo) return glyph(PF_NINTENDO_RIGHT_TRIGGER, "ZR");
++        if (n64) return glyph(PF_NINTENDO_RIGHT_SHOULDER, "R");
++        if (xbox) return glyph(PF_XBOX_RIGHT_TRIGGER, "RT");
++        return plain("Right trigger");
++    default:
++        return plain("Axis " + std::to_string(int(axis)));
++    }
++}
++
++PromptGlyph mouse_button(int button) {
++    switch (button) {
++    case SDL_BUTTON_LEFT: return glyph(PF_MOUSE_1, "Left mouse button");
++    case SDL_BUTTON_MIDDLE: return glyph(PF_MOUSE_2, "Middle mouse button");
++    case SDL_BUTTON_RIGHT: return glyph(PF_MOUSE_3, "Right mouse button");
++    case 4: return glyph(PF_MOUSE_4, "Mouse button 4");
++    case 5: return glyph(PF_MOUSE_5, "Mouse button 5");
++    default:
++        if (button >= 1 && button <= 8) {
++            static constexpr const char* const glyphs[] = {
++                PF_MOUSE_1, PF_MOUSE_2, PF_MOUSE_3, PF_MOUSE_4,
++                PF_MOUSE_5, PF_MOUSE_6, PF_MOUSE_7, PF_MOUSE_8,
++            };
++            return glyph(glyphs[button - 1], "Mouse button " + std::to_string(button));
++        }
++        return plain("Mouse");
++    }
++}
++
++PadGlyphSet detect_glyph_set(SDL_GameController* controller) {
++    if (controller == nullptr) return PadGlyphSet::Generic;
++    auto* joystick = SDL_GameControllerGetJoystick(controller);
++    if (joystick == nullptr) return PadGlyphSet::Generic;
++    const Uint16 vendor = SDL_JoystickGetVendor(joystick);
++    const Uint16 product = SDL_JoystickGetProduct(joystick);
++    // SDL 2.26.3 has no controller type for a Steam Deck or an N64 adapter. These
++    // two ids are the devices players actually have; everything else follows SDL.
++    if (vendor == 0x28DE && (product == 0x1205 || product == 0x1142 || product == 0x11FF))
++        return PadGlyphSet::Steam;
++    if (vendor == 0x0079 && product == 0x0006) return PadGlyphSet::N64;
++    switch (SDL_GameControllerGetType(controller)) {
++    case SDL_CONTROLLER_TYPE_XBOX360:
++    case SDL_CONTROLLER_TYPE_XBOXONE:
++        return PadGlyphSet::Xbox;
++    case SDL_CONTROLLER_TYPE_PS3:
++        return PadGlyphSet::PlayStation3;
++    case SDL_CONTROLLER_TYPE_PS4:
++        return PadGlyphSet::PlayStation4;
++    case SDL_CONTROLLER_TYPE_PS5:
++        return PadGlyphSet::PlayStation5;
++    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:
++    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
++    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
++    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
++        return PadGlyphSet::Nintendo;
++    default:
++        return PadGlyphSet::Generic;
++    }
++}
++
++PadGlyphSet detected_glyph_set(SDL_GameController* controller) {
++    ControllerTypeLookup lookup;
++    {
++        std::lock_guard lock(prompt_mutex);
++        lookup = controller_type_lookup;
++    }
++    if (lookup) return lookup(controller);
++    return detect_glyph_set(controller);
++}
++
++PadGlyphSet apply_style(PadGlyphSet detected) {
++    ButtonIconStyle style;
++    {
++        std::lock_guard lock(prompt_mutex);
++        style = current_style;
++    }
++    switch (style) {
++    case ButtonIconStyle::Automatic: return detected;
++    case ButtonIconStyle::Xbox: return PadGlyphSet::Xbox;
++    case ButtonIconStyle::PlayStation:
++        if (detected == PadGlyphSet::PlayStation3 || detected == PadGlyphSet::PlayStation5) return detected;
++        return PadGlyphSet::PlayStation4;
++    case ButtonIconStyle::Nintendo: return PadGlyphSet::Nintendo;
++    case ButtonIconStyle::N64: return PadGlyphSet::N64;
++    }
++    return detected;
++}
++
++} // namespace
++
++void set_icon_style(ButtonIconStyle style) {
++    std::lock_guard lock(prompt_mutex);
++    if (current_style == style) return;
++    current_style = style;
++    ++current_revision;
++}
++
++ButtonIconStyle icon_style() {
++    std::lock_guard lock(prompt_mutex);
++    return current_style;
++}
++
++std::uint32_t revision() {
++    std::lock_guard lock(prompt_mutex);
++    return current_revision;
++}
++
++void notify_bindings_changed() {
++    std::lock_guard lock(prompt_mutex);
++    ++current_revision;
++}
++
++PadGlyphSet glyph_set_for_controller(SDL_GameController* controller) {
++    return apply_style(detected_glyph_set(controller));
++}
++
++InputDevice active_device_for_player(int player_index) {
++    const bool has_controller = controller_available_for(player_index);
++    const bool has_keyboard = keyboard_available_for(player_index);
++    if (!has_controller && !has_keyboard) return InputDevice::Keyboard;
++    if (has_controller && !has_keyboard) return InputDevice::Controller;
++    if (!has_controller && has_keyboard) return InputDevice::Keyboard;
++    {
++        std::lock_guard lock(prompt_mutex);
++        if (player_index >= 0 && player_index < int(last_devices.size()) &&
++            last_devices[std::size_t(player_index)] != InputDevice::COUNT)
++            return last_devices[std::size_t(player_index)];
++    }
++    // A connected pad is player one's default until a keyboard key is pressed.
++    return InputDevice::Controller;
++}
++
++int active_profile_for_player(int player_index, InputDevice device) {
++    if (player_index < 0) return -1;
++    int profile = profiles::get_input_profile_for_player(player_index, device);
++    if (profile < 0 && players::is_single_player_mode()) {
++        profile = device == InputDevice::Controller ? profiles::get_sp_controller_profile_index()
++                                                     : profiles::get_sp_keyboard_profile_index();
++    }
++    if (profile < 0 || profile >= profiles::get_input_profile_count()) return -1;
++    return profile;
++}
++
++bool binding_matches_device(const InputField& field, InputDevice device) {
++    if (device == InputDevice::Keyboard) return field.input_type == InputType::Keyboard;
++    if (device == InputDevice::Controller)
++        return field.input_type == InputType::ControllerDigital || field.input_type == InputType::ControllerAnalog;
++    return field.input_type != InputType::None;
++}
++
++PadGlyphSet glyph_set_for_player(int player_index) {
++    if (player_index < 0) return PadGlyphSet::Generic;
++    if (active_device_for_player(player_index) == InputDevice::Keyboard) return PadGlyphSet::Keyboard;
++    auto* controller = players::get_player(player_index).controller;
++    if (!controller || SDL_GameControllerGetAttached(controller) != SDL_TRUE) return PadGlyphSet::Generic;
++    return glyph_set_for_controller(controller);
++}
++
++InputField active_binding_for_player(int player_index, GameInput input, bool* found) {
++    if (found) *found = false;
++    const InputDevice device = active_device_for_player(player_index);
++    const int profile = active_profile_for_player(player_index, device);
++    if (profile < 0) return {};
++    for (std::size_t binding = 0; binding < num_bindings_per_input; ++binding) {
++        const InputField& field = profiles::get_input_binding(profile, input, binding);
++        if (!field.is_empty() && binding_matches_device(field, device)) {
++            if (found) *found = true;
++            return field;
++        }
++    }
++    return {};
++}
++
++Prompt for_field(const InputField& field, PadGlyphSet set) {
++    switch (field.input_type) {
++    case InputType::None:
++        return not_set();
++    case InputType::Keyboard:
++        return single(keyboard_key(SDL_Scancode(field.input_id)));
++    case InputType::ControllerDigital:
++        return single(controller_button(SDL_GameControllerButton(field.input_id), set));
++    case InputType::ControllerAnalog:
++        return single(controller_axis(field.input_id, set));
++    case InputType::Mouse:
++        return single(mouse_button(field.input_id));
++    }
++    return not_set();
++}
++
++Prompt for_input(int player_index, GameInput input) {
++    bool found = false;
++    const InputField field = active_binding_for_player(player_index, input, &found);
++    if (!found) return not_set();
++    return for_field(field, glyph_set_for_player(player_index));
++}
++
++Prompt for_fixed(int player_index, SDL_Scancode keyboard_key_code, SDL_GameControllerButton controller_button_code) {
++    if (active_device_for_player(player_index) == InputDevice::Keyboard)
++        return for_field(InputField::keyboard(keyboard_key_code), PadGlyphSet::Keyboard);
++    const PadGlyphSet set = glyph_set_for_player(player_index);
++    return for_field(InputField::controller_digital(controller_button_code), set);
++}
++
++Prompt for_mouse(int button) {
++    return single(mouse_button(button));
++}
++
++Prompt for_navigation(int player_index) {
++    if (active_device_for_player(player_index) == InputDevice::Keyboard)
++        return single(glyph(PF_KEYBOARD_ARROWS, "Arrow keys"));
++    return single(glyph(PF_DPAD, "D-pad"));
++}
++
++std::string to_string(const InputField& field, PadGlyphSet set) {
++    if (field.input_type == InputType::None) return "";
++    const Prompt prompt = for_field(field, set);
++    if (prompt.empty()) return "";
++    return prompt.front().glyph.empty() ? prompt.front().text : prompt.front().glyph;
++}
++
++void reset_active_devices() {
++    std::lock_guard lock(prompt_mutex);
++    last_devices.fill(InputDevice::COUNT);
++    ++current_revision;
++}
++
++void note_event(const SDL_Event& event) {
++    if (event.type == SDL_KEYDOWN) {
++        if (event.key.repeat) return;
++        std::lock_guard lock(prompt_mutex);
++        for (int player = 0; player < int(players::get_number_of_assigned_players()); ++player) {
++            if (keyboard_available_for(player) &&
++                last_devices[std::size_t(player)] != InputDevice::Keyboard) {
++                last_devices[std::size_t(player)] = InputDevice::Keyboard;
++                ++current_revision;
++            }
++        }
++        return;
++    }
++    if (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERAXISMOTION) {
++        // Stick drift must not move the active device back to the pad. A press on
++        // a button or a clear stick push is intentional.
++        if (event.type == SDL_CONTROLLERAXISMOTION && std::abs(event.caxis.value) < 16000) return;
++        const SDL_JoystickID id = event.type == SDL_CONTROLLERBUTTONDOWN ? event.cbutton.which : event.caxis.which;
++        const int player = player_using_joystick(id);
++        if (player < 0) return;
++        std::lock_guard lock(prompt_mutex);
++        if (last_devices[std::size_t(player)] != InputDevice::Controller) {
++            last_devices[std::size_t(player)] = InputDevice::Controller;
++            ++current_revision;
++        }
++        return;
++    }
++    if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED ||
++        event.type == SDL_CONTROLLERDEVICEREMAPPED) {
++        reset_active_devices();
++    }
++}
++
++void set_controller_type_lookup(ControllerTypeLookup lookup) {
++    std::lock_guard lock(prompt_mutex);
++    controller_type_lookup = std::move(lookup);
++}
++
++void reset_for_tests() {
++    std::lock_guard lock(prompt_mutex);
++    current_style = ButtonIconStyle::Automatic;
++    ++current_revision;
++    last_devices.fill(InputDevice::COUNT);
++    controller_type_lookup = {};
++}
++
++} // namespace recompinput::prompts
+diff --git a/recompui/src/config/ui_config_page_controls.cpp b/recompui/src/config/ui_config_page_controls.cpp
+index c9ef097..01d09dc 100644
+--- a/recompui/src/config/ui_config_page_controls.cpp
++++ b/recompui/src/config/ui_config_page_controls.cpp
+@@ -119,20 +119,24 @@ GameInputRow::GameInputRow(
+ GameInputRow::~GameInputRow() {
+ }
+ 
+-void GameInputRow::update_bindings(BindingList &new_bindings) {
++void GameInputRow::update_bindings(BindingList &new_bindings, recompinput::PadGlyphSet new_glyph_set) {
+     for (size_t i = 0; i < new_bindings.size(); i++) {
+         binding_buttons[i]->set_is_binding(false);
+ 
+         // skip update if no changes
+-        if (
+-            new_bindings[i].input_id == bindings[i].input_id &&
++        if (new_glyph_set == glyph_set && new_bindings[i].input_id == bindings[i].input_id &&
+             new_bindings[i].input_type == bindings[i].input_type) {
+             continue;
+         }
+ 
+-        binding_buttons[i]->set_binding(new_bindings[i].to_string());
++        const recompinput::prompts::Prompt prompt =
++            recompinput::prompts::for_field(new_bindings[i], new_glyph_set);
++        const auto &part = prompt.front();
++        binding_buttons[i]->set_binding(
++            part.glyph.empty() ? part.text : part.glyph, !part.font.empty());
+         bindings[i] = new_bindings[i];
+     }
++    glyph_set = new_glyph_set;
+ }
+ 
+ void GameInputRow::process_event(const Event &e) {
+@@ -229,6 +233,9 @@ void ConfigPageControls::process_event(const Event &e) {
+             last_update_index = update_index;
+             render_all();
+         }
++        if (last_prompt_revision != recompinput::prompts::revision()) {
++            update_control_mappings();
++        }
+         queue_update();
+         break;
+     default:
+@@ -619,9 +626,11 @@ void ConfigPageControls::update_control_mappings() {
+         }
+     }
+ 
++    const recompinput::PadGlyphSet glyphs = selected_glyph_set();
++    last_prompt_revision = recompinput::prompts::revision();
+     for (size_t i = 0; i < game_input_rows.size(); i++) {
+         game_input_rows[i]->update_bindings(
+-            game_input_bindings.at(game_input_rows[i]->get_input_id())
++            game_input_bindings.at(game_input_rows[i]->get_input_id()), glyphs
+         );
+     }
+ }
+@@ -636,6 +645,18 @@ recompinput::InputDevice ConfigPageControls::get_player_input_device() {
+         : recompinput::InputDevice::Controller;
+ }
+ 
++recompinput::PadGlyphSet ConfigPageControls::selected_glyph_set() {
++    if (get_player_input_device() == recompinput::InputDevice::Keyboard)
++        return recompinput::PadGlyphSet::Keyboard;
++    const int player = multiplayer_enabled ? selected_player : 0;
++    if (recompinput::players::get_player_is_assigned(player)) {
++        auto* controller = recompinput::players::get_player(player).controller;
++        if (controller != nullptr && SDL_GameControllerGetAttached(controller) == SDL_TRUE)
++            return recompinput::prompts::glyph_set_for_controller(controller);
++    }
++    return recompinput::PadGlyphSet::Generic;
++}
++
+ void ConfigPageControls::on_bind_click(recompinput::GameInput game_input, int input_index) {
+     recompinput::InputDevice device = get_player_input_device();
+ 
+diff --git a/recompui/src/config/ui_config_page_controls.h b/recompui/src/config/ui_config_page_controls.h
+index dd8ff24..5cb44b7 100644
+--- a/recompui/src/config/ui_config_page_controls.h
++++ b/recompui/src/config/ui_config_page_controls.h
+@@ -3,6 +3,7 @@
+ #include "elements/ui_config_page.h"
+ #include "recompinput/recompinput.h"
+ #include "recompinput/input_binding.h"
++#include "recompinput/prompt.h"
+ #include "elements/ui_button.h"
+ #include "elements/ui_label.h"
+ #include "elements/ui_icon_button.h"
+@@ -40,6 +41,7 @@ class GameInputRow : public Element {
+ protected:
+     recompinput::GameInput input_id;
+     BindingList bindings;
++    recompinput::PadGlyphSet glyph_set = recompinput::PadGlyphSet::Generic;
+     Element *scroll_buffer = nullptr;
+ 
+     int active_binding_index = -1;
+@@ -62,7 +64,7 @@ public:
+         on_clear_or_reset_callback on_clear_or_reset
+     );
+     virtual ~GameInputRow();
+-    void update_bindings(BindingList &new_bindings);
++    void update_bindings(BindingList &new_bindings, recompinput::PadGlyphSet new_glyph_set);
+     recompinput::GameInput get_input_id() const { return input_id; }
+     void focus_on_first_binding();
+     static constexpr float left_padding = 20.0f;
+@@ -93,6 +95,7 @@ protected:
+     // for tracking forced updates to entire page (major changes like player reassignment or singleplayer mode)
+     int last_update_index = 0;
+     int update_index = 0;
++    std::uint32_t last_prompt_revision = 0;
+ 
+     int selected_player = 0;
+     int selected_profile_index = -1;
+@@ -197,6 +200,7 @@ private:
+     bool should_show_mappings();
+ 
+     recompinput::InputDevice get_player_input_device();
++    recompinput::PadGlyphSet selected_glyph_set();
+ public:
+     ConfigPageControls(ResourceId rid, Element *parent);
+     virtual ~ConfigPageControls();
+diff --git a/recompui/src/elements/ui_binding_button.cpp b/recompui/src/elements/ui_binding_button.cpp
+index caa1020..e2c318a 100644
+--- a/recompui/src/elements/ui_binding_button.cpp
++++ b/recompui/src/elements/ui_binding_button.cpp
+@@ -126,13 +126,14 @@ namespace recompui {
+         pressed_callbacks.push_back(std::move(callback));
+     }
+ 
+-    void BindingButton::set_binding(const std::string &binding) {
++    void BindingButton::set_binding(const std::string &binding, bool use_promptfont) {
+         this->mapped_binding = binding;
+         if (binding == recompinput::unknown_device_input) {
+             bound_text_el->set_text("");
+             bound_text_el->set_display(Display::None);
+             unknown_svg_el->set_display(Display::Block);
+         } else  {
++            bound_text_el->set_font_family(use_promptfont ? "promptfont" : "LatoLatin");
+             bound_text_el->set_text(mapped_binding);
+             bound_text_el->set_display(Display::Block);
+             unknown_svg_el->set_display(Display::None);
+diff --git a/recompui/src/elements/ui_binding_button.h b/recompui/src/elements/ui_binding_button.h
+index f5d9744..cf3e21f 100644
+--- a/recompui/src/elements/ui_binding_button.h
++++ b/recompui/src/elements/ui_binding_button.h
+@@ -29,7 +29,7 @@ namespace recompui {
+     public:
+         BindingButton(ResourceId rid, Element *parent, const std::string &mapped_binding);
+         void add_pressed_callback(std::function<void()> callback);
+-        void set_binding(const std::string &binding);
++        void set_binding(const std::string &binding, bool use_promptfont = true);
+         void set_is_binding(bool is_binding);
+         Style* get_hover_style() { return &hover_style; }
+         Style* get_focus_style() { return &focus_style; }
+diff --git a/recompui/src/elements/ui_modal.cpp b/recompui/src/elements/ui_modal.cpp
+index fbe995d..ad52ef3 100644
+--- a/recompui/src/elements/ui_modal.cpp
++++ b/recompui/src/elements/ui_modal.cpp
+@@ -2,7 +2,9 @@
+ #include "ui_element.h"
+ #include "ui_document.h"
+ #include "recompinput/recompinput.h"
++#include "recompinput/players.h"
+ #include "recompinput/profiles.h"
++#include "recompinput/prompt.h"
+ 
+ namespace recompui {
+ 
+@@ -159,6 +161,18 @@ bool TabbedModal::close() {
+ }
+ 
+ static std::pair<recompinput::InputDevice, int> get_last_input_info() {
++    // Follow the device the player is actually using, including the last-used
++    // device of a shared keyboard and pad.
++    if (recompinput::players::get_player_is_assigned(0)) {
++        const recompinput::InputDevice device = recompinput::prompts::active_device_for_player(0);
++        if (device != recompinput::InputDevice::COUNT) {
++            const int profile = recompinput::prompts::active_profile_for_player(0, device);
++            if (profile >= 0) {
++                return { device, profile };
++            }
++        }
++    }
++
+     if (recompinput::players::is_single_player_mode()) {
+         if (get_cont_active()) {
+             return { recompinput::InputDevice::Controller, recompinput::profiles::get_sp_controller_profile_index() };
+@@ -167,12 +181,7 @@ static std::pair<recompinput::InputDevice, int> get_last_input_info() {
+         }
+     }
+ 
+-    recompinput::InputDevice device = recompinput::players::get_player_input_device(0);
+-    if (device == recompinput::InputDevice::COUNT) {
+-        return { recompinput::InputDevice::COUNT, -1 };
+-    }
+-
+-    return { device, recompinput::profiles::get_input_profile_for_player(0, device) };
++    return { recompinput::InputDevice::COUNT, -1 };
+ }
+ 
+ void Modal::process_event(const Event &e) {
+@@ -181,7 +190,8 @@ void Modal::process_event(const Event &e) {
+             if (is_open) {
+                 bool update_action_labels = false;
+                 auto [current_device, current_profile] = get_last_input_info();
+-                if (current_device != last_input_device || current_profile != last_input_profile) {
++                if (current_device != last_input_device || current_profile != last_input_profile ||
++                    recompinput::prompts::revision() != last_prompt_revision) {
+                     render_menu_actions();
+                 }
+             }
+@@ -243,6 +253,7 @@ void Modal::render_menu_actions() {
+     auto [current_device, current_profile] = get_last_input_info();
+     last_input_device = current_device;
+     last_input_profile = current_profile;
++    last_prompt_revision = recompinput::prompts::revision();
+ 
+     if (last_input_device == recompinput::InputDevice::COUNT) {
+         return;
+@@ -290,9 +301,20 @@ void Modal::render_menu_actions() {
+         action_wrapper->set_color(theme::color::TextA80);
+ 
+         auto action_label = context.create_element<Label>(action_wrapper, action_info.description + ":", theme::Typography::LabelSM);
++        recompinput::PadGlyphSet glyph_set = recompinput::PadGlyphSet::Generic;
++        if (current_device == recompinput::InputDevice::Keyboard) {
++            glyph_set = recompinput::PadGlyphSet::Keyboard;
++        } else if (recompinput::players::get_player_is_assigned(0)) {
++            glyph_set = recompinput::prompts::glyph_set_for_player(0);
++        }
+         for (const auto &bound_input : bound_inputs) {
+-            auto binding_label = context.create_element<Label>(action_wrapper, bound_input.to_string(), theme::Typography::LabelSM);
+-            binding_label->set_font_family("promptfont");
++            const recompinput::prompts::Prompt prompt =
++                recompinput::prompts::for_field(bound_input, glyph_set);
++            if (prompt.empty()) continue;
++            const auto &part = prompt.front();
++            auto binding_label = context.create_element<Label>(
++                action_wrapper, part.glyph.empty() ? part.text : part.glyph, theme::Typography::LabelSM);
++            binding_label->set_font_family(part.font.empty() ? "LatoLatin" : part.font);
+             binding_label->set_font_style(FontStyle::Normal);;
+             binding_label->set_font_weight(400);;
+         }
+diff --git a/recompui/src/elements/ui_modal.h b/recompui/src/elements/ui_modal.h
+index d065a14..b84dc3a 100644
+--- a/recompui/src/elements/ui_modal.h
++++ b/recompui/src/elements/ui_modal.h
+@@ -73,6 +73,7 @@ namespace recompui {
+ 
+         recompinput::InputDevice last_input_device = recompinput::InputDevice::COUNT;
+         int last_input_profile = -1;
++        std::uint32_t last_prompt_revision = 0;
+ 
+         virtual void process_event(const Event &e) override;
+         std::string_view get_type_name() override { return "Modal"; }
