@@ -1,0 +1,179 @@
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+index 233e8c37..6f55600c 100644
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -373,6 +373,11 @@ namespace RT64 {
+                     }
+                 }
+                 
++                PictureTaker *pictureTaker = (renderParams.texture != nullptr) ? GetPictureTaker() : nullptr;
++                const bool takePicture = (pictureTaker != nullptr) && pictureTaker->pictureWanted();
++                PictureCopy pictureCopy;
++                const bool pictureRecorded = takePicture && recordPicture(renderParams, pictureCopy);
++
+                 commandList->setFramebuffer(gameFramebuffer);
+                 commandList->clearColor();
+ 
+@@ -421,6 +426,9 @@ namespace RT64 {
+                     RenderCommandSemaphore *signalSemaphore = drawSemaphores[swapChainIndex].get();
+                     ext.presentGraphicsWorker->commandQueue->executeCommandLists(&commandList, 1, &waitSemaphore, 1, &signalSemaphore, 1, ext.presentGraphicsWorker->commandFence.get());
+                     ext.presentGraphicsWorker->wait();
++                    if (takePicture) {
++                        deliverPicture(pictureRecorded ? &pictureCopy : nullptr, pictureTaker);
++                    }
+                 }
+             }
+ 
+@@ -475,6 +483,75 @@ namespace RT64 {
+         }
+     }
+ 
++    bool PresentQueue::recordPicture(const VIRenderer::RenderParams &params, PictureCopy &copy) {
++        const uint32_t width = ext.swapChain->getWidth();
++        const uint32_t height = ext.swapChain->getHeight();
++        RenderViewport viewport;
++        RenderRect scissor;
++        VIRenderer::getViewportAndScissor(ext.swapChain, *params.vi, params.resolutionScale, params.downsamplingScale, params.removeBlackBorders, viewport, scissor);
++        copy.shown = RenderRect(std::max(scissor.left, 0), std::max(scissor.top, 0), std::min(scissor.right, int32_t(width)), std::min(scissor.bottom, int32_t(height)));
++        if (copy.shown.isEmpty()) {
++            return false;
++        }
++
++        // The format that the video pipelines draw to. Rows of a copy are 256 bytes apart at least on Direct3D 12.
++        const RenderFormat format = RenderFormat::B8G8R8A8_UNORM;
++        copy.rowBytes = (width * 4 + 255) & ~255u;
++        copy.texture = ext.device->createTexture(RenderTextureDesc::ColorTarget(width, height, format));
++        copy.buffer = ext.device->createBuffer(RenderBufferDesc::ReadbackBuffer(uint64_t(copy.rowBytes) * height));
++        if ((copy.texture == nullptr) || (copy.buffer == nullptr)) {
++            return false;
++        }
++
++        const RenderTexture *attachment = copy.texture.get();
++        copy.framebuffer = ext.device->createFramebuffer(RenderFramebufferDesc(&attachment, 1));
++        if (copy.framebuffer == nullptr) {
++            return false;
++        }
++
++        // A renderer of its own, since a command list cannot change a descriptor set that it already uses.
++        copy.renderer = std::make_unique<VIRenderer>();
++        VIRenderer::RenderParams pictureParams = params;
++        pictureParams.hdrLayer = false;
++
++        RenderCommandList *commandList = ext.presentGraphicsWorker->commandList.get();
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(params.texture, RenderTextureLayout::SHADER_READ));
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(copy.texture.get(), RenderTextureLayout::COLOR_WRITE));
++        commandList->setFramebuffer(copy.framebuffer.get());
++        commandList->clearColor();
++        copy.renderer->render(pictureParams);
++        commandList->setFramebuffer(nullptr);
++        commandList->barriers(RenderBarrierStage::COPY, RenderTextureBarrier(copy.texture.get(), RenderTextureLayout::COPY_SOURCE));
++        commandList->copyTextureRegion(RenderTextureCopyLocation::PlacedFootprint(copy.buffer.get(), format, width, height, 1, copy.rowBytes / 4),
++            RenderTextureCopyLocation::Subresource(copy.texture.get()));
++        return true;
++    }
++
++    void PresentQueue::deliverPicture(const PictureCopy *copy, PictureTaker *taker) {
++        const uint8_t *source = (copy != nullptr) ? static_cast<const uint8_t *>(copy->buffer->map()) : nullptr;
++        if (source == nullptr) {
++            taker->pictureTaken(nullptr, 0, 0);
++            return;
++        }
++
++        const uint32_t width = uint32_t(copy->shown.right - copy->shown.left);
++        const uint32_t height = uint32_t(copy->shown.bottom - copy->shown.top);
++        std::vector<uint8_t> rgba(size_t(width) * height * 4);
++        uint8_t *pixel = rgba.data();
++        for (uint32_t y = 0; y < height; y++) {
++            const uint8_t *bgra = source + size_t(copy->shown.top + y) * copy->rowBytes + size_t(copy->shown.left) * 4;
++            for (uint32_t x = 0; x < width; x++, bgra += 4, pixel += 4) {
++                pixel[0] = bgra[2];
++                pixel[1] = bgra[1];
++                pixel[2] = bgra[0];
++                pixel[3] = 255;
++            }
++        }
++
++        copy->buffer->unmap();
++        taker->pictureTaken(rgba.data(), width, height);
++    }
++
+     void PresentQueue::skipInterpolation() {
+         {
+             std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
+diff --git a/src/hle/rt64_present_queue.h b/src/hle/rt64_present_queue.h
+index ceb67776..d7ee186c 100644
+--- a/src/hle/rt64_present_queue.h
++++ b/src/hle/rt64_present_queue.h
+@@ -16,6 +16,7 @@
+ #define PRESENT_QUEUE_SIZE 4
+ 
+ namespace RT64 {
++    struct PictureTaker;
+     struct WorkloadQueue;
+ 
+     struct PresentQueue {
+@@ -78,6 +79,21 @@ namespace RT64 {
+         void setHdrSettings(const HdrOutputSettings &settings);
+         HdrOutputSettings getHdrSettings();
+         void threadPresent(const Present &present, bool &swapChainValid);
++
++        // A copy of one presented game picture on its way to the PictureTaker.
++        struct PictureCopy {
++            std::unique_ptr<RenderTexture> texture;
++            std::unique_ptr<RenderFramebuffer> framebuffer;
++            std::unique_ptr<RenderBuffer> buffer;
++            std::unique_ptr<VIRenderer> renderer;
++            RenderRect shown;
++            uint32_t rowBytes = 0;
++        };
++
++        // Draws the picture a second time, as an SDR picture of its own. False when the device cannot do it.
++        bool recordPicture(const VIRenderer::RenderParams &params, PictureCopy &copy);
++        // After the GPU is done.
++        void deliverPicture(const PictureCopy *copy, PictureTaker *taker);
+         void skipInterpolation();
+         void notifyPresentId(const Present &present);
+         void threadAdvanceBarrier();
+diff --git a/src/rhi/rt64_render_hooks.cpp b/src/rhi/rt64_render_hooks.cpp
+index a0ae3e3c..b5b3e3e7 100644
+--- a/src/rhi/rt64_render_hooks.cpp
++++ b/src/rhi/rt64_render_hooks.cpp
+@@ -32,6 +32,14 @@ namespace RT64 {
+         sunShadowProvider.store(provider, std::memory_order_release);
+     }
+ 
++    static std::atomic<PictureTaker *> pictureTaker{nullptr};
++    PictureTaker *GetPictureTaker() {
++        return pictureTaker.load(std::memory_order_acquire);
++    }
++    void SetPictureTaker(PictureTaker *taker) {
++        pictureTaker.store(taker, std::memory_order_release);
++    }
++
+     static RenderHookInit *init = nullptr;
+     static RenderHookDraw *draw = nullptr;
+     static RenderHookDeinit *deinit = nullptr;
+diff --git a/src/rhi/rt64_render_hooks.h b/src/rhi/rt64_render_hooks.h
+index bbd73363..6d341b90 100644
+--- a/src/rhi/rt64_render_hooks.h
++++ b/src/rhi/rt64_render_hooks.h
+@@ -116,6 +116,19 @@ namespace RT64 {
+     SunShadowProvider *GetSunShadowProvider();
+     void SetSunShadowProvider(SunShadowProvider *provider);
+ 
++    // Takes pictures of the game as it is presented, without the interface that the draw hook adds. The host owns when.
++    // Both calls come from the present thread. Set it before the queue threads start and clear it after they join.
++    struct PictureTaker {
++        virtual ~PictureTaker() = default;
++        // Asked for every frame that shows a game picture. True copies this one.
++        virtual bool pictureWanted() noexcept = 0;
++        // RGBA without gaps, 8 bits each, top row first, without the bars beside the picture. Null when it failed.
++        // The bytes are only valid during the call.
++        virtual void pictureTaken(const uint8_t *rgba, uint32_t width, uint32_t height) noexcept = 0;
++    };
++    PictureTaker *GetPictureTaker();
++    void SetPictureTaker(PictureTaker *taker);
++
+     RenderHookInit *GetRenderHookInit();
+     RenderHookDraw *GetRenderHookDraw();
+     RenderHookDeinit *GetRenderHookDeinit();

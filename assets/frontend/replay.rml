@@ -1,0 +1,27 @@
+<rml>
+<head>
+    <title>Replay</title>
+    <link type="text/rcss" href="replay.rcss"/>
+</head>
+<body class="replay">
+    <div class="stand">
+        <div class="bar">
+            <div class="tag">REPLAY</div>
+            <hud-canvas class="state"/><div class="speed"/>
+            <div class="track"><div class="fill"/></div>
+            <div class="time"/>
+            <div class="camera"/><div class="car"/>
+        </div>
+        <div class="panel">
+            <div class="title">PHOTO MODE</div>
+            <div class="row"><div class="key">View angle</div><div class="value"/></div>
+            <div class="row"><div class="key">Tilt</div><div class="value"/></div>
+            <div class="row"><div class="key">Background blur</div><div class="value"/></div>
+        </div>
+        <div class="offer"/>
+        <div class="hints"/>
+        <div class="message"/>
+    </div>
+    <div class="flash"/>
+</body>
+</rml>

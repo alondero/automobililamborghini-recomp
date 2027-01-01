@@ -366,6 +366,8 @@ enum class Choice {
     GridOrder, // "grid_order"; GridOrder of lambo_rivals.h
     ReverseCircuits, // "reverse_circuits"; 1 opens them all (docs/race-modes.md)
     Mirrored, // "mirrored"; the whole race as in a mirror (docs/race-modes.md)
+    TimeTrialGhost, // "time_trial_ghost" (docs/ghosts-and-replay.md)
+    RaceReplay, // "race_replay"; the replay and the photo mode (docs/ghosts-and-replay.md)
     Weather, // "weather"; Choice of lambo_weather.h
     RainStyle, // "rain_style"
     WeatherRound1, // "weather_round_1" to "weather_round_12"; RoundChoice of lambo_weather.h

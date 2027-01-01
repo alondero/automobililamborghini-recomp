@@ -1,4 +1,5 @@
 #include "records.h"
+#include "ghost_car.h"
 #include "rom_ranges.h"
 
 /* Recovered USA race setup, runtime 0x80005A24..0x80008208 (ROM
@@ -508,5 +509,6 @@ void set_up_race(void) {
     fill_grid();
     add_triggers();
     add_scenery();
+    add_ghost_car();
     play_sound(1, 0.5f, 0x4002, CENTER_PAN, 0);
 }

@@ -93,6 +93,7 @@ void use_cartridge(bool on);
 bool enabled();
 // Game-thread publication; audio takes one short, coherent snapshot per buffer.
 void publish(size_t voice, unsigned flags, Control control);
+Control current(size_t voice); // what was published last
 void start(size_t voice, Control control, float delay_seconds);
 void stop(size_t voice);
 void stop_all();

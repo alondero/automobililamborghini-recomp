@@ -62,6 +62,9 @@ stride `0xE0`. The collision working array has sixteen entries. Camera scalar
 scratch between the native arrays is deliberately not relocated. Session metadata
 lives at `0x80901400`, the physics settings at `0x80901450` and the places for
 stranded cars, five tables by channel, at `0x80901480..0x809015C4`.
+After them are five values of the [ghost and the replay](ghosts-and-replay.md): the ghost's object
+(halfword `0x809015C8`), the updates of the lap (`0x809015CC`), the number of the recorded lap
+(`0x809015D0`), and the size and number of the replay (`0x809015D4`, `0x809015D8`).
 The temporary track/grid copy lives at `0x80903000`.
 The extension ends at `0x80924000`, below the mod heap at `0x81000000` and above
 the runtime PI handles at `0x80800000`.

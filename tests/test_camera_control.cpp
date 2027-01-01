@@ -1,6 +1,7 @@
 // The player's camera: stick to angles, the view cycle, and the race gate that
 // decides whether a controller event belongs to the camera or to the menu.
 #include "lambo_camera_control.h"
+#include "viewer_off.h"
 
 #include <array>
 #include <cmath>

@@ -1,0 +1,29 @@
+/* The ghosts page: the quick race page with a list of laps. src/ui/lambo_ghosts_view.cpp */
+.ghosts .gone { display: none; }
+.ghosts .course .value { font-size: 0.84em; }
+.ghosts .rows { top: 8.2em; height: 5.6em; right: 22.4em; }
+.ghosts .laps { position: absolute; left: 3.2em; right: 22.4em; top: 14.4em; height: 21em; }
+.ghosts .line { position: relative; height: 2.1em; line-height: 2em; border-bottom: 0.08em #2b3038; cursor: pointer; }
+.ghosts .line div { position: absolute; top: 0; white-space: nowrap; }
+.ghosts .line .rank { left: 0; width: 2em; text-align: right; color: #9aa3ad; }
+.ghosts .line .time { left: 3em; width: 5.4em; }
+.ghosts .line .car { left: 9em; right: 6.6em; overflow: hidden; color: #b4bcc6; }
+.ghosts .line .mark { right: 0.5em; width: 7.6em; text-align: right; font-size: 0.8em; line-height: 2.5em; color: #ffcc00; letter-spacing: 0.06em; }
+.ghosts .line.now { background-color: #1b1f25; }
+.ghosts .line.selected { background-color: #ffcc00; }
+.ghosts .line.selected div { color: #0b0c0e; }
+.ghosts .nothing { position: absolute; left: 4.2em; right: 24em; top: 15.5em; line-height: 1.6em; color: #9aa3ad; font-weight: normal; }
+
+.ghosts .about { position: absolute; right: 3.2em; top: 8.2em; width: 17.6em; height: 23.4em; padding: 1.2em 1.3em; background-color: #15181d; border-right: 0.35em #ffcc00; }
+.about .big { font-size: 2.8em; line-height: 1.4em; height: 1.4em; font-style: italic; }
+.about .model { height: 3.4em; line-height: 1.5em; color: #b4bcc6; }
+.about .fact { position: relative; height: 2.9em; }
+.about .name { font-size: 0.8em; line-height: 1.5em; color: #9aa3ad; letter-spacing: 0.08em; }
+.about .figure { line-height: 1.5em; height: 1.5em; white-space: nowrap; overflow: hidden; }
+.ghosts .message { position: absolute; right: 3.2em; top: 32.2em; width: 17.6em; height: 4.2em; line-height: 1.4em; font-weight: normal; color: #d8dde4; overflow: hidden; }
+
+.ghosts .button.race { left: 3.2em; width: 15.6em; border-color: #ffcc00; }
+.ghosts .button.import { left: 19.6em; width: 7.8em; }
+.ghosts .button.export { left: 28.2em; width: 7.8em; }
+.ghosts .button.delete { left: 36.8em; width: 12.4em; }
+.ghosts .button.leave { left: 50em; width: 6.8em; }

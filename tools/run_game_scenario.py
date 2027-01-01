@@ -40,7 +40,7 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "hud_style": (str,), "custom_music": (str,), "environment_sounds": (str,), "tunnel_echo": (str,), "exhaust_pops": (str,),
     "quick_restart": (str,), "showroom": (str,),
     "ai_pace_mode": (str,), "ai_skill": (int,), "slipstream": (str,), "grid_order": (str,),
-    "reverse_circuits": (str,), "mirrored": (str,),
+    "reverse_circuits": (str,), "mirrored": (str,), "time_trial_ghost": (str,), "race_replay": (str,),
     "main_volume": (int, float), "music_volume": (int, float), "engine_volume": (int, float), "environment_volume": (int, float),
     "weather": (str,), "rain_style": (str,), "rain_amount": (int, float), "rain_droplets": (bool,),
     **{f"weather_round_{number}": (str,) for number in range(1, 13)},
@@ -200,6 +200,13 @@ def load_scenario(path: Path) -> dict[str, Any]:
     for key in ("championship", "garage"):
         if key in scenario:
             _dict(scenario[key], f"scenario.{key}")
+    ghosts = scenario.setdefault("ghosts", [])
+    if not isinstance(ghosts, list):
+        raise ScenarioError("scenario.ghosts must be a list of files")
+    scenario["ghosts"] = [_path(ghost, "scenario.ghosts", path.parent) for ghost in ghosts]
+    for ghost in scenario["ghosts"]:
+        if not ghost.is_file():
+            raise ScenarioError(f"ghost file does not exist: {ghost}")
     if "warp" in scenario and "championship" in scenario:
         raise ScenarioError("scenario.warp and scenario.championship both choose the race")
 
@@ -256,8 +263,8 @@ def load_scenario(path: Path) -> dict[str, Any]:
     if any(type(value) is not str for value in developer.values()):
         raise ScenarioError("scenario.developer_env values must be a string")
     scenario["developer_env"] = developer
-    if developer.get("LAMBO_UI_ACCEPTANCE") not in (None, "quit", "reset", "quick-race"):
-        raise ScenarioError("LAMBO_UI_ACCEPTANCE must be quit, reset or quick-race")
+    if developer.get("LAMBO_UI_ACCEPTANCE") not in (None, "quit", "reset", "quick-race", "pages"):
+        raise ScenarioError("LAMBO_UI_ACCEPTANCE must be quit, reset, quick-race or pages")
     if developer.get("LAMBO_UI_ACCEPTANCE") and scenario.get("headless", True):
         raise ScenarioError("UI acceptance needs a windowed RT64 consumer")
     logs = scenario["expect"].get("log_contains", [])
@@ -358,6 +365,11 @@ def stage_fixtures(scenario: dict[str, Any], artifact: Path) -> dict[str, Any]:
         settings = artifact / "user-config" / "LamborghiniRecomp"
         settings.mkdir(parents=True, exist_ok=True)
         (settings / "garage.json").write_text(json.dumps(scenario["garage"], indent=2) + "\n", encoding="utf-8")
+    for ghost in scenario["ghosts"]:
+        # The player's own laps of Time Trial, as the game would have saved them.
+        folder = artifact / "user-config" / "LamborghiniRecomp" / "ghosts"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ghost, folder / ghost.name)
     if scenario["graphics"]:
         (artifact / "graphics.json").write_text(json.dumps(scenario["graphics"], indent=4) + "\n",
                                                 encoding="utf-8")

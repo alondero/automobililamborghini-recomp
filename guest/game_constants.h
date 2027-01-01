@@ -29,7 +29,8 @@ enum {
 };
 
 /* pause_menu */
-enum { PAUSE_OFF = 0, PAUSE_MENU = 1, PAUSE_VIEW = 2 };
+/* The original has a 3 that nothing sets. PAUSE_WATCH is the port's: the replay or the photo mode. */
+enum { PAUSE_OFF = 0, PAUSE_MENU = 1, PAUSE_VIEW = 2, PAUSE_WATCH = 4 };
 
 /* Racer.status */
 enum { RACER_RUNNING = 0, RACER_FINISHED = 1, RACER_TIMED_OUT = 2, RACER_ENTERING_PIT = 3 };

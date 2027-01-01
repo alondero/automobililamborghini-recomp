@@ -49,6 +49,8 @@ A draw is a light when its matrix group has the emissive bit, `kEmissiveGroup`.
 - HDR expansion does not use the light mask.
 - There is no setting for a single circuit.
 - The blur follows speed, not the movement of objects.
+- The background blur of the [photo mode](ghosts-and-replay.md) is another effect, in patch 0105:
+  it uses the distance from the car, and only for the photo.
 
 ## Checks
 

@@ -105,6 +105,8 @@ commands, or play a sound.
 | `lambo_scene_road` | `0x8F000030` | nothing |
 | `lambo_scene_spray` | `0x8F00004C` | nothing |
 | `lambo_wall_touch` | `0x8F00016C` | nothing |
+| `lambo_ghost` | `0x8F0001B4` | `-1` |
+| `lambo_watch` | `0x8F0001B8` | `0.0` |
 | `lambo_car_card` | `0x8F0000B4` | nothing |
 | `lambo_wdc_draw_name` | `0x8F0000F0` | nothing |
 | `lambo_music` | `0x8F000188` | `volume` |

@@ -1,0 +1,26 @@
+<rml>
+<head>
+    <title>Ghosts</title>
+    <link type="text/rcss" href="quick_race.rcss"/>
+    <link type="text/rcss" href="ghosts.rcss"/>
+</head>
+<body class="quick-race ghosts">
+    <div class="stand">
+        <div class="heading">GHOSTS</div>
+        <div class="rows">
+            <div class="row setting place" data-place="0"><div class="key">GHOST CAR</div><div class="less" data-step="-1">&lt;</div><div class="value"/><div class="more" data-step="1">&gt;</div></div>
+            <div class="row course place" data-place="1"><div class="key">COURSE</div><div class="less" data-step="-1">&lt;</div><div class="value"/><div class="more" data-step="1">&gt;</div></div>
+        </div>
+        <div class="laps"/>
+        <div class="nothing">Finish a lap in Time Trial. It is saved here, and you can race against it.</div>
+        <div class="about"/>
+        <div class="message"/>
+        <div class="button race place" data-place="12">RACE THIS LAP</div>
+        <div class="button import place" data-place="13">IMPORT</div>
+        <div class="button export place" data-place="14">EXPORT</div>
+        <div class="button delete place" data-place="15">DELETE</div>
+        <div class="button leave place" data-place="16">BACK</div>
+        <div class="hints"/>
+    </div>
+</body>
+</rml>

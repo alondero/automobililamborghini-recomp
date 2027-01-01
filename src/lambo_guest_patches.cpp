@@ -122,6 +122,8 @@ void lambo_register_guest_patches(const std::vector<SectionTableEntry>& protecte
         {0x8f0001a8, lambo_lap_record},
         {0x8f0001ac, lambo_lap_done},
         {0x8f0001b0, lambo_car_paint},
+        {0x8f0001b4, lambo_ghost},
+        {0x8f0001b8, lambo_watch},
         {0x8f00014c, lambo_physics_publish},
         {0x8f000150, lambo_get_tire_display},
         {0x8f000154, lambo_race_camera_view},

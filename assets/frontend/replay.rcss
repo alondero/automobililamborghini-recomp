@@ -1,0 +1,36 @@
+/* The replay and the photo mode. src/ui/lambo_replay_view.cpp sets the place and the font
+ * size of the stand; everything in it is measured in em, so it scales as a whole. */
+body.replay { width: 100%; height: 100%; font-family: LatoLatin; font-weight: bold; color: #f4f6f8; pointer-events: none; }
+body.replay div, body.replay hud-canvas { display: block; box-sizing: border-box; pointer-events: none; }
+.replay .off, .replay .stand .off { display: none; }
+.stand { position: absolute; }
+.flash { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #ffffff; }
+
+.bar { position: absolute; left: 50%; margin-left: -28em; bottom: 5.6em; width: 56em; height: 5.2em; background-color: #090b0fc0; border-radius: 0.4em; border-left: 0.35em #ffcc00; }
+.bar .tag { position: absolute; left: 1.2em; top: 0.9em; width: 8em; font-size: 1em; line-height: 1.4em; color: #ffcc00; letter-spacing: 0.14em; }
+.bar .camera { position: absolute; left: 50%; margin-left: -8em; top: 0.75em; width: 16em; font-size: 1.15em; line-height: 1.4em; text-align: center; letter-spacing: 0.1em; }
+.bar .car { position: absolute; right: 1em; top: 0.75em; width: 15em; font-size: 1.15em; line-height: 1.4em; text-align: right; white-space: nowrap; }
+.bar .state { position: absolute; left: 1.2em; top: 3.05em; width: 1.2em; height: 1.2em; }
+.bar .speed { position: absolute; left: 3em; top: 2.9em; width: 4em; font-size: 1em; line-height: 1.5em; }
+.bar .track { position: absolute; left: 7.4em; right: 11.6em; top: 3.45em; height: 0.4em; background-color: #ffffff30; border-radius: 0.2em; }
+.bar .fill { position: absolute; left: 0; top: 0; width: 0; height: 100%; background-color: #ffcc00; border-radius: 0.2em; }
+.bar .time { position: absolute; right: 1.15em; top: 2.9em; width: 10em; font-size: 1em; line-height: 1.5em; text-align: right; color: #c3cad2; }
+
+.panel { position: absolute; right: 3em; top: 3em; width: 20em; padding: 0.8em 0.6em 0.7em 0.6em; background-color: #090b0fc0; border-radius: 0.4em; border-right: 0.35em #ffcc00; }
+.panel .title { margin: 0 0.7em 0.5em 0.7em; font-size: 1em; line-height: 1.5em; color: #ffcc00; letter-spacing: 0.14em; }
+.panel .row { position: relative; height: 2.1em; border-radius: 0.25em; }
+.panel .key { position: absolute; left: 0.7em; top: 0; width: 12em; font-size: 1em; line-height: 2.1em; }
+.panel .value { position: absolute; right: 0.7em; top: 0; width: 6em; font-size: 1em; line-height: 2.1em; text-align: right; }
+.panel .row.chosen { background-color: #ffcc00; color: #0b0d11; }
+
+.offer { position: absolute; left: 0; bottom: 2.4em; width: 100%; text-align: center; }
+.offer .hint { padding: 0 1em; background-color: #090b0fc0; border-radius: 0.3em; }
+.hints { position: absolute; left: 0; bottom: 2.3em; width: 100%; height: 2.4em; text-align: center; color: #d8dde4; }
+.hints .hint { background-color: #090b0f96; border-radius: 0.3em; padding: 0 0.6em; margin: 0 0.2em; }
+.replay .hint { display: inline-block; vertical-align: top; height: 2.4em; }
+.replay .does { display: inline-block; vertical-align: middle; font-size: 0.92em; line-height: 2.6em; white-space: nowrap; }
+.replay .pad { display: inline-block; vertical-align: middle; margin-right: 0.45em; height: 1.6em; line-height: 1.6em; text-align: center; color: #f4f6f8; }
+.replay .pad .prompt-glyph { display: inline-block; vertical-align: middle; font-family: promptfont; font-size: 1.55em; line-height: 1; }
+.replay .pad .prompt-name { display: inline-block; vertical-align: middle; padding: 0 0.4em; border: 0.08em #ffffff55; border-radius: 0.2em; background-color: #0c0f14d8; font-size: 0.8em; line-height: 1.8em; }
+
+.message { position: absolute; left: 3em; top: 3em; width: 40em; padding: 0.5em 1em; background-color: #090b0fd8; border-radius: 0.4em; text-align: center; font-size: 1em; line-height: 1.6em; }

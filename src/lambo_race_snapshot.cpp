@@ -252,7 +252,7 @@ Snapshot read_snapshot(std::uint8_t* rdram) {
     out.start_ticks = guest.half(kStartTicks);
     out.brightness = std::clamp(guest.half(kFadeLevel) / 255.0f, 0.0f, 1.0f);
     out.pause.open = guest.half(kPauseMenu) == 1;
-    out.viewing = guest.half(kPauseMenu) == 2;
+    out.viewing = guest.half(kPauseMenu) == 2 || guest.half(kPauseMenu) == 4; // also the replay
     out.pause.cursor = std::clamp(guest.half(kPauseCursor), 0, int(out.pause.entry.size()) - 1);
     for (std::size_t i = 0; i < out.pause.entry.size(); ++i) out.pause.entry[i] = guest.half(kPauseEntries + std::uint32_t(i) * 2) != 0;
     for (int channel = 1; channel <= out.field; ++channel) {
@@ -291,7 +291,13 @@ void publish(std::uint8_t* rdram) {
     next.race = store.races;
     next.update = ++store.updates;
     std::lock_guard lock(store.mutex);
+    if (next.valid) next.ghost = std::move(store.snapshot.ghost);
     store.snapshot = std::move(next);
+}
+
+void show_ghost(const GhostCar& ghost) {
+    std::lock_guard lock(store.mutex);
+    store.snapshot.ghost = ghost;
 }
 
 Snapshot latest() {

@@ -1,6 +1,7 @@
 #include "game_flow.h"
 #include "camera_mount.h"
 #include "mirror_view.h"
+#include "ghost_car.h"
 
 #ifndef LAMBO_GUEST_VANILLA
 /* The port's rear-view mirror: a second, small view of a one-player race, drawn after
@@ -147,6 +148,7 @@ void draw_mirror(void) {
         GFX(RUN_LIST, LIST_SCENE_MODES);
         draw_scene(static_tail);
         draw_scene(moving_tail);
+        draw_ghost_car();
         lambo_flow_seam(FLOW_SEAM_MIRROR_END);
     }
     return_to_main_view(&kept);

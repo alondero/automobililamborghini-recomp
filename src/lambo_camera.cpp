@@ -26,6 +26,7 @@
 #include "lambo_camera_projection.h"
 #include "lambo_config.h"
 #include "lambo_log.h"
+#include "lambo_replay_viewer.h"
 #include "recomp.h"
 
 namespace {
@@ -41,6 +42,7 @@ namespace {
 // Missing RAM fails closed. Replace fixed addresses with symbols when available.
 bool overrides_allowed(uint8_t* rdram) {
     if (rdram == nullptr) return false;
+    if (lambo::viewer::watching()) return true;
     const int phase = MEM_H(0, (gpr)(int32_t)0x800CE6B0u);
     return MEM_H(0, (gpr)(int32_t)0x800CE6ACu) == 8 &&
            (phase == 2 || phase == 3) &&
@@ -138,7 +140,8 @@ extern "C" unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_
     float authored;
     std::memcpy(&authored, &authored_bits, sizeof(authored));
     const bool allowed = overrides_allowed(rdram);
-    const double out = allowed ? lambo_clamp_vertical_fov(
+    const double watched = lambo::viewer::field_of_view();
+    const double out = watched > 0 ? watched : allowed ? lambo_clamp_vertical_fov(
         static_cast<double>(authored) + lambo::config::camera_fov_add() +
         static_cast<double>(lambo_camera_speed_fov(view)) * authored / 40.0) : authored;
     // Always refresh projection companions, even when overrides are disabled:

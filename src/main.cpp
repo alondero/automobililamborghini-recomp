@@ -753,6 +753,7 @@ static void input_sample() {
         recompinput::set_right_analog_suppressed(lambo::ui::sample_frontend_camera(player));
         if (connected) recompinput::profiles::get_n64_input(player, &buttons, &x, &y);
         recompinput::set_right_analog_suppressed(false);
+        if (player == 0) buttons |= lambo::ui::sample_viewer_keys();
         if (player == 0) x = lambo::touch::steer(x, lambo::touch::steering.load(std::memory_order_acquire), lambo::driving::racing());
         const int8_t stick_x = int8_t(std::clamp(x, -1.0f, 1.0f) * N64_STICK_MAX);
         const int8_t stick_y = int8_t(std::clamp(y, -1.0f, 1.0f) * N64_STICK_MAX);

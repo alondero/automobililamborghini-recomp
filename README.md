@@ -91,6 +91,9 @@ is experimental and is not supported by release builds.
   [race modes](docs/race-modes.md).
 - **Paint shop.** Give each car your own colour, a metallic, pearl or matte finish and
   other wheels. See [paint shop](docs/paint-shop.md).
+- **Ghosts, replay and photo mode.** Race a see-through car that drives your best lap or a
+  friend's. Watch the race again with trackside cameras, and take pictures. See
+  [ghosts and replay](docs/ghosts-and-replay.md).
 - **Showroom and quick restart.** Turn the camera round the car you are
   choosing and rev its engine. Restart any race from the pause menu. See
   [showroom](docs/showroom.md) and [quick restart](docs/quick-restart.md).

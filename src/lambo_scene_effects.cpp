@@ -6,6 +6,7 @@
 
 #include "lambo_physics.h"
 #include "lambo_showroom.h"
+#include "lambo_replay_viewer.h"
 #include "recomp.h"
 
 namespace lambo::scene {
@@ -60,7 +61,9 @@ void publish(std::uint8_t* rdram, std::uint32_t root) {
         float target = 0.0f;
         if (frame.race && view < players) {
             // A paused car makes no new sample, so its view gets sharp again.
-            if (const auto car = lambo::physics::latest_sample(view + 1); car && car->update != last_update[view]) {
+            if (lambo::viewer::watching()) {
+                target = view == 0 ? speed_blur(lambo::viewer::speed()) : 0.0f;
+            } else if (const auto car = lambo::physics::latest_sample(view + 1); car && car->update != last_update[view]) {
                 last_update[view] = car->update;
                 target = speed_blur(static_cast<float>(car->speed));
             }

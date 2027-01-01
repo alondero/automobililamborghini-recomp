@@ -7,6 +7,8 @@
 #include "lambo_vfx.h"
 #include "../guest/flow_seam.h"
 
+void lambo_viewer_task_begin(uint8_t* rdram);
+
 extern "C" {
 unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_t* rdram, int view);
 void lambo_course_view_begin(uint8_t* rdram);
@@ -33,6 +35,7 @@ extern "C" void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
         lambo_rain_frame(rdram);
         lambo_vfx_frame(rdram);
         lambo_mirror_frame();
+        lambo_viewer_task_begin(rdram);
         break;
     case FLOW_SEAM_SPLIT_WIDE_BEGIN: lambo_ws_split_wide_begin(rdram); break;
     case FLOW_SEAM_SKY_BEGIN:

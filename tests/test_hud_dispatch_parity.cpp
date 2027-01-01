@@ -20,6 +20,7 @@
 
 extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
 
+extern "C" void lambo_watch(uint8_t*, recomp_context* ctx) { ctx->f0.u32l = 0; }
 extern "C" void func_80050860(uint8_t*, recomp_context*);
 extern "C" void func_80050860_reference(uint8_t*, recomp_context*);
 

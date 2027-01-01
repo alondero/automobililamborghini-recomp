@@ -14,6 +14,7 @@
 #include "lambo_physics.h"
 #include "lambo_scene_effects.h"
 #include "lambo_vehicle.h"
+#include "lambo_replay_viewer.h"
 #include "lambo_weather.h"
 #include "rt64_extended_gbi.h"
 
@@ -143,7 +144,9 @@ void update(std::uint8_t* rdram) {
         });
     }
     if (!moved || half(rdram, kPauseMenu) != 0) return;
-    effects.step(cars, touches, (lambo_rain_settings(rdram) & 3) != 0);
+    const bool wet = (lambo_rain_settings(rdram) & 3) != 0;
+    effects.step(cars, touches, wet);
+    lambo::viewer::record_effects(cars, touches, wet);
     touches.clear();
     static unsigned updates = 0;
     const Counters& total = effects.counters();
@@ -251,10 +254,11 @@ private:
     static inline std::vector<std::uint32_t> commands, vertices, triangles; // reused storage
 };
 
-void draw(std::uint8_t* rdram, int view, int players) {
+// `ahead` is the share of an update that the picture is past the effects.
+void draw(std::uint8_t* rdram, const Effects& effects, float ahead, int view, int players) {
     const auto at = std::uint32_t(view + 1) * 4;
     View from{{real(rdram, kCameraX + at), real(rdram, kCameraY + at), real(rdram, kCameraZ + at)},
-        real(rdram, kForwardX + at), real(rdram, kForwardZ + at), 1.0f - 0.62f * lambo::weather::now(rdram).state.dark};
+        real(rdram, kForwardX + at), real(rdram, kForwardZ + at), 1.0f - 0.62f * lambo::weather::now(rdram).state.dark, ahead};
     static Mesh marks, puffs, sparks;
     static std::array<Mesh, kCars> flames;
     std::array<std::uint32_t, kCars> matrices{};
@@ -369,8 +373,14 @@ extern "C" void lambo_vfx_view(std::uint8_t* rdram) {
     const int players = half(rdram, LAMBO_GUEST_PLAYER_COUNT_ADDR), view = half(rdram, kViewport) - 1;
     // The game asks once more after the last view.
     if (!active_race || players < 1 || players > kPlayers || view < 0 || view >= players) return;
+    if (lambo::viewer::watching()) {
+        float ahead = 0;
+        const Effects& then = lambo::viewer::shown_effects(ahead);
+        draw(rdram, then, ahead, view, players);
+        return;
+    }
     if (view == 0) update(rdram);
-    draw(rdram, view, players);
+    draw(rdram, effects, 0, view, players);
 }
 
 // Whether the game draws its own smoke and tire marks. Answer in v0.

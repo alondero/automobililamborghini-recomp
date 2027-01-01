@@ -86,6 +86,15 @@ PresetChange quick_restart(int on) {
     return later(kEnhancements, "Quick restart", on ? "On" : "Off", [on] { port::set_choice(port::Choice::QuickRestart, on); });
 }
 
+PresetChange ghost_car(int value) {
+    return later(kEnhancements, "Ghost car", port::choice_names(port::Choice::TimeTrialGhost)[size_t(value)],
+                 [value] { port::set_choice(port::Choice::TimeTrialGhost, value); });
+}
+
+PresetChange replay(int on) {
+    return later(kEnhancements, "Replay and photo mode", on ? "On" : "Off", [on] { port::set_choice(port::Choice::RaceReplay, on); });
+}
+
 PresetChange race_display(int value) {
     return later(kEnhancements, "Race display", port::choice_names(port::Choice::HudStyle)[size_t(value)],
                  [value] { port::set_choice(port::Choice::HudStyle, value); });
@@ -147,6 +156,8 @@ Changes authentic() {
     add(all, surroundings(0));
     all.push_back(showroom(0));
     all.push_back(quick_restart(0));
+    all.push_back(ghost_car(0));
+    all.push_back(replay(0));
     all.push_back(shadows(false));
     return all;
 }
@@ -192,6 +203,8 @@ Changes modern(bool ultra) {
     all.push_back(showroom(1));
     all.push_back(car_details(true));
     all.push_back(quick_restart(1));
+    all.push_back(ghost_car(1));
+    all.push_back(replay(1));
     all.push_back(race_display(1));
     // Off where the graphics card cannot run them, so no message appears later.
     all.push_back(shadows(ultra && !lambo::rt::shadow_feedback_using_unvalidated_backend() && !lambo::rt::shadow_feedback_capability_missing()));

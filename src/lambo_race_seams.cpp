@@ -3,6 +3,7 @@
 // boot_pad_apply_calibration and the race cameras func_80032450. All of them
 // run synchronously on the game thread and receive no guest pointer.
 // Request order and failure behavior: docs/race-core-source.md.
+#include "lambo_replay_viewer.h"
 #include "lambo_guest_calls.h"
 #include "lambo_course.h"
 #include "lambo_rain.h"
@@ -37,7 +38,10 @@ void lambo_wdc_on_track_loaded(uint8_t* rdram);
 // guest cannot run an arbitrary host path.
 extern "C" void lambo_race_seam(uint8_t* rdram, recomp_context* ctx) {
     switch (static_cast<int32_t>(ctx->r4)) {
-    case RACE_SEAM_SETUP_BEGIN: lambo_field_prepare(rdram); break;
+    case RACE_SEAM_SETUP_BEGIN:
+        lambo_viewer_race_setup();
+        lambo_field_prepare(rdram);
+        break;
     case RACE_SEAM_FIELD_COUNT: lambo_field_count(rdram); break;
     case RACE_SEAM_TRACK_LOADED:
         lambo_track_patch_on_track_loaded(rdram);

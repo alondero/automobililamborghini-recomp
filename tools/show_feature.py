@@ -229,6 +229,8 @@ def rt64_scenario(source, directory):
     for section, key in ((document.get("input", {}), "replay"), (document, "state_load")):
         if key in section:
             section[key] = str((source.parent / section[key]).resolve())
+    if "ghosts" in document:
+        document["ghosts"] = [str((source.parent / ghost).resolve()) for ghost in document["ghosts"]]
     path = Path(directory) / source.name
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     return path, screens

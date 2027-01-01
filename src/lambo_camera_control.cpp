@@ -16,6 +16,7 @@
 #include "lambo_log.h"
 #include "lambo_physics.h"
 #include "lambo_race_field.h"
+#include "lambo_replay_viewer.h"
 #include "recomp.h"
 #include "../guest/camera_orbit.h"
 
@@ -292,6 +293,8 @@ extern "C" int lambo_camera_control_view(uint8_t* rdram, int channel, int author
 
 extern "C" float lambo_camera_control_orbit(uint8_t*, int channel, int part) {
     if (channel < 1 || channel > kPlayers) return 0.0f;
+    // A replay's cameras are their own.
+    if (lambo::viewer::watching()) return part == CAMERA_MOUNT && lambo::viewer::from_hood() ? float(CAMERA_MOUNT_HOOD) : 0.0f;
     const Player& state = states[channel - 1];
     const auto& fixed = overrides().orbit;
     const Motion& motion = state.dynamics.motion();

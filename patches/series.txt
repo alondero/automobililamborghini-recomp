@@ -65,6 +65,8 @@
 0100-rt64-mirrored-inset-view.patch
 0102-rt64-mirrored-view.patch
 0103-rt64-metallic-paint.patch
+0104-rt64-picture-taker.patch
+0105-rt64-depth-blur.patch
 
 [lib/rt64/src/contrib/plume]
 0004-plume-d3d12-mingw-com-abi-struct-return.patch              windows

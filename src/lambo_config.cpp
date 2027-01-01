@@ -139,6 +139,7 @@ constexpr const char* kRainStyleNames[] = {"Modern", "Retro", "Off"};
 constexpr const char* kPaceModeNames[] = {"Original", "Fair", "Rivals"};
 constexpr const char* kGridOrderNames[] = {"Original", "Random", "Reverse"};
 constexpr const char* kReverseNames[] = {"Win them", "Always open"};
+constexpr const char* kGhostNames[] = {"Off", "Best lap", "Chosen"};
 constexpr const char* kOwnMusicNames[] = {"On", "Off"};
 constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
 struct NamedChoice {
@@ -166,6 +167,8 @@ constexpr NamedChoice kChoices[] = {
     {"grid_order", kGridOrderNames},
     {"reverse_circuits", kReverseNames},
     {"mirrored", kSwitchNames},
+    {"time_trial_ghost", kGhostNames},
+    {"race_replay", kSwitchNames},
     {"weather", kWeatherNames},
     {"rain_style", kRainStyleNames},
     {"weather_round_1", kWeatherRoundNames},

@@ -19,6 +19,8 @@
 
 void lambo_achievements_game_tick(uint8_t* rdram);
 void lambo_records_tick(uint8_t* rdram);
+void lambo_ghost_tick(uint8_t* rdram);
+void lambo_viewer_tick(uint8_t* rdram);
 
 extern "C" {
 int lambo_warp_option(int option);
@@ -77,7 +79,12 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
 
 extern "C" void lambo_car_card(uint8_t* rdram, recomp_context*) { lambo_car_card_draw(rdram); }
 
-extern "C" void lambo_frame_end(uint8_t* rdram, recomp_context*) { lambo_replay_dispatch_end(rdram); }
+extern "C" void lambo_frame_end(uint8_t* rdram, recomp_context*) {
+    // First, because it gives the race its own records back.
+    lambo_viewer_tick(rdram);
+    lambo_ghost_tick(rdram);
+    lambo_replay_dispatch_end(rdram);
+}
 
 // The controllers have been read and the guest has not used the result yet.
 extern "C" void lambo_pads_read(uint8_t* rdram, recomp_context*) {

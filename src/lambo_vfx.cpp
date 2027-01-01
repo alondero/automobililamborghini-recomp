@@ -208,20 +208,21 @@ void puff_mesh(const Effects& effects, const View& view, std::size_t limit, Mesh
     static thread_local std::vector<std::pair<float, const Puff*>> seen;
     seen.clear();
     for (const Puff& puff : effects.puffs())
-        if (const float away = depth(view, puff.at, 7000.0f); away >= 0.0f) seen.push_back({away, &puff});
+        if (const float away = depth(view, puff.at + puff.velocity * view.ahead, 7000.0f); away >= 0.0f) seen.push_back({away, &puff});
     std::sort(seen.begin(), seen.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second > b.second; });
     const std::size_t skip = seen.size() > limit ? seen.size() - limit : 0; // the farthest
     const Point right{view.forward_z, 0, -view.forward_x}, up{0, 1, 0};
     for (std::size_t i = skip; i < seen.size(); ++i) {
         const Puff& puff = *seen[i].second;
-        const float age = float(puff.age) / float(puff.life);
+        const float age = std::min((float(puff.age) + view.ahead) / float(puff.life), 1.0f), size = puff.radius + puff.growth * view.ahead;
+        const Point place = puff.at + puff.velocity * view.ahead;
         // It appears softly, thins out, and does not fill the picture when the viewer drives into it.
-        const float opacity = puff.opacity * std::min(float(puff.age + 1) / 4.0f, 1.0f) * (1.0f - age) * (1.0f - age * 0.4f) *
+        const float opacity = puff.opacity * std::min((float(puff.age + 1) + view.ahead) / 4.0f, 1.0f) * (1.0f - age) * (1.0f - age * 0.4f) *
             std::clamp((seen[i].first - 100.0f) / 250.0f, 0.0f, 1.0f) * std::clamp((7000.0f - seen[i].first) / 1500.0f, 0.0f, 1.0f);
         if (opacity < 0.004f) continue;
         const float r = float(puff.color >> 24) / 255.0f, g = float(puff.color >> 16 & 255) / 255.0f, b = float(puff.color >> 8 & 255) / 255.0f;
         // Squashed and raised, so that the ground does not cut it, and lit from above.
-        add_disc(mesh, puff.at + Point{0, puff.radius * 0.55f, 0}, right * puff.radius, up * (puff.radius * 0.8f), float(puff.life) * 0.7f + age, [&](float radius, float height) {
+        add_disc(mesh, place + Point{0, size * 0.55f, 0}, right * size, up * (size * 0.8f), float(puff.life) * 0.7f + age, [&](float radius, float height) {
             const float light = view.light * (0.9f + 0.18f * height);
             return pack(r * light, g * light, b * light, radius == 0.0f ? opacity : radius < 1.0f ? opacity * 0.62f : 0.0f);
         });
@@ -231,7 +232,8 @@ void puff_mesh(const Effects& effects, const View& view, std::size_t limit, Mesh
 void spark_mesh(const Effects& effects, const View& view, std::size_t limit, Mesh& mesh) {
     mesh.clear();
     for (auto spark = effects.sparks().rbegin(); spark != effects.sparks().rend() && mesh.shapes.size() < limit; ++spark) {
-        const float away = depth(view, spark->at, 5000.0f);
+        const Point at = spark->at + spark->velocity * view.ahead;
+        const float away = depth(view, at, 5000.0f);
         if (away < 0.0f) continue;
         const float speed = length(spark->velocity);
         const Point along = speed > 0.01f ? spark->velocity * (1.0f / speed) : Point{0, 1, 0};
@@ -240,11 +242,11 @@ void spark_mesh(const Effects& effects, const View& view, std::size_t limit, Mes
         Point side{along.y * look.z - along.z * look.y, along.z * look.x - along.x * look.z, along.x * look.y - along.y * look.x};
         const float across = length(side);
         side = across > 0.05f ? side * (1.0f / across) : Point{view.forward_z, 0, -view.forward_x};
-        const float width = std::max(1.5f, away * 0.0022f), age = float(spark->age) / float(spark->life);
-        const Point tail = spark->at - along * std::clamp(speed * 1.1f, 6.0f, 90.0f), middle = spark->at - along * width;
+        const float width = std::max(1.5f, away * 0.0022f), age = std::min((float(spark->age) + view.ahead) / float(spark->life), 1.0f);
+        const Point tail = at - along * std::clamp(speed * 1.1f, 6.0f, 90.0f), middle = at - along * width;
         const float green = mix(0.92f, 0.35f, age), blue = mix(0.65f, 0.05f, std::min(age * 2.0f, 1.0f)), fade = std::min((1.0f - age) * 2.5f, 1.0f);
         const std::uint32_t hot = pack(1.0f, green, blue, fade), cool = pack(1.0f, green * 0.6f, blue * 0.3f, 0.0f);
-        add_shape(mesh, {{spark->at + along * width, hot}, {middle + side * width, hot}, {middle - side * width, hot}, {tail, cool}}, {0, 1, 2, 1, 3, 2});
+        add_shape(mesh, {{at + along * width, hot}, {middle + side * width, hot}, {middle - side * width, hot}, {tail, cool}}, {0, 1, 2, 1, 3, 2});
     }
 }
 

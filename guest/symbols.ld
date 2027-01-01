@@ -167,3 +167,6 @@ lambo_is_mirrored = 0x8F0001A4;
 lambo_lap_record = 0x8F0001A8;
 lambo_lap_done = 0x8F0001AC;
 lambo_car_paint = 0x8F0001B0;
+/* The car to drive against; docs/ghosts-and-replay.md. */
+lambo_ghost = 0x8F0001B4;
+lambo_watch = 0x8F0001B8;

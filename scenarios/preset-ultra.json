@@ -65,6 +65,8 @@
     "tunnel_echo": "On",
     "exhaust_pops": "On",
     "showroom": "Modern",
+    "time_trial_ghost": "Best lap",
+    "race_replay": "On",
     "quick_restart": "On"
   }
 }

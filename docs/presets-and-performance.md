@@ -33,6 +33,8 @@ writes normal settings, and you can change each of them later.
 | Engine sound (after a restart) | Original | kept | Detailed | Detailed |
 | Tyres and wind, tunnel echo, exhaust pops | Off | kept | On | On |
 | Car select | Original | kept | Modern | Modern |
+| Ghost car | Off | kept | Best lap | Best lap |
+| Replay and photo mode | Off | kept | On | On |
 | Quick restart | Off | kept | On | On |
 | Ray-traced shadows | Off | Off | Off | On with DirectX 12 and ray tracing |
 

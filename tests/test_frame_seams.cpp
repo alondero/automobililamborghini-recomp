@@ -38,6 +38,8 @@ namespace lambo::race { void publish(uint8_t*) { calls.push_back("race snapshot"
 namespace lambo::paint_shop { void tick(uint8_t*) { calls.push_back("paint shop"); } }
 namespace lambo::course { void tick(uint8_t*) { calls.push_back("course"); } }
 void lambo_records_tick(uint8_t*) { calls.push_back("records"); }
+void lambo_viewer_tick(uint8_t*) { calls.push_back("viewer"); }
+void lambo_ghost_tick(uint8_t*) { calls.push_back("ghost"); }
 namespace lambo::restart {
 bool tick(uint8_t*) { calls.push_back("restart"); return restart_result; }
 void drop() { calls.push_back("restart dropped"); }
@@ -86,7 +88,7 @@ int main() {
     lambo_frame_end(rdram, &ctx);
     lambo_pads_read(rdram, &ctx);
     lambo_main_loop_wait(rdram, &ctx);
-    require(calls == Calls{"car card", "replay end", "assists", "autopilot", "replay input", "idle"},
+    require(calls == Calls{"car card", "viewer", "ghost", "replay end", "assists", "autopilot", "replay input", "idle"},
             "assists see the controllers before a replay records or replaces them");
     std::cout << "PASS frame seams\n";
 }

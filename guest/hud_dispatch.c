@@ -528,6 +528,14 @@ static void hud_message_timers(void) {
     } while (next < 4);
 }
 
+/* The entry at a place in the menu. Photo mode comes before leaving the race, though its
+ * number is higher. The same swap gives the place of an entry. */
+static s16 pause_entry_at(s16 place) {
+    if (place == PAUSE_LEAVE) return PAUSE_PHOTO;
+    if (place == PAUSE_PHOTO) return PAUSE_LEAVE;
+    return place;
+}
+
 /* Moves the pause menu cursor to the next entry that is shown. */
 static void hud_menu_cursor(u32 mask, s32 step) {
     s16 cursor;
@@ -536,14 +544,17 @@ static void hud_menu_cursor(u32 mask, s32 step) {
     pressed_buttons(menu_port) &= ~mask;
     play_sound(0x34, 0.5f, 0x5dc0, CENTER_PAN, 0);
     do {
-        cursor = (s16)((s16)pause_cursor + step);
-        pause_cursor = cursor;
-        if (step < 0) {
-            if (cursor < 0) pause_cursor = PAUSE_ENTRIES - 1;
-        } else if (cursor == PAUSE_ENTRIES) {
-            pause_cursor = 0;
-        }
+        cursor = (s16)(pause_entry_at((s16)pause_cursor) + step);
+        if (cursor < 0) cursor = PAUSE_PLACES - 1;
+        else if (cursor == PAUSE_PLACES) cursor = 0;
+        pause_cursor = pause_entry_at(cursor);
     } while (pause_entry_shown[(s16)pause_cursor] == 0);
+}
+
+static u32 pause_entry_label(s16 entry) {
+    if (entry == PAUSE_REPLAY) return (u32)"WATCH REPLAY";
+    if (entry == PAUSE_PHOTO) return (u32)"PHOTO MODE";
+    return small_words[pause_entry_words[entry]];
 }
 
 /* The pause menu. Its entries depend on the race mode and player count. */
@@ -575,7 +586,9 @@ static void hud_menu(void) {
     } else {
         pause_entry_shown[PAUSE_SPLIT] = 0;
     }
-    pause_entry_shown[PAUSE_UNUSED] = 0;
+    pause_entry_shown[PAUSE_REPLAY] = lambo_watch(WATCH_OFFERED) != 0.0f;
+    pause_entry_shown[PAUSE_PHOTO] = pause_entry_shown[PAUSE_REPLAY];
+    counter = (s16)(counter + 2 * pause_entry_shown[PAUSE_REPLAY]);
     hud_menu_cursor(PAD_UP, -1);
     hud_menu_cursor(PAD_DOWN, 1);
     scratch = (s16)(counter * 8 + 0xf);
@@ -590,9 +603,10 @@ static void hud_menu(void) {
     scratch = (s16)(0x96 - scratch);
     part_index = 0;
     do {
-        if (pause_entry_shown[part_index] != 0) {
-            u32 label = small_words[pause_entry_words[part_index]];
-            if ((s16)pause_cursor == part_index) {
+        const s16 entry = pause_entry_at(part_index);
+        if (pause_entry_shown[entry] != 0) {
+            const u32 label = pause_entry_label(entry);
+            if ((s16)pause_cursor == entry) {
                 u8 *source = (u8 *)label;
                 u8 character;
                 s16 at;
@@ -622,7 +636,8 @@ static void hud_menu(void) {
         }
         next = (s16)(part_index + 1);
         part_index = next;
-    } while (next < PAUSE_ENTRIES);
+    } while (next < PAUSE_PLACES);
+    part_index = PAUSE_ENTRIES;     /* where the original loop ends */
 }
 
 /* The countdown: THREE, TWO, ONE, GO, each with its sound. The throttle just
@@ -717,6 +732,11 @@ void draw_race_hud(void) {
     hud_gfx(RUN_LIST, LIST_VIEW_FULL);
     hud_gfx(LOAD_PROJECTION, rsp_address(SCREEN_MATRIX));
     first = display_list_cursor;
+    /* A recorded moment has no displays, and nothing of the race may move on. */
+    if (pause_menu == PAUSE_WATCH) {
+        hud_drop_commands(first);
+        return;
+    }
     if (race_mode == MODE_DEMO) {
         if (control_scheme(0) == SCHEME_EMPTY) {
             hud_gfx(RUN_LIST, LIST_SMALL_FONT);

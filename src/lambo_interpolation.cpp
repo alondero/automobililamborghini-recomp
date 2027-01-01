@@ -44,7 +44,9 @@ void begin_group(uint8_t* rdram, uint32_t object, uint32_t kind) {
     const uint32_t flags = MEM_HU(offsetof(LamboVehicleRecord, flags), record);
     const bool car = is_car(rdram, int(object));
     // A car's windows are an object of their own, at the place of the car.
-    if (kind == 0 && (car || ((flags & 4u) && is_car(rdram, MEM_H(offsetof(LamboVehicleRecord, parent_object), record))))) kind |= kCar;
+    // The ghost of guest/ghost_car.c has no channel and keeps to its faint picture.
+    const bool ghost = car && !lambo::showroom::active() && MEM_H(offsetof(LamboVehicleRecord, channel), record) == 0;
+    if (kind == 0 && !ghost && (car || ((flags & 4u) && is_car(rdram, MEM_H(offsetof(LamboVehicleRecord, parent_object), record))))) kind |= kCar;
     // The frame builder iterates viewports 1..4 at 0x800CE6A6 (0x80004AA8 /
     // 0x80005124). 0x80098732 is the race lap high-water mark: using it here
     // drops every car's interpolation history when a player crosses the line.

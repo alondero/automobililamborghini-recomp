@@ -589,6 +589,17 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     named_choice(enhancements, "mirrored", "Mirrored circuits",
         "Left becomes right on every circuit, with its own lap records. Words and numbers stay readable. Starts with your next race.",
         port::Choice::Mirrored);
+    named_choice(enhancements, "time_trial_ghost", "Ghost car",
+        "In Time Trial, a see-through car drives an earlier lap. You cannot touch it.<br/><br/>"
+        "Best lap: your own fastest lap of this course. A faster lap takes its place at once.<br/><br/>"
+        "Chosen: the lap you picked on the Ghosts page, which can be a friend's.<br/><br/>"
+        "Your laps are saved either way. Starts with your next race.",
+        port::Choice::TimeTrialGhost);
+    named_choice(enhancements, "race_replay", "Replay and photo mode",
+        "Adds Watch replay and Photo mode to the pause menu. You can also watch the race again when it is over.<br/><br/>"
+        "Pictures are saved in the screenshots folder, next to your settings.<br/><br/>"
+        "The port remembers the last ten minutes of a race. Turn this on before the race starts.",
+        port::Choice::RaceReplay);
     boolean(enhancements, "automatic_pit_stops", "Automatic pit stops",
         "Refuel and change tyres for you. You still drive into the pits yourself.",
         port::automatic_pit_stops(), port::set_automatic_pit_stops);
@@ -767,7 +778,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Draw the sky. The original game leaves it out here.",
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
-        {"Races", {{"race_cars"}, {"ai_pace_mode"}, {"ai_skill"}, {"slipstream"}, {"grid_order"}, {"reverse_circuits"}, {"mirrored"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
+        {"Races", {{"race_cars"}, {"ai_pace_mode"}, {"ai_skill"}, {"slipstream"}, {"grid_order"}, {"reverse_circuits"}, {"mirrored"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}, {"time_trial_ghost"}, {"race_replay"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}, {"rear_view_mirror"}}},

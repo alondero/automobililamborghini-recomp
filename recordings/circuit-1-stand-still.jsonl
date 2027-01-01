@@ -1,0 +1,34 @@
+{"type": "header", "version": 1, "format": "lambo-input-trace", "clock": "game-dispatch", "ports": 1}
+{"type": "run", "frames": 150, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 120, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 90, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 90, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 4096, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 12, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 2048, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 2048, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 2048, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 32768, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 90, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 16, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 16, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 60, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 16384, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 1024, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 1024, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 1024, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 6, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 3, "buttons": 4096, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 12, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 60, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "run", "frames": 75, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": false, "throttle": 0, "brake_analog": false, "brake": 0}
+{"type": "end", "frames": 855}

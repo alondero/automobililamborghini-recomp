@@ -256,6 +256,17 @@ class ScenarioRunnerTests(unittest.TestCase):
             with self.assertRaises(run_game_scenario.ScenarioError):
                 run_game_scenario.load_scenario(path)
 
+    def test_ghosts_are_given_to_the_game(self) -> None:
+        (self.scenario_dir / "lap.ghost").write_bytes(b"LGHO")
+        completed, artifact = self.run_scenario({"schema": 1, "name": "ghosts", "ghosts": ["lap.ghost"], "garage": {"version": 1}})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual((artifact / "user-config" / "LamborghiniRecomp" / "ghosts" / "lap.ghost").read_bytes(), b"LGHO")
+        for bad in ("lap.ghost", ["gone.ghost"]):
+            path = self.scenario_dir / "bad.json"
+            path.write_text(json.dumps({"schema": 1, "name": "bad", "ghosts": bad}), encoding="utf-8")
+            with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
+                run_game_scenario.load_scenario(path)
+
     def test_a_season_and_a_garage_are_given_to_the_game(self) -> None:
         season, garage = {"version": 1, "rounds": []}, {"version": 1, "cars": {}}
         completed, artifact = self.run_scenario({"schema": 1, "name": "season", "championship": season, "garage": garage})

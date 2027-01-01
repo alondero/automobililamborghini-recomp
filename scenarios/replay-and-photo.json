@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "name": "replay-and-photo",
+  "headless": true,
+  "warp": "1:3:0:1",
+  "warp_mode": 2,
+  "max_vis": 13866,
+  "graphics": {
+    "race_replay": "On",
+    "modern_vfx": "Modern",
+    "hud_style": "Modern",
+    "rr_option": "Display"
+  },
+  "input": {
+    "replay": "../recordings/circuit-1-replay-and-photo.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "settings_steps": [
+    {
+      "frame": 723,
+      "set": {}
+    },
+    {
+      "frame": 867,
+      "set": {}
+    },
+    {
+      "frame": 1059,
+      "set": {}
+    },
+    {
+      "frame": 1143,
+      "set": {}
+    },
+    {
+      "frame": 1227,
+      "set": {}
+    },
+    {
+      "frame": 1331,
+      "set": {}
+    },
+    {
+      "frame": 1415,
+      "set": {}
+    },
+    {
+      "frame": 1542,
+      "set": {}
+    },
+    {
+      "frame": 1656,
+      "set": {}
+    },
+    {
+      "frame": 1786,
+      "set": {}
+    },
+    {
+      "frame": 1870,
+      "set": {}
+    },
+    {
+      "frame": 1954,
+      "set": {}
+    },
+    {
+      "frame": 2082,
+      "set": {}
+    }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "replay_complete": true,
+    "log_contains": [
+      "[watch] opened replay",
+      "[watch] closed"
+    ]
+  }
+}

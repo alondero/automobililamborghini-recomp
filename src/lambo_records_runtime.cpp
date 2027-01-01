@@ -18,6 +18,7 @@
 #include "lambo_race_snapshot.h"
 #include "lambo_vehicle.h"
 
+void lambo_ghost_lap_done(int player, int ticks);
 void lambo_championship_race_begun();
 void lambo_championship_race_left(const lambo::race::Snapshot& race, const lambo::course::Key& key, bool over);
 
@@ -108,6 +109,7 @@ extern "C" void lambo_lap_record(std::uint8_t* rdram, recomp_context* ctx) {
 extern "C" void lambo_lap_done(std::uint8_t* rdram, recomp_context* ctx) {
     const int player = static_cast<std::int32_t>(ctx->r4), ticks = static_cast<std::int32_t>(ctx->r5);
     if (player < 0 || player >= race::kPlayers || cheated()) return;
+    lambo_ghost_lap_done(player, ticks);
     const course::Key key = course::now(rdram);
     const race::Snapshot race = race::read_snapshot(rdram);
     std::lock_guard lock(mutex);

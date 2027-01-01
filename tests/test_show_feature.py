@@ -36,6 +36,12 @@ class ShowFeatureTests(unittest.TestCase):
             self.assertTrue(Path(document["input"]["replay"]).is_file())
             show_feature.run_game_scenario.load_scenario(path)
 
+    def test_rt64_run_finds_the_ghosts_of_the_scenario(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path, _ = show_feature.rt64_scenario(ROOT / "scenarios/frontend-pages.json", temp)
+            for ghost in json.loads(path.read_text(encoding="utf-8"))["ghosts"]:
+                self.assertTrue(Path(ghost).is_file(), ghost)
+
     def test_each_settings_step_has_its_own_time(self):
         log = "\n".join(f"[2026-12-25 12:00:{second}] [info] [steps] step={step} frame=1 set={{}}"
                         for second, step in ((10, 1), (14, 2)))

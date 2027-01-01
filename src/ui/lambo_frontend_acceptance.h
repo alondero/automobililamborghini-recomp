@@ -3,8 +3,10 @@
 #include "lambo_harness_report.h"
 #include "lambo_log.h"
 #include "lambo_reset_observation.h"
+#include <cstdint>
 #include <cstdlib>
 #include <initializer_list>
+#include <iterator>
 #include <string_view>
 
 namespace lambo::ui {
@@ -89,6 +91,26 @@ inline void tick_frontend_acceptance(recompui::IconButton* reset, recompui::Icon
             phase = 5;
             LAMBO_LOG_INFO("acceptance", "race started from the settings menu\n");
         }
+        return;
+    }
+    if (mode == "pages") {
+        // Each page for 80 pictures of the game, so that a scenario can capture it.
+        struct Page { const char* name; void (*open)(); };
+        static constexpr Page pages[] = {
+            {"launcher", [] { recompui::show_context(recompui::get_launcher_context_id(), ""); }},
+            {"ghosts", [] { open_ghosts(QuickRaceFrom::Launcher); }},
+            {"paint shop", [] { open_paint_shop(QuickRaceFrom::Launcher); }},
+            {"championship", [] { open_championship(QuickRaceFrom::Launcher); }},
+        };
+        const auto now = lambo::harness::snapshot();
+        static std::uint64_t start = 0;
+        if (now.current_state != 8) return;
+        if (!start) start = now.swaps;
+        if (phase >= int(std::size(pages)) || now.swaps < start + 20 + std::uint64_t(phase) * 80) return;
+        recompui::hide_all_contexts();
+        pages[phase].open();
+        LAMBO_LOG_INFO("acceptance", "page %s\n", pages[phase].name);
+        ++phase;
         return;
     }
     if (mode != "reset") return;

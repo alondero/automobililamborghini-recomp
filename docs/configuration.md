@@ -125,6 +125,8 @@ The port adds these keys:
 | grid_order | "Original" | The order on the starting grid: "Original", "Random" or "Reverse". |
 | reverse_circuits | "Win them" | "Win them" opens the reverse circuits as the game does. "Always open" opens them at once. See [race modes](race-modes.md). |
 | mirrored | "Off" | "On" races on a mirror image of every course. See [race modes](race-modes.md). |
+| time_trial_ghost | "Off" | The car to race against in Time Trial: "Off", "Best lap" or "Chosen". See [ghosts and replay](ghosts-and-replay.md). |
+| race_replay | "Off" | "On" adds Watch replay and Photo mode to the pause menu, and a replay after the finish. See [ghosts and replay](ghosts-and-replay.md). |
 | arcade_time_bonus | hard | Extra seconds at each Arcade checkpoint: `hard` (0, the original game), `moderate` (+2) or `easy` (+4). Shown as Original, +2 sec and +4 sec on the Arcade setup screen and in Enhancements. |
 | hud_style | Original | What you see during a race: `Original`, `Modern`, `Minimal` or `Hidden`. Race display in Enhancements; applies immediately. See [race display](modern-hud.md). |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |

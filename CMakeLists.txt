@@ -1160,6 +1160,23 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_include_directories(lambo_wdc_setup_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
     target_link_libraries(lambo_wdc_setup_tests PRIVATE miniz)
     add_test(NAME lambo_wdc_setup COMMAND lambo_wdc_setup_tests "${CMAKE_CURRENT_BINARY_DIR}/wdc-test-profile")
+
+    add_executable(lambo_ghost_replay_tests tests/test_ghost_replay.cpp src/lambo_ghost.cpp src/lambo_pose.cpp
+        src/lambo_course_key.cpp src/lambo_records.cpp src/lambo_file.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_ghost_replay_tests PRIVATE src include "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include"
+        "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
+    target_link_libraries(lambo_ghost_replay_tests PRIVATE miniz)
+    add_test(NAME lambo_ghost_replay COMMAND lambo_ghost_replay_tests)
+
+    add_executable(lambo_replay_viewer_tests tests/test_replay_viewer.cpp src/lambo_replay_viewer.cpp src/lambo_pose.cpp)
+    target_include_directories(lambo_replay_viewer_tests PRIVATE src include "${N64MR}/N64Recomp/include"
+        "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
+    add_test(NAME lambo_replay_viewer COMMAND lambo_replay_viewer_tests)
+    add_executable(lambo_photo_mode_tests tests/test_photo_mode.cpp src/lambo_photo_mode.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_photo_mode_tests PRIVATE src include "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib"
+        "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include" "${N64MR}/thirdparty")
+    add_test(NAME lambo_photo_mode COMMAND lambo_photo_mode_tests)
+
     add_test(NAME lambo_wdc_player_interop COMMAND "${LAMBO_PYTHON_EXECUTABLE}"
         -m tests.wdc_player_interop $<TARGET_FILE:lambo_wdc_setup_tests>)
     set_tests_properties(lambo_wdc_player_interop PROPERTIES
@@ -1271,6 +1288,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     src/lambo_sky_art.cpp         # the circuit's sky and its evening
         src/lambo_scene_effects.cpp
         src/lambo_car_paint.cpp # what reflects, and the light around the cars
+        src/lambo_pose.cpp src/lambo_ghost.cpp src/lambo_ghost_runtime.cpp # laps to drive against
         src/lambo_paint_shop.cpp # paint of the player's own
         src/lambo_paint_shop_runtime.cpp
         src/lambo_autopilot.cpp
@@ -1314,6 +1332,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_championship_page.cpp
         src/ui/lambo_paint_shop_view.cpp
         src/ui/lambo_paint_shop_page.cpp
+        src/lambo_replay_viewer.cpp
+        src/lambo_replay_viewer_runtime.cpp
+        src/lambo_photo_mode.cpp
+        src/ui/lambo_replay_view.cpp
+        src/ui/lambo_replay_overlay.cpp
+        src/ui/lambo_ghosts_view.cpp
+        src/ui/lambo_ghosts_page.cpp
         src/ui/lambo_texture_pack_ui.cpp
         src/ui/lambo_frontend_settings.cpp
         src/ui/lambo_name_keyboard.cpp
@@ -1585,6 +1610,23 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(lambo_championship_layout_tests PRIVATE RmlUi::Core)
         add_test(NAME lambo_championship_layout COMMAND lambo_championship_layout_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/championship.rml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
+        add_executable(lambo_replay_layout_tests tests/test_replay_layout.cpp src/ui/lambo_replay_view.cpp src/ui/lambo_canvas.cpp)
+        target_include_directories(lambo_replay_layout_tests PRIVATE src src/ui ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
+            ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_replay_layout_tests PRIVATE RmlUi::Core)
+        add_test(NAME lambo_replay_layout COMMAND lambo_replay_layout_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/replay.rml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
+        add_executable(lambo_ghosts_layout_tests tests/test_ghosts_layout.cpp src/ui/lambo_ghosts_view.cpp src/lambo_ghost.cpp
+            src/lambo_pose.cpp src/lambo_course_key.cpp src/lambo_records.cpp src/lambo_file.cpp src/lambo_log.cpp)
+        target_include_directories(lambo_ghosts_layout_tests PRIVATE src src/ui include ${N64MR}/N64Recomp/include
+            ${N64MR}/librecomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_ghosts_layout_tests PRIVATE RmlUi::Core miniz)
+        add_test(NAME lambo_ghosts_layout COMMAND lambo_ghosts_layout_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/ghosts.rml"
             "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
         add_executable(lambo_paint_shop_layout_tests tests/test_paint_shop_layout.cpp src/ui/lambo_paint_shop_view.cpp

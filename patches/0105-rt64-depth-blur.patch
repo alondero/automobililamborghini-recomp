@@ -1,0 +1,284 @@
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index 0e66f4c8..d99b3a05 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -1582,6 +1582,7 @@ namespace RT64 {
+         ScenePostPass::Target target;
+         target.color = colorTarget->texture.get();
+         target.depth = depthTarget->texture.get();
++        target.depthView = depthTarget->textureView.get();
+         target.framebuffer = fbStorage->colorWriteDepthRead.get();
+         target.colorFormat = colorTarget->format;
+         target.depthFormat = RenderTarget::depthBufferFormat();
+@@ -1618,6 +1619,7 @@ namespace RT64 {
+         if (inset) {
+             settings.motionBlur = {};
+             settings.vignette = 0.0f;
++            settings.depthBlur = 0.0f;
+         }
+ 
+         return scenePostPass->record(worker->device, worker->commandList.get(), shaderLibrary->interfaceShaderFormat, target, settings,
+diff --git a/src/render/rt64_scene_post_pass.cpp b/src/render/rt64_scene_post_pass.cpp
+index fe14a7c0..cffa6e96 100644
+--- a/src/render/rt64_scene_post_pass.cpp
++++ b/src/render/rt64_scene_post_pass.cpp
+@@ -52,7 +52,7 @@ namespace RT64 {
+             blurred = blurred || (amount > 0.0f);
+         }
+ 
+-        return active && (blurred || (bloom > 0.0f) || (vignette > 0.0f) || (toneMap != SCENE_POST_TONE_ORIGINAL));
++        return active && (blurred || (depthBlur > 0.0f) || (bloom > 0.0f) || (vignette > 0.0f) || (toneMap != SCENE_POST_TONE_ORIGINAL));
+     }
+ 
+     // ScenePostPass
+@@ -258,26 +258,27 @@ namespace RT64 {
+         return complete;
+     }
+ 
+-    const RenderDescriptorSet *ScenePostPass::bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second) {
++    const RenderDescriptorSet *ScenePostPass::bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second, const RenderTextureView *depthView) {
+         if (descriptorSetsUsed == descriptorSets.size()) {
+             descriptorSets.emplace_back(std::make_unique<DescriptorSet>(sampler.get(), device));
+         }
+ 
+         DescriptorSet *descriptorSet = descriptorSets[descriptorSetsUsed++].get();
+         descriptorSet->setTexture(descriptorSet->gInput, input, RenderTextureLayout::SHADER_READ);
+-        descriptorSet->setTexture(descriptorSet->gSecond, second, RenderTextureLayout::SHADER_READ);
++        descriptorSet->setTexture(descriptorSet->gSecond, second, (depthView != nullptr) ? RenderTextureLayout::DEPTH_READ : RenderTextureLayout::SHADER_READ, depthView);
+         return descriptorSet->get();
+     }
+ 
+     void ScenePostPass::drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, uint32_t width, uint32_t height, const RenderPipeline *pipeline,
+-        const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants, const RenderRect *part)
++        const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants, const RenderRect *part,
++        const RenderTextureView *depthView)
+     {
+         commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(destination.texture.get(), RenderTextureLayout::COLOR_WRITE));
+         commandList->setFramebuffer(destination.framebuffer.get());
+         commandList->setViewports(RenderViewport(0.0f, 0.0f, float(width), float(height)));
+         commandList->setScissors((part != nullptr) ? *part : RenderRect(0, 0, int32_t(width), int32_t(height)));
+         commandList->setPipeline(pipeline);
+-        commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(bind(device, input, second)), 0);
++        commandList->setGraphicsDescriptorSet(const_cast<RenderDescriptorSet *>(bind(device, input, second, depthView)), 0);
+         commandList->setGraphicsPushConstants(0, &constants);
+         commandList->drawInstanced(3, 1, 0, 0);
+         commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(destination.texture.get(), RenderTextureLayout::SHADER_READ));
+@@ -352,6 +353,10 @@ namespace RT64 {
+         constants.highlightThreshold = 0.9f;
+         constants.highlightGain = 0.35f;
+         constants.emissiveGain = 3.0f;
++        constants.focus = settings.focus;
++        constants.inverseNear = 1.0f / settings.nearPlane;
++        constants.inverseRange = constants.inverseNear - 1.0f / settings.farPlane;
++        const bool depthBlur = (settings.depthBlur > 0.0f) && (target.depthView != nullptr);
+ 
+         // Only what the views show is read below.
+         RenderRect shown = views.front();
+@@ -369,7 +374,10 @@ namespace RT64 {
+         }
+ 
+         const RenderPipeline *capturePipeline = (target.multisampling.sampleCount > 1) ? captureMS.get() : capture.get();
+-        drawLayer(device, commandList, scene, scene.width, scene.height, capturePipeline, target.color, target.color, constants, &shown);
++        constants.depthBlur = depthBlur ? 1.0f : 0.0f;
++        drawLayer(device, commandList, scene, scene.width, scene.height, capturePipeline, target.color, depthBlur ? target.depth : target.color, constants, &shown,
++            depthBlur ? target.depthView : nullptr);
++        constants.depthBlur = 0.0f;
+         if (emits) {
+             drawLayer(device, commandList, glow, glow.width, glow.height, capturePipeline, emissive.texture.get(), emissive.texture.get(), constants, &shown);
+         }
+@@ -432,6 +440,7 @@ namespace RT64 {
+             }
+ 
+             readScene();
++            constants.depthBlur = (depthBlur && (i == 0)) ? settings.depthBlur * float(view.bottom - view.top) : 0.0f;
+             constants.motionBlur = (i < settings.motionBlur.size()) ? settings.motionBlur[i] : 0.0f;
+             commandList->setFramebuffer(target.framebuffer);
+             commandList->setViewports(RenderViewport(0.0f, 0.0f, float(target.width), float(target.height)));
+diff --git a/src/render/rt64_scene_post_pass.h b/src/render/rt64_scene_post_pass.h
+index 717b2dce..06cedff2 100644
+--- a/src/render/rt64_scene_post_pass.h
++++ b/src/render/rt64_scene_post_pass.h
+@@ -27,6 +27,12 @@ namespace RT64 {
+         // A draw emits light when its matrix group's ID has this value under the mask.
+         uint32_t emissiveMask = 0;
+         uint32_t emissiveValue = 0;
++        // Largest radius of the depth blur as a share of the height of the view, for the first view only. 0 is off.
++        float depthBlur = 0.0f;
++        // These three are distances from the camera, in the unit of the scene's view space.
++        float focus = 5.0f;
++        float nearPlane = 1.0f;
++        float farPlane = 1000.0f;
+ 
+         bool enabled() const;
+     };
+@@ -37,6 +43,8 @@ namespace RT64 {
+         struct Target {
+             RenderTexture *color = nullptr;
+             const RenderTexture *depth = nullptr;
++            // Only the depth blur reads it.
++            const RenderTextureView *depthView = nullptr;
+             // Holds both attachments, with the depth read only.
+             const RenderFramebuffer *framebuffer = nullptr;
+             RenderFormat colorFormat = RenderFormat::UNKNOWN;
+@@ -88,10 +96,11 @@ namespace RT64 {
+         const RenderPipeline *compositePipeline(RenderDevice *device, const Target &target);
+         bool makeLayer(RenderDevice *device, uint32_t width, uint32_t height, Layer &layer);
+         std::unique_ptr<RenderPipeline> makePipeline(RenderDevice *device, const RenderShader *pixelShader, bool additive);
+-        const RenderDescriptorSet *bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second);
++        const RenderDescriptorSet *bind(RenderDevice *device, const RenderTexture *input, const RenderTexture *second, const RenderTextureView *depthView = nullptr);
+         // Draws to the top left corner of the destination, or only the given part of it.
+         void drawLayer(RenderDevice *device, RenderCommandList *commandList, const Layer &destination, uint32_t width, uint32_t height, const RenderPipeline *pipeline,
+-            const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants, const RenderRect *part = nullptr);
++            const RenderTexture *input, const RenderTexture *second, const interop::ScenePostCB &constants, const RenderRect *part = nullptr,
++            const RenderTextureView *depthView = nullptr);
+ 
+         bool deviceReady = false;
+         bool deviceFailed = false;
+diff --git a/src/shaders/ScenePostCapturePS.hlsl b/src/shaders/ScenePostCapturePS.hlsl
+index c5e41705..25bdbd95 100644
+--- a/src/shaders/ScenePostCapturePS.hlsl
++++ b/src/shaders/ScenePostCapturePS.hlsl
+@@ -2,14 +2,17 @@
+ // RT64
+ //
+ 
+-// Copies the picture to linear light, with one value per pixel.
++// Copies the picture to linear light, with one value per pixel. For the depth blur, alpha is the distance from the camera.
+ 
+ #include "shared/rt64_scene_post.h"
+ 
++[[vk::push_constant]] ConstantBuffer<ScenePostCB> gConstants : register(b0);
+ #if defined(MULTISAMPLING)
+ Texture2DMS<float4> gInput : register(t1);
++Texture2DMS<float> gDepth : register(t2);
+ #else
+ Texture2D<float4> gInput : register(t1);
++Texture2D<float> gDepth : register(t2);
+ #endif
+ 
+ float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
+@@ -26,5 +29,19 @@ float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET
+ #else
+     const float3 color = gInput.Load(int3(pixel, 0)).rgb;
+ #endif
+-    return float4(postLight(postDecode(color.r)), postLight(postDecode(color.g)), postLight(postDecode(color.b)), 1.0f);
++    float distance_ = 1.0f;
++    if (gConstants.depthBlur > 0.0f) {
++#if defined(MULTISAMPLING)
++        // The nearest one, so that the edge of a sharp car stays sharp.
++        float depth = 1.0f;
++        for (uint j = 0; j < samples; j++) {
++            depth = min(depth, gDepth.Load(pixel, j));
++        }
++#else
++        const float depth = gDepth.Load(int3(pixel, 0));
++#endif
++        distance_ = 1.0f / max(gConstants.inverseNear - saturate(depth) * gConstants.inverseRange, 1e-4f);
++    }
++
++    return float4(postLight(postDecode(color.r)), postLight(postDecode(color.g)), postLight(postDecode(color.b)), distance_);
+ }
+diff --git a/src/shaders/ScenePostPS.hlsl b/src/shaders/ScenePostPS.hlsl
+index e9c5b23b..942b688c 100644
+--- a/src/shaders/ScenePostPS.hlsl
++++ b/src/shaders/ScenePostPS.hlsl
+@@ -10,6 +10,9 @@ Texture2D<float4> gSecond : register(t2);
+ SamplerState gLinear : register(s3);
+ 
+ static const int BlurSamples = 12;
++static const int DepthBlurSamples = 256;
++// Half the length of a car, and a little more.
++static const float SharpDistance = 2.4f;
+ 
+ // Jorge Jimenez's interleaved gradient noise. It is the same in every frame, so nothing shimmers.
+ float Noise(float2 pixel) {
+@@ -23,6 +26,39 @@ float3 Scene(float2 pixel) {
+     return gInput.SampleLevel(gLinear, inside * float2(gConstants.texelX, gConstants.texelY), 0.0f).rgb;
+ }
+ 
++float Distance(float2 pixel) {
++    const float2 inside = clamp(pixel, float2(gConstants.viewLeft, gConstants.viewTop) + 0.5f,
++        float2(gConstants.viewRight, gConstants.viewBottom) - 0.5f);
++    return gInput.Load(int3(inside, 0)).a;
++}
++
++// Every point in the picture becomes a circle, larger when it is further from the focus. This adds up the circles that
++// reach a pixel. The path is that of the speed blur, which the same samples are spread over.
++float3 DepthBlur(float2 pixel, float noise, float2 path) {
++    const float distance_ = Distance(pixel);
++    const float own = postDefocus(distance_, gConstants.focus, SharpDistance) * gConstants.depthBlur;
++    float3 sum = Scene(pixel);
++    float weight = 1.0f;
++    for (int i = 0; i < DepthBlurSamples; i++) {
++        // A spiral with the golden angle covers the circle evenly.
++        const float radius = sqrt((float(i) + 0.5f) / float(DepthBlurSamples)) * gConstants.depthBlur;
++        const float angle = (float(i) * 2.39996323f) + (noise * 6.2831853f);
++        const float2 place = pixel + float2(cos(angle), sin(angle)) * radius - path * frac(float(i) * 0.61803399f + noise);
++        const float other = Distance(place);
++        float size = postDefocus(other, gConstants.focus, SharpDistance) * gConstants.depthBlur;
++        // What is behind a sharp thing does not spread over it.
++        if (other > distance_) {
++            size = min(size, own * 2.0f);
++        }
++
++        const float reaches = smoothstep(radius - 0.5f, radius + 0.5f, size);
++        sum += Scene(place) * reaches;
++        weight += reaches;
++    }
++
++    return sum / weight;
++}
++
+ float3 Filmic(float3 color) {
+     const float3 open = float3(postExpand(color.r), postExpand(color.g), postExpand(color.b));
+     // AgX mixes the channels first, so a bright color fades to white instead of clipping.
+@@ -66,8 +102,11 @@ float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET
+     // The car keeps sharp: it is in the lower middle, inside the still part.
+     const float distance_ = length(fromCenter * float2(1.0f, 0.8f));
+     const float amount = gConstants.motionBlur * smoothstep(0.45f, 1.25f, distance_);
+-    if (amount > 0.0f) {
+-        const float2 path = (pos.xy - (corner + size * 0.5f)) * amount;
++    const float2 path = (pos.xy - (corner + size * 0.5f)) * amount;
++    if (gConstants.depthBlur > 0.0f) {
++        color = DepthBlur(pos.xy, noise, path);
++    }
++    else if (amount > 0.0f) {
+         float3 sum = 0.0f;
+         for (int i = 0; i < BlurSamples; i++) {
+             sum += Scene(pos.xy - path * ((float(i) + noise) / float(BlurSamples)));
+@@ -102,7 +141,7 @@ float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET
+     }
+ 
+     // Hides the steps that the smooth gradients of the glow and the vignette would show in 8 bits.
+-    if ((gConstants.bloom > 0.0f) || (gConstants.vignette > 0.0f) || (gConstants.toneMap != SCENE_POST_TONE_ORIGINAL)) {
++    if ((gConstants.bloom > 0.0f) || (gConstants.depthBlur > 0.0f) || (gConstants.vignette > 0.0f) || (gConstants.toneMap != SCENE_POST_TONE_ORIGINAL)) {
+         display = saturate(display + (noise - 0.5f) / 255.0f);
+     }
+ 
+diff --git a/src/shared/rt64_scene_post.h b/src/shared/rt64_scene_post.h
+index f9d88a53..3e69080e 100644
+--- a/src/shared/rt64_scene_post.h
++++ b/src/shared/rt64_scene_post.h
+@@ -46,9 +46,22 @@ namespace interop {
+         float emissiveGain;
+         // Pixels of the finished glow that belong to this view, from its top left corner.
+         float glowWidth, glowHeight;
++        // Radius in pixels of the largest circle that a point far from the focus becomes. 0 is off.
++        float depthBlur;
++        // Distance from the camera to what is sharp.
++        float focus;
++        // One divided by the distance of a pixel is inverseNear - depth * inverseRange.
++        float inverseNear, inverseRange;
+         float pad0;
+     };
+ 
++    // Share of the largest circle at a distance from the camera. A car fits in the sharp part, which reaches as far as
++    // sharpness on both sides of the focus.
++    inline float postDefocus(float distance_, float focus, float sharpness) {
++        const float apart = postMax((distance_ > focus) ? (distance_ - focus - sharpness) : (focus - distance_ - sharpness), 0.0f);
++        return apart / (apart + postMax(focus, 0.01f));
++    }
++
+     // Light that the blur can work with. A pixel that is not a number, or is endless, would spread over the whole glow.
+     inline float postLight(float value) {
+         return (value > 0.0f) ? postMin(value, 64.0f) : 0.0f;

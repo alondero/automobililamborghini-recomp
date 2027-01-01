@@ -31,6 +31,12 @@ accelerator. It was put together by hand from `menu-to-race-smoke.jsonl`. See
 `circuit-1-time-trial-car-0.jsonl`, one neutral frame for the restart, and then that whole
 recording again. See [Quick restart](../docs/quick-restart.md).
 
+`circuit-1-replay-and-photo.jsonl` is the first 700 frames of
+`circuit-1-time-trial-car-0.jsonl`, then the pause menu, a replay with every camera and the
+photo mode, and 120 more frames of the race. `circuit-1-stand-still.jsonl` never drives: a
+ghost goes ahead, and then the replay opens. `circuit-1-lap.ghost` is that ghost, a lap of
+0:43.76 in a time trial. See [ghosts and replay](../docs/ghosts-and-replay.md).
+
 `circuit-3-right-turn.jsonl` drives circuit 3 through its first corners, which the mirror
 turns into left ones. See [race modes](../docs/race-modes.md).
 

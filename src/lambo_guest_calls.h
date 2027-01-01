@@ -204,6 +204,8 @@ void lambo_race_grid_place(uint8_t*, recomp_context*);
 void lambo_is_mirrored(uint8_t*, recomp_context*);
 void lambo_lap_record(uint8_t*, recomp_context*);
 void lambo_lap_done(uint8_t*, recomp_context*);
+void lambo_ghost(uint8_t*, recomp_context*);
+void lambo_watch(uint8_t*, recomp_context*);
 void lambo_engine_sound_reset(uint8_t*, recomp_context*);
 void lambo_course_step(uint8_t*, recomp_context*);
 void lambo_wdc_draw_name(uint8_t*, recomp_context*);

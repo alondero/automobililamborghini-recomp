@@ -1,5 +1,6 @@
 #include "game_flow.h"
 #include "mirror_view.h"
+#include "ghost_car.h"
 
 /* Recovered USA race frame state machine, runtime 0x800024F8..0x80005418
  * (ROM 0x30F8..0x6018). The top-level dispatcher calls it once per frame in
@@ -272,6 +273,12 @@ static void run_pause_menu(void) {
         break;
     case 4: /* two-player split direction */
         split_layout ^= 1;
+        break;
+    case 5: /* the port's replay */
+        lambo_watch(WATCH_REPLAY);  /* starts with the next frame */
+        break;
+    case 7: /* the port's photo mode */
+        lambo_watch(WATCH_PHOTO);
         break;
     case 6: /* leave the race */
         race_phase = PHASE_LEAVING;
@@ -565,11 +572,13 @@ static void draw_player_view(void) {
     draw_scene(static_tail);
     if (racers[viewport].pit_view != 0) {
         draw_pit_view();
-    } else if (player_count < 3) {
+    } else if (player_count < 3 && pause_menu != PAUSE_WATCH) {
         draw_skid_marks();
     }
     draw_scene(moving_tail);
-    if (player_count < 3) {
+    draw_ghost_car();
+    /* Smoke and marks are of now, and a replay shows another time. */
+    if (player_count < 3 && pause_menu != PAUSE_WATCH) {
         draw_smoke(0);
         draw_smoke(viewport);
     }
@@ -612,14 +621,14 @@ static void draw_spectator_view(void) {
     draw_smoke(viewport);
 }
 
-__attribute__((section(".recomp_patch")))
-void run_race_frame(void) {
-    begin_task();
-    update_race();
+static void finish_race_update(void) {
     update_skid_marks();
     if (race_phase == PHASE_RACING && pause_menu == 0) rank_racers();
     run_pause_state();
     run_race_phase();
+}
+
+static void draw_race(s32 is_watched) {
     build_projections();
     emit_environment();
     drawn_count = 0;
@@ -627,7 +636,21 @@ void run_race_frame(void) {
     else draw_spectator_view();
     if (player_count < 2 && race_circuit != 4) draw_lens_flare();
     lambo_flow_seam(FLOW_SEAM_CAMERA_OVERLAY);
-    draw_mirror();
+    if (!is_watched) draw_mirror();
     lambo_flow_seam(FLOW_SEAM_VIEWS_END);
     draw_race_hud();
+}
+
+__attribute__((section(".recomp_patch")))
+void run_race_frame(void) {
+    /* The host has put every car where it was. Only the picture is made. */
+    const s32 is_watched = lambo_watch(WATCH_FRAME) != 0.0f;
+    begin_task();
+    if (is_watched) {
+        update_car_shadows();
+    } else {
+        update_race();
+        finish_race_update();
+    }
+    draw_race(is_watched);
 }

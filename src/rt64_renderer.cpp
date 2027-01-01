@@ -43,6 +43,7 @@
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_night.h"
 #include "lambo_scene_effects.h"
+#include "lambo_photo_mode.h"
 #include "lambo_showroom.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
@@ -263,11 +264,23 @@ void warn_about_gpu_driver(RT64::Application* app, ultramodern::renderer::Graphi
     }
 }
 
+struct Photographer final : RT64::PictureTaker {
+    bool pictureWanted() noexcept override { return lambo::photo::wanted(); }
+    void pictureTaken(const uint8_t* rgba, uint32_t width, uint32_t height) noexcept override {
+        try {
+            lambo::photo::deliver(rgba ? std::vector<uint8_t>(rgba, rgba + size_t(width) * height * 4) : std::vector<uint8_t>{}, int(width), int(height));
+        } catch (const std::exception& error) {
+            LAMBO_LOG_WARN("photo", "no picture: %s\n", error.what());
+        }
+    }
+} photographer;
+
 class RT64Context final : public ultramodern::renderer::RendererContext {
 public:
     RT64Context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle, bool debug) {
         if (evidence.enabled()) RT64::SetRenderEvidenceObserver(&evidence);
         RT64::SetSunShadowProvider(&shadows);
+        RT64::SetPictureTaker(&photographer);
         static unsigned char dummy_rom_header[0x40];
 
         // Wire the RT64 application core to the pivot runtime's state.
@@ -603,6 +616,13 @@ public:
         settings.vignette = port::post_vignette() ? kVignette : 0.0f;
         const float blur = float(port::post_motion_blur()) * kFullBlur;
         for (size_t view = 0; view < settings.motionBlur.size(); ++view) settings.motionBlur[view] = frame.blur[view] * blur;
+        if (const lambo::photo::Blur photo = lambo::photo::blur(); frame.race && photo.strength > 0) {
+            settings.depthBlur = photo.strength * 0.03f;
+            settings.focus = photo.focus;
+            // The race camera's planes in metres: build_projections in guest/game_flow.c.
+            settings.nearPlane = 1.0f;
+            settings.farPlane = 550.0f;
+        }
         settings.emissiveMask = lambo::scene::kEmissiveGroupMask;
         settings.emissiveValue = lambo::scene::kEmissiveGroup;
         return settings;
@@ -680,6 +700,8 @@ public:
         }
         RT64::SetRenderEvidenceObserver(nullptr);
         RT64::SetSunShadowProvider(nullptr);
+        RT64::SetPictureTaker(nullptr);
+        lambo::photo::finish();
         shadows.invalidate();
     }
 

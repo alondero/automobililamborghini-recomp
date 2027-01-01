@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <cstdlib>
 #include "lambo_config.h"
+#include "viewer_off.h"
 #include "lambo_driving_assists.h"
 #include "lambo_input_gate.h"
 #include "lambo_settings_revision.h"
@@ -1021,6 +1022,12 @@ int main(int argc, char** argv) {
         require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 0, "the mirror is off by default");
         enhancements.set_option_value("rear_view_mirror", enum_value(enhancements, "rear_view_mirror", "On"));
         require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 1, "the mirror applies live");
+        require(lambo::config::choice(lambo::config::Choice::TimeTrialGhost) == 0, "no ghost by default");
+        enhancements.set_option_value("time_trial_ghost", enum_value(enhancements, "time_trial_ghost", "Best lap"));
+        require(lambo::config::choice(lambo::config::Choice::TimeTrialGhost) == 1, "the ghost applies live");
+        require(lambo::config::choice(lambo::config::Choice::RaceReplay) == 0, "no replay by default");
+        enhancements.set_option_value("race_replay", enum_value(enhancements, "race_replay", "On"));
+        require(lambo::config::choice(lambo::config::Choice::RaceReplay) == 1, "the replay applies live");
         enhancements.set_option_value("ai_pace_mode", enum_value(enhancements, "ai_pace_mode", "Fair"));
         enhancements.set_option_value("ai_skill", 115.0);
         enhancements.set_option_value("slipstream", enum_value(enhancements, "slipstream", "On"));

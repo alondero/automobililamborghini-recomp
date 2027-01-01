@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "lambo_physics.h"
+#include "viewer_off.h"
 #include "lambo_scene_effects.h"
 #include "lambo_showroom.h"
 #include "recomp.h"

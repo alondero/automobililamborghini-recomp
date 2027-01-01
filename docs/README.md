@@ -50,6 +50,7 @@ Developers need evidence, ownership, and exact boundaries.
 - [Computer drivers](rivals.md) covers fair and close rivals, their skill, the slipstream and the starting grid.
 - [Race modes](race-modes.md) covers reverse and mirrored courses, records and championships of your own.
 - [Paint shop](paint-shop.md) covers your own colours, finishes and wheels.
+- [Ghosts, replay and photo mode](ghosts-and-replay.md) covers laps to race against, watching a race again and taking pictures.
 - [Quick race](quick-race.md) covers the page that sets up a race in one place.
 - [Quick restart](quick-restart.md) covers RESTART, RACE AGAIN and the key.
 - [Your own music](music.md) covers file names, formats and loops.

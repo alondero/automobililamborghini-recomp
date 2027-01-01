@@ -35,6 +35,7 @@ void require(bool condition, const char* message) {
 }
 } // namespace
 
+void lambo_viewer_race_setup() { ran.push_back("lambo_viewer_race_setup"); }
 extern "C" {
 #define NATIVE(name) void name(uint8_t* rdram) { seen = rdram; ran.push_back(#name); }
 NATIVE(lambo_course_loaded)
@@ -104,7 +105,7 @@ int lambo_field_start_record(uint8_t* rdram, int entrant, int authored) {
 int main() {
     uint8_t memory[16]{};
     const std::vector<std::pair<int, std::vector<std::string>>> expected = {
-        {RACE_SEAM_SETUP_BEGIN, {"lambo_field_prepare"}},
+        {RACE_SEAM_SETUP_BEGIN, {"lambo_viewer_race_setup", "lambo_field_prepare"}},
         {RACE_SEAM_FIELD_COUNT, {"lambo_field_count"}},
         // Corrections must land before the rain cache drops the old track.
         {RACE_SEAM_TRACK_LOADED,
