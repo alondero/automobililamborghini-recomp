@@ -19,6 +19,7 @@
 #include "recomp.h"
 #include "guest_patch_data.inc"
 #include "../guest/flow_seam.h"
+#include "retail_course.h"
 
 extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
 

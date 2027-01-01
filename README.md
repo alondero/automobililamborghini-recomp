@@ -86,6 +86,11 @@ is experimental and is not supported by release builds.
 - **Fair rivals.** Choose computer drivers that keep their own pace and never wait for
   you, or ones that race you closely. Set their skill, add a slipstream and mix the
   starting grid. See [computer drivers](docs/rivals.md).
+- **Mirrored courses and your own championships.** Race any course mirrored or in reverse,
+  with records for each. Build a championship of 3 to 12 rounds. See
+  [race modes](docs/race-modes.md).
+- **Paint shop.** Give each car your own colour, a metallic, pearl or matte finish and
+  other wheels. See [paint shop](docs/paint-shop.md).
 - **Showroom and quick restart.** Turn the camera round the car you are
   choosing and rev its engine. Restart any race from the pause menu. See
   [showroom](docs/showroom.md) and [quick restart](docs/quick-restart.md).
@@ -99,8 +104,7 @@ is experimental and is not supported by release builds.
   experimental [HDR output](docs/hdr.md) option for HDR screens.
 - **Race information and cheats.** Optional car-select cards show each car's
   name, power, top speed and acceleration. Session-only cheats can reach
-  locked vehicles, enable reverse tracks, stop the race countdown, or freeze
-  lap timers.
+  locked vehicles, stop the race countdown, or freeze lap timers.
 - **RetroAchievements.** Sign in on the Achievements tab to earn achievements in
   casual mode. Tested only on Linux with a test server; Windows and the live
   service are unverified. See the [RetroAchievements guide](docs/achievements.md).

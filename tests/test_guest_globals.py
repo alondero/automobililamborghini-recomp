@@ -175,6 +175,15 @@ class GuestGlobalsTests(unittest.TestCase):
         self.assertEqual(len(read), len(re.findall(r"\b0x80[0-9A-Fa-f]{6}u", source)))
         self.assertNotRegex(source, r"0x1[cC]0")
 
+    def test_the_course_reads_the_guest_globals_that_it_names(self):
+        names = {place.split(":")[1]: address for (_, address), places in bindings().items() for place in places}
+        read = re.findall(r"^constexpr std::uint32_t \w+ = 0x([0-9A-Fa-f]{8})u; +// (\w+)",
+                          text(ROOT / "src/lambo_course.cpp"), re.MULTILINE)
+        self.assertEqual({"race_circuit", "race_reversed", "viewport", "display_list_cursor"}, {name for _, name in read})
+        for address, name in read:
+            with self.subTest(name=name):
+                self.assertEqual(names[name], int(address, 16))
+
     def test_linker_symbols_have_one_name_and_no_macro(self):
         symbols = re.findall(r"^(\w+) = (0x[0-9A-Fa-f]+);", text(GUEST / "symbols.ld"), re.MULTILINE)
         by_address = defaultdict(list)

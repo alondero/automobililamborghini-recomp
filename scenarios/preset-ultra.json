@@ -48,6 +48,7 @@
     ],
     "draw_distance": 1.5,
     "modern_vfx": "Modern",
+    "car_select_info": true,
     "widescreen_fog_match": true,
     "widescreen_sky_match": true,
     "camera_distance_scale": 0.4,

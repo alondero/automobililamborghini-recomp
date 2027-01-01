@@ -216,6 +216,8 @@ SEAMS = {
     "lambo_quick_restart": 0x8F000190, "lambo_showroom": 0x8F000194,
     "lambo_mirror_shown": 0x8F000198,
     "lambo_rival_option": 0x8F00019C, "lambo_race_grid_place": 0x8F0001A0,
+    "lambo_is_mirrored": 0x8F0001A4, "lambo_lap_record": 0x8F0001A8, "lambo_lap_done": 0x8F0001AC,
+    "lambo_car_paint": 0x8F0001B0,
     "lambo_frame_begin": 0x8F0000B0, "lambo_car_card": 0x8F0000B4, "lambo_frame_end": 0x8F0000B8,
     "lambo_mod_boot": 0x8F0000BC, "lambo_pads_read": 0x8F0000C0, "lambo_main_loop_wait": 0x8F0000C4,
     "lambo_is_countdown_frozen": 0x8F0000C8, "lambo_is_race_clock_frozen": 0x8F0000CC,

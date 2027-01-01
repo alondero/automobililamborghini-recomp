@@ -1,5 +1,6 @@
 // USA computer car draw parity against its generated ROM oracle.
 #include "race_seam_stubs.h"
+#include "retail_course.h"
 using namespace parity;
 
 PARITY_BODY(func_8000637C);

@@ -83,6 +83,8 @@ what the original does.
 | Call | What it decides |
 |---|---|
 | `lambo_race_grid_place` | The [grid order](rivals.md): which entrant starts where |
+| `lambo_car_paint` | The textures of a [painted car](paint-shop.md) |
+| `lambo_lap_record` | The time to beat on a [course](race-modes.md) that the save has no record of |
 
 ## Verification
 

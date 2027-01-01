@@ -9,6 +9,7 @@
 
 #include "recomp.h"
 #include "../guest/race_seam.h"
+#include "lambo_course.h"
 
 extern "C" void lambo_race_seam(uint8_t*, recomp_context*);
 extern "C" void lambo_race_camera_distance(uint8_t*, recomp_context*);
@@ -36,6 +37,7 @@ void require(bool condition, const char* message) {
 
 extern "C" {
 #define NATIVE(name) void name(uint8_t* rdram) { seen = rdram; ran.push_back(#name); }
+NATIVE(lambo_course_loaded)
 NATIVE(lambo_field_prepare)
 NATIVE(lambo_field_count)
 NATIVE(lambo_field_grid_begin)
@@ -106,7 +108,7 @@ int main() {
         {RACE_SEAM_FIELD_COUNT, {"lambo_field_count"}},
         // Corrections must land before the rain cache drops the old track.
         {RACE_SEAM_TRACK_LOADED,
-         {"lambo_track_patch_on_track_loaded", "lambo_wdc_on_track_loaded", "lambo_rain_invalidate"}},
+         {"lambo_track_patch_on_track_loaded", "lambo_wdc_on_track_loaded", "lambo_course_loaded", "lambo_rain_invalidate"}},
         {RACE_SEAM_GRID_BEGIN, {"lambo_field_grid_begin"}},
         {RACE_SEAM_GRID_END, {"lambo_field_grid_end"}},
         {RACE_SEAM_CAMERA_DONE, {"lambo_rt_probe_sun_art"}},
@@ -178,6 +180,13 @@ int main() {
     seen = nullptr;
     lambo_get_sun_line(memory, &line);
     require(line.f0.fl == 3.5f && sun_part == 1 && seen == memory, "the sun line query uses the wrong registers");
+    lambo::course::mirrored = true;
+    lambo_get_sun_line(memory, &line);
+    require(line.f0.fl == 3.5f, "only the sun line across the picture turns in a mirrored race");
+    line.r4 = 0;
+    lambo_get_sun_line(memory, &line);
+    require(line.f0.fl == -3.5f, "the sun line is not mirrored");
+    lambo::course::mirrored = false;
     recomp_context map{};
     seen = nullptr;
     lambo_get_map_percent(memory, &map);

@@ -4,8 +4,9 @@ Status: implemented for the USA ROM; checked in RT64 on the one-player car
 select screen, including the menu reached after a race. Acceleration figures
 are port measurements, not reference-emulator measurements.
 
-Enable **Car details on car select** in **Enhancements**. It is off by
-default and is saved as `car_select_info` in `graphics.json`. Changes apply
+Enable **Car details on car select** in **Enhancements**. The Modern 2026 and
+Ultra [presets](presets-and-performance.md) turn it on; without a preset it is
+off. It is saved as `car_select_info` in `graphics.json`. Changes apply
 immediately.
 
 The car preview then shows the car's name at the top and three lines below it:

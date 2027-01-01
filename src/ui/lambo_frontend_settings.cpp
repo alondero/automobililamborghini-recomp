@@ -284,6 +284,8 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "ai_skill", double(port::number(port::Number::AiSkill)));
     sync_value(enhancements, "slipstream", uint32_t(port::choice(port::Choice::Slipstream)));
     sync_value(enhancements, "grid_order", uint32_t(port::choice(port::Choice::GridOrder)));
+    sync_value(enhancements, "reverse_circuits", uint32_t(port::choice(port::Choice::ReverseCircuits)));
+    sync_value(enhancements, "mirrored", uint32_t(port::choice(port::Choice::Mirrored)));
     sync_value(enhancements, "main_volume", to_percent(port::volume(port::Volume::Main)));
     sync_value(enhancements, "music_volume", to_percent(port::volume(port::Volume::Music)));
     sync_value(enhancements, "engine_volume", to_percent(port::volume(port::Volume::Engine)));
@@ -581,6 +583,12 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     named_choice(enhancements, "grid_order", "Starting grid",
         "Original: you start at the back.<br/><br/>Random: every car gets a random place.<br/><br/>Reverse: you start in front, and the fastest cars start at the back.<br/><br/>Starts with your next race.",
         port::Choice::GridOrder);
+    named_choice(enhancements, "reverse_circuits", "Reverse circuits",
+        "Drive the six circuits the other way.<br/><br/>Always open: choose DIRECTION in every race setup menu.<br/><br/>Win them: the original game. They open when you win the championship.",
+        port::Choice::ReverseCircuits);
+    named_choice(enhancements, "mirrored", "Mirrored circuits",
+        "Left becomes right on every circuit, with its own lap records. Words and numbers stay readable. Starts with your next race.",
+        port::Choice::Mirrored);
     boolean(enhancements, "automatic_pit_stops", "Automatic pit stops",
         "Refuel and change tyres for you. You still drive into the pits yourself.",
         port::automatic_pit_stops(), port::set_automatic_pit_stops);
@@ -759,7 +767,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Draw the sky. The original game leaves it out here.",
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
-        {"Races", {{"race_cars"}, {"ai_pace_mode"}, {"ai_skill"}, {"slipstream"}, {"grid_order"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
+        {"Races", {{"race_cars"}, {"ai_pace_mode"}, {"ai_skill"}, {"slipstream"}, {"grid_order"}, {"reverse_circuits"}, {"mirrored"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}, {"rear_view_mirror"}}},

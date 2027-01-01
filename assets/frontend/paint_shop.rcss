@@ -1,0 +1,26 @@
+/* The paint shop: the quick race page with a sample of the paint. Over the car screen of the
+ * game it leaves the right side free for the car. src/ui/lambo_paint_shop_view.cpp */
+.paint-shop .rows { top: 8.6em; right: 26.4em; }
+.paint-shop .row { height: 3.1em; }
+.paint-shop .row .key { line-height: 3em; }
+.paint-shop .row .value { height: 3em; line-height: 3em; }
+.paint-shop .row .less, .paint-shop .row .more { height: 2.3em; line-height: 2.3em; }
+.paint-shop .button.back { left: 3.2em; width: 12em; border-color: #ffcc00; }
+
+.sample { position: absolute; right: 3.2em; top: 8.6em; width: 21em; height: 28em; padding: 1.3em; background-color: #15181d; border-right: 0.35em #ffcc00; }
+.sheet, .sheet-foot { height: 7em; }
+.sample .about { margin-top: 1.2em; line-height: 1.5em; color: #b4bcc6; }
+.sample .about.stock, .sample .about.needs { display: none; }
+.original .about.stock { display: block; }
+.original .about.own, .original .sheet, .original .sheet-foot { display: none; }
+.dull .about.needs { display: block; }
+.original .about.needs { display: none; }
+
+body.paint-shop.over-car { background-color: #00000000; }
+.over-car .sample { display: none; }
+.over-car .rows { right: auto; width: 27em; background-color: #0b0c0ed9; }
+.over-car .rows .row .key { width: 7em; }
+.over-car .rows .row .less { left: 6.2em; }
+.over-car .rows .row .value { left: 10.5em; }
+.over-car .heading { width: 9em; background-color: #0b0c0ed9; }
+.over-car .hints { right: auto; width: 27em; background-color: #0b0c0ed9; }

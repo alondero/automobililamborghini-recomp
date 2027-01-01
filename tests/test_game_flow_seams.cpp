@@ -30,6 +30,8 @@ void require(bool condition, const char* message) {
 
 extern "C" {
 #define NATIVE(name) void name(uint8_t* rdram) { seen = rdram; ran.push_back(#name); }
+NATIVE(lambo_course_view_begin)
+NATIVE(lambo_course_views_end)
 NATIVE(lambo_rt_probe_task_begin)
 NATIVE(lambo_rain_frame)
 NATIVE(lambo_rain_camera)
@@ -64,7 +66,7 @@ int main() {
     const std::vector<std::pair<int, std::vector<std::string>>> expected = {
         {FLOW_SEAM_TASK_BEGIN, {"lambo_rt_probe_task_begin", "lambo_rain_frame", "lambo_vfx_frame", "lambo_mirror_frame"}},
         {FLOW_SEAM_SPLIT_WIDE_BEGIN, {"lambo_ws_split_wide_begin"}},
-        {FLOW_SEAM_SKY_BEGIN, {"lambo_sky_backdrop_begin"}},
+        {FLOW_SEAM_SKY_BEGIN, {"lambo_course_view_begin", "lambo_sky_backdrop_begin"}},
         {FLOW_SEAM_SKY_END, {"lambo_sky_backdrop_end"}},
         {FLOW_SEAM_CAMERA_OVERLAY, {"lambo_vfx_view", "lambo_rain_camera"}},
         {FLOW_SEAM_PANEL_BEGIN, {"lambo_ws_quad_panel_bg_stretch"}},
@@ -72,6 +74,7 @@ int main() {
         {FLOW_SEAM_RACE_RESTART, {"lambo_field_restart", "lambo_vfx_restart"}},
         {FLOW_SEAM_MIRROR_BEGIN, {"lambo_mirror_begin"}},
         {FLOW_SEAM_MIRROR_END, {"lambo_mirror_end"}},
+        {FLOW_SEAM_VIEWS_END, {"lambo_course_views_end"}},
     };
     require(expected.size() == FLOW_SEAM_COUNT, "a request has no expected native");
     for (const auto& [request, natives] : expected) {

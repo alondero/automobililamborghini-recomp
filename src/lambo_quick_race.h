@@ -19,7 +19,7 @@ const char* title(Row row);
 struct Limits {
     bool known = false;                 // the save has been read
     unsigned progress = 0;              // the game's bits for what has been won
-    bool all_cars = false, all_reverse = false; // cheats
+    bool all_cars = false;              // a cheat
     std::vector<std::string> courses;   // World Driver Championship, when it is on
 };
 Limits limits();                        // any thread
@@ -28,6 +28,8 @@ struct Request {
     std::array<int, LAUNCH_OPTION_COUNT> launch{};
     int course = 0;                     // from 1; 0 for a circuit of the game
     int weather = 0, cars = 0;          // settings; 0 cars leaves the setting
+    bool mirrored = false;
+    bool championship = false;  // a round of lambo_championship.h
 };
 
 class Setup {
@@ -47,6 +49,7 @@ private:
     std::array<int, kRows> at_{};
 };
 
+int model_of(int category, int paint); // the game's number of a car in one of its paints
 bool car_open(int category, unsigned progress, bool all_cars);
 
 // Any thread. The race begins as soon as the game can take it.

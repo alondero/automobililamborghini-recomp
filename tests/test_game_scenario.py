@@ -256,6 +256,19 @@ class ScenarioRunnerTests(unittest.TestCase):
             with self.assertRaises(run_game_scenario.ScenarioError):
                 run_game_scenario.load_scenario(path)
 
+    def test_a_season_and_a_garage_are_given_to_the_game(self) -> None:
+        season, garage = {"version": 1, "rounds": []}, {"version": 1, "cars": {}}
+        completed, artifact = self.run_scenario({"schema": 1, "name": "season", "championship": season, "garage": garage})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        environment = json.loads((artifact / "harness-environment.json").read_text())
+        self.assertEqual(json.loads(Path(environment["LAMBO_CHAMPIONSHIP"]).read_text()), season)
+        self.assertEqual(json.loads((artifact / "user-config" / "LamborghiniRecomp" / "garage.json").read_text()), garage)
+        for bad in ({"championship": "x"}, {"garage": []}, {"championship": {}, "warp": "1:1:0:1"}):
+            path = self.scenario_dir / "bad.json"
+            path.write_text(json.dumps({"schema": 1, "name": "bad", **bad}), encoding="utf-8")
+            with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
+                run_game_scenario.load_scenario(path)
+
     def test_developer_env_is_allowlisted(self) -> None:
         developer = {"LAMBO_RT_SHADOW_FAULT": "as", "LAMBO_TEST_RESIZE": "300:1280x720",
                      "LAMBO_RT_SHADOW_DEBUG": "2", "LAMBO_RT_SHADOW_CONTACT": "0.4",

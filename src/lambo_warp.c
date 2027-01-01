@@ -155,10 +155,11 @@ static void parse_env_options(void) {
 // States a warp is allowed to fire from, mirroring where the ROM itself issues the
 // state->7 write: 6 = menu (RACE action), 8 = in race (pause restart), and the
 // attract flow states 3-5 (title/attract screens; the attract handoff enters its
-// demo race the same way). 7 (already loading) and boot states 0-2 hold the
-// request pending.
+// demo race the same way), and the results, whose states go on through the menus after
+// them: 10 = race, 12 = championship, 16 = split screen. 7 (already loading), boot states
+// 0-2, the setup of a state and the Controller Pak screens hold the request pending.
 static int warpable(int state) {
-    return state >= 3 && state <= 8 && state != 7;
+    return (state >= 3 && state <= 8 && state != 7) || state == 10 || state == 12 || state == 16;
 }
 
 extern void lambo_slip_rumble_reset(void);

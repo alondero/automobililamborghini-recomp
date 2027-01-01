@@ -31,6 +31,9 @@ accelerator. It was put together by hand from `menu-to-race-smoke.jsonl`. See
 `circuit-1-time-trial-car-0.jsonl`, one neutral frame for the restart, and then that whole
 recording again. See [Quick restart](../docs/quick-restart.md).
 
+`circuit-3-right-turn.jsonl` drives circuit 3 through its first corners, which the mirror
+turns into left ones. See [race modes](../docs/race-modes.md).
+
 `steering-sweep.jsonl` holds the accelerator and steps the stick through small,
 medium, full and reversed deflections with neutral gaps. Run it with
 `LAMBO_STEERING_TRACE` to record the steering chain per update; see

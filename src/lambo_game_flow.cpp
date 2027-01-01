@@ -9,6 +9,8 @@
 
 extern "C" {
 unsigned int lambo_camera_fov_bits(unsigned int authored_bits, uint8_t* rdram, int view);
+void lambo_course_view_begin(uint8_t* rdram);
+void lambo_course_views_end(uint8_t* rdram);
 void lambo_field_restart(uint8_t* rdram);
 void lambo_mirror_frame(void);
 void lambo_mirror_begin(uint8_t* rdram);
@@ -33,7 +35,11 @@ extern "C" void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
         lambo_mirror_frame();
         break;
     case FLOW_SEAM_SPLIT_WIDE_BEGIN: lambo_ws_split_wide_begin(rdram); break;
-    case FLOW_SEAM_SKY_BEGIN: lambo_sky_backdrop_begin(rdram); break;
+    case FLOW_SEAM_SKY_BEGIN:
+        lambo_course_view_begin(rdram);
+        lambo_sky_backdrop_begin(rdram);
+        break;
+    case FLOW_SEAM_VIEWS_END: lambo_course_views_end(rdram); break;
     case FLOW_SEAM_SKY_END: lambo_sky_backdrop_end(rdram); break;
     case FLOW_SEAM_CAMERA_OVERLAY:
         lambo_vfx_view(rdram);

@@ -4,6 +4,7 @@
 // run synchronously on the game thread and receive no guest pointer.
 // Request order and failure behavior: docs/race-core-source.md.
 #include "lambo_guest_calls.h"
+#include "lambo_course.h"
 #include "lambo_rain.h"
 #include "../guest/race_seam.h"
 
@@ -14,6 +15,7 @@ unsigned int lambo_camera_height_bits(unsigned int authored_bits, uint8_t* rdram
 unsigned int lambo_camera_scale_bits(unsigned int authored_bits, uint8_t* rdram);
 int lambo_camera_control_view(uint8_t* rdram, int channel, int authored);
 float lambo_camera_control_orbit(uint8_t* rdram, int channel, int part);
+void lambo_course_loaded(uint8_t* rdram);
 void lambo_field_count(uint8_t* rdram);
 void lambo_field_grid_begin(uint8_t* rdram);
 void lambo_field_grid_end(uint8_t* rdram);
@@ -40,6 +42,7 @@ extern "C" void lambo_race_seam(uint8_t* rdram, recomp_context* ctx) {
     case RACE_SEAM_TRACK_LOADED:
         lambo_track_patch_on_track_loaded(rdram);
         lambo_wdc_on_track_loaded(rdram);
+        lambo_course_loaded(rdram);
         lambo_rain_invalidate();
         break;
     case RACE_SEAM_GRID_BEGIN: lambo_field_grid_begin(rdram); break;
@@ -82,8 +85,9 @@ extern "C" void lambo_is_sun_hidden(uint8_t* rdram, recomp_context* ctx) {
 // A part of the line through the sun in a0 and the authored value in a1; the value
 // to use in f0.
 extern "C" void lambo_get_sun_line(uint8_t* rdram, recomp_context* ctx) {
-    ctx->f0.fl = lambo_sky_sun_line(rdram, static_cast<int32_t>(ctx->r4),
-                                    std::bit_cast<float>(static_cast<uint32_t>(ctx->r5)));
+    const auto part = static_cast<int32_t>(ctx->r4);
+    const float seen = lambo_sky_sun_line(rdram, part, std::bit_cast<float>(static_cast<uint32_t>(ctx->r5)));
+    ctx->f0.fl = part == 0 && lambo::course::mirrored.load(std::memory_order_relaxed) ? -seen : seen;
 }
 
 // The map scale of the loaded course in v0, in percent.

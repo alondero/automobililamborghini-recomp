@@ -63,6 +63,12 @@ static s32 steering_shape_query(s8 raw, s32 direct, s32 advance) {
         (((u32)(direct != 0)) << 16) | (((u32)(raw & 0xff)) << 8), 3);
 }
 
+/* In a mirrored race the road that bends to the right on the screen bends to the left. */
+static s8 stick_across(s8 raw) {
+    if (!lambo_is_mirrored()) return raw;
+    return raw == -128 ? 127 : (s8)-raw;
+}
+
 static s16 steering_raw(s8 raw) {
     u32 settings = lambo_vehicle_input(0, 2);
     s32 deadzone = settings & 255u;
@@ -82,7 +88,7 @@ static void steering_direct(void) {
     if (!player_one_steering()) return;
     s16 authored = steering_work;
     if (settings & 256u) {
-        s32 raw = controller_pads[0].stick_x;
+        s32 raw = stick_across(controller_pads[0].stick_x);
         s32 magnitude;
         s32 index;
         s32 curve;
@@ -443,7 +449,7 @@ static void drive_player_car(s16 port) {
     brake(port, brake_sample);
     if (brake_sample & INPUT_PROBE) lambo_vehicle_observe(1, 0, brake_sample);
     press_clutch(port);
-    steering_work = steering_raw(selected_pad->stick_x);
+    steering_work = steering_raw(stick_across(selected_pad->stick_x));
     if (control_scheme(port) != SCHEME_WHEEL) steer_with_stick(port);
     else steer_with_wheel();
     soften_steering();

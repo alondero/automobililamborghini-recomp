@@ -628,5 +628,6 @@ void run_race_frame(void) {
     if (player_count < 2 && race_circuit != 4) draw_lens_flare();
     lambo_flow_seam(FLOW_SEAM_CAMERA_OVERLAY);
     draw_mirror();
+    lambo_flow_seam(FLOW_SEAM_VIEWS_END);
     draw_race_hud();
 }

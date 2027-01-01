@@ -100,8 +100,10 @@ struct Sign {
     bool operator==(const Sign&) const = default;
 };
 Sign sign_of(const race::Snapshot& snapshot, const race::Player& player) {
-    if (player.pit_sign > 0 && snapshot.pit_stops) return {Sign::PitLane, player.pit_sign - 1};
-    if (player.turn_sign > 0) return {Sign::Curve, player.turn_sign - 1};
+    // Left and right, and three curves of each: the mirror changes the two halves.
+    const auto seen = [&](int picture, int half) { return snapshot.mirrored ? (picture + half) % (half * 2) : picture; };
+    if (player.pit_sign > 0 && snapshot.pit_stops) return {Sign::PitLane, seen(player.pit_sign - 1, 1)};
+    if (player.turn_sign > 0) return {Sign::Curve, seen(player.turn_sign - 1, 3)};
     return {};
 }
 
@@ -174,7 +176,9 @@ struct Pane {
         }
     }
 
-    MapFit fit(const Painter& p) const { return MapFit(*snapshot->course, p.size.x, p.size.y, p.em * 0.9f); }
+    MapFit fit(const Painter& p) const { return MapFit(*snapshot->course, p.size.x, p.size.y, p.em * 0.9f, snapshot->mirrored); }
+    // Left and right of the map and the radar.
+    float across() const { return snapshot->mirrored ? -1.0f : 1.0f; }
 
     void draw_course(Painter& p) const {
         if (!snapshot->course) return;
@@ -194,8 +198,8 @@ struct Pane {
         p.line(line, p.em * 0.34f, kWhite.fade(0.92f), true);
         const auto& course = *snapshot->course;
         const auto at = place(course.finish.x, course.finish.z);
-        const Vector2f across(course.finish_along.z, -course.finish_along.x); // on the screen, x and z both turn around
-        const Vector2f ends[2] = {Vector2f(at.x, at.z) - across * p.em * 0.55f, Vector2f(at.x, at.z) + across * p.em * 0.55f};
+        const Vector2f road(course.finish_along.z * across(), -course.finish_along.x); // on the screen, x and z both turn around
+        const Vector2f ends[2] = {Vector2f(at.x, at.z) - road * p.em * 0.55f, Vector2f(at.x, at.z) + road * p.em * 0.55f};
         p.line(ends, p.em * 0.26f, kRed);
     }
 
@@ -205,7 +209,7 @@ struct Pane {
         const auto spot = [&](int car, float radius, const Ink& ink, bool arrow) {
             const Dot& dot = (*dots)[std::size_t(car)];
             const auto at = place(dot.x, dot.z);
-            const Vector2f center(at.x, at.z), ahead = Vector2f(-dot.fx, -dot.fz), side(-ahead.y, ahead.x);
+            const Vector2f center(at.x, at.z), ahead = Vector2f(-dot.fx * across(), -dot.fz), side(-ahead.y, ahead.x);
             if (!arrow) {
                 p.disc(center, radius + p.em * 0.12f, kDark);
                 p.disc(center, radius, ink);

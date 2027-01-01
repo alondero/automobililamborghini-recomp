@@ -87,5 +87,5 @@ extern "C" void lambo_autopilot_tick(std::uint8_t* rdram) {
     if (race.phase != lambo::race::Racing) return;
     const lambo::autopilot::Demand demand = driver.drive(race.cars[std::size_t(own)], *race.course, race.reversed);
     MEM_H(0, kPad) = static_cast<std::int16_t>((demand.accelerate ? kA : 0) | (demand.brake ? kB : 0));
-    MEM_B(2, kPad) = static_cast<std::int8_t>(demand.steering);
+    MEM_B(2, kPad) = static_cast<std::int8_t>(race.mirrored ? -demand.steering : demand.steering);
 }

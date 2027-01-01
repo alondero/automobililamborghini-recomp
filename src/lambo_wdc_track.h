@@ -17,6 +17,7 @@ std::vector<std::string> course_titles();
 bool take_baseline_warning();
 // Whether an imported course has replaced the loaded circuit.
 bool course_installed(uint8_t* rdram);
+std::string installed_title(uint8_t* rdram); // empty for a circuit of the game
 uint32_t active_sky(uint8_t* rdram);
 void billboard_viewport(uint8_t* rdram, bool begin);
 void draw_actors(uint8_t* rdram, uint32_t segment);

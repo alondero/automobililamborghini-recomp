@@ -29,7 +29,8 @@ class AssetLayoutTests(unittest.TestCase):
         (native_assets / "LatoLatin-Bold.ttf").write_text("bold")
         (native_assets / "LatoLatin-BoldItalic.ttf").write_text("bold italic")
         (native_assets / "NotoEmoji-Regular.ttf").write_text("emoji")
-        for name in ("recomp.rcss", "race_hud.rml", "race_hud.rcss", "showroom.rml", "showroom.rcss", "quick_race.rml", "quick_race.rcss"):
+        for name in ("recomp.rcss", "race_hud.rml", "race_hud.rcss", "showroom.rml", "showroom.rcss", "quick_race.rml", "quick_race.rcss",
+                     "championship.rml", "championship.rcss", "paint_shop.rml", "paint_shop.rcss"):
             (native_assets / name).write_text("style")
         (native_assets / "promptfont" / "promptfont.ttf").write_text("font")
         self.root.joinpath("lamborghini.syms.toml").write_text("symbols")

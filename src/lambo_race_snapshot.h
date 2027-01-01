@@ -84,7 +84,7 @@ struct Snapshot {
     int race = 0;               // counts the races of the process
     int mode = SingleRace, phase = Racing;
     int players = 1, field = 0, laps = 0, circuit = 0;
-    bool reversed = false, side_by_side = false, pit_stops = false, mph = false, imported_course = false;
+    bool reversed = false, mirrored = false, side_by_side = false, pit_stops = false, mph = false, imported_course = false;
     int arcade_seconds = 0;
     int record_ticks = kNoTime; // the lap record of the circuit
     int start_ticks = 0;        // 100 THREE, 150 TWO, 200 ONE, 250 GO

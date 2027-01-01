@@ -315,6 +315,7 @@ int main() {
         const std::string first = lambo::config::choice_names(Choice(i))[0];
         const char* own = Choice(i) == Choice::EngineSound ? "Detailed" : Choice(i) == Choice::RainStyle ? "Modern"
             : Choice(i) == Choice::CustomMusic ? "On"
+            : Choice(i) == Choice::ReverseCircuits ? "Win them"
             : Choice(i) >= Choice::WeatherRound1 && Choice(i) <= Choice::WeatherRound12 ? "Same" : nullptr;
         expect(own ? first == own : first == "Off" || first == "Original", "the default of a choice");
     }

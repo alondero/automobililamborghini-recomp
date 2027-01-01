@@ -241,15 +241,17 @@ std::vector<Blip> radar(const race::Snapshot& snapshot, int focus) {
         blip.x = (dz * fx - dx * fz) / edge;
         blip.y = (dx * fx + dz * fz) / edge;
         blip.angle = std::atan2(car.forward_z * fx - car.forward_x * fz, car.forward_x * fx + car.forward_z * fz);
+        if (snapshot.mirrored) blip.x = -blip.x, blip.angle = -blip.angle;
         blip.strength = std::clamp((kRadarFadeMetres - distance) / (kRadarFadeMetres - kRadarMetres), 0.0f, 1.0f);
         blips.push_back(blip);
     }
     return blips;
 }
 
-MapFit::MapFit(const race::Course& course, float width, float height, float margin) {
+MapFit::MapFit(const race::Course& course, float width, float height, float margin, bool mirrored) {
     const float wide = std::max(1.0f, course.high.x - course.low.x), tall = std::max(1.0f, course.high.z - course.low.z);
     scale_ = std::max(0.0f, std::min((width - 2 * margin) / wide, (height - 2 * margin) / tall));
+    across_ = mirrored ? -scale_ : scale_;
     center_x_ = width / 2;
     center_y_ = height / 2;
     course_x_ = (course.low.x + course.high.x) / 2;

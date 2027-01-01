@@ -364,6 +364,8 @@ enum class Choice {
     AiPaceMode, // "ai_pace_mode"; enum rival_pace_mode of guest/rival_options.h
     Slipstream, // "slipstream" (docs/rivals.md)
     GridOrder, // "grid_order"; GridOrder of lambo_rivals.h
+    ReverseCircuits, // "reverse_circuits"; 1 opens them all (docs/race-modes.md)
+    Mirrored, // "mirrored"; the whole race as in a mirror (docs/race-modes.md)
     Weather, // "weather"; Choice of lambo_weather.h
     RainStyle, // "rain_style"
     WeatherRound1, // "weather_round_1" to "weather_round_12"; RoundChoice of lambo_weather.h

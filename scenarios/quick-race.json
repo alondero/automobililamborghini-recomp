@@ -16,9 +16,9 @@
     "min_swaps": 60,
     "log_contains": [
       "race started from the launcher",
-      "mode=2 circuit=3 course=0 laps=1 model=0 level=0 reversed=0 manual=1 weather=1",
+      "mode=2 circuit=3 course=0 laps=1 model=0 level=0 reversed=0 mirrored=0 manual=1 weather=1",
       "race started from the settings menu",
-      "mode=0 circuit=3 course=0 laps=1 model=4 level=0 reversed=0 manual=1 weather=1"
+      "mode=0 circuit=3 course=0 laps=1 model=4 level=0 reversed=0 mirrored=0 manual=1 weather=1"
     ]
   }
 }

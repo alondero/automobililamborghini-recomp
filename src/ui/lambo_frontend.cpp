@@ -13,6 +13,8 @@
 #include "lambo_wdc_setup.h"
 #include "lambo_achievements_ui.h"
 #include "lambo_perf_overlay.h"
+#include "lambo_championship_page.h"
+#include "lambo_paint_shop_page.h"
 #include "lambo_quick_race_page.h"
 #include "lambo_race_hud.h"
 #include "lambo_prompts.h"
@@ -100,6 +102,12 @@ void create_settings_header() {
     quick_race_button = context.create_element<IconButton>(right, "icons/Flag.svg", ButtonStyle::Basic);
     // Settings with unsaved changes ask first and stay open.
     quick_race_button->add_pressed_callback([] { if (recompui::config::close()) open_quick_race(QuickRaceFrom::Settings); });
+    context.create_element<IconButton>(right, "icons/Cup.svg", ButtonStyle::Basic)->add_pressed_callback([] {
+        if (recompui::config::close()) open_championship(QuickRaceFrom::Settings);
+    });
+    context.create_element<IconButton>(right, "icons/Spray.svg", ButtonStyle::Basic)->add_pressed_callback([] {
+        if (recompui::config::close()) open_paint_shop(QuickRaceFrom::Settings);
+    });
     reset_button = context.create_element<IconButton>(right, "icons/Reset.svg", ButtonStyle::Basic);
     reset_button->set_enabled(ultramodern::is_game_started());
     reset_button->add_pressed_callback([] {
@@ -171,7 +179,10 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
     tick_achievements_ui();
     tick_race_hud();
     tick_showroom();
-    tick_quick_race([] { return ultramodern::is_game_started() || (startup && !wdc_setup_busy() && startup->request_play()); });
+    const auto ensure_game = [] { return ultramodern::is_game_started() || (startup && !wdc_setup_busy() && startup->request_play()); };
+    tick_quick_race(ensure_game);
+    tick_championship(ensure_game);
+    tick_paint_shop();
     tick_perf_overlay();
     if (lambo::wdc::take_baseline_warning()) {
         recompui::open_notification("World Driver Championship track unavailable",
@@ -254,6 +265,8 @@ void deinitialize() {
     shutdown_race_hud();
     shutdown_showroom();
     shutdown_quick_race();
+    shutdown_championship();
+    shutdown_paint_shop();
     ready.store(false, std::memory_order_release);
     overlay.publish_context_capture(false);
     deinit_hook();
@@ -323,6 +336,8 @@ void install_render_hooks() {
         actions.request_play = [] { return startup && !wdc_setup_busy() && startup->request_play(); };
         actions.hide_launcher = [] { recompui::hide_all_contexts(); };
         actions.open_quick_race = [] { open_quick_race(QuickRaceFrom::Launcher); };
+        actions.open_championship = [] { open_championship(QuickRaceFrom::Launcher); };
+        actions.open_paint_shop = [] { open_paint_shop(QuickRaceFrom::Launcher); };
         actions.open_settings = [](LauncherSettingsPage page) {
             recompui::config::open();
             switch (page) {

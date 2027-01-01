@@ -12,6 +12,7 @@
 
 #include "lambo_camera_dynamics.h"
 #include "lambo_config.h"
+#include "lambo_course.h"
 #include "lambo_log.h"
 #include "lambo_physics.h"
 #include "lambo_race_field.h"
@@ -243,7 +244,10 @@ extern "C" void lambo_camera_control_tick(uint8_t* rdram) {
             state.dynamics.reset();
         } else {
             stick_mask |= 1u << player;
-            state.orbit.step(unpack(sticks[player].load(std::memory_order_acquire)), settings,
+            // The stick turns the picture, and in a mirrored race the picture turns the other way.
+            auto orbit = settings;
+            orbit.invert_x = settings.invert_x != lambo::course::mirrored.load(std::memory_order_relaxed);
+            state.orbit.step(unpack(sticks[player].load(std::memory_order_acquire)), orbit,
                              state.game_view == kCockpitView);
             const auto car = lambo::physics::latest_sample(player + 1);
             state.dynamics.step(car ? &*car : nullptr, movement);

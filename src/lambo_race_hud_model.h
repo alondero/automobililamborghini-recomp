@@ -74,11 +74,11 @@ std::vector<Blip> radar(const race::Snapshot& snapshot, int focus);
 class MapFit {
 public:
     MapFit() = default;
-    MapFit(const race::Course& course, float width, float height, float margin);
-    race::CoursePoint operator()(float x, float z) const { return {center_x_ - (x - course_x_) * scale_, center_y_ - (z - course_z_) * scale_}; }
+    MapFit(const race::Course& course, float width, float height, float margin, bool mirrored = false);
+    race::CoursePoint operator()(float x, float z) const { return {center_x_ - (x - course_x_) * across_, center_y_ - (z - course_z_) * scale_}; }
     float scale() const { return scale_; }
 private:
-    float scale_ = 0, center_x_ = 0, center_y_ = 0, course_x_ = 0, course_z_ = 0;
+    float across_ = 0, scale_ = 0, center_x_ = 0, center_y_ = 0, course_x_ = 0, course_z_ = 0;
 };
 
 } // namespace lambo::race_hud

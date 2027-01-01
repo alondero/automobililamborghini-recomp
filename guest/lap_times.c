@@ -42,6 +42,7 @@ static s32 take_time(s32 player) {
 }
 
 static void save_record(s32 player) {
+    if (lambo_lap_record() >= 0) return;
     LapRecords *const records =
         &(race_mode != MODE_TIME_TRIAL ? race_laps : trial_laps)[race_difficulty != 0];
     records->time[race_reversed][race_circuit] = best_lap;
@@ -57,6 +58,7 @@ static void time_lap(s32 player) {
     if (!take_time(player)) return;
     if (race_mode != MODE_ARCADE) notice_blocked[player] = LAP_TIME_TICKS;
     scratch_word = ticks(&last_lap[player]);
+    lambo_lap_done(player, scratch_word);
 
     if (player_count < 3 && scratch_word < own_best_ticks[now_channel - 1]) {
         own_best_ticks[now_channel - 1] = scratch_word;

@@ -263,6 +263,15 @@ void radar() {
         require(near(blips[0].x, 0.2, 0.001) && near(blips[0].y, 0, 0.001) && blips[0].strength == 1, "a car on the right");
         require(near(blips[0].angle, 0, 0.001), "a parallel car must point ahead");
         require(near(blips[1].y, -1, 0.001) && blips[1].strength > 0 && blips[1].strength < 1, "a leaving car stays on the edge and fades");
+        // In a mirrored race it is on the left, and a car that turns right turns left.
+        s.cars[1].forward_x = -fz;
+        s.cars[1].forward_z = fx;
+        const auto right = race_hud::radar(s, 0);
+        s.mirrored = true;
+        const auto left = race_hud::radar(s, 0);
+        s.mirrored = false;
+        require(near(left[0].x, -0.2, 0.001) && near(left[0].y, 0, 0.001) && near(left[0].angle, -right[0].angle, 0.001) &&
+                std::fabs(right[0].angle) > 1.5f, "the radar is mirrored with the race");
     }
     s.cars[0].forward_x = s.cars[0].forward_z = 0;
     require(race_hud::radar(s, 0).empty() && race_hud::radar(s, -1).empty() && race_hud::radar(s, 99).empty(), "a car without a heading");
@@ -278,6 +287,9 @@ void map() {
         require(p.x >= 9.99f && p.x <= 210.01f && p.z >= 9.99f && p.z <= 190.01f, "the course must stay in its box");
     }
     require(fit(-100, 0).x > fit(300, 0).x && fit(0, -50).z > fit(0, 50).z, "north is up and +x is west");
+    const race_hud::MapFit mirrored(course, 220, 200, 10, true);
+    for (float x : {-100.0f, 40.0f, 300.0f})
+        require(near(mirrored(x, 20).x, 220 - fit(x, 20).x, 0.01) && near(mirrored(x, 20).z, fit(x, 20).z, 0.01), "the map is mirrored with the race");
 }
 
 struct Guest {

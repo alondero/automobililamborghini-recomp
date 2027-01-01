@@ -1,5 +1,6 @@
 // USA race camera parity against its generated ROM oracle.
 #include "race_seam_stubs.h"
+#include "retail_course.h"
 using namespace parity;
 
 extern "C" void func_80032450(uint8_t*, recomp_context*);

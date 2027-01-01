@@ -535,7 +535,7 @@ public:
             }
         }
         app->state->scenePost = scene_post(frame);
-        app->state->surfaceReflection = car_reflections(frame.paint);
+        app->state->surfaceReflection = car_reflections(frame);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
         app->state->scenePost = {};
         app->state->surfaceReflection = {};
@@ -608,7 +608,8 @@ public:
         return settings;
     }
 
-    RT64::SurfaceReflectionSettings car_reflections(const std::shared_ptr<const lambo::paint::Scene>& scene) {
+    RT64::SurfaceReflectionSettings car_reflections(const lambo::scene::Frame& frame) {
+        const std::shared_ptr<const lambo::paint::Scene>& scene = frame.paint;
         static constexpr float kStrength[] = {0.0f, 0.6f, 1.4f}; // Off, Subtle, Modern
         RT64::SurfaceReflectionSettings settings;
         if (scene == nullptr) return settings;
@@ -623,7 +624,7 @@ public:
         settings.strength = kStrength[lambo::config::choice(lambo::config::Choice::CarReflections)];
         settings.sunDirection = scene->sun;
         settings.environment = sky_picture;
-        settings.classify = [scene](const RT64::SurfaceDraw& draw) {
+        settings.classify = [scene, shine = frame.shine](const RT64::SurfaceDraw& draw) {
             RT64::SurfaceMaterial material;
             material.surface = uint32_t(lambo::paint::classify({draw.matrixId, draw.matrixOrder, draw.faceCount,
                 draw.otherL, draw.combineL, draw.combineH, draw.geometryMode}));
@@ -631,6 +632,11 @@ public:
             if (object >= scene->outdoors.size()) return material;
             material.environmentLight = scene->outdoors[object];
             material.sunLight = scene->sun_light * scene->outdoors[object];
+            if (material.surface == SURFACE_REFLECTION_PAINT) {
+                material.environmentLight *= shine[object].gloss;
+                material.sunLight *= shine[object].gloss;
+                material.flakes = shine[object].flakes;
+            }
             material.axis = {0.0f, 0.0f, 1.0f}; // wheels turn around Z in their own space
             return material;
         };

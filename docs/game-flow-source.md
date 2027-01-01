@@ -198,6 +198,7 @@ it to existing natives. An unknown value is ignored.
 | `PANEL_BEGIN` | `0x800051D4` | Stretch the 3P map-panel background. |
 | `PANEL_END` | `0x80005208` | End that stretch. Sent after every played frame; the host ignores an unmatched end. |
 | `MIRROR_BEGIN`, `MIRROR_END` | none | Around the view of the [rear-view mirror](rear-view-mirror.md). Sent by `guest/mirror_view.c`, only while the mirror shows. |
+| `VIEWS_END` | none | After the last view of the race and before the 2D layer. Ends the picture of a [mirrored course](race-modes.md). |
 
 ### `lambo_flow_view_fov(degrees, view)`, `0x8F000164`
 

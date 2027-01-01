@@ -24,6 +24,7 @@ extern "C" void lambo_field_rank_text(uint8_t* rdram, int rank, int) {
     write_text(rdram, text);
 }
 extern "C" void lambo_showroom(uint8_t*, recomp_context* ctx) { ctx->f0.fl = 0; }     // as the original
+extern "C" void lambo_car_paint(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 extern "C" void lambo_is_pak_automatic(uint8_t*, recomp_context* ctx) { ctx->r2 = pak_automatic; }
 extern "C" void load_save_records(uint8_t* rdram, recomp_context*) {
     ++load_save_calls;

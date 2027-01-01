@@ -1,4 +1,5 @@
 #include "lambo_cheats.h"
+#include "lambo_config.h"
 #include "recomp.h"
 
 // Game-thread queries of the guest source; no saved guest data or executable bytes
@@ -21,5 +22,5 @@ extern "C" void lambo_get_extra_vehicles(uint8_t*, recomp_context* ctx) {
 extern "C" void lambo_get_reverse_tracks(uint8_t*, recomp_context* ctx) {
     // Only guest/menu_setup.c asks, for the reverse items of four setup screens.
     // Never feed the answer into a progress writer or car unlock.
-    ctx->r2 = lambo::cheats::enabled(lambo::cheats::Cheat::ReverseTracks);
+    ctx->r2 = lambo::config::choice(lambo::config::Choice::ReverseCircuits) == 1;
 }

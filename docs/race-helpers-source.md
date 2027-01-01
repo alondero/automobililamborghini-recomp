@@ -111,7 +111,7 @@ features below.
 | Places and field sizes of two digits | Hook after the text | [hud_decimal.h](../guest/hud_decimal.h), shared with the [2D dispatcher](hud-dispatch-source.md) |
 | Display list preparation and capture before a task is sent | Hook before the send | `lambo_task_publish()` |
 | [Saved player name](player-names.md) | Hooks at two entries, before a lap record and before the editor measures the name | `lambo_name_save()`, `lambo_name_restore()` and `lambo_name_seed()` |
-| [Reverse tracks cheat](cheats.md) | Hooks in four setup screens | `lambo_get_reverse_tracks()` |
+| [Reverse circuits always open](race-modes.md) | Hooks in four setup screens | `lambo_get_reverse_tracks()` |
 | Digits 0 and 7 to 9 in the large font | Four patched constants and a hook | `lambo_get_digit_texture()` |
 | Repeated racer colours on the map in larger fields | Hook on the palette index | A mask in [minimap.c](../guest/minimap.c) |
 | Map scale of imported courses | Two hooks | `lambo_get_map_percent()` |
@@ -131,8 +131,8 @@ takes the zero-based player. `lambo_name_seed()` is `0x8F000098`. All four are i
 [lambo_menu_seams.cpp](../src/lambo_menu_seams.cpp). The send goes to the
 runtime's `osSendMesg_recomp`, bound at `0x8F000090`. The plain name belongs to a
 native function with other arguments, so guest source must not call it.
-`lambo_get_reverse_tracks()` is `0x8F000094` and returns nonzero while the cheat
-is on. The guest asks only when the player has not earned the reverse tracks.
+`lambo_get_reverse_tracks()` is `0x8F000094` and returns nonzero while the
+Reverse circuits setting is Always open. The guest asks only when the player has not earned the reverse tracks.
 
 | Call | Identity | Result |
 |---|---|---|

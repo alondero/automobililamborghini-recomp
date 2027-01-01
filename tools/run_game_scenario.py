@@ -40,6 +40,7 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "hud_style": (str,), "custom_music": (str,), "environment_sounds": (str,), "tunnel_echo": (str,), "exhaust_pops": (str,),
     "quick_restart": (str,), "showroom": (str,),
     "ai_pace_mode": (str,), "ai_skill": (int,), "slipstream": (str,), "grid_order": (str,),
+    "reverse_circuits": (str,), "mirrored": (str,),
     "main_volume": (int, float), "music_volume": (int, float), "engine_volume": (int, float), "environment_volume": (int, float),
     "weather": (str,), "rain_style": (str,), "rain_amount": (int, float), "rain_droplets": (bool,),
     **{f"weather_round_{number}": (str,) for number in range(1, 13)},
@@ -196,6 +197,12 @@ def load_scenario(path: Path) -> dict[str, Any]:
     if "music_tone" in scenario and scenario["music_tone"] not in MUSIC_PLACES:
         raise ScenarioError(f"scenario.music_tone must be one of: {', '.join(MUSIC_PLACES)}")
 
+    for key in ("championship", "garage"):
+        if key in scenario:
+            _dict(scenario[key], f"scenario.{key}")
+    if "warp" in scenario and "championship" in scenario:
+        raise ScenarioError("scenario.warp and scenario.championship both choose the race")
+
     inputs = _dict(scenario.setdefault("input", {}), "scenario.input")
     if "replay" in inputs:
         inputs["replay"] = _path(inputs["replay"], "scenario.input.replay", path.parent)
@@ -344,6 +351,13 @@ def stage_fixtures(scenario: dict[str, Any], artifact: Path) -> dict[str, Any]:
     if "replay" in scenario["input"]:
         runtime["input"]["replay"] = stage(scenario["input"]["replay"], "input-replay")
     # Seeds only allowlisted keys; the game merges its defaults over them.
+    if "championship" in scenario:
+        # A season whose rounds start by themselves; it has the form of the player's championship.json.
+        (fixture_root / "season.json").write_text(json.dumps(scenario["championship"], indent=2) + "\n", encoding="utf-8")
+    if "garage" in scenario:
+        settings = artifact / "user-config" / "LamborghiniRecomp"
+        settings.mkdir(parents=True, exist_ok=True)
+        (settings / "garage.json").write_text(json.dumps(scenario["garage"], indent=2) + "\n", encoding="utf-8")
     if scenario["graphics"]:
         (artifact / "graphics.json").write_text(json.dumps(scenario["graphics"], indent=4) + "\n",
                                                 encoding="utf-8")
@@ -385,6 +399,8 @@ def build_environment(scenario: dict[str, Any], runtime: dict[str, Any], artifac
     environment.update(scenario.get("developer_env", {}))
     if "LAMBO_AUDIO_DUMP" in environment:
         environment["LAMBO_AUDIO_DUMP"] = str(artifact / Path(environment["LAMBO_AUDIO_DUMP"]).name)
+    if "championship" in scenario:
+        environment["LAMBO_CHAMPIONSHIP"] = str(artifact / "fixtures" / "season.json")
     if scenario.get("settings_steps"):
         environment["LAMBO_SETTINGS_STEPS"] = json.dumps(scenario["settings_steps"])
     if "warp" in runtime:

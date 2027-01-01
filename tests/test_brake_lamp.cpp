@@ -4,6 +4,7 @@
 // matrix builders are stand-ins. docs/analog-brake.md and docs/interpolation.md.
 #include "race_core_parity.h"
 #include "rt64_extended_gbi.h"
+#include "retail_course.h"
 using namespace parity;
 
 // The harness has no oracle here.

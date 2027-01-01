@@ -95,6 +95,20 @@ int main(void) {
     CHECK(lambo_warp_tick(rdram) == 1);
     for (int i = 0; i < LAUNCH_OPTION_COUNT; ++i) CHECK(lambo_warp_option(i) == race[i]);
     CHECK(lambo_warp_tick(rdram) == 0);
+
+    // The results keep their state while the player goes on to the menus. The screens of
+    // the Controller Pak do not give way: they may be writing.
+    const int held[] = {9, 11, 13, 14, 15, 17};
+    const int open[] = {10, 12, 16};
+    for (size_t i = 0; i < sizeof(open) / sizeof(open[0]); ++i) {
+        lambo_warp_race(race, 0);
+        for (size_t j = 0; j < sizeof(held) / sizeof(held[0]); ++j) {
+            MEM_H(0, state) = (int16_t)held[j];
+            CHECK(lambo_warp_tick(rdram) == 0);
+        }
+        MEM_H(0, state) = (int16_t)open[i];
+        CHECK(lambo_warp_tick(rdram) == 1);
+    }
     free(expected);
     free(rdram);
     if (failures) return 1;

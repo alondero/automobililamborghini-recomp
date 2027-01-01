@@ -143,6 +143,16 @@ static void find_time_to_beat(void) {
     best_lap_ticks = best_lap.part[MINUTES] * 3600 + best_lap.part[SECONDS] * 60 + best_lap.part[TICKS];
 }
 
+/* The save has no record of this course: the port keeps it. Only the loaded course tells. */
+static void find_kept_time_to_beat(void) {
+    const s32 kept = lambo_lap_record();
+    if (kept < 0) return;
+    best_lap.part[MINUTES] = (s16)(kept / 3600);
+    best_lap.part[SECONDS] = (s16)(kept / 60 % 60);
+    best_lap.part[TICKS] = (s16)(kept % 60);
+    best_lap_ticks = kept;
+}
+
 static void load_circuit(void) {
     load_from_rom(STRINGS_ROM, STRINGS, MENU_DATA_ROM - STRINGS_ROM);
     load_from_rom(RACE_DATA_ROM, MENU_OR_RACE_DATA, RACE_DATA_ROM_END - RACE_DATA_ROM);
@@ -317,11 +327,14 @@ static void reset_racers(void) {
     else computer_pace = race_difficulty == 0 ? 75 : 90;
 }
 
-static void add_car(s16 model) {
+/* A player, from 0, can have paint of their own; a computer car has player -1. */
+static void add_car(s16 model, s16 player) {
     const CarModel *descriptor = &car_models[model];
+    const u32 texture = lambo_car_paint(player, model, CAR_PAINT_TEXTURE), body = lambo_car_paint(player, model, CAR_PAINT_BODY);
 
     vehicle_of_channel[now_channel] = (s16)spawn_car(
-        (u32)descriptor->body, OBJECT_FIXED | CAR_IN_RACE, descriptor->category, descriptor->texture, (u32)descriptor->reflection, -1,
+        body != 0 ? body : (u32)descriptor->body, OBJECT_FIXED | CAR_IN_RACE, descriptor->category,
+        texture != 0 ? texture : descriptor->texture, (u32)descriptor->reflection, -1,
         near_x, near_y, near_z, 0, 0, 0, angle);
 }
 
@@ -342,7 +355,7 @@ static void add_player(s16 entrant) {
     Vehicle *vehicle;
 
     row = chosen_models[entrant];
-    add_car(row);
+    add_car(row, entrant);
     vehicle = &vehicles[last_object];
     vehicle->channel = (s16)(entrant + 1);
     row = car_models[chosen_models[entrant]].category;
@@ -363,7 +376,7 @@ static void add_computer_car(s16 entrant) {
     Vehicle *vehicle;
 
     row = computer_models[entrant];
-    add_car(row);
+    add_car(row, -1);
     vehicle = &vehicles[last_object];
     vehicle->channel = (s16)(entrant + FIRST_COMPUTER_CHANNEL);
     vehicle->manual_gearbox = 0;
@@ -478,6 +491,7 @@ void set_up_race(void) {
     }
     find_time_to_beat();
     load_circuit();
+    find_kept_time_to_beat();
     start_race_music();
     if (television_type == NTSC) set_video_mode(VIDEO_MODE_NTSC_RACE);
     else if (television_type == MPAL) set_video_mode(VIDEO_MODE_MPAL_RACE);

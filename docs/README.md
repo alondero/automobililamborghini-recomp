@@ -48,6 +48,8 @@ Developers need evidence, ownership, and exact boundaries.
 - [Rear-view mirror](rear-view-mirror.md) covers the mirror of the in-car views, what it
   shows and its limits.
 - [Computer drivers](rivals.md) covers fair and close rivals, their skill, the slipstream and the starting grid.
+- [Race modes](race-modes.md) covers reverse and mirrored courses, records and championships of your own.
+- [Paint shop](paint-shop.md) covers your own colours, finishes and wheels.
 - [Quick race](quick-race.md) covers the page that sets up a race in one place.
 - [Quick restart](quick-restart.md) covers RESTART, RACE AGAIN and the key.
 - [Your own music](music.md) covers file names, formats and loops.

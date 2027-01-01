@@ -1,5 +1,7 @@
 #include "lambo_race_snapshot.h"
 
+#include "lambo_course.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -241,6 +243,7 @@ Snapshot read_snapshot(std::uint8_t* rdram) {
     out.laps = guest.half(kLapCount);
     out.circuit = guest.half(kCircuit);
     out.reversed = guest.half(kReversed) != 0;
+    out.mirrored = lambo::course::mirrored.load(std::memory_order_relaxed);
     out.side_by_side = out.players == 2 && guest.half(kSplitLayout) != 0;
     out.pit_stops = guest.half(kPitStops) != 0;
     out.mph = guest.half(kShowMph) != 0;

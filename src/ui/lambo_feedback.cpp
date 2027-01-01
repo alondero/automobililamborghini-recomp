@@ -9,6 +9,7 @@
 
 #include "controls/lambo_ffb.h"
 #include "controls/lambo_haptics.h"
+#include "lambo_course.h"
 #include "lambo_driving_assists.h"
 #include "lambo_input_gate.h"
 #include "lambo_log.h"
@@ -106,7 +107,7 @@ void update_feedback() {
     const LamboVehicleTelemetry* car = sample ? &*sample : nullptr;
 
     const auto force = wheel_feel.step(car, wheel_settings, seconds);
-    if (wheel_settings.enabled) wheel.apply(force, wheel_settings.reverse, now);
+    if (wheel_settings.enabled) wheel.apply(force, wheel_settings.reverse != lambo::course::mirrored.load(std::memory_order_relaxed), now);
     else wheel.close();
 
     trigger_settings.strength = float(recompui::config::general::get_rumble_strength()) / 100.0f;

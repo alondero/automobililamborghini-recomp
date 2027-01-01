@@ -40,6 +40,10 @@ guest memory.
 | `lambo_ai_turn_speed` | `0x8F000180` | `authored` |
 | `lambo_ai_mistake_ticks` | `0x8F000184` | `authored` |
 | `lambo_rival_option` | `0x8F00019C` | `0` |
+| `lambo_is_mirrored` | `0x8F0001A4` | `0` |
+| `lambo_lap_record` | `0x8F0001A8` | `-1` |
+| `lambo_lap_done` | `0x8F0001AC` | nothing |
+| `lambo_car_paint` | `0x8F0001B0` | `0` |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
 | `lambo_physics_option` | `0x8F000140` | `0` |
 | `lambo_arcade_checkpoint_bonus` | `0x8F000170` | `0` |

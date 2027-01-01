@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "557ad45f3394dd31cb4268f89f0e07e3fac815bbc5f18eed0d2b96329b493230",
+  "input_sha256": "dfed4d5eb84e45c29c6fecba7655a4b7c1136f0dc7cfefd42ed464127ce34ea1",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -115,6 +115,7 @@
     {
       "usa": "0x80000400",
       "uses": {
+        "src/lambo_paint_shop_runtime.cpp": 1,
         "src/main.cpp": 1
       },
       "status": "unresolved",
@@ -718,6 +719,7 @@
       "usa": "0x80098560",
       "uses": {
         "src/lambo_harness_report.cpp": 1,
+        "src/lambo_records_runtime.cpp": 1,
         "src/lambo_showroom.cpp": 1,
         "src/stub_renderer.cpp": 2
       },
@@ -1329,6 +1331,7 @@
       "usa": "0x800A39CC",
       "uses": {
         "src/lambo_car_card.cpp": 1,
+        "src/lambo_course.cpp": 1,
         "src/lambo_hud_widescreen.c": 1,
         "src/lambo_interpolation.cpp": 1,
         "src/lambo_mirror.cpp": 1,
@@ -1724,6 +1727,7 @@
       "uses": {
         "src/lambo_camera.cpp": 1,
         "src/lambo_car_card.cpp": 1,
+        "src/lambo_course.cpp": 1,
         "src/lambo_interpolation.cpp": 1,
         "src/lambo_player_name.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
@@ -2036,6 +2040,7 @@
       "usa": "0x800CE794",
       "uses": {
         "src/lambo_car_paint.cpp": 1,
+        "src/lambo_course.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_no_lod.cpp": 1,
         "src/lambo_race_snapshot.cpp": 1,
@@ -2093,6 +2098,7 @@
     {
       "usa": "0x800CE7A8",
       "uses": {
+        "src/lambo_course.cpp": 1,
         "src/lambo_race_field.cpp": 1,
         "src/lambo_race_snapshot.cpp": 1
       },
@@ -2752,6 +2758,7 @@
       "uses": {
         "src/lambo_car_card.cpp": 1,
         "src/lambo_engine_audio_runtime.cpp": 1,
+        "src/lambo_paint_shop_runtime.cpp": 1,
         "src/lambo_showroom.cpp": 1
       },
       "status": "unresolved",
@@ -3204,6 +3211,7 @@
         "src/lambo_car_paint.cpp": 1,
         "src/lambo_harness_report.cpp": 1,
         "src/lambo_no_lod.cpp": 1,
+        "src/lambo_paint_shop_runtime.cpp": 1,
         "src/lambo_rain.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_showroom.cpp": 1,
@@ -3327,6 +3335,14 @@
       "usa": "0x80910000",
       "uses": {
         "src/lambo_vehicle.h": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x80940000",
+      "uses": {
+        "src/lambo_paint_shop_runtime.cpp": 1
       },
       "status": "unresolved",
       "candidates": []
