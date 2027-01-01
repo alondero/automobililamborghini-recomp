@@ -4,6 +4,7 @@
 // owns persistence, per-key fallback, and the portable-directory escape hatch.
 // The in-game settings overlay is the only player-facing settings surface.
 #include "lambo_config.h"
+#include "lambo_handheld.h"
 #include "lambo_settings_revision.h"
 
 #include <array>
@@ -775,6 +776,15 @@ ultramodern::renderer::GraphicsConfig load_and_apply_graphics(
     ultramodern::renderer::GraphicsConfig cfg = default_graphics_config();
     const std::filesystem::path path = graphics_json_path();
     const ReadResult r = read_graphics_file(path, cfg);
+    if (r == ReadResult::Missing && lambo::handheld::detected()) {
+        // First start only: from then on the saved file is the player's.
+        LAMBO_LOG_INFO("config", "handheld PC: starting with fullscreen, 1280x800 and dynamic resolution\n");
+        cfg.wm_option = ultramodern::renderer::WindowMode::Fullscreen;
+        cfg.rr_option = ultramodern::renderer::RefreshRate::Display;
+        g_choices[std::size_t(Choice::DynamicResolution)].store(1);
+        std::lock_guard<std::mutex> lock(g_window_size_mutex);
+        g_window_size = {lambo::handheld::kWidth, lambo::handheld::kHeight};
+    }
 
     // Write the merged config back so the on-disk file is always complete and
     // editable (new keys appear with their defaults after an upgrade) -- but NEVER

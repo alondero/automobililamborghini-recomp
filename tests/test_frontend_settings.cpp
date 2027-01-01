@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <cstdlib>
 #include "lambo_config.h"
+#include "lambo_driving_assists.h"
+#include "lambo_input_gate.h"
 #include "lambo_settings_revision.h"
 #include "lambo_cheats.h"
 #include "lambo_player_name.h"
@@ -16,6 +18,7 @@
 #include "lambo_paths.h"
 #include "ui/lambo_ui.h"
 #include "ui/lambo_frontend_input.h"
+#include "ui/lambo_feedback.h"
 #include "ui/lambo_frontend_settings.h"
 #include "ui/lambo_settings_prompts.h"
 #include "ui/lambo_frontend_overlay.h"
@@ -52,9 +55,11 @@ void cancel_preset_prompt() {
 }
 }
 
-// No car drives in this test.
+// The car that the feedback sees. The camera sees none.
+static std::optional<LamboVehicleTelemetry> feedback_car;
 namespace lambo::physics {
 std::optional<LamboVehicleTelemetry> latest_sample(int) { return std::nullopt; }
+std::optional<LamboVehicleTelemetry> telemetry(int player) { return player == 1 ? feedback_car : std::nullopt; }
 }
 
 namespace lambo::ui {
@@ -111,6 +116,93 @@ int cont_button_to_key(SDL_ControllerButtonEvent& button);
 
 // Optional measurement of the old/new hidden-settings trigger. This excludes
 // rendering and event polling, so it measures schema work, not frame times.
+// The Driving tab, the race gate and real SDL controllers, joined as in the game.
+static void check_trigger_feedback() {
+    struct Pad { int left = 0, right = 0, reports = 0; Uint8 left_effect = 0; } xbox, sony;
+    const auto attach = [](Pad& pad, const char* name, Uint16 vendor, Uint16 product, bool dualsense) {
+        SDL_VirtualJoystickDesc desc{};
+        desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        desc.naxes = 6;
+        desc.nbuttons = 15;
+        desc.name = name;
+        desc.vendor_id = vendor;
+        desc.product_id = product;
+        desc.userdata = &pad;
+        if (dualsense) desc.SendEffect = [](void* data, const void* report, int size) -> int {
+            auto& seen = *static_cast<Pad*>(data);
+            ++seen.reports;
+            seen.left_effect = size == 47 ? static_cast<const Uint8*>(report)[21] : 0xFF;
+            return 0;
+        };
+        else desc.RumbleTriggers = [](void* data, Uint16 left, Uint16 right) -> int {
+            auto& seen = *static_cast<Pad*>(data);
+            seen.left = left;
+            seen.right = right;
+            return 0;
+        };
+        const int device = SDL_JoystickAttachVirtualEx(&desc);
+        require(device >= 0 && SDL_IsGameController(device), "feedback controller attach");
+        return SDL_GameControllerOpen(device);
+    };
+    SDL_GameController* pads[] = {attach(xbox, "Virtual impulse", 0x045E, 0x0B12, false),
+                                  attach(sony, "Virtual DualSense", 0x054C, 0x0CE6, true)};
+    require(pads[0] && pads[1], "feedback controller open");
+
+    auto& driving = recompui::config::get_config("driving-controls");
+    for (const char* id : {"wheel_feedback", "trigger_rumble", "adaptive_triggers"})
+        require(!std::get<bool>(driving.get_option_value(id)), "feedback must default off");
+    const bool single = recompinput::players::is_single_player_mode();
+    recompinput::players::set_single_player_mode(true);
+    LamboVehicleTelemetry car{};
+    car.update = 1;
+    car.speed = 60;
+    car.brake = 1;
+    for (auto& wheel : car.wheel) { wheel.grounded = 1; wheel.load = 1; }
+    car.wheel[2].spin = 5;
+    feedback_car = car;
+    lambo::driving::set_racing(true);
+    lambo::input_gate::set_ui_capture(false);
+    lambo::ui::update_feedback();
+    require(xbox.right == 0 && sony.reports == 0, "feedback ran while it was off");
+
+    driving.set_option_value("trigger_rumble", true);
+    driving.set_option_value("adaptive_triggers", true);
+    lambo::ui::update_feedback();
+    require(xbox.right == 0 && sony.reports == 0, "unapplied feedback ran");
+    require(driving.save_config(), "feedback settings save");
+    lambo::ui::update_feedback();
+    require(xbox.right > 0 && xbox.left > 0, "a lockup and wheelspin did not reach the triggers");
+    require(sony.reports == 1 && sony.left_effect == 0x06, "the lockup did not reach the DualSense");
+
+    const auto silent = [&] { return xbox.left == 0 && xbox.right == 0 && sony.left_effect == 0x05; };
+    const auto stops = [&](auto close, auto open, const char* message) {
+        close();
+        lambo::ui::update_feedback();
+        require(silent(), message);
+        open();
+        lambo::ui::update_feedback();
+        require(!silent(), "feedback did not come back");
+    };
+    stops([] { feedback_car.reset(); }, [&] { feedback_car = car; }, "feedback without a fresh sample");
+    stops([] { lambo::driving::set_racing(false); }, [] { lambo::driving::set_racing(true); }, "feedback outside a race");
+    lambo::ui::stop_feedback();
+    require(silent(), "exit left the triggers on");
+
+    lambo::driving::set_racing(false);
+    feedback_car.reset();
+    driving.set_option_value("trigger_rumble", false);
+    driving.set_option_value("adaptive_triggers", false);
+    require(driving.save_config(), "feedback settings restore");
+    recompinput::players::set_single_player_mode(single);
+    for (auto* pad : pads) {
+        const auto id = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad));
+        SDL_GameControllerClose(pad);
+        for (int i = SDL_NumJoysticks() - 1; i >= 0; --i)
+            if (SDL_JoystickGetDeviceInstanceID(i) == id) SDL_JoystickDetachVirtual(i);
+    }
+}
+
 static void benchmark_hidden_settings() {
     constexpr int presentations = 10000;
     for (bool force : {true, false}) {
@@ -1536,6 +1628,7 @@ int main(int argc, char** argv) {
         remove_controller_state(menu_instance);
         SDL_GameControllerClose(menu_controller);
         SDL_JoystickDetachVirtual(menu_device);
+        check_trigger_feedback();
         SDL_Quit();
         // Seed nondefault cross-tab values so the review must disclose every
         // live change it will make. The preset stages renderer fields and defers

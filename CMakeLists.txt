@@ -1119,6 +1119,14 @@ if(BUILD_TESTING)
     lambo_add_audio_test(recovery tests/test_audio_recovery.cpp lambo_audio_recovers_from_device_failures)
     lambo_add_audio_test(locking tests/test_audio_locking.cpp lambo_audio_lock_scopes)
 
+    # The real device code against its own SDL fakes: SDL itself is not linked.
+    add_executable(lambo_ffb_and_haptics_tests tests/test_ffb_and_haptics.cpp
+        src/controls/lambo_ffb.cpp src/controls/lambo_haptics.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_ffb_and_haptics_tests PRIVATE src include ${SDL2_INCLUDE_DIRS})
+    target_compile_definitions(lambo_ffb_and_haptics_tests PRIVATE SDL_MAIN_HANDLED)
+    target_link_libraries(lambo_ffb_and_haptics_tests PRIVATE Threads::Threads)
+    add_test(NAME lambo_ffb_and_haptics COMMAND lambo_ffb_and_haptics_tests)
+
     add_executable(lambo_frame_pump_tests tests/test_frame_pump.cpp)
     target_include_directories(lambo_frame_pump_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -1283,6 +1291,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_graphics_presets.cpp
         src/ui/lambo_settings_prompts.cpp
         src/ui/lambo_frontend_input.cpp
+        src/ui/lambo_feedback.cpp # force feedback and triggers from the telemetry
+        src/controls/lambo_ffb.cpp
+        src/controls/lambo_haptics.cpp
         src/lambo_driving_assists.cpp
         src/lambo_main_loop_idle.cpp
         src/lambo_stall_report.cpp  # Android present-stall thread report; see docs/ANDROID.md
@@ -1560,6 +1571,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         add_executable(lambo_frontend_settings_tests
             tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp src/ui/lambo_name_keyboard.cpp src/ui/lambo_graphics_presets.cpp
             src/lambo_cheats.cpp
+            src/ui/lambo_feedback.cpp src/controls/lambo_ffb.cpp src/controls/lambo_haptics.cpp
             src/ui/lambo_frontend_input.cpp src/controls/lambo_controls.cpp src/lambo_driving_assists.cpp src/lambo_steering.cpp
             src/lambo_camera_control.cpp src/lambo_camera_dynamics.cpp src/lambo_input_gate.cpp
             src/lambo_showroom.cpp src/lambo_engine_audio.cpp

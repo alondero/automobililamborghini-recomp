@@ -300,7 +300,7 @@ more to leave them onto Quit.
 | Graphics | Resolution, 1/2/3/4x downsampling, aspect, HUD placement, window mode, window size, original/display/manual presentation rate, MSAA through 8x, HPFB, graphics API, texture dump path | Existing `graphics.json`, Apply/Discard |
 | Enhancements | Cars per race, automatic pit stops, camera distance/height/FOV, track detail, draw distance, fog, car select details, HUD bar removal, split-screen fog and sky | Existing `graphics.json`, immediate |
 | Controls | N64 button/stick remapping, keyboard/controller profiles, 1-4 player assignment | Framework `controls-framework.json` |
-| Driving | Analog/digital throttle and brake (source axis/direction, deadzone, saturation) plus default-off Android gyro steering, steering range/deadzone/inversion, and auto-accelerate | Framework `driving-controls.json`, Apply/Discard |
+| Driving | Analog/digital throttle and brake (source axis/direction, deadzone, saturation) plus default-off Android gyro steering, steering range/deadzone/inversion, auto-accelerate, and [force feedback](force-feedback.md) | Framework `driving-controls.json`, Apply/Discard |
 | Cheats | Session-only cheat toggles; see [Cheats](cheats.md) | Not saved; reset on each launch |
 | Mods | Package installation, enable/disable, ordering, per-mod settings, and texture packs | Runtime `mods.json` and `mod_config/` |
 | Debug | Pre-alpha ray-traced shadows (off by default) with shadow quality and softness, and the developer overlay | Existing `graphics.json`, immediate save, restart for the overlay |

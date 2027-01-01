@@ -22,6 +22,9 @@ Driving also holds two steering settings for player one: direct steering
 response and the game's own steering deadzone. Both defaults are the original
 game. See [Steering response](steering.md).
 
+**Force feedback**, in the same tab, drives a steering wheel and the triggers of some
+controllers. It is off by default. See [force feedback](force-feedback.md).
+
 ### Camera
 
 During a race the right stick turns the camera around the car, or your view from
