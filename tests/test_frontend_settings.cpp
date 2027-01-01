@@ -1021,6 +1021,13 @@ int main(int argc, char** argv) {
         require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 0, "the mirror is off by default");
         enhancements.set_option_value("rear_view_mirror", enum_value(enhancements, "rear_view_mirror", "On"));
         require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 1, "the mirror applies live");
+        enhancements.set_option_value("ai_pace_mode", enum_value(enhancements, "ai_pace_mode", "Fair"));
+        enhancements.set_option_value("ai_skill", 115.0);
+        enhancements.set_option_value("slipstream", enum_value(enhancements, "slipstream", "On"));
+        enhancements.set_option_value("grid_order", enum_value(enhancements, "grid_order", "Reverse"));
+        require(lambo::config::choice(lambo::config::Choice::AiPaceMode) == 1 && lambo::config::number(lambo::config::Number::AiSkill) == 115 &&
+                lambo::config::choice(lambo::config::Choice::Slipstream) == 1 && lambo::config::choice(lambo::config::Choice::GridOrder) == 2,
+                "rivals apply live");
         require(lambo::config::camera_dynamic_fov() == 12 && lambo::config::camera_chase_dynamics() &&
                 lambo::config::camera_shake_strength() == .5 && lambo::config::camera_extra_views(),
                 "camera movement applies live");
@@ -1039,6 +1046,8 @@ int main(int argc, char** argv) {
         require(saved.at("camera_dynamic_fov") == 12.0 && saved.at("camera_chase_dynamics") == true &&
                 saved.at("camera_shake_strength") == .5 && saved.at("camera_extra_views") == true, "camera movement persistence");
         require(saved.at("rear_view_mirror") == "On", "mirror persistence");
+        require(saved.at("ai_pace_mode") == "Fair" && saved.at("ai_skill") == 115 && saved.at("slipstream") == "On" &&
+                saved.at("grid_order") == "Reverse", "rivals persistence");
         require(saved.at("remove_blue_hud_bar") == true, "blue HUD bar removal persistence");
         require(saved.at("car_select_info") == true, "car select info persistence");
         require(saved.at("tire_display") == true, "tire display persistence");

@@ -60,6 +60,19 @@ class Car:
         self.travel = struct.unpack_from(">4h", record, 0xe8)
 
 
+class Racer:
+    """One racer record of one update; offsets are in guest/race_records.h."""
+
+    def __init__(self, record):
+        self.lap = struct.unpack_from(">h", record, 0x08)[0]
+        self.finished = struct.unpack_from(">h", record, 0x02)[0] == 1
+        self.rank = struct.unpack_from(">h", record, 0x04)[0]
+        self.across = struct.unpack_from(">f", record, 0x18)[0]
+        self.progress = struct.unpack_from(">f", record, 0x20)[0]
+        self.grid_rank = struct.unpack_from(">h", record, 0x36)[0]
+        self.pace = struct.unpack_from(">f", record, 0x38)[0]
+
+
 def read_trace(path):
     """The cars of each race update, by channel."""
     updates = []
@@ -70,30 +83,37 @@ def read_trace(path):
                 if words[3] == "8":
                     updates.append({})
             elif words[0] == "R":
-                updates[-1][int(words[3])] = Car(bytes.fromhex(words[words.index("rec") + 1]))
+                car = Car(bytes.fromhex(words[words.index("rec") + 1]))
+                if "ai" in words:
+                    car.racer = Racer(bytes.fromhex(words[words.index("ai") + 1]))
+                updates[-1][int(words[3])] = car
     return updates
 
 
-def drive(exe, name, rate, rows, field, circuit=1):
-    artifact = runner.create_artifacts(REPO / "artifacts/physics-rates", f"{name}-{rate}")
+def drive(exe, name, rate, rows, field, circuit=1, settings=None, folder="physics-rates", laps=3,
+          extra=None):
+    """Play one race with these inputs and settings (graphics.json keys), and read its cars."""
+    artifact = runner.create_artifacts(REPO / "artifacts" / folder, f"{name}-{rate}")
     write_replay(artifact / "input.jsonl", rows)
     scenario_path = artifact / "input-scenario.json"
     scenario_path.write_text(json.dumps({
-        "schema": 1, "name": artifact.name, "headless": True, "warp": f"{circuit}:3:0:1",
-        "warp_mode": 2 if field else 0, "max_vis": 9000,
+        "schema": 1, "name": artifact.name, "headless": True, "warp": f"{circuit}:{laps}:0:1", "graphics": settings or {},
+        "warp_mode": 2 if field else 0, "max_vis": max(9000, 6 * sum(row[0] for row in rows)),
         "input": {"replay": "input.jsonl", "start_state": 8, "start_delay": 0, "exit_on_end": True},
         "expect": {"max_state_at_least": 8, "replay_complete": True}}), encoding="utf-8")
     scenario = runner.load_scenario(scenario_path)
     environment = runner.build_environment(scenario, runner.stage_fixtures(scenario, artifact), artifact)
     environment.update(LAMBO_PHYSICS_RATE=str(rate), LAMBO_CAR_TRACE="1",
-                       LAMBO_CAR_TRACE_PATH=str(artifact / "cars.txt"))
+                       LAMBO_CAR_TRACE_PATH=str(artifact / "cars.txt"), **(extra or {}))
     status, output, errors, timed_out = runner.run_process(
-        runner.command_for(exe), environment, REPO, 60 + sum(row[0] for row in rows) / UPDATES_PER_SECOND * 2)
+        runner.command_for(exe), environment, REPO, 60 + sum(row[0] for row in rows) / UPDATES_PER_SECOND * 3)
     (artifact / "log.txt").write_text(output + errors, encoding="utf-8")
     result = runner.load_native_result(artifact / "harness-result.json")
     if timed_out or status or not result.get("replay", {}).get("complete"):
         raise SystemExit(f"{name} at {rate} Hz did not finish: exit {status}, see {artifact}")
-    return read_trace(artifact / "cars.txt")
+    updates = read_trace(artifact / "cars.txt")
+    (artifact / "cars.txt").unlink()     # about 50 MB for each minute of a full field
+    return updates
 
 
 def seconds(updates):
@@ -156,6 +176,22 @@ def passes(track, gate):
             if ahead[i] < 0 <= ahead[i + 1] and close[i]]
 
 
+def drift_angles(track):
+    """Degrees between where a car points and where it goes, in each update."""
+    return [math.degrees(math.atan2(abs(car.velocity[0] * car.facing[1] - car.velocity[1] * car.facing[0]),
+                                    car.velocity[0] * car.facing[0] + car.velocity[1] * car.facing[1]))
+            if car.pace > 30 else 0.0 for car in track]
+
+
+def spin_starts(drift, gate):
+    return [i for i in range(gate, len(drift)) if drift[i] > SPIN and drift[i - 1] <= SPIN]
+
+
+def count_spins(track, gate):
+    spun = spin_starts(drift_angles(track), gate)
+    return sum(1 for n, i in enumerate(spun) if n == 0 or i - spun[n - 1] > 60)
+
+
 def field(races):
     """Laps of the computer cars, which steer themselves at every rate."""
     laps, clean, speeds, drifts, spins = {}, {}, [], [], 0
@@ -165,13 +201,11 @@ def field(races):
             if channel not in updates[gate]:
                 continue
             track = [update[channel] for update in updates]
-            drift = [math.degrees(math.atan2(abs(car.velocity[0] * car.facing[1] - car.velocity[1] * car.facing[0]),
-                                             car.velocity[0] * car.facing[0] + car.velocity[1] * car.facing[1]))
-                     if car.pace > 30 else 0.0 for car in track]
+            drift = drift_angles(track)
             speeds.append(sum(car.speed for car in track[gate:]) / (len(track) - gate))
             drifts += drift[gate:]
-            spun = [i for i in range(gate, len(track)) if drift[i] > SPIN and drift[i - 1] <= SPIN]
-            spins += sum(1 for n, i in enumerate(spun) if n == 0 or i - spun[n - 1] > 60)
+            spun = spin_starts(drift, gate)
+            spins += count_spins(track, gate)
             crossing = passes(track, gate)
             if crossing:
                 lap = (crossing[0] - gate) / UPDATES_PER_SECOND
@@ -218,8 +252,8 @@ def main():
     def measure(run):
         name, rate, circuit = run
         if name == "field":
-            return drive(exe, f"field-c{circuit}", rate, [(FIELD_UPDATES, 0, 0, 0)], True, circuit)
-        return MEASURES[name](drive(exe, name, rate, MANEUVERS[name], False))
+            return drive(exe, f"field-c{circuit}", rows=[(FIELD_UPDATES, 0, 0, 0)], field=True, circuit=circuit, rate=rate)
+        return MEASURES[name](drive(exe, name, rows=MANEUVERS[name], field=False, rate=rate))
     with ThreadPoolExecutor(args.jobs) as pool:
         results = dict(zip(runs, pool.map(measure, runs), strict=True))
     for name in names:

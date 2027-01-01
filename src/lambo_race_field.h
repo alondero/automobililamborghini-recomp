@@ -25,7 +25,10 @@ typedef struct LamboRacerRecord {
     float progress; // percent of a lap, plus 100 for each checkpoint_lap
     uint8_t unknown_24[4];
     int16_t in_tunnel;
-    uint8_t unknown_2a[0x1A];
+    uint8_t unknown_2a[8];
+    int16_t wander_ticks;   // random at the start of a race
+    int16_t wander_step;    // random at the start of a race
+    uint8_t unknown_36[0x0E];
     int16_t pace_whole;
     uint8_t unknown_46[0x0A];
     int16_t pit_view; // nonzero while the pit camera is on
@@ -33,6 +36,7 @@ typedef struct LamboRacerRecord {
     float fuel; // percent
     uint8_t unknown_5c[0x28];
 } LamboRacerRecord;
+#define LAMBO_RACER_COUNT 17 // channel 0 is not used
 #define LAMBO_RACER_FIELD(channel, field) \
     (LAMBO_FIELD_AI + (uint32_t)(channel) * (uint32_t)sizeof(LamboRacerRecord) + \
      (uint32_t)offsetof(LamboRacerRecord, field))
@@ -42,6 +46,7 @@ static_assert(offsetof(LamboRacerRecord, status) == 0x02, "racer status offset")
 static_assert(offsetof(LamboRacerRecord, waypoint) == 0x0e, "racer waypoint offset");
 static_assert(offsetof(LamboRacerRecord, progress) == 0x20, "racer progress offset");
 static_assert(offsetof(LamboRacerRecord, in_tunnel) == 0x28, "racer tunnel offset");
+static_assert(offsetof(LamboRacerRecord, wander_ticks) == 0x32, "racer wander offset");
 static_assert(offsetof(LamboRacerRecord, fuel) == 0x58, "racer fuel offset");
 static_assert(offsetof(LamboRacerRecord, pace_whole) == 0x44, "racer pace offset");
 static_assert(offsetof(LamboRacerRecord, pit_view) == 0x50, "racer pit view offset");

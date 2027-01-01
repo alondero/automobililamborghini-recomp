@@ -108,6 +108,8 @@ static bool compare(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b
 static recomp_context context(int first) {
     recomp_context c{}; c.r29=addr(0x807ff000); c.r4=(gpr)(int32_t)first; return c;
 }
+extern "C" void lambo_rival_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+
 int main(int argc, char** argv) {
     const char* path=argc>1?argv[1]:"Automobili Lamborghini (USA).z64";
     std::ifstream stream(path,std::ios::binary);

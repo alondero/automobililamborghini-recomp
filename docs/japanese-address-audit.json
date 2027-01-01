@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "4c783145430b12fff5c5c94bdd56711f1f41f686f1319bc8252d068df627b45f",
+  "input_sha256": "557ad45f3394dd31cb4268f89f0e07e3fac815bbc5f18eed0d2b96329b493230",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -1377,6 +1377,7 @@
     {
       "usa": "0x800A39E0",
       "uses": {
+        "src/lambo_autopilot.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_pedal_bridge.h": 1,
         "src/lambo_replay_runtime.cpp": 1,
@@ -1796,6 +1797,7 @@
     {
       "usa": "0x800CE6AC",
       "uses": {
+        "src/lambo_autopilot.cpp": 1,
         "src/lambo_camera.cpp": 2,
         "src/lambo_camera_control.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
@@ -1878,6 +1880,7 @@
         "src/lambo_quick_restart.cpp": 1,
         "src/lambo_race_field.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
+        "src/lambo_rivals.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
         "src/lambo_slip_rumble_runtime.cpp": 1,
         "src/lambo_vehicle.h": 1,
@@ -2113,6 +2116,7 @@
       "usa": "0x800CE7AC",
       "uses": {
         "src/lambo_race_field.cpp": 1,
+        "src/lambo_rivals.cpp": 1,
         "src/lambo_vehicle.h": 1
       },
       "status": "candidate",

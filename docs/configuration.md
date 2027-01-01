@@ -119,6 +119,10 @@ The port adds these keys:
 | physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Higher rates move the tires in finer steps. Experimental: lap times stay about the same, but slides can differ. See [physics rate](physics-rate.md). |
 | handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
 | glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
+| ai_pace_mode | "Original" | How the computer cars race you: "Original", "Fair" or "Rivals". See [computer drivers](rivals.md). |
+| ai_skill | 100 | How good the Fair and Rivals drivers are, 50 to 120 percent. |
+| slipstream | "Off" | "On" gives every car less wind close behind another one. |
+| grid_order | "Original" | The order on the starting grid: "Original", "Random" or "Reverse". |
 | arcade_time_bonus | hard | Extra seconds at each Arcade checkpoint: `hard` (0, the original game), `moderate` (+2) or `easy` (+4). Shown as Original, +2 sec and +4 sec on the Arcade setup screen and in Enhancements. |
 | hud_style | Original | What you see during a race: `Original`, `Modern`, `Minimal` or `Hidden`. Race display in Enhancements; applies immediately. See [race display](modern-hud.md). |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
@@ -311,6 +315,7 @@ most useful ones are:
 | `LAMBO_WARP_REVERSE` | Set a controlled race's direction: 0 forward, 1 reverse. |
 | `LAMBO_RACE_CARS` | Override the next eligible race's total field size (2..16). |
 | `LAMBO_RA_HOST` | Use another RetroAchievements server, such as the [test server](achievements.md#test-without-an-account). |
+| `LAMBO_AUTOPILOT` | `1` drives player one's car along the road, for races of a test that need no recording. |
 | `LAMBO_QUICK_RESTART_AT` | Restart the race after these numbers of updates, such as `60,200`. Needs `quick_restart`. |
 | `LAMBO_WEATHER_TIME` | Fix the time of day of dynamic weather for a capture. See [weather](weather.md). |
 | `LAMBO_AUDIO_DUMP` | Record the mixed sound of a headless run to this WAV file. It holds sound from the game: do not publish it. |

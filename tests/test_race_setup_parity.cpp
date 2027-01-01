@@ -173,6 +173,8 @@ static bool arcade_carryover_bonus(const std::vector<uint8_t>& base) {
     return false;
 }
 
+extern "C" void lambo_race_grid_place(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
     if (compare("race setup", boot_pad_apply_calibration, boot_pad_apply_calibration_reference, base, 3000,

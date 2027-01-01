@@ -39,6 +39,7 @@ guest memory.
 | `lambo_ai_maneuver_cap_query` | `0x8F000014` | 100 |
 | `lambo_ai_turn_speed` | `0x8F000180` | `authored` |
 | `lambo_ai_mistake_ticks` | `0x8F000184` | `authored` |
+| `lambo_rival_option` | `0x8F00019C` | `0` |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
 | `lambo_physics_option` | `0x8F000140` | `0` |
 | `lambo_arcade_checkpoint_bonus` | `0x8F000170` | `0` |
@@ -54,6 +55,7 @@ guest memory.
 | `lambo_option_value` | `0x8F000064` | `0` |
 | `lambo_option_available` | `0x8F000068` | `0` |
 | `lambo_option_step` | `0x8F00006C` | nothing |
+| `lambo_race_grid_place` | `0x8F0001A0` | `entrant` |
 | `lambo_race_grid_slot` | `0x8F00007C` | `authored` |
 | `lambo_flow_view_fov` | `0x8F000164` | `authored` |
 | `lambo_race_camera_distance` | `0x8F000074` | `authored` |

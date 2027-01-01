@@ -60,7 +60,9 @@ raw copies preserve that layout.
 Physics contexts at `0x800CE830` already hold sixteen zero-based records of
 stride `0xE0`. The collision working array has sixteen entries. Camera scalar
 scratch between the native arrays is deliberately not relocated. Session metadata
-lives at `0x80901400`; the temporary track/grid copy lives at `0x80903000`.
+lives at `0x80901400`, the physics settings at `0x80901450` and the places for
+stranded cars, five tables by channel, at `0x80901480..0x809015C4`.
+The temporary track/grid copy lives at `0x80903000`.
 The extension ends at `0x80924000`, below the mod heap at `0x81000000` and above
 the runtime PI handles at `0x80800000`.
 

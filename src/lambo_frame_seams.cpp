@@ -3,6 +3,7 @@
 // thread. Order and failure behavior: docs/game-states-source.md.
 #include "lambo_driving_assists_runtime.h"
 #include "lambo_guest_calls.h"
+#include "lambo_autopilot.h"
 #include "lambo_main_loop_idle.h"
 #include "lambo_quick_race.h"
 #include "lambo_quick_restart.h"
@@ -75,6 +76,7 @@ extern "C" void lambo_frame_end(uint8_t* rdram, recomp_context*) { lambo_replay_
 // The controllers have been read and the guest has not used the result yet.
 extern "C" void lambo_pads_read(uint8_t* rdram, recomp_context*) {
     lambo_driving_assists_tick(rdram);
+    lambo_autopilot_tick(rdram);
     lambo_replay_input_tick(rdram);
 }
 

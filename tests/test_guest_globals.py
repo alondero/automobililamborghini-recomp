@@ -23,7 +23,7 @@ HOST_RECORDS = [
     ("Racer", "LamboRacerRecord", {
         "active": "active", "status": "status", "rank": "rank", "place": "place", "lap": "lap",
         "checkpoint_lap": "checkpoint_lap", "route": "route", "waypoint": "waypoint", "progress": "progress",
-        "in_tunnel": "in_tunnel", "pace_whole": "pace_whole", "pit_view": "pit_view", "fuel": "fuel"}),
+        "in_tunnel": "in_tunnel", "wander_ticks": "wander_ticks", "wander_step": "wander_step", "pace_whole": "pace_whole", "pit_view": "pit_view", "fuel": "fuel"}),
     ("TrackHeader", "LamboTrackHeader", {
         "segments": "segment_list", "visibility": "visibility_list", "waypoints": "waypoint_list",
         "sectors": "sector_list", "vertices": "vertex_list", "starts": "starts",

@@ -12,8 +12,9 @@
  *   5. steer at a point ahead, and set the throttle or brakes for the turn
  *
  * The working values stay in the shared scratch globals that the original used.
- * Float and double operation order is the original's. The only host query is the
- * throttle cap for a car facing the wrong way.
+ * Float and double operation order is the original's. The host answers a few
+ * questions: guest/host_settings.h. Rivals with a pace of their own also choose
+ * the side to pass on with more care: docs/rivals.md.
  * Evidence: docs/race-core-source.md. */
 
 #define SELF (&racers[now_channel])
@@ -24,6 +25,16 @@
 #define SOUND_PASSED 0x10
 #define SOUND_PASSED_FAST 0x14
 #define PASS_SOUND_DELAY 0xa0
+/* Drivers with a pace of their own. Places across the track are in meters. */
+#define SKILL_MISTAKES 50       /* percent of skill that doubles the mistakes */
+#define CAR_ROOM 3.0f           /* between the middles of two cars side by side */
+#define FOLLOW_DISTANCE 14.0f   /* meters behind a car that leaves no room */
+#define CRAWL 40                /* km/h; a driver that is slower never waits */
+#define HELD_SLIDE 2.0f         /* degrees of slide that a turn needs */
+#define CATCH_SLIDE 2.0f        /* degrees of steering for each degree beyond it */
+#define FAST_HANDS 2            /* times the original steering rate */
+
+static inline s32 has_own_pace(void) { return lambo_rival_option(RIVAL_PACE_MODE) != RIVAL_PACE_ORIGINAL; }
 
 static inline s32 between(f64 value, f64 low, f64 high) { return value > low && value < high; }
 
@@ -213,8 +224,41 @@ static inline s32 gains_on_car(void) {
     return ((along_x * tangent_x) + (along_z * tangent_z)) >= 0.0f;
 }
 
-/* Aim beside the car ahead when it is in the way. */
-static inline void pass_car(f32 left, f32 right, f32 *lane, s16 *ahead) {
+/* Whether a third car is in the way at this place beside the car to pass. */
+static inline s32 is_taken(f32 place) {
+    s32 channel;
+    for (channel = 1; channel <= field_size; ++channel) {
+        const Racer *const other = &racers[channel];
+        const f32 apart = other->across - place;
+        if (channel == now_channel || channel == viewport_port || other->route != racers[viewport_port].route) continue;
+        if (other->waypoint < racers[viewport_port].waypoint - 1 || other->waypoint > racers[viewport_port].waypoint + 1) continue;
+        if (apart > -CAR_ROOM && apart < CAR_ROOM) return 1;
+    }
+    return 0;
+}
+
+/* Two cars side by side each have the other one within reach. Neither may wait then, and
+ * a queue that stands must start again. */
+static inline s32 must_wait(void) {
+    return reach < FOLLOW_DISTANCE && CAR->speed > CRAWL &&
+           local_x * CAR->facing_x + local_z * CAR->facing_z > CAR_ROOM;
+}
+
+/* A car's side stays the same while it is free. Without a free side the car
+ * follows, and the answer is 1 when it is too close for that. */
+static inline s32 pass_with_care(f32 *lane, s16 *ahead) {
+    const f32 other = racers[viewport_port].across;
+    const s32 right_is_free = along_x < half_width - other && !is_taken(other + along_x);
+    const s32 left_is_free = along_x < other + half_width && !is_taken(other - along_x);
+    if (!right_is_free && !left_is_free) return must_wait();
+    *lane = (right_is_free && (!left_is_free || angle < 0.0f) ? other + along_x : other - along_x) / half_width;
+    *ahead = steer_ahead(race_difficulty, race_circuit);
+    return 0;
+}
+
+/* Aim beside the car ahead when it is in the way. The answer is 1 when this car
+ * must wait behind it. */
+static inline s32 pass_car(f32 left, f32 right, f32 *lane, s16 *ahead) {
     work = length(along_x, along_z);
     if ((f64)work == 0.0) work = SMALLEST_SPEED;
     local_x = (f32)((f64)(vehicles[scratch_vehicle].position_x - CAR->position_x) * PASS_X_SCALE);
@@ -224,11 +268,12 @@ static inline void pass_car(f32 left, f32 right, f32 *lane, s16 *ahead) {
     angle = racers[viewport_port].across - SELF->across;
     if (!((f64)reach < 7.0)) {
         work = (reach * reach) / work;
-        if (!((f64)work < PASS_TIME)) return;
-        if (!(work_b < 4.0f && work_b > -4.0f) && !(angle < 4.0f && angle > -4.0f)) return;
+        if (!((f64)work < PASS_TIME)) return 0;
+        if (!(work_b < 4.0f && work_b > -4.0f) && !(angle < 4.0f && angle > -4.0f)) return 0;
     }
     along_x = 4.0f / circuit_lane_scale[race_circuit];
     half_width = (f32)((f64)waypoints[from_waypoint].width * 0.5);
+    if (has_own_pace()) return pass_with_care(lane, ahead);
     {
         const f32 other = racers[viewport_port].across;
         const s32 passes_right = work_b >= 0.0f
@@ -239,24 +284,30 @@ static inline void pass_car(f32 left, f32 right, f32 *lane, s16 *ahead) {
     *ahead = steer_ahead(race_difficulty, race_circuit);
     if (racers[viewport_port].pit_view == 0) racers[viewport_port].mistake_delay -= 1;
     SELF->mistake_delay += 2;
+    return 0;
 }
 
 static inline s32 watched_waypoints(void) { return (CAR->speed >> 4) + 6; }
 
 /* Look along the route for a car to pass, farther at speed. */
-static inline void look_for_cars(f32 left, f32 right, f32 *lane, s16 *ahead) {
+static inline s32 look_for_cars(f32 left, f32 right, f32 *lane, s16 *ahead) {
+    s32 waits = 0, is_found = 0;
     tangent_x = CAR->velocity_x;
     tangent_z = CAR->velocity_z;
-    for (counter = 0; counter < watched_waypoints(); ++counter) {
+    /* The original ended the search with the count alone, which is not enough for a car
+     * that lands on the road from far above with a speed of thousands. */
+    for (counter = 0; counter < watched_waypoints() && !is_found; ++counter) {
         for (viewport_port = 1; field_size >= viewport_port; ++viewport_port) {
             if (!gains_on_car()) continue;
-            pass_car(left, right, lane, ahead);
+            waits = pass_car(left, right, lane, ahead);
             play_passing_sound();
             counter = 100;
+            is_found = 1;
             break;
         }
         from_waypoint = race_reversed == 0 ? waypoint_after() : waypoint_before();
     }
+    return waits;
 }
 
 /* Keep from_waypoint in to_waypoint when it is the nearest so far. */
@@ -423,8 +474,24 @@ static inline void turn_around(void) {
     if (race_reversed != 0) steering_work = (s16)-steering_work;
 }
 
-static inline void steer(void) {
-    const s16 step = steering_rate[race_difficulty];
+/* Which way and how far the car moves to one side of where it points, in degrees. */
+static inline f32 slide_angle(void) {
+    const f32 pace = length(CAR->velocity_x, CAR->velocity_z);
+    if (CAR->speed <= 60) return 0.0f;
+    return (CAR->velocity_z * CAR->facing_x - CAR->velocity_x * CAR->facing_z) / pace * 57.3f;
+}
+
+/* Steer into a slide before it becomes a spin. */
+static inline void catch_slide(void) {
+    const f32 slide = slide_angle();
+    const f32 beyond = slide > HELD_SLIDE ? slide - HELD_SLIDE : slide < -HELD_SLIDE ? slide + HELD_SLIDE : 0.0f;
+    steering_work = (s16)(steering_work + (s32)(beyond * CATCH_SLIDE));
+    if (steering_work > 35) steering_work = 35;
+    if (steering_work < -35) steering_work = -35;
+}
+
+static inline void steer(s32 hands) {
+    const s16 step = (s16)(steering_rate[race_difficulty] * hands);
     scratch = (s16)(steering_work - CAR->steering_demand);
     if (step < scratch) steering_work = (s16)(step + CAR->steering_demand);
     if (scratch < -step) steering_work = (s16)(CAR->steering_demand - step);
@@ -478,18 +545,21 @@ static inline void drive_route(void) {
 __attribute__((section(".recomp_patch")))
 void drive_computer_car(void) {
     f32 lane, left, right;
+    s32 waits;
+    const s32 own_pace = has_own_pace();
     s16 ahead;          /* waypoints between the car and its aim point */
     s16 rejoined;
 
     if (SELF->mistake_ticks != 0) SELF->mistake_ticks -= 1;
     SELF->mistake_delay -= mistake_step[race_difficulty];
+    if (own_pace) SELF->mistake_delay += (s16)(lambo_rival_option(RIVAL_SKILL) * mistake_step[race_difficulty] / SKILL_MISTAKES);
     look_ahead();
     lane = choose_lane();
     ahead = steer_ahead(race_difficulty, race_circuit);
     second_index = (s16)(((CAR->speed + 0x20) >> 6) - 3);
     if (second_index > 0) ahead += second_index;
     measure_room(&left, &right);
-    look_for_cars(left, right, &lane, &ahead);
+    waits = look_for_cars(left, right, &lane, &ahead);
 
     wall_x = CAR->facing_x;
     wall_z = CAR->facing_z;
@@ -506,9 +576,11 @@ void drive_computer_car(void) {
         if (steering_work > 35) steering_work = 35;
         else if (steering_work < -35) steering_work = -35;
     }
-    steer();
+    if (own_pace) catch_slide();
+    steer(own_pace ? FAST_HANDS : 1);
     CAR->brake_latch &= BRAKE_LATCH_COUNT;
     CAR->clutch = 0;
     if (SELF->status == RACER_ENTERING_PIT) drive_into_pit();
     else drive_route();
+    if (waits) ease_throttle(), ease_throttle();
 }

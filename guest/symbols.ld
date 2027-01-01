@@ -159,3 +159,6 @@ lambo_music_refresh = 0x8F00018C;
 lambo_quick_restart = 0x8F000190;
 lambo_showroom = 0x8F000194;
 lambo_mirror_shown = 0x8F000198;
+/* Computer drivers and the grid; docs/rivals.md. */
+lambo_rival_option = 0x8F00019C;
+lambo_race_grid_place = 0x8F0001A0;

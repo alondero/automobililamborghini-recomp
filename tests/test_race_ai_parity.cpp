@@ -54,6 +54,10 @@ static void floating(uint8_t* rdram, uint32_t a, float v) {
     word(rdram, a, bits);
 }
 static void record(int id, uint8_t* rdram, recomp_context* ctx) {
+    if (calls.size() > 100000) {
+        std::cerr << "a computer driver never finishes its update\n";
+        std::_Exit(1);
+    }
     std::array<uint32_t, 16> e{};
     e[0] = static_cast<uint32_t>(id);
     if (id == 3) {
@@ -380,6 +384,99 @@ static bool run_case(const std::vector<uint8_t>& base, const Params& p, int step
     return true;
 }
 
+static int pace_mode = 0;       // 0 is the game's own
+extern "C" void lambo_rival_option(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4 == 0 ? pace_mode : 0; }
+
+// A car that falls back onto the road from outside the world can have a speed of tens of
+// thousands. The ROM looks for cars ahead over a distance that grows with speed, and never
+// stops above about 1500, so there is no oracle for this.
+static void check_impossible_speed(const std::vector<uint8_t>& base) {
+    for (unsigned variant = 0; variant < 4; ++variant) {
+        for (unsigned fixture = 0; fixture < 9; ++fixture) {
+            Params p{};
+            p.cap = 100, p.field_size = 16, p.channel = 9, p.players = 1, p.mode = 2, p.variant = variant, p.fixture = fixture;
+            auto memory = base;
+            configure_case(memory, p);
+            auto* rdram = memory.data();
+            const uint32_t car = 0x80910000u + static_cast<uint32_t>(MEM_H(0, address(0x80098398))) * 0x10cu;
+            word(rdram, car + 0x90, 39145);
+            floating(rdram, car + 0x6c, 475.7f);
+            floating(rdram, car + 0x70, 44483.8f);
+            recomp_context ctx{};
+            ctx.r29 = address(0x807ff000);
+            ctx.f_odd = &ctx.f0.u32h;
+            calls.clear();
+            func_8002D37C(rdram, &ctx);
+        }
+    }
+}
+
+// Two cars on a straight road that is too narrow to pass. Returns the throttle of each
+// after a second. The physics do not run, so the cars keep their places.
+static std::array<int, 2> throttles(const std::vector<uint8_t>& base, float behind, std::array<int, 2> speeds) {
+    Params p{};
+    p.cap = 100, p.field_size = 2, p.channel = 1, p.players = 0, p.mode = 2, p.variant = 3;
+    auto memory = base;
+    configure_case(memory, p);
+    auto* rdram = memory.data();
+    for (unsigned i = 0; i < 128; ++i) {
+        const uint32_t a = 0x80100000u + i * 0x10u;
+        floating(rdram, a, 0.0f);
+        floating(rdram, a + 4, static_cast<float>(i) * 10.0f);
+        half(rdram, a + 8, 6);
+        half(rdram, a + 10, 0);
+    }
+    for (unsigned car = 0; car < 2; ++car) {
+        const uint32_t r = 0x80902000u + (car + 1) * 0x84u, v = 0x80910000u + car * 0x10cu;
+        const float along = car == 0 ? 4.0f : 4.0f - behind, across = car == 0 ? 1.5f : -1.5f;
+        half(rdram, 0x80901100u + (car + 1) * 2u, static_cast<int>(car));
+        half(rdram, r + 0x02, 0);
+        half(rdram, r + 0x0c, 0);
+        half(rdram, r + 0x0e, 5);
+        floating(rdram, r + 0x14, along);
+        floating(rdram, r + 0x18, across);
+        half(rdram, r + 0x2e, 5000);
+        half(rdram, r + 0x30, 0);
+        half(rdram, r + 0x44, 100);
+        half(rdram, r + 0x50, 0);
+        half(rdram, v + 0x0e, static_cast<int>(car) + 5);
+        floating(rdram, v + 0x14, across * 100.0f);
+        floating(rdram, v + 0x1c, (50.0f + along) * 100.0f);
+        floating(rdram, v + 0x40, 0.0f);
+        floating(rdram, v + 0x44, 1.0f);
+        floating(rdram, v + 0x6c, 0.0f);
+        floating(rdram, v + 0x74, float(speeds[std::size_t(car)]) * 0.926f);
+        word(rdram, v + 0x90, uint32_t(speeds[std::size_t(car)]));
+        half(rdram, v + 0xaa, 50);
+        half(rdram, v + 0xb2, 0);
+    }
+    pace_mode = 1;
+    for (int update = 0; update < 30; ++update)
+        for (unsigned car = 0; car < 2; ++car) {
+            half(rdram, 0x800ce6aa, static_cast<int>(car) + 1);
+            half(rdram, 0x80098398, static_cast<int>(car));
+            recomp_context ctx{};
+            ctx.r29 = address(0x807ff000);
+            ctx.f_odd = &ctx.f0.u32h;
+            calls.clear();
+            func_8002D37C(rdram, &ctx);
+        }
+    pace_mode = 0;
+    return {int(MEM_H(0, address(0x80910000u + 0xaa))), int(MEM_H(0, address(0x80910000u + 0x10cu + 0xaa)))};
+}
+
+// A driver with a pace of its own waits behind a car that leaves no room. Cars that stand
+// beside or behind each other must all start again.
+static bool check_waiting(const std::vector<uint8_t>& base) {
+    const auto follows = throttles(base, 6.0f, {100, 160});
+    const auto beside = throttles(base, 0.0f, {0, 0}), close = throttles(base, 1.0f, {0, 0}), queue = throttles(base, 6.0f, {0, 0});
+    const bool right = follows[0] == 100 && follows[1] == 0 && beside[0] == 100 && beside[1] == 100 && close[0] == 100 && close[1] == 100 &&
+        queue[0] == 100 && queue[1] == 100;
+    if (!right)
+        for (const auto& pair : {follows, beside, close, queue}) std::cerr << "throttle of two cars: " << pair[0] << ' ' << pair[1] << '\n';
+    return right;
+}
+
 int main(int argc, char** argv) {
     const char* path = argc > 1 ? argv[1] : "Automobili Lamborghini (USA).z64";
     std::FILE* file = std::fopen(path, "rb");
@@ -395,6 +492,11 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::vector<uint8_t> base = make_base(rom);
+    cap_value = 100;
+    check_impossible_speed(base);
+#ifndef LAMBO_GUEST_VANILLA
+    if (!check_waiting(base)) return 1;
+#endif
 
     unsigned cases = 0;
     unsigned updates = 0;

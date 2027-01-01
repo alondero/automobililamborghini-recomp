@@ -380,11 +380,12 @@ static void add_entrant(s16 entrant) {
     const StartRecord *start;
     Racer *racer;
     Vehicle *vehicle;
-    s16 slot;
+    s16 place, slot;
 
     now_channel = (s16)(entrant + 1);
-    slot = race_reversed == 0 ? entrant : (s16)(entrant + REVERSE_START_RECORDS);
-    start = &track_header->starts[(s16)lambo_race_grid_slot(entrant, slot)];
+    place = (s16)lambo_race_grid_place(entrant);
+    slot = race_reversed == 0 ? place : (s16)(place + REVERSE_START_RECORDS);
+    start = &track_header->starts[(s16)lambo_race_grid_slot(place, slot)];
     if (race_reversed == 0) angle = (f32)((f64)(f32)start->heading * START_RADIANS);
     else angle = (f32)((f64)(f32)(start->heading + 180) * REVERSE_RADIANS);
     near_x = (f32)start->x;
@@ -404,7 +405,7 @@ static void add_entrant(s16 entrant) {
     racer->route = (s16)start->route;
     racer->next_waypoint = start->waypoint;
     racer->waypoint = start->waypoint;
-    racer->grid_rank = (s16)(field_size - entrant);
+    racer->grid_rank = (s16)(field_size - place);
     racer->rank = racer->grid_rank;
     local_x = (f32)start->x;
     local_z = (f32)start->z;

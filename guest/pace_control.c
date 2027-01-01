@@ -1,9 +1,11 @@
+#include "host_settings.h"
 #include "race_world.h"
 
 /* Recovered USA catch-up control, runtime 0x80008558..0x80009920 (ROM
  * 0x9158..0xA520). The race frame calls it once an update on the game thread.
  * It measures how far every car has come, chooses a target pace for each from
- * its gap to the leader, and turns the pace into tire grip and gearing.
+ * its gap to the leader, and turns the pace into tire grip and gearing. The
+ * player can choose drivers that keep a pace of their own: docs/rivals.md.
  * Evidence and contracts: docs/pace-control-source.md. */
 
 #define field_strength index_b                  /* raises the gap a car may keep */
@@ -45,6 +47,17 @@ static void set_target(Racer *racer, f32 target, f32 step) {
     racer->pace_step = step;
 }
 
+/* The player's choice of drivers. A pace of 100 or less gives a computer car the
+ * gearing and grip that a player's car has, and no more. */
+#define OWN_PACE_NOVICE 86.0f
+#define OWN_PACE_EXPERT 93.0f
+#define FIELD_SPREAD 4.0f               /* between the first driver and the last */
+#define SKILL_PACE 0.5f                 /* for each percent of skill */
+#define FULL_PACE 100.0f
+#define PACK_LIMIT 4.0f                 /* most that the gap to a player adds or takes away */
+#define PACK_PACE 0.4f                  /* for each percent of a lap */
+#define PACK_STEP 0.05f
+
 /* On the easy level a lone player more than a third of a lap behind slows the
  * cars that are close to the leader. The original stops one channel short. */
 static void slow_rivals(const Racer *racer) {
@@ -59,8 +72,8 @@ static void slow_rivals(const Racer *racer) {
     }
 }
 
-static void pace_player(Racer *racer) {
-    slow_rivals(racer);
+static void pace_player(Racer *racer, s32 pace_mode) {
+    if (pace_mode == RIVAL_PACE_ORIGINAL) slow_rivals(racer);
     if (catch_up_setting == 0 || player_count < 2) {
         set_target(racer, 100.0f, racer->pace < 100.0f ? RECOVER_STEP : SETTLE_STEP);
         return;
@@ -136,6 +149,120 @@ static void pace_computer(Racer *racer, f32 base) {
     }
 }
 
+/* The same for the whole race: it depends on the driver, not on the race. */
+static f32 own_pace(s32 skill) {
+    const s32 drivers = field_size - player_count;
+    f32 pace = race_difficulty == 0 ? OWN_PACE_NOVICE : OWN_PACE_EXPERT;
+    if (drivers > 1) {
+        const f32 order = (f32)(now_channel - player_count - 1) / (f32)(drivers - 1);
+        pace += (order - 0.5f) * FIELD_SPREAD;
+    }
+    return pace + (f32)skill * SKILL_PACE;
+}
+
+/* How far the best player is ahead, in percent of a lap. */
+static f32 gap_to_player(const Racer *racer) {
+    f32 best = racers[1].progress;
+    for (s32 channel = 2; channel <= player_count; ++channel)
+        if (best < racers[channel].progress) best = racers[channel].progress;
+    return best - racer->progress;
+}
+
+static f32 within(f32 value, f32 least, f32 most) {
+    return value < least ? least : most < value ? most : value;
+}
+
+static void pace_rival(Racer *racer, s32 pace_mode) {
+    f32 target = own_pace(lambo_rival_option(RIVAL_SKILL));
+    if (pace_mode != RIVAL_PACE_PACK) {
+        racer->pace = FULL_PACE < target ? FULL_PACE : target;
+        set_target(racer, racer->pace, 0.0f);
+        return;
+    }
+    target = within(target, 0.0f, FULL_PACE) + within(gap_to_player(racer) * PACK_PACE, -PACK_LIMIT, PACK_LIMIT);
+    target = within(target, 0.0f, FULL_PACE);
+    /* The start of a race, and a change of the setting. */
+    if (racer->pace_step == 0.0f) racer->pace = target;
+    set_target(racer, target, racer->pace < target ? PACK_STEP : -PACK_STEP);
+}
+
+/* A driver with a pace of their own who makes no way for some seconds goes back to the last
+ * place where the car was on the road. The original leaves a car that fell off the course,
+ * or stands at a wall, there for the rest of the race. */
+#define STRANDED_UPDATES 240
+#define CHANNELS 17                     /* the 16 cars of the largest field, from 1 */
+#define MADE_WAY 0.5f                   /* percent of a lap */
+#define WORLD_TO_METER 100.0f           /* waypoints are in meters, cars in centimeters */
+#define FREE_ROAD 800.0f                /* centimeters to the next car, along each axis */
+/* Port memory after the physics settings, by channel: docs/race-fields.md. */
+#define stranded_updates S16S(0x80901480u)
+#define road_waypoint S16S(0x809014c0u)
+#define road_route S16S(0x80901500u)
+#define road_sector S16S(0x80901540u)
+#define farthest_progress F32S(0x80901580u)
+
+static inline f32 size_of(f32 value) { return value < 0.0f ? -value : value; }
+
+static s32 is_road_free(const Waypoint *place) {
+    const f32 x = place->x * WORLD_TO_METER, z = place->z * WORLD_TO_METER;
+    for (s32 channel = 1; channel <= field_size; ++channel) {
+        const Vehicle *const other = &vehicles[vehicle_of_channel[channel]];
+        if (channel != now_channel && size_of(other->position_x - x) < FREE_ROAD &&
+            size_of(other->position_z - z) < FREE_ROAD) return 0;
+    }
+    return 1;
+}
+
+static void put_on_road(Racer *racer, Vehicle *car) {
+    const Waypoint *const place = &waypoints[road_waypoint[now_channel]];
+    const Route *const route = &routes[road_route[now_channel]];
+    const s32 is_last = road_waypoint[now_channel] >= route->last;
+    const Waypoint *const from = is_last ? place - 1 : place, *const to = from + 1;
+    const f32 road_x = to->x - from->x, road_z = to->z - from->z;
+    f32 scale = 1.0f / square_root(road_x * road_x + road_z * road_z);
+    if (race_reversed != 0) scale = -scale;
+
+    car->position_x = place->x * WORLD_TO_METER;
+    car->position_z = place->z * WORLD_TO_METER;
+    car->facing_x = road_x * scale;
+    car->facing_z = road_z * scale;
+    car->velocity_x = car->velocity_y = car->velocity_z = 0.0f;
+    car->fall_speed = 0.0f;
+    car->speed = 0;
+    racer->route = road_route[now_channel];
+    racer->waypoint = racer->next_waypoint = road_waypoint[now_channel];
+    racer->sector = racer->last_sector = (s16)track_sector(scratch_vehicle, road_sector[now_channel], car->position_x, car->position_z);
+    local_x = car->position_x;
+    local_z = car->position_z;
+    find_ground_height();
+    car->position_y = local_y;
+    stranded_updates[now_channel] = 0;
+    farthest_progress[now_channel] = -1000.0f;
+}
+
+static void help_stranded(Racer *racer) {
+    Vehicle *const car = &vehicles[scratch_vehicle];
+    const s16 channel = now_channel;
+    if (racer->status != RACER_RUNNING || racer->pit_view != 0 || farthest_progress[channel] + MADE_WAY < racer->progress) {
+        farthest_progress[channel] = racer->progress;
+        stranded_updates[channel] = 0;
+    }
+    if (stranded_updates[channel] == 0 && size_of(racer->across) < (f32)waypoints[racer->waypoint].width * 0.5f) {
+        road_waypoint[channel] = racer->waypoint;
+        road_route[channel] = racer->route;
+        road_sector[channel] = racer->sector;
+    }
+    if (stranded_updates[channel] < STRANDED_UPDATES) ++stranded_updates[channel];
+    else if (is_road_free(&waypoints[road_waypoint[channel]])) put_on_road(racer, car);
+}
+
+static void forget_stranded(void) {
+    for (s32 channel = 0; channel < CHANNELS; ++channel) {
+        stranded_updates[channel] = 0;
+        farthest_progress[channel] = -1000.0f;
+    }
+}
+
 /* Moves the pace toward its target and derives grip and gearing from it. */
 static void apply_pace(Racer *racer) {
     racer->pace = racer->pace + racer->pace_step;
@@ -157,14 +284,20 @@ static void apply_pace(Racer *racer) {
 
 __attribute__((section(".recomp_patch")))
 void update_pace_control(void) {
+    if (race_phase != PHASE_RACING && lambo_rival_option(RIVAL_PACE_MODE) != RIVAL_PACE_ORIGINAL) forget_stranded();
     if (race_phase != PHASE_RACING || pause_menu != 0) return;
+    const s32 pace_mode = lambo_rival_option(RIVAL_PACE_MODE);
     for (counter = 1; counter <= field_size; ++counter)
         racers[counter].progress = racers[counter].lap_percent + (f32)(racers[counter].checkpoint_lap * 100);
     for (now_channel = 1; now_channel <= field_size; ++now_channel) {
         Racer *racer = &racers[now_channel];
         scratch_vehicle = vehicle_of_channel[now_channel];
         const f32 base = (f32)((f64)computer_pace - (f64)racer->grid_rank * 0.5);
-        if (vehicles[scratch_vehicle].channel < FIRST_COMPUTER_CHANNEL) pace_player(racer);
+        if (vehicles[scratch_vehicle].channel < FIRST_COMPUTER_CHANNEL) pace_player(racer, pace_mode);
+        else if (pace_mode != RIVAL_PACE_ORIGINAL) {
+            pace_rival(racer, pace_mode);
+            help_stranded(racer);
+        }
         else pace_computer(racer, base);
         apply_pace(racer);
     }

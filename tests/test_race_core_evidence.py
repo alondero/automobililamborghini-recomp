@@ -215,6 +215,7 @@ SEAMS = {
     "lambo_music": 0x8F000188, "lambo_music_refresh": 0x8F00018C,
     "lambo_quick_restart": 0x8F000190, "lambo_showroom": 0x8F000194,
     "lambo_mirror_shown": 0x8F000198,
+    "lambo_rival_option": 0x8F00019C, "lambo_race_grid_place": 0x8F0001A0,
     "lambo_frame_begin": 0x8F0000B0, "lambo_car_card": 0x8F0000B4, "lambo_frame_end": 0x8F0000B8,
     "lambo_mod_boot": 0x8F0000BC, "lambo_pads_read": 0x8F0000C0, "lambo_main_loop_wait": 0x8F0000C4,
     "lambo_is_countdown_frozen": 0x8F0000C8, "lambo_is_race_clock_frozen": 0x8F0000CC,
@@ -249,7 +250,7 @@ BUILT_POINTERS = {"BootLoadInitialAssets": [0x80000504]}
 PAGES = {"game_states": "game-states-source", "boot_loader": "game-states-source",
          "sound_effects": "engine-audio"}
 JUMP_TABLES = {"func_8003CD84": (0x8008E268, 31)}  # own table, entries
-HOST_CALLERS = {"engine_update", "wall_collision", "race_camera", "race_setup", "track_triggers", "object_lists", "field_roster", "track_ground",
+HOST_CALLERS = {"engine_update", "pace_control", "wall_collision", "race_camera", "race_setup", "track_triggers", "object_lists", "field_roster", "track_ground",
                 "task_submit", "best_races", "lap_times", "menu_setup", "menu_screens", "skid_marks", "smoke", "sky", "sun_flare",
                 "large_font", "minimap", "game_states", "boot_loader", "sound_effects", "circuit_menu"}
 JR_RA = 0x03E00008
@@ -289,6 +290,8 @@ class ReplacementWiringTests(unittest.TestCase):
                 called = set(re.findall(r"\b(func_[0-9A-F]{8})\(", expand_services(guest(symbol))))
                 if unit == "game_states":
                     called -= {"func_80008ECC"}     # the race launch of the developer warp only
+                if unit == "pace_control":          # a stranded driver with a pace of their own goes back to the road
+                    called -= {"func_80014100", "func_80014390", "func_80075720"}
                 self.assertEqual(called - owned, allowed - owned)
                 self.assertEqual(set(BODIES[symbol]["callees"]), set(calls))
 

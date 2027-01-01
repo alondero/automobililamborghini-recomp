@@ -83,6 +83,9 @@ is experimental and is not supported by release builds.
   [race display](docs/modern-hud.md).
 - **Rear-view mirror.** An optional mirror shows the cars behind you in the cockpit,
   hood and bumper views. See [rear-view mirror](docs/rear-view-mirror.md).
+- **Fair rivals.** Choose computer drivers that keep their own pace and never wait for
+  you, or ones that race you closely. Set their skill, add a slipstream and mix the
+  starting grid. See [computer drivers](docs/rivals.md).
 - **Showroom and quick restart.** Turn the camera round the car you are
   choosing and rev its engine. Restart any race from the pause menu. See
   [showroom](docs/showroom.md) and [quick restart](docs/quick-restart.md).

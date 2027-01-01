@@ -47,6 +47,7 @@ Developers need evidence, ownership, and exact boundaries.
 - [Showroom](showroom.md) covers the car select screen with a camera you can turn.
 - [Rear-view mirror](rear-view-mirror.md) covers the mirror of the in-car views, what it
   shows and its limits.
+- [Computer drivers](rivals.md) covers fair and close rivals, their skill, the slipstream and the starting grid.
 - [Quick race](quick-race.md) covers the page that sets up a race in one place.
 - [Quick restart](quick-restart.md) covers RESTART, RACE AGAIN and the key.
 - [Your own music](music.md) covers file names, formats and loops.

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "recomp.h"
+#include "lambo_race_field.h"
 #include "lambo_vehicle.h"
 
 #define TRACE_VBASE   LAMBO_VEHICLE_BASE
@@ -115,6 +116,17 @@ void lambo_car_trace_tick(uint8_t* rdram, recomp_context* ctx) {
         memcpy(line + used, ed, sizeof(ed) - 1); used += sizeof(ed) - 1;
         used = trace_hex(line, used, sizeof(line) - 1, e2d0_words,
                          sizeof(e2d0_words) / sizeof(e2d0_words[0]));
+        // A computer car has the vehicle channel of its racer record plus four.
+        const int racer_channel = ch >= 5 ? ch - 4 : ch;
+        const char racer[] = " ai ";
+        if (racer_channel < LAMBO_RACER_COUNT && used + sizeof(racer) - 1 < sizeof(line)) {
+            uint32_t racer_words[sizeof(LamboRacerRecord) / sizeof(uint32_t)];
+            TRACE_READ_WORDS(racer_words, sizeof(racer_words) / sizeof(racer_words[0]),
+                             LAMBO_FIELD_AI + (uint32_t)racer_channel * (uint32_t)sizeof(LamboRacerRecord));
+            memcpy(line + used, racer, sizeof(racer) - 1); used += sizeof(racer) - 1;
+            used = trace_hex(line, used, sizeof(line) - 1, racer_words,
+                             sizeof(racer_words) / sizeof(racer_words[0]));
+        }
         if (used + 1 >= sizeof(line)) continue;
         line[used++] = '\n';
         fwrite(line, 1, used, g_trace);

@@ -123,7 +123,7 @@ if(BUILD_TESTING)
     target_include_directories(lambo_weather_core_tests PRIVATE src)
     add_test(NAME lambo_weather_core COMMAND lambo_weather_core_tests)
     add_executable(lambo_weather_runtime_tests tests/test_weather_runtime.cpp src/lambo_weather.cpp
-        src/lambo_weather_runtime.cpp src/lambo_mod_gameplay.cpp src/lambo_log.cpp)
+        src/lambo_weather_runtime.cpp src/lambo_rivals.cpp src/lambo_mod_gameplay.cpp src/lambo_log.cpp)
     target_include_directories(lambo_weather_runtime_tests PRIVATE src
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
@@ -373,6 +373,9 @@ if(BUILD_TESTING)
     target_include_directories(lambo_quick_race_tests PRIVATE src include ${N64MR}/N64Recomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_quick_race COMMAND lambo_quick_race_tests)
+    add_executable(lambo_autopilot_tests tests/test_autopilot.cpp src/lambo_autopilot.cpp)
+    target_include_directories(lambo_autopilot_tests PRIVATE src include ${N64MR}/N64Recomp/include)
+    add_test(NAME lambo_autopilot COMMAND lambo_autopilot_tests)
     add_executable(lambo_race_seam_tests tests/test_race_seams.cpp src/lambo_race_seams.cpp)
     target_include_directories(lambo_race_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_race_seams COMMAND lambo_race_seam_tests)
@@ -1246,10 +1249,12 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_vfx_runtime.cpp
         src/lambo_night.cpp
     src/lambo_weather.cpp         # what each weather and time of day does to the light
+    src/lambo_rivals.cpp # the player's choices for the computer drivers and the grid
     src/lambo_weather_runtime.cpp # the weather of the running race
     src/lambo_sky_art.cpp         # the circuit's sky and its evening
         src/lambo_scene_effects.cpp
         src/lambo_car_paint.cpp # what reflects, and the light around the cars
+        src/lambo_autopilot.cpp
         src/lambo_settings_steps.cpp
         src/lambo_input_gate.cpp # controller capture/neutral-release barrier
         src/lambo_window_resize.cpp # live window-size applies from the settings menu

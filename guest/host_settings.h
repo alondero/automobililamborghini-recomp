@@ -5,6 +5,7 @@
 #include "camera_orbit.h"
 #include "hud_style.h"
 #include "physics_options.h"
+#include "rival_options.h"
 #include "showroom.h"
 
 /* Player settings, cheats and imported content. The host answers from its own
@@ -20,6 +21,8 @@ HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)
  * mistakes last. The weather changes both. */
 HOST_ANSWER(f32 lambo_ai_turn_speed(f32 authored), authored)
 HOST_ANSWER(s32 lambo_ai_mistake_ticks(s32 authored), authored)
+/* One enum rival_option for this race. */
+HOST_ANSWER(s32 lambo_rival_option(s32 option), 0)
 HOST_ANSWER(s32 lambo_get_automatic_pit_stops(void), 0)
 /* One enum physics_option for this update. */
 HOST_ANSWER(s32 lambo_physics_option(s32 option), 0)
@@ -47,8 +50,9 @@ HOST_EVENT(void lambo_option_step(s32 option, s32 direction))
  * without questions, and the Rumble Pak insertion notice is skipped. */
 HOST_ANSWER(s32 lambo_is_pak_automatic(void), 0)
 
-/* The start grid. */
-HOST_ANSWER(s32 lambo_race_grid_slot(s32 entrant, s32 authored), authored)
+/* The start grid. Entrant 0 is player 1, and place 0 the back of the grid. */
+HOST_ANSWER(s32 lambo_race_grid_place(s32 entrant), entrant)
+HOST_ANSWER(s32 lambo_race_grid_slot(s32 place, s32 authored), authored)
 
 /* Cameras, in degrees and world units. */
 /* `view` is 1 to 4, or 0 for a projection that several views share. */

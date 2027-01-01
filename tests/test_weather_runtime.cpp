@@ -31,6 +31,7 @@ void choose(Choice weather) { choices[std::size_t(lambo::config::Choice::Weather
 
 namespace lambo::config {
 int choice(Choice setting) { return choices[std::size_t(setting)]; }
+int number(Number) { return 100; }
 double rain_amount() { return 0.7; }
 bool rain_droplets() { return true; }
 bool widescreen_fog_match() { return clearer_fog; }

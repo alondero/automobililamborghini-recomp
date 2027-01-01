@@ -39,6 +39,7 @@ GRAPHICS_VALUES: dict[str, tuple[type, ...]] = {
     "car_reflections": (str,), "modern_vfx": (str,), "dynamic_resolution": (str,), "performance_overlay": (str,), "engine_sound": (str,),
     "hud_style": (str,), "custom_music": (str,), "environment_sounds": (str,), "tunnel_echo": (str,), "exhaust_pops": (str,),
     "quick_restart": (str,), "showroom": (str,),
+    "ai_pace_mode": (str,), "ai_skill": (int,), "slipstream": (str,), "grid_order": (str,),
     "main_volume": (int, float), "music_volume": (int, float), "engine_volume": (int, float), "environment_volume": (int, float),
     "weather": (str,), "rain_style": (str,), "rain_amount": (int, float), "rain_droplets": (bool,),
     **{f"weather_round_{number}": (str,) for number in range(1, 13)},
@@ -243,7 +244,7 @@ def load_scenario(path: Path) -> dict[str, Any]:
                          "LAMBO_UI_ACCEPTANCE", "LAMBO_LAUNCHER",
                          "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_AUDIO_DUMP", "LAMBO_QUICK_RESTART_AT", "LAMBO_WDC_COURSE",
                          "LAMBO_WEATHER_TIME", "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
-                         "LAMBO_CAM_TRACE"}:
+                         "LAMBO_CAM_TRACE", "LAMBO_CAR_TRACE", "LAMBO_AUTOPILOT"}:
         raise ScenarioError("unsupported scenario developer variable")
     if any(type(value) is not str for value in developer.values()):
         raise ScenarioError("scenario.developer_env values must be a string")

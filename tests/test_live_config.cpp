@@ -338,6 +338,22 @@ int main() {
     lambo::config::set_choice(lambo::config::weather_round(11), 0);
     lambo::config::set_rain_amount(0.7);
 
+    // The computer drivers and the grid are the original game's by default.
+    using lambo::config::Number;
+    expect(lambo::config::choice(Choice::AiPaceMode) == 0 && lambo::config::choice(Choice::Slipstream) == 0 &&
+               lambo::config::choice(Choice::GridOrder) == 0 && lambo::config::number(Number::AiSkill) == 100, "original rivals by default");
+    lambo::config::set_choice(Choice::AiPaceMode, 2);
+    lambo::config::set_choice(Choice::GridOrder, 1);
+    lambo::config::set_number(Number::AiSkill, 500);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("ai_pace_mode") == "Rivals" && read_json(path).at("grid_order") == "Random" && read_json(path).at("ai_skill") == 120,
+           "rivals persist, with a skill inside its limits");
+    lambo::config::merge_settings(R"({"ai_skill":10})");
+    expect(lambo::config::number(Number::AiSkill) == 50, "a skill from a file is limited too");
+    lambo::config::set_choice(Choice::AiPaceMode, 0);
+    lambo::config::set_choice(Choice::GridOrder, 0);
+    lambo::config::set_number(Number::AiSkill, 100);
+
     // Volumes are full by default, bounded and saved by name.
     using lambo::config::Volume;
     for (int i = 0; i < int(Volume::Count); ++i) expect(lambo::config::volume(Volume(i)) == 1.0, "full volume by default");
@@ -716,6 +732,7 @@ int main() {
     CHECK_SET(rain_amount, port::rain_amount() == 1 ? 0.5 : 1);
     check_revision([] { port::set_choice(port::Choice::Bloom, port::choice(port::Choice::Bloom) ? 0 : 1); });
     check_revision([] { port::set_volume(port::Volume::Main, port::volume(port::Volume::Main) == 1 ? 0.5 : 1); });
+    check_revision([] { port::set_number(port::Number::AiSkill, port::number(port::Number::AiSkill) == 100 ? 60 : 100); });
     CHECK_SET(wdc_scenery_brightness, port::wdc_scenery_brightness() == 0 ? 1 : 0);
     CHECK_SET(camera_distance_scale, port::camera_distance_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_height_scale, port::camera_height_scale() == 1 ? 2 : 1);

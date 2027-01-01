@@ -77,6 +77,13 @@ requests to the host.
 | `0x80007048`, `0x8000709C` | `lambo_race_grid_slot` |
 | `0x80007CF4`, `0x80007D4C` | camera distance behind the car, X and Z |
 
+Further calls let the player choose more of a race. With the settings off, each one answers
+what the original does.
+
+| Call | What it decides |
+|---|---|
+| `lambo_race_grid_place` | The [grid order](rivals.md): which entrant starts where |
+
 ## Verification
 
 ~~~text

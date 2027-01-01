@@ -24,6 +24,7 @@ void lambo_replay_dispatch_begin(uint8_t*) { calls.push_back("replay begin"); }
 void lambo_replay_dispatch_end(uint8_t*) { calls.push_back("replay end"); }
 void lambo_replay_input_tick(uint8_t*) { calls.push_back("replay input"); }
 void lambo_driving_assists_tick(uint8_t*) { calls.push_back("assists"); }
+void lambo_autopilot_tick(uint8_t*) { calls.push_back("autopilot"); }
 void lambo_car_trace_tick(uint8_t*, recomp_context*) { calls.push_back("car trace"); }
 void lambo_camera_sequence_probe(uint8_t*) { calls.push_back("camera probe"); }
 void lambo_camera_control_tick(uint8_t*) { calls.push_back("camera control"); }
@@ -82,7 +83,7 @@ int main() {
     lambo_frame_end(rdram, &ctx);
     lambo_pads_read(rdram, &ctx);
     lambo_main_loop_wait(rdram, &ctx);
-    require(calls == Calls{"car card", "replay end", "assists", "replay input", "idle"},
+    require(calls == Calls{"car card", "replay end", "assists", "autopilot", "replay input", "idle"},
             "assists see the controllers before a replay records or replaces them");
     std::cout << "PASS frame seams\n";
 }

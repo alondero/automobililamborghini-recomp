@@ -280,6 +280,10 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "showroom", uint32_t(port::choice(port::Choice::Showroom)));
     sync_value(enhancements, "quick_restart", uint32_t(port::choice(port::Choice::QuickRestart)));
     sync_value(enhancements, "rear_view_mirror", uint32_t(port::choice(port::Choice::RearViewMirror)));
+    sync_value(enhancements, "ai_pace_mode", uint32_t(port::choice(port::Choice::AiPaceMode)));
+    sync_value(enhancements, "ai_skill", double(port::number(port::Number::AiSkill)));
+    sync_value(enhancements, "slipstream", uint32_t(port::choice(port::Choice::Slipstream)));
+    sync_value(enhancements, "grid_order", uint32_t(port::choice(port::Choice::GridOrder)));
     sync_value(enhancements, "main_volume", to_percent(port::volume(port::Volume::Main)));
     sync_value(enhancements, "music_volume", to_percent(port::volume(port::Volume::Music)));
     sync_value(enhancements, "engine_volume", to_percent(port::volume(port::Volume::Engine)));
@@ -560,6 +564,23 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     number(enhancements, "race_cars", "Cars per race",
         "Total cars, including you, in single-player races. Starts with your next race or championship. The original game has 6.",
         double(port::race_cars()), 2, 16, 1, 0, [](double cars) { port::set_race_cars(int(cars)); });
+    named_choice(enhancements, "ai_pace_mode", "Computer drivers",
+        "How the computer cars race you.<br/><br/>"
+        "Fair: every driver has one pace for the whole race, and the same car physics as you. Nobody waits for you, and nobody gets extra grip or power to catch you.<br/><br/>"
+        "Rivals: as Fair, but the cars stay closer together. They push a little harder behind you and ease off a little in front.<br/><br/>"
+        "Original: the drivers of the N64 game. They slow down when they lead and speed up when they fall behind.",
+        port::Choice::AiPaceMode);
+    number(enhancements, "ai_skill", "Driver skill",
+        "How good the Fair and Rivals drivers are. Higher means faster corners and fewer mistakes. 100% is a normal driver of the level you choose, Novice or Expert.",
+        double(port::number(port::Number::AiSkill)), port::number_range(port::Number::AiSkill).least,
+        port::number_range(port::Number::AiSkill).most, 5, 0, [](double skill) { port::set_number(port::Number::AiSkill, int(skill)); });
+    enhancements.add_option_hidden_dependency("ai_skill", "ai_pace_mode", 0u);
+    named_choice(enhancements, "slipstream", "Slipstream",
+        "Above 150 km/h a car close behind another one meets less wind, so it can catch up and pass. Works for you and for the computer cars. Off is the original game.",
+        port::Choice::Slipstream);
+    named_choice(enhancements, "grid_order", "Starting grid",
+        "Original: you start at the back.<br/><br/>Random: every car gets a random place.<br/><br/>Reverse: you start in front, and the fastest cars start at the back.<br/><br/>Starts with your next race.",
+        port::Choice::GridOrder);
     boolean(enhancements, "automatic_pit_stops", "Automatic pit stops",
         "Refuel and change tyres for you. You still drive into the pits yourself.",
         port::automatic_pit_stops(), port::set_automatic_pit_stops);
@@ -738,7 +759,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Draw the sky. The original game leaves it out here.",
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
-        {"Races", {{"race_cars"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
+        {"Races", {{"race_cars"}, {"ai_pace_mode"}, {"ai_skill"}, {"slipstream"}, {"grid_order"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}}},
         {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}, {"rear_view_mirror"}}},

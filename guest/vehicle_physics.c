@@ -116,6 +116,32 @@ static void update_suspension(Vehicle *vehicle) {
 
 /* Remove the part of the velocity along the ground normal and apply a small
  * drag to the rest. integrate_velocity adds the normal part back. */
+/* The slipstream: less drag for a car behind another one, docs/rivals.md. World units
+ * are centimeters. */
+#define TOW_SPEED 150               /* km/h */
+#define TOW_LENGTH 2500.0f
+#define TOW_HALF_WIDTH 200.0f
+#define TOW_SHARE 0.6f              /* of the drag, right behind the other car */
+
+static f32 drag_share(const Vehicle *vehicle) {
+    f32 nearest = TOW_LENGTH;
+    if (vehicle->speed <= TOW_SPEED || lambo_rival_option(RIVAL_SLIPSTREAM) == 0) return 1.0f;
+    const f32 pace = square_root(vehicle->velocity_x * vehicle->velocity_x + vehicle->velocity_z * vehicle->velocity_z);
+    for (s32 channel = 1; channel <= field_size; ++channel) {
+        const Vehicle *const other = &vehicles[vehicle_of_channel[channel]];
+        const f32 x = other->position_x - vehicle->position_x;
+        const f32 z = other->position_z - vehicle->position_z;
+        const f32 ahead = (x * vehicle->velocity_x + z * vehicle->velocity_z) / pace;
+        const f32 aside = (x * vehicle->velocity_z - z * vehicle->velocity_x) / pace;
+        if (other == vehicle || ahead <= 0.0f || ahead >= nearest) continue;
+        if (aside < -TOW_HALF_WIDTH || aside > TOW_HALF_WIDTH) continue;
+        /* A car that comes the other way, or stands still, pulls no air along. */
+        if (other->velocity_x * vehicle->velocity_x + other->velocity_z * vehicle->velocity_z <= 0.5f * pace * pace) continue;
+        nearest = ahead;
+    }
+    return 1.0f - TOW_SHARE * (1.0f - nearest / TOW_LENGTH);
+}
+
 static void split_velocity(Vehicle *vehicle) {
     normal_x = -vehicle->ground_normal_neg_x;
     normal_y = vehicle->ground_normal_y;
@@ -134,9 +160,10 @@ static void split_velocity(Vehicle *vehicle) {
     /* The threshold is on what a car at rest gains before this test comes again, and a
      * step gains less. A whole threshold holds a car still on a light throttle. */
     if (REST_SPEED_SQUARED <= per_update_f64(per_update_f64((f64)work))) {
-        plane_x = (f32)((f64)plane_x - (f64)plane_x * for_step_f64(DRAG_X));
-        plane_y = (f32)((f64)plane_y - (f64)plane_y * for_step_f64(DRAG_Y));
-        plane_z = (f32)((f64)plane_z - (f64)plane_z * for_step_f64(DRAG_Z));
+        const f64 share = (f64)drag_share(vehicle);
+        plane_x = (f32)((f64)plane_x - (f64)plane_x * for_step_f64(DRAG_X * share));
+        plane_y = (f32)((f64)plane_y - (f64)plane_y * for_step_f64(DRAG_Y * share));
+        plane_z = (f32)((f64)plane_z - (f64)plane_z * for_step_f64(DRAG_Z * share));
     } else {
         plane_z = 0.0f;
         plane_y = 0.0f;
