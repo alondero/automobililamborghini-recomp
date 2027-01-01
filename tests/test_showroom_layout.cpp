@@ -60,12 +60,13 @@ showroom::Snapshot screen(int category, int selected) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 4) return 2;
     NoRender render;
     Rml::SetRenderInterface(&render);
     if (!Rml::Initialise()) return 2;
     for (const char* font : {"LatoLatin-Regular.ttf", "LatoLatin-Bold.ttf", "LatoLatin-BoldItalic.ttf"})
         if (!Rml::LoadFontFace(std::string(argv[2]) + "/" + font)) return 2;
+    if (!Rml::LoadFontFace(argv[3])) return 2;
     ui::Canvas::register_element();
     Rml::Context* context = Rml::CreateContext("showroom", {1920, 1080});
     Rml::ElementDocument* document = context->LoadDocument(argv[1]);
@@ -73,20 +74,43 @@ int main(int argc, char** argv) {
     document->Show();
     {
         ui::ShowroomView view(document);
-        const auto lay_out = [&](const showroom::Snapshot& s, float aspect, Rml::Vector2i window) {
+        const auto prompts_for = [](int variant) {
+            ui::ShowroomPrompts p;
+            if (variant == 0) { // keyboard glyphs
+                p.look = ui::Prompt{{{"\xC2\xA4", true, "Arrow keys"}}};
+                p.close_up = ui::Prompt{{{"Q", true, "Q"}}};
+                p.rev = ui::Prompt{{{"R", true, "R"}}};
+                p.back = ui::Prompt{{{"", false, "Left Shift"}}};
+            } else if (variant == 1) { // longest plain names
+                p.look = ui::prompt_from_name("Arrow keys");
+                p.close_up = ui::prompt_from_name("Not set");
+                p.rev = ui::prompt_from_name("R");
+                p.back = ui::prompt_from_name("Left Shift");
+            } else { // four separate glyphs
+                p.look = ui::Prompt{{{"\xE2\x86\x91", true, "Up"}, {"\xE2\x86\x93", true, "Down"},
+                                     {"\xE2\x86\x90", true, "Left"}, {"\xE2\x86\x92", true, "Right"}}};
+                p.close_up = ui::prompt_from_name("Left Shift");
+                p.rev = ui::prompt_from_name("Not set");
+                p.back = ui::Prompt{{{"\xE2\x87\xA3", true, "Triangle"}}};
+            }
+            return p;
+        };
+        const auto lay_out = [&](const showroom::Snapshot& s, const ui::ShowroomPrompts& prompts,
+                                 float aspect, Rml::Vector2i window) {
             context->SetDimensions(window);
-            for (int i = 0; i < 90; ++i) view.update(s, aspect, window, 1 / 60.0);
+            for (int i = 0; i < 90; ++i) view.update(s, prompts, aspect, window, 1 / 60.0);
             context->Update();
             context->Render();
         };
         for (const Rml::Vector2i window : {Rml::Vector2i{640, 480}, {1280, 800}, {1920, 1080}, {3440, 1440}, {5120, 1440}})
             for (const float aspect : {0.0f, 4.0f / 3.0f})
+                for (int variant = 0; variant < 3; ++variant)
                 for (int category = 0; category < 8; ++category) {
                     where = std::to_string(window.x) + "x" + std::to_string(window.y) + " car " + std::to_string(category);
                     showroom::Snapshot s = screen(category, 1);
                     s.rpm = 6000;
                     s.redline = 7000;
-                    lay_out(s, aspect, window);
+                    lay_out(s, prompts_for(variant), aspect, window);
                     std::vector<Box> boxes;
                     for (const char* part : {"heading", "card", "engine", "controls", "hints"}) boxes.push_back(box_of(document->QuerySelector(std::string(".") + part), part));
                     for (const Box& box : boxes)
@@ -127,7 +151,7 @@ int main(int argc, char** argv) {
         where = "content";
         const Rml::Vector2i window{1920, 1080};
         for (int selected : {0, 1, 2, 3}) {
-            lay_out(screen(0, selected), 0, window);
+            lay_out(screen(0, selected), prompts_for(0), 0, window);
             Rml::ElementList buttons;
             document->QuerySelectorAll(buttons, ".button");
             for (int i = 0; i < 4; ++i) check(buttons[std::size_t(i)]->IsClassSet("selected") == (i == selected), "the yellow button must follow the game's cursor");
@@ -135,24 +159,21 @@ int main(int argc, char** argv) {
         check(document->QuerySelector(".model")->GetInnerRML() == "DIABLO", "the model");
         check(document->QuerySelector(".choice")->GetInnerRML() == "AUTOMATIC", "the gearbox");
         check(document->QuerySelector(".engine")->IsClassSet("off"), "no rev counter while the engine is off");
-        // The letters are those of an N64 controller, so they must not look like keys of a keyboard.
-        const auto color = [&](const char* selector) {
-            Rml::Element* part = document->QuerySelector(selector);
-            return part ? part->GetComputedValues().background_color() : Rml::Colourb(0, 0, 0, 0);
-        };
-        const Rml::Colourb c = color(".hint .pad-c .dot"), b = color(".hint .pad-b"), z = color(".hint .pad-z"), r = color(".hint .pad-r");
-        check(c.red > 200 && c.green > 140 && c.blue < 60, "the C buttons are yellow");
-        check(b.green > b.red + 60 && b.green > b.blue + 60, "B is green");
-        for (const Rml::Colourb& grey : {z, r}) check(grey.alpha == 255 && std::abs(grey.red - grey.blue) < 24 && grey.red > 100, "Z and R are grey");
-        Rml::ElementList dots, keys;
-        document->QuerySelectorAll(dots, ".hint .pad-c .dot");
-        document->QuerySelectorAll(keys, ".hint-key");
-        check(dots.size() == 4, "there are four C buttons");
-        check(keys.empty(), "no hint is drawn as a key");
+        // Prompts are drawn as the active device's glyphs and plain names.
+        lay_out(screen(0, 1), prompts_for(0), 0, window);
+        Rml::ElementList glyphs, names;
+        document->QuerySelectorAll(glyphs, ".hint .prompt-glyph");
+        document->QuerySelectorAll(names, ".hint .prompt-name");
+        check(glyphs.size() == 3 && names.size() == 1, "keyboard prompts show glyphs and a plain key name");
+        lay_out(screen(0, 1), prompts_for(2), 0, window);
+        glyphs.clear(); names.clear();
+        document->QuerySelectorAll(glyphs, ".hint .prompt-glyph");
+        document->QuerySelectorAll(names, ".hint .prompt-name");
+        check(glyphs.size() == 5 && names.size() == 2, "mixed prompts show four separate glyphs and plain names");
         showroom::Snapshot quiet = screen(2, 1);
         quiet.engine_offered = false;
         quiet.mph = true;
-        lay_out(quiet, 0, window);
+        lay_out(quiet, prompts_for(0), 0, window);
         Rml::ElementList hints;
         document->QuerySelectorAll(hints, ".hint");
         check(hints.size() == 3, "no revving with the cartridge's engines");

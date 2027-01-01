@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "lambo_canvas.h"
+#include "lambo_prompts.h"
 #include "lambo_showroom_view.h"
 
 #include "recompui/recompui.h"
@@ -33,7 +34,8 @@ public:
         if (context == recompui::ContextId::null()) create();
         context.open();
         auto* document = context.get_document();
-        view->update(snapshot, picture_aspect(), document->GetContext()->GetDimensions(), seconds);
+        view->update(snapshot, showroom_prompts(snapshot.player), picture_aspect(),
+                     document->GetContext()->GetDimensions(), seconds);
         context.close();
         if (!shown) recompui::show_context(context, "");
     }

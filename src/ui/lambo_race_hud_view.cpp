@@ -62,9 +62,15 @@ class Writer {
 public:
     void text(Rml::Element* element, const std::string& value) {
         auto& known = texts_[element];
-        if (known.set && known.value == value) return;
-        known = {value, true};
+        if (known.set && !known.raw && known.value == value) return;
+        known = {value, true, false};
         element->SetInnerRML(Rml::StringUtilities::EncodeRml(value));
+    }
+    void rml(Rml::Element* element, const std::string& value) {
+        auto& known = texts_[element];
+        if (known.set && known.raw && known.value == value) return;
+        known = {value, true, true};
+        element->SetInnerRML(value);
     }
     void flag(Rml::Element* element, const char* name, bool on) {
         if (element->IsClassSet(name) != on) element->SetClass(name, on);
@@ -77,7 +83,7 @@ public:
         element->SetProperty(name, value);
     }
 private:
-    struct Text { std::string value; bool set = false; };
+    struct Text { std::string value; bool set = false; bool raw = false; };
     std::unordered_map<Rml::Element*, Text> texts_;
     std::unordered_map<Rml::Element*, std::unordered_map<std::string, std::string>> properties_;
 };
@@ -584,10 +590,18 @@ struct RaceHudView::Impl {
         if (show("pit", car.in_pit && !finished)) {
             const int stage = player.pit.stage;
             constexpr const char* kTitle[5] = {"PIT STOP", "PIT STOP", "REFUELLING", "TYRE CHANGE", "GO!"};
-            constexpr const char* kHint[5] = {"", "Get ready to refuel", "Push the stick up. Stay below the red zone", "Turn the stick round and round", ""};
             writer.text(pane.find("pit-title"), kTitle[std::size_t(stage)]);
             writer.text(pane.find("pit-time"), format_time(player.pit_ticks));
-            writer.text(pane.find("pit-hint"), kHint[std::size_t(stage)]);
+            const auto& prompts = options.pit[std::size_t(pane.player)];
+            if (stage == race::Pit::Fuel || stage == race::Pit::Tires) {
+                const bool fuel = stage == race::Pit::Fuel;
+                const Prompt& prompt = fuel ? prompts.fuel : prompts.tires;
+                std::string hint = prompt.parts.empty() ? "" : prompt_html(prompt) + " ";
+                hint += fuel ? "Push up. Stay below the red zone" : "Turn round and round";
+                writer.rml(pane.find("pit-hint"), hint);
+            } else {
+                writer.text(pane.find("pit-hint"), "");
+            }
             const bool gauge = stage != race::Pit::Enter && stage != race::Pit::Exit;
             if (show("pit-gauge", gauge)) pane.canvas("pit-gauge")->redraw();
         }

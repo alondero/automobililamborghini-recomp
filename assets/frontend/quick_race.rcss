@@ -38,4 +38,6 @@ body.quick-race div { display: block; box-sizing: border-box; }
 
 .hints { position: absolute; left: 3.2em; right: 3.2em; top: 42.4em; height: 1.8em; color: #d8dde4; }
 .hints .hint { display: inline-block; margin-right: 2em; font-size: 0.92em; line-height: 1.7em; font-weight: normal; }
-.hints .hint-key { display: inline-block; padding: 0 0.5em; margin-right: 0.5em; border: 0.1em #ffffff66; border-radius: 0.25em; line-height: 1.45em; }
+.hints .hint-key { display: inline-block; padding: 0 0.5em; margin-right: 0.5em; border: 0.1em #ffffff66; border-radius: 0.25em; line-height: 1.45em; vertical-align: middle; }
+.hints .hint-key .prompt-glyph { display: inline-block; font-family: promptfont; font-size: 1.5em; line-height: 1; vertical-align: middle; }
+.hints .hint-key .prompt-name { display: inline-block; line-height: 1.45em; vertical-align: middle; }

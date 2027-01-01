@@ -267,18 +267,22 @@ Profile default_profile() {
     half(Target::Z, LogicalAxis::TriggerLeft, AxisDirection::Positive, 8000);
     button(Target::Start, LogicalButton::Start);
     button(Target::L, LogicalButton::LeftShoulder);
-    button(Target::R, LogicalButton::RightShoulder);
+    // The trigger is the first R binding so prompts show it rather than the
+    // shoulder button that also drives R.
     half(Target::R, LogicalAxis::TriggerRight, AxisDirection::Positive, 8000);
+    button(Target::R, LogicalButton::RightShoulder);
     button(Target::DpadUp, LogicalButton::DpadUp);
     button(Target::DpadDown, LogicalButton::DpadDown);
     button(Target::DpadLeft, LogicalButton::DpadLeft);
     button(Target::DpadRight, LogicalButton::DpadRight);
-    button(Target::CUp, LogicalButton::Y);
+    // The right stick is the first C binding, so the four C directions group
+    // as one stick prompt. The face/stick buttons stay as second bindings.
     half(Target::CUp, LogicalAxis::RightY, AxisDirection::Negative, 12000);
-    button(Target::CDown, LogicalButton::RightStick);
+    button(Target::CUp, LogicalButton::Y);
     half(Target::CDown, LogicalAxis::RightY, AxisDirection::Positive, 12000);
-    button(Target::CLeft, LogicalButton::X);
+    button(Target::CDown, LogicalButton::RightStick);
     half(Target::CLeft, LogicalAxis::RightX, AxisDirection::Negative, 12000);
+    button(Target::CLeft, LogicalButton::X);
     half(Target::CRight, LogicalAxis::RightX, AxisDirection::Positive, 12000);
     // The handbrake stays in reach while the right stick turns the camera.
     button(Target::CRight, LogicalButton::LeftStick);

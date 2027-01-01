@@ -78,7 +78,7 @@ int main() {
     expect(evaluate(profile, raw).buttons == 0x0008, "negative right Y maps to C Up");
     raw = {};
     raw.axes[static_cast<std::size_t>(LogicalAxis::TriggerRight)] = 8001;
-    expect(evaluate(profile, raw).buttons == 0x0010, "right trigger is the second R source");
+    expect(evaluate(profile, raw).buttons == 0x0010, "right trigger maps to R");
 
     Profile analog_throttle = profile;
     analog_throttle.throttle = {ThrottleMode::Analog,

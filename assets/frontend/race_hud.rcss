@@ -82,6 +82,8 @@ body.race-hud div, body.race-hud hud-canvas { display: block; box-sizing: border
 .pit-time { position: absolute; right: 0.7em; top: 0.3em; width: 8em; text-align: right; font-size: 1.3em; line-height: 1.4em; }
 .pit-gauge { position: absolute; left: 1em; top: 2.9em; width: 22em; height: 3.6em; }
 .pit-hint { position: absolute; left: 0; bottom: 0.7em; width: 100%; text-align: center; font-size: 1em; line-height: 1.4em; color: #c3cad2; }
+.pit-hint .prompt-glyph { display: inline-block; vertical-align: middle; font-family: promptfont; font-size: 1.45em; line-height: 1; margin-right: 0.25em; }
+.pit-hint .prompt-name { display: inline-block; vertical-align: middle; margin-right: 0.25em; color: #f4f6f8; }
 
 /* Finish */
 .pane .finish { position: absolute; left: 50%; margin-left: -11em; top: 9em; width: 22em; padding: 1em 1.6em 1.1em 1.6em; border-top: 0.35em #ffcc00; }

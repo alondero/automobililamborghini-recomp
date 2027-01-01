@@ -31,6 +31,8 @@ Modern shows:
 - A radar when another car is close. It shows in races with one player.
 - Tyre wear and fuel in races with pit stops. Minimal shows them too when the
   [tyre condition display](tire-display.md) is on.
+- Pit stop prompts that show each player's own steering key or stick. In split
+  screen every player sees the device and Controls profile assigned to them.
 
 The game does not simulate tyre temperature, so the display shows wear only.
 

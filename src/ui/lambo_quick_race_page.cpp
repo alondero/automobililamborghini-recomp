@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "lambo_prompts.h"
 #include "lambo_quick_race_view.h"
 
 #include "recompui/config.h"
@@ -50,12 +51,7 @@ void tick_quick_race(const std::function<bool()>& ensure_game) {
 
     page->context.open();
     if (opening) page->view->open(quick_race::limits());
-#if defined(__ANDROID__)
-    const bool keyboard = false;
-#else
-    const bool keyboard = !recompui::get_cont_active();
-#endif
-    page->view->update(page->context.get_document()->GetContext()->GetDimensions(), keyboard);
+    page->view->update(page->context.get_document()->GetContext()->GetDimensions(), quick_race_prompts(0));
     const QuickRaceAction action = page->view->take_action();
     page->context.close();
     if (!shown) recompui::show_context(page->context, "");

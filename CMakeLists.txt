@@ -1281,6 +1281,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_canvas.cpp         # smooth vector shapes in an RmlUi document
         src/ui/lambo_race_hud_view.cpp
         src/ui/lambo_race_hud.cpp
+        src/ui/lambo_prompts.cpp
         src/ui/lambo_showroom_view.cpp
         src/ui/lambo_showroom_overlay.cpp
         src/ui/lambo_quick_race_view.cpp
@@ -1537,7 +1538,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(lambo_showroom_layout_tests PRIVATE RmlUi::Core)
         add_test(NAME lambo_showroom_layout COMMAND lambo_showroom_layout_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/showroom.rml"
-            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets")
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
         add_executable(lambo_quick_race_layout_tests tests/test_quick_race_layout.cpp src/ui/lambo_quick_race_view.cpp
             src/ui/lambo_showroom_view.cpp src/ui/lambo_canvas.cpp src/lambo_quick_race.cpp src/lambo_car_card.cpp
             src/lambo_log.cpp)
@@ -1546,13 +1548,15 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(lambo_quick_race_layout_tests PRIVATE RmlUi::Core)
         add_test(NAME lambo_quick_race_layout COMMAND lambo_quick_race_layout_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/quick_race.rml"
-            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets")
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
         target_include_directories(lambo_race_hud_layout_tests PRIVATE src src/ui ${N64MR}/N64Recomp/include
             ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
         target_link_libraries(lambo_race_hud_layout_tests PRIVATE RmlUi::Core)
         add_test(NAME lambo_race_hud_layout COMMAND lambo_race_hud_layout_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/race_hud.rml"
-            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets")
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
 
         add_executable(lambo_frontend_touch_scroll_tests tests/test_frontend_touch_scroll.cpp)
         target_include_directories(lambo_frontend_touch_scroll_tests PRIVATE
@@ -1572,7 +1576,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             tests/test_frontend_settings.cpp src/ui/lambo_frontend_settings.cpp src/ui/lambo_name_keyboard.cpp src/ui/lambo_graphics_presets.cpp
             src/lambo_cheats.cpp
             src/ui/lambo_feedback.cpp src/controls/lambo_ffb.cpp src/controls/lambo_haptics.cpp
-            src/ui/lambo_frontend_input.cpp src/controls/lambo_controls.cpp src/lambo_driving_assists.cpp src/lambo_steering.cpp
+            src/ui/lambo_frontend_input.cpp src/ui/lambo_prompts.cpp src/controls/lambo_controls.cpp src/lambo_driving_assists.cpp src/lambo_steering.cpp
             src/lambo_camera_control.cpp src/lambo_camera_dynamics.cpp src/lambo_input_gate.cpp
             src/lambo_showroom.cpp src/lambo_engine_audio.cpp
             src/lambo_config.cpp src/lambo_player_name.cpp src/lambo_log.cpp src/lambo_file.cpp
@@ -1592,6 +1596,20 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         # Separate process: the launch environment is captured once.
         add_test(NAME lambo_frontend_settings_launch_values COMMAND lambo_frontend_settings_tests
             ${CMAKE_BINARY_DIR}/frontend-settings-launch-test-data --launch-values)
+
+        add_executable(lambo_prompts_tests tests/test_prompts.cpp src/ui/lambo_prompts.cpp
+            src/controls/lambo_controls.cpp src/lambo_config.cpp src/lambo_log.cpp src/lambo_file.cpp)
+        target_include_directories(lambo_prompts_tests PRIVATE src src/ui include ${SDL2_INCLUDE_DIRS}
+            ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_prompts_tests PRIVATE
+            recompinput recompui librecomp ultramodern rt64 Threads::Threads)
+        if(WIN32)
+            target_compile_definitions(lambo_prompts_tests PRIVATE SDL_MAIN_HANDLED NOMINMAX)
+            target_link_libraries(lambo_prompts_tests PRIVATE SDL2 shell32)
+        else()
+            target_link_libraries(lambo_prompts_tests PRIVATE ${SDL2_LIBRARIES})
+        endif()
+        add_test(NAME lambo_prompts COMMAND lambo_prompts_tests)
     endif()
     # rt64's include_directories() are directory-scoped and do not propagate;
     # mirror Zelda64Recomp's include list for the game target.

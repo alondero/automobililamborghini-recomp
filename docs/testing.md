@@ -575,6 +575,16 @@ and drives `process_event` with stub RmlUi types: Back runs cancel only, other
 menu actions do not, and the prompt does not hard-code a physical controller
 button. The prompt itself still needs a live render context, so this is not a
 played confirmation.
+`tests/test_prompt_glyphs.py` checks that every PromptFont character the
+resolver can return exists in `assets/frontend/promptfont/promptfont.ttf`.
+`lambo_prompts` covers default and remapped profiles, two bindings, unbound
+inputs, grouped C buttons and stick directions, fixed Select and mouse prompts,
+Xbox, PlayStation, Switch and generic glyph sets, hot swap, disconnect, brand
+override, vendor detection for Steam Deck and N64, shared keyboard/pad last
+device and stick-drift rejection. `lambo_showroom_layout`,
+`lambo_quick_race_layout` and `lambo_race_hud_layout` load PromptFont and lay
+out plain names ("Left Shift", "Not set") and four separate glyphs. Physical
+pads and a played showroom or pit stop remain the manual check.
 `lambo_frontend_settings_tests` covers the binding side: that the pressing
 controller's default and remapped Back both produce the Back menu action. A
 controller playthrough is still the only way to confirm the prompt visually.

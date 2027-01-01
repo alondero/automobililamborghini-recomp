@@ -24,6 +24,13 @@ One page sets up a whole race. Open it in one of two ways:
 Up and down choose a line. Left and right change it. F, or the Apply button of a controller,
 starts the race from any line.
 
+The hints below the buttons show the keys or controller buttons from your
+Controls profile for the device you are using. Keyboard players see the keys;
+controller players see their pad's pictures, including the direction picture
+for the C buttons. They update after a remap or when you pick up another
+device. An input with no binding shows **Not set**. See
+[controllers and input](controllers.md#player-facing-behavior).
+
 - Weather and cars are the same settings as on the Enhancements page. The page changes them
   when you start the race.
 - A championship uses the circuits, laps and directions that are set up in the game.
@@ -51,5 +58,6 @@ python tools/show_feature.py scenarios/quick-race.json --renderer rt64
 ~~~
 
 `lambo_quick_race_layout` walks through every line with the keys and the mouse, from 640x480
-to 5120x1440 and in a tall window. The scenario starts one race from the launcher and
+to 5120x1440 and in a tall window, and lays out keyboard, controller and long prompt names
+with PromptFont loaded. The scenario starts one race from the launcher and
 another from the settings menu during that race.

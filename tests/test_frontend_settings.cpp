@@ -646,6 +646,18 @@ int main(int argc, char** argv) {
         general.set_option_value("show_launcher", true);
         general.save_config();
         require(lambo::config::show_launcher(), "launcher preference did not apply");
+        require(general.get_option("button_icons").name == "Button icons",
+                "Button icons setting is missing");
+        general.set_option_value("button_icons", uint32_t(1));
+        require(recompinput::prompts::icon_style() == recompinput::prompts::ButtonIconStyle::Automatic,
+                "unapplied Button icons change escaped");
+        require(general.save_config() &&
+                recompinput::prompts::icon_style() == recompinput::prompts::ButtonIconStyle::Xbox,
+                "Button icons choice did not apply");
+        general.set_option_value("button_icons", uint32_t(0));
+        require(general.save_config() &&
+                recompinput::prompts::icon_style() == recompinput::prompts::ButtonIconStyle::Automatic,
+                "Button icons did not return to Automatic");
         lambo::config::flush_pending_graphics_updates();
         { std::ifstream file(path / "graphics.json"); nlohmann::json launcher; file >> launcher;
           require(launcher.at("show_launcher") == true, "launcher preference did not persist"); }

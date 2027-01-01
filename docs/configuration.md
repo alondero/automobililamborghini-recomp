@@ -42,7 +42,7 @@ The main configuration and save files are:
 | driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, auto-accelerate, the race camera, and [force feedback](force-feedback.md). |
 | mods.json | runtime | Enabled mods and package order. |
 | mod_config/ | runtime | Individual mod configuration. |
-| general.json | frontend | General settings. Also keeps a copy of the Player Name, Show launcher at startup, Skip copyright screen, Slip rumble and Menu stick sensitivity options. |
+| general.json | frontend | General settings. Also keeps a copy of the Player Name, Show launcher at startup, Skip copyright screen, Slip rumble, Menu stick sensitivity and Button icons options. |
 | lambo_controller_pak.p1.mpk … lambo_controller_pak.p4.mpk | port | The four per-controller-port 32 KiB Controller Pak save images. |
 | lambo_controller_pak.mpk | port | Legacy port-one image. It is read as a fallback and kept for compatibility. |
 

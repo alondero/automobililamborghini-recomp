@@ -149,12 +149,13 @@ void check_boxes(const std::vector<Box>& boxes, Rml::Vector2i window) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 4) return 2;
     CountingRender render;
     Rml::SetRenderInterface(&render);
     if (!Rml::Initialise()) return 2;
     for (const char* font : {"LatoLatin-Regular.ttf", "LatoLatin-Bold.ttf", "LatoLatin-BoldItalic.ttf"})
         if (!Rml::LoadFontFace(std::string(argv[2]) + "/" + font)) return 2;
+    if (!Rml::LoadFontFace(argv[3])) return 2;
     ui::Canvas::register_element();
     Rml::Context* context = Rml::CreateContext("race-hud", {1920, 1080});
     Rml::ElementDocument* document = context->LoadDocument(argv[1]);
@@ -280,6 +281,46 @@ int main(int argc, char** argv) {
         where = "original aspect";
         for (const Box& box : h.layout(s, {.picture_aspect = 4.0f / 3.0f}, window))
             check(box.x >= 239 && box.x + box.w <= 1681, box.name + " must stay on the picture");
+        where = "pit prompts";
+        for (int variant = 0; variant < 3; ++variant) {
+            ui::RaceHudOptions options;
+            for (int p = 0; p < race::kPlayers; ++p) {
+                if (variant == 0) {
+                    options.pit[size_t(p)].fuel = ui::Prompt{{{"\xE2\x87\xA7", true, "Left stick up"}}};
+                    options.pit[size_t(p)].tires = ui::Prompt{{{"\xE2\x87\xB2", true, "Left stick"}}};
+                } else if (variant == 1) {
+                    options.pit[size_t(p)].fuel = ui::prompt_from_name("Left Shift");
+                    options.pit[size_t(p)].tires = ui::prompt_from_name("Not set");
+                } else {
+                    options.pit[size_t(p)].fuel = ui::Prompt{{{"\xE2\x86\x91", true, "Up"}, {"\xE2\x86\x93", true, "Down"},
+                                                             {"\xE2\x86\x90", true, "Left"}, {"\xE2\x86\x92", true, "Right"}}};
+                    options.pit[size_t(p)].tires = ui::prompt_from_name("Left Shift");
+                }
+            }
+            for (const Rml::Vector2i size : {Rml::Vector2i{640, 480}, {1280, 720}, {1920, 1080}, {5120, 1440}}) {
+                for (const int stage : {race::Pit::Fuel, race::Pit::Tires}) {
+                    where = "pit prompts " + std::to_string(variant) + " " + std::to_string(size.x) + "x" +
+                            std::to_string(size.y) + " stage " + std::to_string(stage);
+                    race::Snapshot pit = full_race(1, 16);
+                    pit.cars[0].in_pit = true;
+                    pit.player[0].pit.stage = stage;
+                    auto boxes = h.layout(pit, options, size);
+                    check_boxes(boxes, size);
+                    Rml::Element* hint = document->QuerySelector(".pane .pit-hint");
+                    const Box box = box_of(hint, "pit hint");
+                    Rml::ElementList keys;
+                    hint->QuerySelectorAll(keys, ".prompt-glyph, .prompt-name");
+                    check(!keys.empty(), "the pit hint has its prompt");
+                    check(box.x >= 0 && box.x + box.w <= float(size.x) + 0.5f && box.h > 1, "the pit hint leaves its pane");
+                    Rml::ElementList all;
+                    document->QuerySelectorAll(all, ".prompt-glyph, .prompt-name");
+                    for (Rml::Element* key : all) {
+                        const Box key_box = box_of(key, "prompt");
+                        check(std::fabs(key_box.y - box.y) < box.h + 1, "a prompt breaks onto a second line");
+                    }
+                }
+            }
+        }
         where = "broken input";
         h.layout(s, {}, window);
         s.player[0].car = -1;

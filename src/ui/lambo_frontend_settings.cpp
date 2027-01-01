@@ -17,9 +17,11 @@
 #include "lambo_name_keyboard.h"
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_frontend_input.h"
+#include "lambo_prompts.h"
 #include "lambo_settings_prompts.h"
 #include "lambo_weather.h"
 #include "recompui/config.h"
+#include "recompinput/prompt.h"
 
 namespace lambo::ui {
 namespace {
@@ -322,6 +324,7 @@ bool refresh_frontend_settings(bool force) {
         sync_value(general, "slip_rumble", port::slip_rumble());
     if (!option_pending_edit(general, "menu_stick_sensitivity"))
         sync_value(general, "menu_stick_sensitivity", to_percent(port::menu_stick_sensitivity()));
+    refresh_prompt_descriptions();
     return true;
 }
 
@@ -381,10 +384,19 @@ void create_frontend_settings(void (*create_mods_tab)()) {
     percent(general, "menu_stick_sensitivity", "Menu stick sensitivity",
         "Raise this if the stick needs too much movement to change a selection in the game's menus. Steering is not affected. 100% is the original game.",
         port::menu_stick_sensitivity(), 100, 250, port::set_menu_stick_sensitivity);
+    choice(general, "button_icons", "Button icons",
+        "Which button pictures on-screen prompts use.<br/><br/>"
+        "Automatic follows the controller you have connected. Choose a brand when an adapter or Steam Input reports the wrong one.",
+        {{0, "Automatic", "Automatic"}, {1, "Xbox", "Xbox"}, {2, "PlayStation", "PlayStation"},
+         {3, "Nintendo", "Nintendo"}, {4, "N64", "N64"}},
+        uint32_t(recompinput::prompts::icon_style()),
+        [](uint32_t value) {
+            recompinput::prompts::set_icon_style(static_cast<recompinput::prompts::ButtonIconStyle>(value));
+        });
     settings::set_text_entry("general", "name", open_name_keyboard);
     settings::set_tab_layout("general", {"Player, controller and startup options.<br/><br/>Choose Apply to save your changes.", {
         {"Player", {{"name"}}},
-        {"Controller", {{"rumble_strength", "Rumble strength"}, {"slip_rumble"},
+        {"Controller", {{"rumble_strength", "Rumble strength"}, {"slip_rumble"}, {"button_icons"},
                         {"joystick_deadzone", "Stick deadzone"}}},
         {"Startup", {{"show_launcher"}, {"skip_copyright_screen"}}},
         {"advanced settings", {{"menu_stick_sensitivity"},
@@ -576,11 +588,12 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         port::glancing_walls(), port::set_glancing_walls);
 
     named_choice(enhancements, "showroom", "Car select",
-        "Modern shows the car on a turntable in a lit hall, with its figures. Turn the camera with the right stick or the mouse, "
-        "and rev the engine with R.",
+        "Modern shows the car on a turntable in a lit hall, with its figures. Turn the camera with the direction buttons or the mouse, "
+        "and rev the engine with the accelerator button.",
         port::Choice::Showroom);
     named_choice(enhancements, "quick_restart", "Quick restart",
-        "Adds RESTART to the pause menu of every race and RACE AGAIN to the results of a single race. Ctrl+R restarts at once. "
+        "Adds RESTART to the pause menu of every race and RACE AGAIN to the results of a single race. "
+        "On a keyboard, a shortcut restarts at once. "
         "In the original game only a championship race has RESTART.",
         port::Choice::QuickRestart);
 
@@ -605,7 +618,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         "Shake from kerbs, rough ground, landings and walls. 0% is the original game.",
         port::camera_shake_strength(), 0, 100, port::set_camera_shake_strength);
     boolean(enhancements, "camera_extra_views", "Hood and bumper views",
-        "Adds two low views to the ones that Select (V on a keyboard) steps through. They come after the wide view.",
+        "Adds two low views to the ones the view button steps through. They come after the wide view.",
         port::camera_extra_views(), port::set_camera_extra_views);
     named_choice(enhancements, "rear_view_mirror", "Rear-view mirror",
         "A mirror at the top of the screen in the cockpit, hood and bumper views. It shows the road and the cars behind you.<br/><br/>"
@@ -780,5 +793,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         port::rt_shadow_softness(), 0, 5, .25, 2, port::set_rt_shadow_softness);
     for (const char* id : {"rt_shadow_rays", "rt_shadow_softness"})
         debug.add_option_hidden_dependency(id, "rt_shadows", false);
+    apply_prompt_icon_style();
+    refresh_prompt_descriptions();
 }
 }

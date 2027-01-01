@@ -32,7 +32,7 @@ struct QuickRaceView::Impl : Rml::EventListener {
     Limits limits;
     int cursor = kStart;
     QuickRaceAction action = QuickRaceAction::None;
-    std::string shown_place;
+    std::string shown_place, shown_hints;
 
     explicit Impl(Rml::ElementDocument* from) : document(from) {
         stand = document->QuerySelector(".stand");
@@ -160,9 +160,18 @@ void QuickRaceView::open(const Limits& limits) {
     impl_->action = QuickRaceAction::None;
     impl_->show();
 }
-void QuickRaceView::update(Rml::Vector2i window, bool keyboard) {
+void QuickRaceView::update(Rml::Vector2i window, const QuickRacePrompts& prompts) {
     impl_->place(window);
-    impl_->hints->SetClass("off", !keyboard);
+    const auto hint = [](const Prompt& prompt, const char* words) {
+        std::string key = prompt_html(prompt);
+        if (key.empty()) key = "<span class=\"prompt-name\">Not set</span>";
+        return "<div class=\"hint\"><div class=\"hint-key\">" + key + "</div>" + words + "</div>";
+    };
+    std::string hints = hint(prompts.choose, "Choose") + hint(prompts.start, "Start race") + hint(prompts.back, "Back");
+    if (hints != impl_->shown_hints) {
+        impl_->hints->SetInnerRML(impl_->shown_hints = hints);
+    }
+    impl_->hints->SetClass("off", false);
 }
 QuickRaceAction QuickRaceView::take_action() { return std::exchange(impl_->action, QuickRaceAction::None); }
 Request QuickRaceView::request() const { return impl_->setup.request(); }
