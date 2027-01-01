@@ -39,7 +39,7 @@ The main configuration and save files are:
 | retroachievements.json | port | RetroAchievements user name and sign-in key. Keep it private. See [RetroAchievements](achievements.md#your-account-details). |
 | player.json | port | Player name and player identity. |
 | pedals.json | legacy import | Fills pedal values the Driving page has not stored yet, so previously saved settings survive the merge. It is not the current writer. |
-| driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, auto-accelerate, and the race camera. |
+| driving-controls.json | frontend/port integration | Pedal bindings, opt-in [steering response](steering.md) settings, plus default-off gyro steering, tuning, auto-accelerate, the race camera, and [force feedback](force-feedback.md). |
 | mods.json | runtime | Enabled mods and package order. |
 | mod_config/ | runtime | Individual mod configuration. |
 | general.json | frontend | General settings. Also keeps a copy of the Player Name, Show launcher at startup, Skip copyright screen, Slip rumble and Menu stick sensitivity options. |
@@ -230,6 +230,13 @@ is the original game. See [Steering response](steering.md).
 | steering_smoothing | false | true/false | Rate-limit shaped steering input. |
 | steering_smoothing_attack | 8 | 1..80 | Stick units per update while turning further into a corner. |
 | steering_smoothing_release | 16 | 1..80 | Stick units per update while returning toward center or reversing. |
+| wheel_feedback | false | true/false | [Force feedback](force-feedback.md) in a steering wheel. |
+| wheel_strength | 0.5 | 0..1 | Share of the wheel's full force. |
+| wheel_damping | 0.2 | 0..1 | Resistance to turning the wheel. |
+| wheel_deadzone | 0.0 | 0..0.3 | Turning forces below this share are left out. |
+| wheel_reverse | false | true/false | Turn the forces the other way. |
+| trigger_rumble | false | true/false | Motors in the triggers of Xbox controllers. |
+| adaptive_triggers | false | true/false | Resistance in the DualSense triggers. |
 
 The `LAMBO_STEERING_*` variables in the developer table below override these
 values for one run and are not saved.
@@ -261,6 +268,7 @@ LAMBO_GRAPHICS_CONFIG
 LAMBO_CONTROLS_CONFIG
 LAMBO_LOG_DIR
 LAMBO_PORTABLE
+LAMBO_HANDHELD
 LAMBO_LAUNCHER
 LAMBO_TEXTURE_PACK
 LAMBO_TEXTURE_DUMP
@@ -284,6 +292,9 @@ LAMBO_PLAYER_CONFIG
 can still write the saved value, but the override decides whether ray-traced
 shadows are requested. It also wins over the Low hardware preset's saved
 `rt_shadows=false` change. See [Ray-traced sunlight shadows](rt-shadows.md).
+
+`LAMBO_HANDHELD=1` or `0` decides whether the first start uses the
+[Steam Deck settings](steam-deck.md). It does nothing once `graphics.json` exists.
 
 `LAMBO_HDR=1` or `0` overrides the saved `hdr` value in the same way. The other
 HDR settings still apply live.
@@ -320,6 +331,7 @@ most useful ones are:
 | `LAMBO_PHYSICS_RATE` | Override the physics rate for this run: 30, 60 or 120. |
 | `LAMBO_ENGINE_AUDIO` | Overrides `engine_sound` for one launch: `1` is Detailed and `0` is Original. See [engine audio](engine-audio.md). |
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
+| `LAMBO_FEEDBACK_TRACE` | Set to `1` to log the [force feedback](force-feedback.md) of player one. Needs `--verbose`. |
 | `LAMBO_STEERING_TRACE` | Write one CSV row per player-one steering update to this path. |
 | `LAMBO_RACE_DL_DUMP`, `LAMBO_MENU_DL_TRACE`, `LAMBO_MENU_DL_DUMP` | Capture display-list diagnostics. |
 | `LAMBO_DL_INSPECT`, `LAMBO_DL_RENDER_STATE`, `LAMBO_DL_RENDER_OUT`, `LAMBO_DL_RENDER_SCREENS` | Inspect or capture the headless renderer. |

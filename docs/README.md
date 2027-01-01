@@ -21,6 +21,9 @@ Developers need evidence, ownership, and exact boundaries.
 - [Configuration](configuration.md) is the current player-facing file and
   environment reference. It is mainly for troubleshooting and advanced users;
   it does not promise a stable schema for developer-only variables.
+- [Force feedback](force-feedback.md) covers steering wheels and controller triggers.
+- [Steam Deck](steam-deck.md) covers the first-start settings and playing without a
+  keyboard.
 - [Android](ANDROID.md) covers the ARM64 build and device-specific driver
   notes.
 - [Miyoo Mini](MIYOO.md) covers the experimental stock-game build for the

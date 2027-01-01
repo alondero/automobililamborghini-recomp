@@ -43,11 +43,11 @@ outside a race. A mod built with an older, shorter struct gets the fields it kno
 Mods run on the game thread and ignore the age: compare `update` to find a new
 sample.
 
-## Not connected yet
+## Who reads it
 
-The [race camera](race-camera-source.md#movement-with-the-car) reads it. [Slip rumble](slip-rumble.md) and
-[engine audio](engine-audio.md) keep their own inputs. No wheel with force feedback
-was tested.
+The [race camera](race-camera-source.md#movement-with-the-car) and [force
+feedback](force-feedback.md) read it. [Slip rumble](slip-rumble.md) and
+[engine audio](engine-audio.md) keep their own inputs.
 
 `tests/test_physics_telemetry.cpp` checks the values, the limits, the age and that
 publishing writes no guest memory. The mod export was called from that test, not

@@ -10,6 +10,7 @@
 
 #include "json/json.hpp"
 #include "lambo_config.h"
+#include "lambo_handheld.h"
 #include "lambo_settings_revision.h"
 #include "lambo_player_name.h"
 #include "recomp.h"
@@ -745,6 +746,37 @@ int main() {
     check_revision([] { lambo::player::reload_saved_name(); });
     check_revision([] { lambo::player::clear_saved_name(); });
     port::flush_pending_graphics_updates();
+
+    // A handheld gets its own first settings, and only its first.
+    using lambo::handheld::detect;
+    expect(detect(nullptr, "1", "", "") && detect(nullptr, nullptr, "Valve", "Jupiter") &&
+           detect("", "0", "Valve", "Galileo") && detect("1", nullptr, "", ""), "a Steam Deck is recognized");
+    expect(!detect(nullptr, nullptr, "", "") && !detect(nullptr, "0", "Valve", "Index") &&
+           !detect("0", "1", "Valve", "Jupiter"), "other computers are not");
+    {
+        const auto handheld_path = dir / "handheld.json";
+        environment("LAMBO_GRAPHICS_CONFIG", handheld_path.string().c_str());
+        environment("LAMBO_HANDHELD", nullptr);
+        environment("SteamDeck", "1");
+        const auto cfg = port::load_and_apply_graphics();
+        expect(cfg.wm_option == WindowMode::Fullscreen && cfg.rr_option == ultramodern::renderer::RefreshRate::Display &&
+               port::window_size().width == 1280 && port::window_size().height == 800 &&
+               port::choice(port::Choice::DynamicResolution) == 1, "handheld first start");
+        const auto saved = read_json(handheld_path);
+        expect(saved.at("wm_option") == "Fullscreen" && saved.at("window_height") == 800 &&
+               saved.at("dynamic_resolution") == "On", "the first settings are saved, so the player sees them");
+        port::update_saved_window_mode(WindowMode::Windowed);
+        port::set_choice(port::Choice::DynamicResolution, 0);
+        port::flush_pending_graphics_updates();
+        expect(port::load_and_apply_graphics().wm_option == WindowMode::Windowed &&
+               port::choice(port::Choice::DynamicResolution) == 0, "later starts keep the player's settings");
+        std::filesystem::remove(handheld_path);
+        environment("LAMBO_HANDHELD", "0");
+        expect(port::load_and_apply_graphics().wm_option == WindowMode::Windowed, "LAMBO_HANDHELD=0 turns it off");
+        environment("LAMBO_HANDHELD", nullptr);
+        environment("SteamDeck", nullptr);
+        port::flush_pending_graphics_updates();
+    }
 
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);

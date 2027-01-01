@@ -91,6 +91,7 @@
 #include "lambo_wdc_track.h"
 #include "ui/lambo_ui.h"
 #include "ui/lambo_frontend_input.h"
+#include "ui/lambo_feedback.h"
 #include "recompinput/input_events.h"
 #include "recompinput/input_binding.h"
 #include "recompinput/input_state.h"
@@ -203,6 +204,7 @@ extern "C" void lambo_savestate_shutdown(void);
 
 [[noreturn]] static void application_exit_success() {
     claim_immediate_exit();
+    lambo::ui::stop_feedback();
     lambo_rt_flush_lap_summary_at_exit();
     lambo::ui::save_frontend_preferences();
     LAMBO_LOG("probe", "application exit requested; status=success\n");
@@ -631,6 +633,7 @@ struct MainThreadPump {
         input_sample();
         // Apply the game thread's latest rumble-pak motor state to the physical pad.
         rumble_apply();
+        lambo::ui::update_feedback();
     }
 
     void show_advisory() {

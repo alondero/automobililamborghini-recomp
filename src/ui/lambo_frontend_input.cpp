@@ -1,4 +1,5 @@
 #include "lambo_frontend_input.h"
+#include "lambo_feedback.h"
 #include "lambo_camera_control.h"
 #include "lambo_showroom.h"
 #include "lambo_config.h"
@@ -349,6 +350,8 @@ void create_frontend_driving_settings() {
     page.add_number_option("gyro_deadzone", "Gyro deadzone (degrees)", "Ignore small movements around the center.", 0, 10, 1, 0, false, 2, hide_gyro);
     page.add_bool_option("gyro_invert", "Invert gyro steering", "Reverse the steering direction.", false, hide_gyro);
 
+    add_feedback_options(page);
+
     // Show a detail only while the choice it belongs to is on.
     page.add_option_hidden_dependency("steering_exponent", "steering_direct", true);
     for (const char* id : {"steering_smoothing_attack", "steering_smoothing_release"})
@@ -362,6 +365,8 @@ void create_frontend_driving_settings() {
                     {"camera_invert_x"}, {"camera_invert_y"}}},
         {"Pedals", {{"throttle_mode"}, {"throttle_axis"}, {"throttle_negative"}, {"throttle_deadzone"}, {"throttle_saturation"},
                     {"brake_mode"}, {"brake_axis"}, {"brake_negative"}, {"brake_deadzone"}, {"brake_saturation"}}},
+        {"Force feedback", {{"wheel_feedback"}, {"wheel_strength"}, {"wheel_damping"}, {"wheel_deadzone"}, {"wheel_reverse"},
+                            {"trigger_rumble"}, {"adaptive_triggers"}}},
         {"advanced steering", {{"steering_game_deadzone"}, {"steering_exponent"}, {"steering_smoothing"},
                                {"steering_smoothing_attack"}, {"steering_smoothing_release"}}, true},
     }});
@@ -370,6 +375,7 @@ void create_frontend_driving_settings() {
         read_pedals();
         read_steering();
         read_camera();
+        read_feedback_options();
     };
     page.set_load_callback(read_merged_page);
     page.set_save_callback(read_merged_page);

@@ -60,7 +60,9 @@ is experimental and is not supported by release builds.
   pedal bindings, adjust the steering dead zone and response, and tune pre-race
   menu stick sensitivity. You still drive into the pits; optional automatic
   pit-stops then operate the fuel and tyre controls. An optional display shows
-  how worn each tyre is. Android adds touch
+  how worn each tyre is. Optional [force feedback](docs/force-feedback.md) drives
+  steering wheels and controller triggers; it has not been tried on real
+  devices. Android adds touch
   controls, touch menus, optional gyro steering and auto-accelerate.
 - **Engine audio.** Each car uses a synthesized engine model based on its
   V12, V10, flat-six or flat-twelve layout. The sound follows the revs,
@@ -113,7 +115,8 @@ is experimental and is not supported by release builds.
 - Mods: experimental code mods and texture packs.
 - Local multiplayer: yes, up to four players.
 - Online play: no.
-- Steam Deck: unverified; no end-to-end Steam Deck check is documented.
+- Steam Deck: unverified on a real one. The first start picks settings for it;
+  see [Steam Deck](docs/steam-deck.md).
 - Completeness: 1.0 release.
 - AI-assisted: yes. AI tools help draft code and analysis; the source, tests,
   and reviewed pull requests are the project record.
