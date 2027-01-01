@@ -87,6 +87,11 @@ Other storage keeps its address as its name in
 
 The frame is always built, including on the frame that stores a new state.
 
+At a higher [game rate](native-tick-rate.md) `run_race_tick()` runs these steps in parts: step
+2 is spread over the ticks of an update, steps 3 and 4 run in the last one, and the rest
+makes a picture of any tick. In a [replay](ghosts-and-replay.md) the host places every car, so
+only the steps from 5 on run.
+
 ### Race phase, s16 `0x800CE6B0`
 
 | Phase | Behavior here |

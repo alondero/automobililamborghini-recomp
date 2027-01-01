@@ -31,6 +31,12 @@ def seams():
     return found
 
 
+def tick_answers():
+    """What native_ticks.h answers with a constant in a retail build."""
+    retail = code(GUEST / "native_ticks.h").split("#ifdef LAMBO_GUEST_VANILLA")[1].split("#else")[0]
+    return set(re.findall(r"^(?:#define|static inline \w+) (\w+)", retail, re.MULTILINE))
+
+
 def mips_clang():
     clang = shutil.which("clang")
     if not clang:
@@ -73,6 +79,8 @@ class VanillaBuildTests(unittest.TestCase):
     def test_vanilla_objects_do_not_refer_to_the_host(self):
         clang = mips_clang()
         sources = sorted(GUEST.glob("*.c"))
+        ticks = tick_answers()
+        self.assertIn("is_last_tick", ticks)
         with tempfile.TemporaryDirectory() as folder:
             def compile_one(job):
                 source, vanilla = job
@@ -91,7 +99,8 @@ class VanillaBuildTests(unittest.TestCase):
                 # Symbol names are plain text in the object's string table.
                 self.assertNotIn(b"\0lambo_", second)
                 text = code(source)
-                if "LAMBO_GUEST_VANILLA" not in text and not re.search(r"\b(lambo|native_options)_\w+\(", text):
+                if "LAMBO_GUEST_VANILLA" not in text and not ticks & set(re.findall(r"\w+", text)) \
+                        and not re.search(r"\b(lambo|native_options)_\w+\(", text):
                     self.assertEqual(first, second, "the configurations differ without a host call")
 
 

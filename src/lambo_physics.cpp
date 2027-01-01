@@ -11,6 +11,7 @@
 #include <cstring>
 #include <iterator>
 #include <mutex>
+#include <utility>
 
 #include "../guest/physics_options.h"
 #include "lambo_config.h"
@@ -63,12 +64,18 @@ float as_float(gpr word) {
     return value;
 }
 
-// Reports of the car that is being moved. Game thread only.
+// Reports of each car in this update. With ticks (guest/native_ticks.h) the cars take
+// turns before the first one is published. Game thread only.
 struct Reports {
     std::array<float, kWheels> slip{}, spin{};
     int wall_corners = 0;
     float wall_impact = 0, wall_slide = 0;
-} reports;
+};
+std::array<Reports, LAMBO_VEHICLE_CAPACITY> all_reports;
+
+// now_vehicle of guest/guest_globals.h: a signed halfword, the record of the car being
+// updated. The update loops set it; the physics does not change it.
+constexpr std::uint32_t kNowVehicle = 0x80098398u;
 
 struct Published {
     LamboVehicleTelemetry sample{};
@@ -80,6 +87,11 @@ std::array<Published, kPlayers> published;
 using lambo::physics::ComputerCar, lambo::physics::kFirstComputerChannel, lambo::physics::kLastChannel;
 std::array<std::optional<ComputerCar>, kLastChannel - kFirstComputerChannel + 1> computer_cars; // game thread
 
+Reports* reports_of_moving_car(std::uint8_t* rdram) {
+    const auto index = static_cast<std::uint32_t>(MEM_H(0, address(kNowVehicle)));
+    return index < all_reports.size() ? &all_reports[index] : nullptr;
+}
+
 int option(std::uint8_t* rdram, std::uint32_t kind) {
     namespace config = lambo::config;
     // The title screen's demo drives human cars and stays the original game.
@@ -87,6 +99,7 @@ int option(std::uint8_t* rdram, std::uint32_t kind) {
     if (kind == PHYSICS_STEP_SHIFT) {
         return config::physics_rate_index(config::physics_rate());
     }
+    if (kind == PHYSICS_TICK_SHIFT) return config::physics_rate_index(config::native_tick_rate());
     switch (kind) {
     case PHYSICS_GRIP:
         return config::handling() == config::Handling::Grip ? kGripPercent
@@ -96,7 +109,7 @@ int option(std::uint8_t* rdram, std::uint32_t kind) {
     }
 }
 
-LamboVehicleTelemetry read_vehicle(std::uint8_t* rdram, gpr vehicle) {
+LamboVehicleTelemetry read_vehicle(std::uint8_t* rdram, gpr vehicle, const Reports& reports) {
     using Record = LamboVehicleRecord;
     const auto real = [&](int offset) { return as_float(MEM_W(offset, vehicle)); };
     const float facing_x = real(offsetof(Record, facing_x)), facing_z = real(offsetof(Record, facing_z));
@@ -176,7 +189,7 @@ std::optional<ComputerCar> computer_car(int channel) {
 }
 
 void reset_telemetry() {
-    reports = {};
+    all_reports = {};
     computer_cars = {};
     std::lock_guard lock(mutex);
     published = {};
@@ -197,16 +210,20 @@ extern "C" void lambo_physics_option(std::uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = static_cast<gpr>(option(rdram, static_cast<std::uint32_t>(ctx->r4)));
 }
 
-extern "C" void lambo_physics_wheel(std::uint8_t*, recomp_context* ctx) {
+extern "C" void lambo_physics_wheel(std::uint8_t* rdram, recomp_context* ctx) {
     const std::uint32_t wheel = static_cast<std::uint32_t>(ctx->r4);
-    if (wheel >= kWheels) return;
-    reports.slip[wheel] = as_float(ctx->r5);
-    reports.spin[wheel] = as_float(ctx->r6);
+    Reports* const reports = reports_of_moving_car(rdram);
+    if (!reports || wheel >= kWheels) return;
+    reports->slip[wheel] = as_float(ctx->r5);
+    reports->spin[wheel] = as_float(ctx->r6);
 }
 
 // Keeps the hardest contact of the update's steps.
-extern "C" void lambo_physics_wall(std::uint8_t*, recomp_context* ctx) {
+extern "C" void lambo_physics_wall(std::uint8_t* rdram, recomp_context* ctx) {
     const float impact = std::max(0.0f, -as_float(ctx->r5));
+    Reports* const moving = reports_of_moving_car(rdram);
+    if (!moving) return;
+    Reports& reports = *moving;
     if (reports.wall_corners != 0 && impact <= reports.wall_impact) return;
     reports.wall_corners = static_cast<std::int32_t>(ctx->r4);
     reports.wall_impact = impact;
@@ -216,10 +233,11 @@ extern "C" void lambo_physics_wall(std::uint8_t*, recomp_context* ctx) {
 extern "C" void lambo_physics_publish(std::uint8_t* rdram, recomp_context* ctx) {
     const std::uint32_t index = static_cast<std::uint32_t>(ctx->r4);
     if (index < LAMBO_VEHICLE_CAPACITY) {
+        const Reports reports = std::exchange(all_reports[index], {});
         const gpr vehicle = address(LAMBO_VEHICLE_BASE + index * std::uint32_t(sizeof(LamboVehicleRecord)));
         const int player = MEM_H(offsetof(LamboVehicleRecord, channel), vehicle);
         if (player >= 1 && player <= kPlayers) {
-            const LamboVehicleTelemetry sample = read_vehicle(rdram, vehicle);
+            const LamboVehicleTelemetry sample = read_vehicle(rdram, vehicle, reports);
             std::lock_guard lock(mutex);
             Published& entry = published[player - 1];
             const std::uint32_t update = entry.sample.update + 1;
@@ -228,12 +246,11 @@ extern "C" void lambo_physics_publish(std::uint8_t* rdram, recomp_context* ctx) 
         } else if (player >= kFirstComputerChannel && player <= kLastChannel) {
             auto& car = computer_cars[std::size_t(player - kFirstComputerChannel)];
             const std::uint32_t update = car ? car->sample.update + 1 : 1;
-            car = ComputerCar{read_vehicle(rdram, vehicle)};
+            car = ComputerCar{read_vehicle(rdram, vehicle, reports)};
             car->sample.update = update;
             for (int i = 0; i < kWheels; ++i) for (int axis = 0; axis < 3; ++axis)
                 car->ground[i][axis] = as_float(MEM_W(offsetof(LamboVehicleRecord, position) + axis * 4, vehicle)) +
                     as_float(MEM_W(axis * 4, address(kWorkingWheels + std::uint32_t(i) * kWorkingWheelSize)));
         }
     }
-    reports = {};
 }

@@ -147,15 +147,21 @@ int main() {
         lambo::config::set_physics_rate(asked);
         expect(lambo::config::physics_rate() == kept, "physics rate is not 30, 60 or 120");
     }
+    expect(lambo::config::native_tick_rate() == 30, "the game rate defaults to the original");
+    for (const auto& [asked, kept] : {std::pair{120, 120}, {61, 60}, {-5, 30}, {60, 60}}) {
+        lambo::config::set_native_tick_rate(asked);
+        expect(lambo::config::native_tick_rate() == kept, "game rate is not 30, 60 or 120");
+    }
     lambo::config::set_handling(Handling::Loose);
     lambo::config::set_glancing_walls(true);
     lambo::config::flush_pending_graphics_updates();
-    expect(read_json(path).at("physics_rate") == 120 && read_json(path).at("handling") == "loose" &&
+    expect(read_json(path).at("physics_rate") == 120 && read_json(path).at("native_tick_rate") == 60 && read_json(path).at("handling") == "loose" &&
            read_json(path).at("glancing_walls") == true, "physics settings persist");
     lambo::config::load_and_apply_graphics();
-    expect(lambo::config::physics_rate() == 120 && lambo::config::handling() == Handling::Loose &&
+    expect(lambo::config::physics_rate() == 120 && lambo::config::native_tick_rate() == 60 && lambo::config::handling() == Handling::Loose &&
            lambo::config::glancing_walls(), "physics settings reload");
     lambo::config::set_physics_rate(30);
+    lambo::config::set_native_tick_rate(30);
     lambo::config::set_handling(Handling::Original);
     lambo::config::set_glancing_walls(false);
 
@@ -718,6 +724,7 @@ int main() {
     CHECK_BOOL(glancing_walls);
     CHECK_SET(arcade_time_bonus, port::arcade_time_bonus() == port::ArcadeTimeBonus::Hard ?
         port::ArcadeTimeBonus::Moderate : port::ArcadeTimeBonus::Hard);
+    CHECK_SET(native_tick_rate, port::native_tick_rate() == 30 ? 60 : 30);
     CHECK_SET(physics_rate, port::physics_rate() == 30 ? 60 : 30);
     CHECK_SET(handling, port::handling() == port::Handling::Grip ? port::Handling::Loose : port::Handling::Grip);
     CHECK_SET(race_cars, port::race_cars() == 6 ? 8 : 6);

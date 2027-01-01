@@ -1,10 +1,12 @@
-"""Compare how cars drive at each physics rate, in the real game.
+"""Compare how cars drive at each physics rate or each game rate, in the real game.
 
-Runs the same inputs at 30, 60 and 120 steps a second and reads the vehicle
-records of every game update. Needs a built game and the USA ROM. Results are
-printed as a table and stay in ignored artifacts/. docs/physics-rate.md.
+Runs the same inputs at 30, 60 and 120 steps a second, or with --native at 30, 60 and 120
+game updates a second, and reads the vehicle records 30 times a second. Needs a built
+game and the USA ROM. Results are printed as a table and stay in ignored artifacts/.
+docs/physics-rate.md and docs/native-tick-rate.md.
 
     python tools/compare_physics_rates.py
+    python tools/compare_physics_rates.py --native
     python tools/compare_physics_rates.py --only field --exe build/lamborghini_modern
 """
 import argparse
@@ -91,9 +93,9 @@ def read_trace(path):
 
 
 def drive(exe, name, rate, rows, field, circuit=1, settings=None, folder="physics-rates", laps=3,
-          extra=None):
+          extra=None, ticks=30):
     """Play one race with these inputs and settings (graphics.json keys), and read its cars."""
-    artifact = runner.create_artifacts(REPO / "artifacts" / folder, f"{name}-{rate}")
+    artifact = runner.create_artifacts(REPO / "artifacts" / folder, f"{name}-{rate}-{ticks}")
     write_replay(artifact / "input.jsonl", rows)
     scenario_path = artifact / "input-scenario.json"
     scenario_path.write_text(json.dumps({
@@ -103,14 +105,14 @@ def drive(exe, name, rate, rows, field, circuit=1, settings=None, folder="physic
         "expect": {"max_state_at_least": 8, "replay_complete": True}}), encoding="utf-8")
     scenario = runner.load_scenario(scenario_path)
     environment = runner.build_environment(scenario, runner.stage_fixtures(scenario, artifact), artifact)
-    environment.update(LAMBO_PHYSICS_RATE=str(rate), LAMBO_CAR_TRACE="1",
+    environment.update(LAMBO_PHYSICS_RATE=str(rate), LAMBO_NATIVE_TICK_RATE=str(ticks), LAMBO_CAR_TRACE="1",
                        LAMBO_CAR_TRACE_PATH=str(artifact / "cars.txt"), **(extra or {}))
     status, output, errors, timed_out = runner.run_process(
         runner.command_for(exe), environment, REPO, 60 + sum(row[0] for row in rows) / UPDATES_PER_SECOND * 3)
     (artifact / "log.txt").write_text(output + errors, encoding="utf-8")
     result = runner.load_native_result(artifact / "harness-result.json")
     if timed_out or status or not result.get("replay", {}).get("complete"):
-        raise SystemExit(f"{name} at {rate} Hz did not finish: exit {status}, see {artifact}")
+        raise SystemExit(f"{name} at {max(rate, ticks)} Hz did not finish: exit {status}, see {artifact}")
     updates = read_trace(artifact / "cars.txt")
     (artifact / "cars.txt").unlink()     # about 50 MB for each minute of a full field
     return updates
@@ -241,6 +243,7 @@ def main():
     parser.add_argument("--exe", help="The game to run; found in build/ by default")
     parser.add_argument("--only", choices=MEASURES, action="append", help="Run only this test; may be repeated")
     parser.add_argument("--circuits", type=int, nargs="+", default=[1, 2, 3, 4, 5, 6], help="Circuits of the field test")
+    parser.add_argument("--native", action="store_true", help="Compare game rates instead of physics rates")
     parser.add_argument("--jobs", type=int, default=6, help="Games to run at once")
     args = parser.parse_args()
     exe = runner.find_executable(args.exe, REPO)
@@ -251,9 +254,10 @@ def main():
 
     def measure(run):
         name, rate, circuit = run
+        rates = {"rate": 30, "ticks": rate} if args.native else {"rate": rate}
         if name == "field":
-            return drive(exe, f"field-c{circuit}", rows=[(FIELD_UPDATES, 0, 0, 0)], field=True, circuit=circuit, rate=rate)
-        return MEASURES[name](drive(exe, name, rows=MANEUVERS[name], field=False, rate=rate))
+            return drive(exe, f"field-c{circuit}", rows=[(FIELD_UPDATES, 0, 0, 0)], field=True, circuit=circuit, **rates)
+        return MEASURES[name](drive(exe, name, rows=MANEUVERS[name], field=False, **rates))
     with ThreadPoolExecutor(args.jobs) as pool:
         results = dict(zip(runs, pool.map(measure, runs), strict=True))
     for name in names:

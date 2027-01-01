@@ -186,9 +186,9 @@ selector for prepared course-cache testing; normal players still browse with
 the circuit arrows.
 
 `developer_env` may also set `LAMBO_CAMERA_ORBIT` and `LAMBO_CAMERA_VIEW`, which fix
-the race camera for a capture, and `LAMBO_PHYSICS_RATE`; see
+the race camera for a capture, `LAMBO_PHYSICS_RATE` and `LAMBO_NATIVE_TICK_RATE`; see
 [configuration](configuration.md). A recording only repeats its drive at the physics
-rate it was made with.
+rate it was made with, and at a game rate of 30.
 
 Choose either `warp` or `state_load` as the bootstrap for a scenario. Combining
 them is rejected because the save-state hook runs after the warp hook and would

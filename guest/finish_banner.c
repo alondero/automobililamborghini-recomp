@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "native_ticks.h"
 #include "race_text.h"
 
 /* Recovered USA finish banner, draw_finish_banner, runtime 0x8005902C..0x80059BAC
@@ -45,7 +46,7 @@ static void find_suffix(const Banner *banner) {
 }
 
 static void title(const Banner *banner) {
-    ++banner_clock[banner->player];
+    if (is_last_tick()) ++banner_clock[banner->player];
     if (banner_clock[banner->player] >= TITLE_FRAMES) {
         ++banner_phase[banner->player];
         banner_clock[banner->player] = 0;
@@ -63,8 +64,8 @@ static void title(const Banner *banner) {
 /* The ordinal and PLACE slide in from the side, or from above and below. */
 static void place(const Banner *banner) {
     const f32 scale = banner->scale;
-    banner_clock[banner->player] = (s16)(banner_clock[banner->player] + 2);
-    if (banner_clock[banner->player] >= PLACE_CLOCK) ++banner_phase[banner->player];
+    if (is_last_tick()) banner_clock[banner->player] = (s16)(banner_clock[banner->player] + 2);
+    if (is_last_tick() && banner_clock[banner->player] >= PLACE_CLOCK) ++banner_phase[banner->player];
     work = (f32)(3.0 - (f64)(f32)banner_clock[banner->player] * PLACE_SHRINK);
     if (2.25 < (f64)work)
         scratch = (s16)(s32)(PLACE_OPAQUE - ((f64)work - 2.25) * 256.0);

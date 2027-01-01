@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "name": "native-ticks",
+  "headless": false,
+  "warp": "4:4:3:1",
+  "warp_mode": 2,
+  "max_vis": 2700,
+  "developer_env": {
+    "LAMBO_AUTOPILOT": "1",
+    "LAMBO_NATIVE_TICK_RATE": "120"
+  },
+  "graphics": {
+    "hud_style": "Modern",
+    "ar_option": "Expand",
+    "hr_option": "Clamp16x9",
+    "msaa_option": "MSAA2X"
+  },
+  "settings_steps": [
+    { "frame": 180, "set": {} },
+    { "frame": 300, "set": {} },
+    { "frame": 420, "set": {} },
+    { "frame": 560, "set": {} },
+    { "frame": 700, "set": {} },
+    { "frame": 820, "set": {} }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "min_swaps": 60
+  }
+}

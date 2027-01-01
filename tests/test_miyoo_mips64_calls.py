@@ -34,7 +34,7 @@ class CallTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "maps memory at the N64's address")
     def test_calls(self):
-        compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+        compiler = shutil.which("gcc") or shutil.which("clang") or shutil.which("cc")
         if not compiler:
             self.skipTest("no C compiler")
         names = ["ull_rshift", "ull_rem", "ull_div", "ll_lshift", "ll_rem", "ll_div", "ll_mul", "ull_divremi", "ll_mod",

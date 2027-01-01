@@ -1,4 +1,5 @@
 #include "car_bodies.h"
+#include "native_ticks.h"
 #include "object_lists.h"
 
 /* Recovered USA car-to-car contact step, resolve_car_contacts, runtime 0x80064BCC..
@@ -144,7 +145,7 @@ void resolve_car_contacts(void) {
             crash_sound(contacts[i].first);
         }
     }
-    if (crash_delay != 0) --crash_delay;
+    if (crash_delay != 0 && is_last_tick()) --crash_delay;
 
     for (; object != NONE; object = vehicles[object].previous_object) {
         if (!is_car(object)) continue;

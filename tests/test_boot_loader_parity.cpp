@@ -96,6 +96,10 @@ SERVICE(func_80073DD0, 1, 0)
 SERVICE(func_8006A8B4, 2, 0)
 #undef SERVICE
 void func_80066F84(uint8_t* rdram, recomp_context* ctx) { sound(rdram, ctx); }
+// The ticks of guest/native_ticks.c are off, as in the original; test_native_tick_rate.cpp turns them on.
+void lambo_physics_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+void lambo_half_retrace(uint8_t*, recomp_context*) { std::cerr << "a tick in the original game\n"; std::exit(1); }
+void continue_update(uint8_t*, recomp_context*) { std::cerr << "a tick in the original game\n"; std::exit(1); }
 
 #define RUNTIME(name, count, stack_words) \
     static void run_##name(uint8_t* rdram, recomp_context* ctx) { registers(#name, rdram, ctx, count, stack_words); } \

@@ -14,6 +14,7 @@
 #include "lambo_config.h"
 #include "lambo_course.h"
 #include "lambo_log.h"
+#include "lambo_native_ticks.h"
 #include "lambo_physics.h"
 #include "lambo_race_field.h"
 #include "lambo_replay_viewer.h"
@@ -49,7 +50,14 @@ struct Player {
     float zoom{};
     int mount{};
     Dynamics dynamics;
+    // At the end of the last update, for the pictures between that one and this.
+    struct { float yaw{}, pitch{}, zoom{}; Motion motion; } before;
 };
+
+// The way from `before`, in degrees, the short way round.
+float turned(float before, float now) {
+    return now - std::remainder(now - before, 360.0f) * (1.0f - lambo::ticks::share());
+}
 
 std::mutex settings_mutex;
 Settings current_settings;
@@ -224,6 +232,7 @@ extern "C" void lambo_camera_control_tick(uint8_t* rdram) {
     unsigned stick_mask = 0, view_mask = 0;
     for (int player = 0; player < kPlayers; ++player) {
         Player& state = states[player];
+        state.before = {state.orbit.yaw(), state.orbit.pitch(), state.zoom, state.dynamics.motion()};
         const auto drop_requests = [&] { view_requests[player].store(0, std::memory_order_release); };
         if (player >= race_players) {
             state = {};
@@ -297,16 +306,20 @@ extern "C" float lambo_camera_control_orbit(uint8_t*, int channel, int part) {
     if (lambo::viewer::watching()) return part == CAMERA_MOUNT && lambo::viewer::from_hood() ? float(CAMERA_MOUNT_HOOD) : 0.0f;
     const Player& state = states[channel - 1];
     const auto& fixed = overrides().orbit;
-    const Motion& motion = state.dynamics.motion();
+    const Motion &motion = state.dynamics.motion(), &before = state.before.motion;
+    using lambo::ticks::between;
     switch (part) {
-    case CAMERA_ORBIT_YAW: return fixed ? fixed->yaw : state.orbit.yaw();
-    case CAMERA_ORBIT_PITCH: return fixed ? fixed->pitch : state.orbit.pitch();
+    case CAMERA_ORBIT_YAW: return fixed ? fixed->yaw : turned(state.before.yaw, state.orbit.yaw());
+    case CAMERA_ORBIT_PITCH: return fixed ? fixed->pitch : between(state.before.pitch, state.orbit.pitch());
     // The zoom of the wide view and the movement of the chase distance multiply.
-    case CAMERA_ORBIT_ZOOM: return motion.pull == 0.0f ? state.zoom : (1.0f + state.zoom) * (1.0f + motion.pull) - 1.0f;
-    case CAMERA_SWAY: return motion.sway;
-    case CAMERA_LEAN: return motion.roll;
-    case CAMERA_SHAKE_X: return motion.shake_x;
-    case CAMERA_SHAKE_Y: return motion.shake_y;
+    case CAMERA_ORBIT_ZOOM: {
+        const float zoom = between(state.before.zoom, state.zoom), pull = between(before.pull, motion.pull);
+        return pull == 0.0f ? zoom : (1.0f + zoom) * (1.0f + pull) - 1.0f;
+    }
+    case CAMERA_SWAY: return between(before.sway, motion.sway);
+    case CAMERA_LEAN: return between(before.roll, motion.roll);
+    case CAMERA_SHAKE_X: return between(before.shake_x, motion.shake_x);
+    case CAMERA_SHAKE_Y: return between(before.shake_y, motion.shake_y);
     case CAMERA_MOUNT: return static_cast<float>(state.mount);
     default: return 0.0f;
     }
@@ -314,5 +327,7 @@ extern "C" float lambo_camera_control_orbit(uint8_t*, int channel, int part) {
 
 // Degrees for a 40 degree view; see lambo_camera_fov_bits. Game thread.
 extern "C" float lambo_camera_speed_fov(int view) {
-    return view >= 1 && view <= kPlayers ? states[view - 1].dynamics.motion().fov : 0.0f;
+    if (view < 1 || view > kPlayers) return 0.0f;
+    const Player& state = states[view - 1];
+    return lambo::ticks::between(state.before.motion.fov, state.dynamics.motion().fov);
 }

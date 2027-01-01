@@ -23,6 +23,11 @@
 
 extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
 
+// The ticks of guest/native_ticks.c are off, as in the original; test_native_tick_rate.cpp turns them on.
+extern "C" void lambo_physics_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+extern "C" void run_race_tick(uint8_t*, recomp_context*) { std::cerr << "a tick in the original game\n"; std::exit(1); }
+extern "C" void func_80014390(uint8_t*, recomp_context*) { std::cerr << "a tick looks for the ground in the original game\n"; std::exit(1); }
+namespace lambo::ticks { void picture(uint8_t*) {} }
 extern "C" void func_800030F8(uint8_t*, recomp_context*);
 extern "C" void func_800030F8_reference(uint8_t*, recomp_context*);
 extern "C" void lambo_flow_seam(uint8_t*, recomp_context*);

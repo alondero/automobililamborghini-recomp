@@ -81,7 +81,9 @@ int main() {
                     "unexpected guest store near " + std::to_string(0x80000000u + i));
     };
 
-    std::vector<uint8_t> menu(0x800000, 0x11);
+    // The port's own memory starts as zeros; guest/native_ticks.h reads a word of it.
+    std::vector<uint8_t> menu(0x902000);
+    std::fill(menu.begin(), menu.begin() + 0x800000, uint8_t(0x11));
     {
         uint8_t* rdram = menu.data();
         MEM_H(0, at(kState)) = 6;

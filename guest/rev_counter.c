@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "native_ticks.h"
 
 /* Recovered USA rev counter, draw_rev_counter, runtime 0x80055718..0x800577B8
  * (ROM 0x56318..0x583B8): the dial, its shift light and needle, and the speed
@@ -107,6 +108,7 @@ static void draw_shift_light(s32 player, s32 x, s32 y, f32 revs, f32 shift_revs)
     draw_command(SET_PRIMITIVE_COLOR, 0xffffff00u | ((u32)light_level(player) & 0xff));
     draw_command(SET_COMBINE | 0xff97ff, 0xfffcfe38u);
     draw_box(x, y, (Box){138, 60, 178, 100}, 0, 0x0ccc0cccu);
+    if (!is_last_tick()) return;
     if (near_shift) {
         light_level(player) = (s16)(light_level(player) + LIGHT_RISE);
         if (light_level(player) >= 256) light_level(player) = 255;

@@ -170,3 +170,5 @@ lambo_car_paint = 0x8F0001B0;
 /* The car to drive against; docs/ghosts-and-replay.md. */
 lambo_ghost = 0x8F0001B4;
 lambo_watch = 0x8F0001B8;
+/* Ticks between two retraces; docs/native-tick-rate.md. */
+lambo_half_retrace = 0x8F0001BC;

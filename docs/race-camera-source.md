@@ -136,6 +136,11 @@ two host calls. The pit view has only ever scaled X, not Z. This replacement
 keeps that. Whether the pit view should ignore the setting is a separate
 question.
 
+The [replay and photo mode](ghosts-and-replay.md) place the camera themselves, in
+`run_watch_camera()`. A [mirrored race](race-modes.md) changes only the picture. At a higher
+[game rate](native-tick-rate.md) the camera moves once for each picture, by its part of an
+update.
+
 | Former hook | Now |
 |---|---|
 | `0x80031E80`, `0x800320E4`, `0x80032124`, `0x800321F8` | intro distance |

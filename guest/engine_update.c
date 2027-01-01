@@ -1,4 +1,5 @@
 #include "host_presentation.h"
+#include "native_ticks.h"
 #include "physics_rate.h"
 #include "race_world.h"
 
@@ -179,6 +180,22 @@ static f64 roll_step(const Vehicle *vehicle, u32 wheel) {
     return (f64)(f32)vehicle->wheel_rate[wheel] * ROLL_RATE(wheel) * ROLL_DEGREES(wheel);
 }
 
+/* Whole degrees: a slow wheel would lose the fractions of its ticks. */
+static f64 roll_of_tick(const Vehicle *vehicle, u32 wheel) {
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_shift != 0) return (f64)tick_share((s16)(s32)roll_step(vehicle, wheel));
+#endif
+    return roll_step(vehicle, wheel);
+}
+
+/* A computer's wheel turns once an update, and every step has to know from where. */
+static s32 shows_steering(void) {
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_shift != 0 && ticking[now_vehicle].moves != CAR_IS_STEERED) return is_last_tick();
+#endif
+    return 1;
+}
+
 /* Every other wheel part is mirrored, so it rolls the other way. */
 static void turn_wheels(const Vehicle *vehicle) {
     u32 i;
@@ -188,10 +205,10 @@ static void turn_wheels(const Vehicle *vehicle) {
         Part *part;
         if (i != 0) next_part();
         part = &parts[part_index];
-        if (i & 1) part->roll_angle = (s16)(s32)((f64)part->roll_angle - roll_step(vehicle, i));
-        else part->roll_angle = (s16)(s32)((f64)part->roll_angle + roll_step(vehicle, i));
-        if (i == 0) part->steer_angle = (s16)(90 - wheel_steering);
-        if (i == 1) part->steer_angle = (s16)(270 - wheel_steering);
+        if (i & 1) part->roll_angle = (s16)(s32)((f64)part->roll_angle - roll_of_tick(vehicle, i));
+        else part->roll_angle = (s16)(s32)((f64)part->roll_angle + roll_of_tick(vehicle, i));
+        if (i == 0 && shows_steering()) part->steer_angle = (s16)(90 - wheel_steering);
+        if (i == 1 && shows_steering()) part->steer_angle = (s16)(270 - wheel_steering);
     }
 }
 
@@ -202,8 +219,8 @@ static void scroll_reflection(const Vehicle *vehicle) {
     reflection = &vehicles[second_index];
     reflection_u = reflection->texture_u;
     reflection_v = reflection->texture_v;
-    near_x = (f32)((f64)vehicle->velocity_x * 0.0625);
-    near_z = (f32)((f64)vehicle->velocity_z * 0.0625);
+    near_x = tick_share_f32((f32)((f64)vehicle->velocity_x * 0.0625));
+    near_z = tick_share_f32((f32)((f64)vehicle->velocity_z * 0.0625));
     sine = vehicle->facing_x;
     cosine = vehicle->facing_z;
     reflection_v = (s16)(s32)((f32)reflection_v + (near_z * cosine + near_x * sine));
@@ -220,24 +237,66 @@ static void scroll_reflection(const Vehicle *vehicle) {
  * divide the same update; the engine, the driver and the contacts between cars
  * stay at one. The words return to zero, so a mod or a test that calls a body on
  * its own gets the original. */
-static void move_car(const Vehicle *vehicle, Racer *racer) {
-    const s32 shift = lambo_physics_option(PHYSICS_STEP_SHIFT);
+static void take_steps(const Vehicle *vehicle, Racer *racer, s32 shift, s32 steps, s32 steps_after) {
     if (vehicle->channel < FIRST_COMPUTER_CHANNEL) {
         tuning_grip = lambo_physics_option(PHYSICS_GRIP);
         tuning_walls = lambo_physics_option(PHYSICS_GLANCING_WALLS);
     }
     physics_step_shift = shift;
-    physics_steps_left = 1 << shift;
+    physics_steps_left = steps + steps_after;
     for (;;) {
         physics_steps_left -= 1;
         racer->sector = (s16)track_sector(now_vehicle, racer->sector, vehicle->position_x, vehicle->position_z);
         update_vehicle_physics(now_vehicle);
         move_vehicle(now_vehicle);
-        if (physics_steps_left == 0) break;
+        if (physics_steps_left == steps_after) break;
     }
     physics_step_shift = 0;
+    physics_steps_left = 0;
     tuning_grip = 0;
     tuning_walls = 0;
+}
+
+#ifndef LAMBO_GUEST_VANILLA
+#define HELD_WORDS 6
+/* The steps of one tick. Other cars move before this one's next tick, so what its steps
+ * leave for each other is kept with the car. */
+static void move_car_by_tick(const Vehicle *vehicle, Racer *racer) {
+    const s32 shift = tick_step_shift - tick_shift;
+    TickingCar *const car = &ticking[now_vehicle];
+    s32 i;
+    if (!is_first_tick())
+        for (i = 0; i < HELD_WORDS; ++i) held_drive[i] = car->held[i];
+    take_steps(vehicle, racer, tick_step_shift, 1 << shift, ((1 << tick_shift) - 1 - tick_number) << shift);
+    for (i = 0; i < HELD_WORDS; ++i) car->held[i] = held_drive[i];
+}
+#endif
+
+static void move_car(const Vehicle *vehicle, Racer *racer) {
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_shift != 0) {
+        move_car_by_tick(vehicle, racer);
+        return;
+    }
+#endif
+    const s32 shift = lambo_physics_option(PHYSICS_STEP_SHIFT);
+    take_steps(vehicle, racer, shift, 1 << shift, 0);
+}
+
+static void move_and_pose(Vehicle *vehicle, Racer *racer) {
+    move_car(vehicle, racer);
+    vehicle->light_scale = ground_brightness(now_channel);
+    set_wheel_heights(vehicle);
+    pose_car_on_ground(now_vehicle);
+    /* With ticks, the shadow belongs to the picture; draw_tick() in game_flow.c. */
+    if (tick_shift == 0) {
+        row = vehicles[vehicle->linked_object].linked_object;
+        block_index = vehicles[row].matrix_block;
+        fit_shadow_to_ground(now_vehicle, block_index);
+    }
+    turn_wheels(vehicle);
+    scroll_reflection(vehicle);
+    if (is_last_tick()) lambo_physics_publish(now_vehicle);
 }
 
 __attribute__((section(".recomp_patch")))
@@ -255,14 +314,18 @@ void update_engine(void) {
     burn_fuel(vehicle, racer);
     sound_engine(vehicle, racer);
 
-    move_car(vehicle, racer);
-    vehicle->light_scale = ground_brightness(now_channel);
-    set_wheel_heights(vehicle);
-    pose_car_on_ground(now_vehicle);
-    row = vehicles[vehicle->linked_object].linked_object;
-    block_index = vehicles[row].matrix_block;
-    fit_shadow_to_ground(now_vehicle, block_index);
-    turn_wheels(vehicle);
-    scroll_reflection(vehicle);
-    lambo_physics_publish(now_vehicle);
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_shift != 0) {
+        if (ticking[now_vehicle].moves == CAR_RESTS) ticking[now_vehicle].moves = CAR_MOVES;
+        ticking[now_vehicle].steering = wheel_steering;
+    }
+#endif
+    move_and_pose(vehicle, racer);
 }
+
+#ifndef LAMBO_GUEST_VANILLA
+void continue_engine(void) {
+    if (ticking[now_vehicle].moves != CAR_IS_STEERED) wheel_steering = ticking[now_vehicle].steering;
+    move_and_pose(&vehicles[now_vehicle], &racers[now_channel]);
+}
+#endif

@@ -1,5 +1,6 @@
 #include "race_world.h"
 #include "camera_mount.h"
+#include "native_ticks.h"
 
 /* Recovered USA race cameras, runtime 0x80031850..0x80035C54 (ROM
  * 0x32450..0x36854). The frame builder calls it on the game thread once for
@@ -287,6 +288,10 @@ static void run_pit_camera(const Vehicle *vehicle, Racer *racer) {
     look_with_lean();
 }
 
+static s16 settle_step(void) {
+    return (s16)(20 * picture_quarters());
+}
+
 /* Move the chase distance toward the view's setting, 80 units an update. */
 static void settle_distance(const Racer *racer) {
     if (racer->status == RACER_RUNNING && pause_menu == 0)
@@ -299,10 +304,10 @@ static void settle_distance(const Racer *racer) {
     if (shown_distance != wanted_distance && pause_menu == 0 && race_phase != PHASE_INTRO &&
         racer->status != RACER_FINISHED) {
         if (wanted_distance < shown_distance) {
-            shown_distance -= 80;
+            shown_distance -= settle_step();
             if (shown_distance < wanted_distance) shown_distance = wanted_distance;
         } else {
-            shown_distance += 80;
+            shown_distance += settle_step();
             if (wanted_distance < shown_distance) shown_distance = wanted_distance;
         }
         camera_distance[now_channel] = (u16)shown_distance;
@@ -358,6 +363,17 @@ static f32 tilted_reach(f32 pitch, f32 zoom, f32 *rise) {
     return behind * (1.0f + zoom);
 }
 
+/* The part of the way to the car's course that the camera turns for this picture. The
+ * parts of one update leave what the original's one step leaves: 1 - (1 - 0.15)^part. */
+static f64 course_gain(void) {
+    switch (picture_quarters()) {
+    case 1: return 0.0398131;
+    case 2: return 0.0780456;
+    case 3: return 0.1147513;
+    default: return COURSE_GAIN;
+    }
+}
+
 /* Turn the camera toward the car's course, at most four degrees behind. */
 static void follow_course(const Vehicle *vehicle) {
     const s16 c = now_channel;
@@ -369,7 +385,7 @@ static void follow_course(const Vehicle *vehicle) {
     work = 1.0f / square_root(length_squared(delta_x, delta_z));
     delta_x = delta_x * work;
     delta_z = delta_z * work;
-    sine = (f32)((f64)(wall_x * delta_z - wall_z * delta_x) * COURSE_GAIN);
+    sine = (f32)((f64)(wall_x * delta_z - wall_z * delta_x) * course_gain());
     if (COURSE_DEAD_NEGATIVE < (f64)sine && (f64)sine < COURSE_DEAD_POSITIVE) {
         cosine = 1.0f;
         sine = 0.0f;

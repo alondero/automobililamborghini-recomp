@@ -12,7 +12,7 @@ struct Key {
     std::string track;          // "circuit-1", or "wdc-" and the title of an imported course
     bool reversed = false, mirrored = false;
     int physics_rate = 30;      // the one that the race uses, which is never below the next
-    int tick_rate = 30;
+    int tick_rate = 30;         // native_tick_rate
     auto operator<=>(const Key&) const = default;
 };
 std::string text(const Key& key);           // "circuit-1", "circuit-1/reverse/mirror/60hz/60ticks"

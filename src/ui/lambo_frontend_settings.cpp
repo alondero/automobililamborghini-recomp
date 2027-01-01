@@ -304,6 +304,7 @@ bool refresh_frontend_settings(bool force) {
     sync_value(enhancements, "wdc_scenery_brightness", to_percent(port::wdc_scenery_brightness()));
     sync_value(enhancements, "race_cars", double(port::race_cars()));
     sync_value(enhancements, "automatic_pit_stops", port::automatic_pit_stops());
+    sync_value(enhancements, "native_tick_rate", uint32_t(port::native_tick_rate()));
     sync_value(enhancements, "physics_rate", uint32_t(port::physics_rate()));
     sync_value(enhancements, "handling", uint32_t(port::handling()));
     sync_value(enhancements, "glancing_walls", port::glancing_walls());
@@ -613,6 +614,14 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         [](uint32_t value) { port::set_arcade_time_bonus(port::ArcadeTimeBonus(value)); });
 
     // Physics
+    choice(enhancements, "native_tick_rate", "Game rate",
+        "How often a race reads your controls, moves the cars and draws a picture.<br/><br/>"
+        "Original: 30 times a second, as on the N64.<br/><br/>"
+        "60 Hz: your car answers sooner, and every picture is a real one.<br/><br/>"
+        "120 Hz: as 60 Hz, with controls and cars twice as often again. It needs a faster computer.<br/><br/>"
+        "Clocks, computer drivers and the speed of the race stay the same. Each rate has its own lap records.",
+        {{30u, "Original"}, {60u, "60 Hz"}, {120u, "120 Hz"}}, uint32_t(port::native_tick_rate()),
+        [](uint32_t hertz) { port::set_native_tick_rate(int(hertz)); });
     std::vector<recomp::config::ConfigOptionEnumOption> physics_rates;
     for (const int hertz : port::kPhysicsRates) physics_rates.emplace_back(uint32_t(hertz), std::to_string(hertz) + " Hz");
     choice(enhancements, "physics_rate", "Physics rate (experimental)",
@@ -779,7 +788,7 @@ void create_frontend_settings(void (*create_mods_tab)()) {
         port::widescreen_sky_match(), port::set_widescreen_sky_match);
     settings::set_tab_layout("enhancements", {"Extras that go beyond the original game.<br/><br/>Changes are saved straight away.", {
         {"Races", {{"race_cars"}, {"ai_pace_mode"}, {"ai_skill"}, {"slipstream"}, {"grid_order"}, {"reverse_circuits"}, {"mirrored"}, {"automatic_pit_stops"}, {"arcade_time_bonus"}, {"quick_restart"}, {"time_trial_ghost"}, {"race_replay"}}},
-        {"Physics", {{"physics_rate"}, {"handling"}, {"glancing_walls"}}},
+        {"Physics", {{"native_tick_rate"}, {"physics_rate"}, {"handling"}, {"glancing_walls"}}},
         {"Camera", {{"camera_distance"}, {"camera_height"}, {"camera_fov"}, {"camera_dynamic_fov"}, {"camera_chase_dynamics"},
                     {"camera_shake_strength"}, {"camera_extra_views"}, {"rear_view_mirror"}}},
         {"Scenery and effects", {{"track_detail"}, {"draw_distance"}, {"fog_scale"}, {"modern_vfx"}, {"wdc_scenery_brightness"}}},

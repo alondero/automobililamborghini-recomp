@@ -196,6 +196,21 @@ void test_smoothing() {
            transform_guest_query(advance, smooth) == 16,
            "a same-frame direct-mode read does not consume another smoothing step");
 
+    // The ticks of one update share its step: two at 60 Hz, four at 120 Hz.
+    for (std::uint32_t shift = 1; shift <= 2; ++shift) {
+        reset_smoothing_state();
+        smooth.smoothing_attack = 7;
+        bool whole = true, sooner = true;
+        for (int update = 1; update <= 10; ++update) {
+            const int before = last_transformed_input();
+            for (std::uint32_t tick = 0; tick < 1u << shift; ++tick)
+                transform_guest_query(packed_input(80) | shift << 18 | tick << 20, smooth);
+            whole = whole && last_transformed_input() == 7 * update;
+            sooner = sooner && last_transformed_input() > before;
+        }
+        expect(whole && sooner, "the ticks of an update add up to its smoothing step");
+    }
+
     reset_smoothing_state();
     smooth.smoothing_attack = 80;
     smooth.smoothing_release = 80;

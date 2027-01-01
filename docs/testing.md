@@ -637,6 +637,15 @@ ctest --test-dir build -R "lambo_physics" --output-on-failure
 python tools/compare_physics_rates.py
 ~~~
 
+The [game rate](native-tick-rate.md) has the same two kinds of checks, and one that races on
+all six circuits for about ten minutes:
+
+~~~text
+ctest --test-dir build -R lambo_native_tick_rate --output-on-failure
+python tools/compare_physics_rates.py --native
+python tools/verify_native_ticks.py
+~~~
+
 ## Feature evidence
 
 `python tools/show_feature.py --list` names the features that have a scenario, with
@@ -787,7 +796,9 @@ fixtures. They boot fresh 2-, 6- and 16-car races. The sixteen-car run uses mode
 3; its own snapshot supplies two championship progression checks with player
 places 10 and 16. Those checks retain the roster and accumulated points in the
 next round. They inject finish positions rather than waiting for a natural
-finish. Headless result captures provide evidence for inspection, not a pixel
+finish. Add `--native-ticks` for races on all six circuits at a
+[game rate](native-tick-rate.md) of 60. They take about seven minutes, so CI leaves them out
+and the report names them as not run. Headless result captures provide evidence for inspection, not a pixel
 equivalence assertion.
 
 The second command also needs a display and a working RT64 backend. It runs
@@ -804,6 +815,20 @@ pre-reset title snapshot cannot satisfy a later reset.
 
 `scenarios/quick-race.json` uses the same driver to press the keys of the
 [quick race](quick-race.md) page, once from the launcher and once during a race.
+
+`scenarios/frontend-pages.json` sets the driver to `pages`: it opens each page of the
+launcher in turn, so that `tools/show_feature.py` can take a picture of it.
+
+These play whole races and compare the cars update for update. They need a built game and
+the USA ROM, and are not part of the suite:
+
+| Command | What it checks | Time |
+| --- | --- | --- |
+| `python tools/verify_ghosts.py` | [Ghosts](ghosts-and-replay.md) drive the saved lap and change nothing. | 2 minutes |
+| `python tools/verify_native_ticks.py` | Races on all six circuits at each [game rate](native-tick-rate.md). | 10 minutes |
+| `python tools/verify_replay.py` | The [replay](ghosts-and-replay.md) shows the race as it was, and the race goes on unchanged. | 1 minute |
+| `python tools/verify_mirrored_race.py` | The [mirrored](race-modes.md) picture, steering and display. Opens a window. | 1 minute |
+| `python tools/verify_ai_modes.py` | The pace and skill of the [computer drivers](rivals.md). | 30 minutes |
 
 Reviewers assess whether the scenarios exercise the behavior requested by the
 change, including its transitions and boundary cases. Passing existing

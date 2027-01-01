@@ -3,6 +3,7 @@
 // run synchronously on the game thread and receive no guest pointer.
 // Request order and failure behavior: docs/game-flow-source.md.
 #include "lambo_guest_calls.h"
+#include "lambo_native_ticks.h"
 #include "lambo_rain.h"
 #include "lambo_vfx.h"
 #include "../guest/flow_seam.h"
@@ -31,6 +32,7 @@ void lambo_ws_split_wide_begin(uint8_t* rdram);
 extern "C" void lambo_flow_seam(uint8_t* rdram, recomp_context* ctx) {
     switch (static_cast<int32_t>(ctx->r4)) {
     case FLOW_SEAM_TASK_BEGIN:
+        lambo::ticks::picture(rdram);
         lambo_rt_probe_task_begin(rdram);
         lambo_rain_frame(rdram);
         lambo_vfx_frame(rdram);

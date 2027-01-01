@@ -1,5 +1,6 @@
 #include "hud_dispatch.h"
 #include "hud_decimal.h"
+#include "native_ticks.h"
 #include "tire_display.h"
 
 /* Recovered USA per-frame 2D dispatcher, runtime 0x8004FC60..0x80053A4C
@@ -102,7 +103,7 @@ static void hud_message(s32 slot, s32 x, s32 y, f32 scale) {
 static void hud_place_sequence(void) {
     s16 step = banner_phase[0];
     if (step == 0) {
-        banner_clock[0] += 1;
+        if (is_last_tick()) banner_clock[0] += 1;
         if (banner_clock[0] >= 0x1e) {
             banner_phase[0] += 1;
             banner_clock[0] = 0;
@@ -121,8 +122,8 @@ static void hud_place_sequence(void) {
         }
     } else if (step == 1) {
         s16 place;
-        banner_clock[0] += 2;
-        if (banner_clock[0] >= 0x14) banner_phase[0] += 1;
+        if (is_last_tick()) banner_clock[0] += 2;
+        if (is_last_tick() && banner_clock[0] >= 0x14) banner_phase[0] += 1;
         work = (f32)(3.0 - (f64)(f32)banner_clock[0] * PLACE_SHRINK);
         if (2.25 < (f64)work) {
             scratch = (s16)(s32)(PLACE_OPAQUE - ((f64)work - 2.25) * 256.0);
@@ -246,11 +247,11 @@ static void hud_one_player(void) {
     hud_message(0, 0xa0, 0x32, 1.0f);
     if (racers[1].status != RACER_FINISHED) {
         if (turn_sign_ticks[1] != 0) {
-            turn_sign_ticks[1] -= 1;
+            if (is_last_tick()) turn_sign_ticks[1] -= 1;
             draw_curve_arrow(turn_sign[1], 0xa0, 0x70, 1.0f);
         }
         if (pit_sign_ticks[1] != 0 && pit_stops_enabled != 0) {
-            pit_sign_ticks[1] -= 1;
+            if (is_last_tick()) pit_sign_ticks[1] -= 1;
             draw_pit_lane_sign(pit_sign[1], 0xa0, 0x70, 0x70, PIT_SIGN_SCALE);
         }
     }
@@ -287,7 +288,7 @@ static void hud_stacked_half(s32 player, s32 top, s32 speed_y, s32 place_y, s32 
         draw_chrome_lap_counter(racers[racer].lap, 0x28, top);
         lambo_hud_anchor(HUD_ANCHOR_PIN_RESET);
         if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != RACER_FINISHED) {
-            turn_sign_ticks[player + 1] -= 1;
+            if (is_last_tick()) turn_sign_ticks[player + 1] -= 1;
             draw_curve_arrow(turn_sign[player + 1], 0xa0, notice_y, 0.75f);
         }
         vehicle = &vehicles[vehicle_of_channel[racer]];
@@ -323,7 +324,7 @@ static void hud_side_half(s32 player) {
             draw_small_lap_counter(racers[racer].lap, player ? 0xb0 : 0x60, 0xdc);
         }
         if (turn_sign_ticks[player + 1] != 0 && racers[racer].status != RACER_FINISHED) {
-            turn_sign_ticks[player + 1] -= 1;
+            if (is_last_tick()) turn_sign_ticks[player + 1] -= 1;
             draw_curve_arrow(turn_sign[player + 1], centre, 0x70, 0.8f);
         }
         hud_message(player, centre, 0x34, 0.8f);
@@ -642,7 +643,7 @@ static void hud_menu(void) {
 
 /* The countdown: THREE, TWO, ONE, GO, each with its sound. The throttle just
  * before GO decides how well a player starts. */
-static void hud_countdown(void) {
+static void step_countdown(void) {
     s16 value;
     start_ticks += 2;
     if (start_ticks == START_ENGINES) play_sound(0x16, 0.5f, 0x7fff, CENTER_PAN, 0);
@@ -693,6 +694,11 @@ static void hud_countdown(void) {
         value == START_WORDS + 2 * START_WORD_TICKS) {
         play_sound(0, 0.8f, 0x5dc0, CENTER_PAN, 0);
     }
+}
+
+static void hud_countdown(void) {
+    s16 value;
+    if (is_last_tick()) step_countdown();
     scratch = start_ticks;
     value = (s16)(scratch - START_WORDS);
     scratch = value;
@@ -751,7 +757,7 @@ void draw_race_hud(void) {
         else if (players == 2) hud_two_player();
         else if (players == 3 || players == 4) hud_quad();
         lambo_hud_anchor(HUD_ANCHOR_QUAD_TEXT_END);
-        if (pause_menu == PAUSE_OFF) hud_message_timers();
+        if (pause_menu == PAUSE_OFF && is_last_tick()) hud_message_timers();
         draw_tire_display();
         if (pause_menu == PAUSE_MENU) hud_menu();
     }

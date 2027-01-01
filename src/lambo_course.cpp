@@ -45,7 +45,7 @@ void reflect(std::uint8_t* rdram, bool on) {
 
 Key now(std::uint8_t* rdram) {
     return {track_of(half(rdram, kCircuit), lambo::wdc::installed_title(rdram)), half(rdram, kReversed) != 0, chosen,
-            lambo::config::physics_rate()};
+            std::max(lambo::config::physics_rate(), lambo::config::native_tick_rate()), lambo::config::native_tick_rate()};
 }
 
 void tick(std::uint8_t* rdram) {

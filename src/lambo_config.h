@@ -159,6 +159,13 @@ constexpr int physics_rate_index(int hertz) {
 int physics_rate();
 void set_physics_rate(int hertz);
 
+// How often a race reads the controls and moves the cars, each second
+// (docs/native-tick-rate.md). Applied live from the next game update. graphics.json key
+// "native_tick_rate": the numbers of physics_rate, default 30, overridable by
+// LAMBO_NATIVE_TICK_RATE. The car physics is never slower than this.
+int native_tick_rate();
+void set_native_tick_rate(int hertz);
+
 // Opt-in car tuning, for human players only and applied live. graphics.json keys
 // "handling" ("original", "grip" or "loose", default "original") and "glancing_walls"
 // (default false).

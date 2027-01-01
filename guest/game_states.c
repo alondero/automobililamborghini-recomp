@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "native_ticks.h"
 
 /* Recovered USA game state machine, run_game_state, runtime 0x80001CD0..
  * 0x800024F8 (ROM 0x28D0..0x30F8). The main loop calls it once per game update
@@ -41,6 +42,7 @@ void stop_music(void);                                   /* stops it */
 void set_music_volume(s32 volume);
 void refresh_music(void);
 void submit_graphics_task(void);
+void finish_picture(void);
 
 static void play_song_at_volume(f64 scale) {
     load_song(music_rom(song), SONG_BANK, SONG_BANK_END);
@@ -151,6 +153,7 @@ static __attribute__((noinline)) void step_fade(void) {
         draw_command(SET_PRIMITIVE_COLOR, (u32)(255 - fade_level) & 0xff);
         draw_command(FILL_RECTANGLE | 0x5003c0, 0);
     }
+    if (!is_last_tick()) return;
     if (fade_delay != 0) {
         --fade_delay;
     } else if (fade_step > 0) {
@@ -168,6 +171,14 @@ static __attribute__((noinline)) void step_fade(void) {
             fade_music();
         }
     }
+}
+
+__attribute__((noinline)) void finish_picture(void) {
+    step_fade();
+    lambo_car_card();
+    draw_command(FULL_SYNC, 0);
+    draw_command(END_LIST, 0);
+    submit_graphics_task();
 }
 
 /* Starts the race that the developer warp or the quick race page asks for, as the menu does: it stores
@@ -223,10 +234,16 @@ void run_game_state(void) {
     lambo_frame_run();
     refresh_music();
     step_state();
-    step_fade();
-    lambo_car_card();
-    draw_command(FULL_SYNC, 0);
-    draw_command(END_LIST, 0);
-    submit_graphics_task();
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_number != 0) return;       /* continue_update() does the rest of this update */
+#endif
+    finish_picture();
     lambo_frame_end();
 }
+
+#ifndef LAMBO_GUEST_VANILLA
+void continue_update(void) {
+    run_race_tick();
+    if (tick_number == 0) lambo_frame_end();
+}
+#endif

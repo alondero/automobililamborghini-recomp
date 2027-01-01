@@ -1360,6 +1360,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_pak_storage.cpp
         src/lambo_hud_widescreen.c  # extended-GBI alignment around race HUD elements
         src/lambo_hud.cpp          # host seams of the guest 2D dispatcher
+        src/lambo_native_ticks.cpp # 60 and 120 game updates a second
         src/lambo_game_flow.cpp    # host seams of the guest race frame state machine
         src/lambo_menu_seams.cpp   # host seams of the guest task submit and player names
     src/lambo_race_seams.cpp   # host seams of the guest race setup and race cameras
@@ -1772,7 +1773,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         # dbghelp.dll. MinGW64 ships the import lib (libdbghelp.a) so an explicit
         # target_link_libraries entry is enough; we don't ship the DLL â€” the
         # system one is fine.
-        target_link_libraries(lamborghini_modern PRIVATE dbghelp shell32)
+        target_link_libraries(lamborghini_modern PRIVATE dbghelp shell32 winmm)
         # Self-contained exe dir: RT64 dlopen()s dxcompiler/dxil at runtime and SDL2 is
         # a dynamic dep; MinGW's own runtime is linked statically so the exe runs
         # outside an MSYS/MinGW shell.

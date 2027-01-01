@@ -1,4 +1,5 @@
 #include "vehicle_update.h"
+#include "native_ticks.h"
 
 /* Host input queries and read-only observers leave all game state here.
  * The game thread owns all demand,
@@ -26,16 +27,26 @@ static void apply_throttle(s16 previous, s32 captured) {
                 (((sample & 0xffffu) * (u32)limit + 32767u) / 65535u);
             s32 demand = captured ? previous : vehicle->throttle_demand;
             if (demand < target) {
-                demand += 10;
+                demand += tick_share(10);
                 if (demand > target) demand = target;
             } else if (demand > target) {
-                demand -= 10;
+                demand -= tick_share(10);
                 if (demand < target) demand = target;
             }
             vehicle->throttle_demand = (s16)demand;
         }
     }
-    if (sample & INPUT_PROBE) lambo_vehicle_observe(0, 0, sample);
+    if ((sample & INPUT_PROBE) && is_first_tick()) lambo_vehicle_observe(0, 0, sample);
+}
+
+/* The lamp of the brake gets brighter and darker once an update. */
+static void hold_brake(void) {
+    if (is_first_tick() || !(vehicles[now_vehicle].brake_latch & BRAKE_LATCH_COUNT)) show_pressed_brake_part();
+}
+
+static void release_brake(void) {
+    if (is_first_tick()) show_released_brake_part();
+    else vehicles[now_vehicle].brake_demand = 0.0f;
 }
 
 /* No brake button is down, so the pedal brakes, or nothing does. It asks for the
@@ -45,11 +56,11 @@ static void brake_with_pedal(u32 sample) {
     Vehicle* vehicle = &vehicles[now_vehicle];
     f32 target = sample & INPUT_ANALOG ? ((f32)(sample & 0xffffu) / 65535.0f) * 16.0f : 0.0f;
     if (!(target > 0.0f)) {
-        show_released_brake_part();
+        release_brake();
         return;
     }
-    f32 demand = vehicle->brake_latch & BRAKE_LATCH_COUNT ? vehicle->brake_demand + 1.0f : 1.0f;
-    show_pressed_brake_part();
+    f32 demand = vehicle->brake_latch & BRAKE_LATCH_COUNT ? vehicle->brake_demand + tick_share_f32(1.0f) : 1.0f;
+    hold_brake();
     vehicle->brake_demand = demand < target ? demand : target;
 }
 
@@ -59,7 +70,8 @@ static s32 player_one_steering(void) {
 }
 
 static s32 steering_shape_query(s8 raw, s32 direct, s32 advance) {
-    return (s32)lambo_vehicle_input((((u32)(advance != 0)) << 17) |
+    return (s32)lambo_vehicle_input(((u32)tick_number << 20) | ((u32)tick_shift << 18) |
+        (((u32)(advance != 0)) << 17) |
         (((u32)(direct != 0)) << 16) | (((u32)(raw & 0xff)) << 8), 3);
 }
 
@@ -83,9 +95,10 @@ static s16 steering_raw(s8 raw) {
     return (s16)(shaped < 0 ? -magnitude : magnitude);
 }
 
-static void steering_direct(void) {
+/* Returns nonzero when the stick alone gives the angle. */
+static s32 steering_direct(void) {
     u32 settings = lambo_vehicle_input(0, 2);
-    if (!player_one_steering()) return;
+    if (!player_one_steering()) return 0;
     s16 authored = steering_work;
     if (settings & 256u) {
         s32 raw = stick_across(controller_pads[0].stick_x);
@@ -101,7 +114,8 @@ static void steering_direct(void) {
         steering_work = (s16)(raw < 0 ? -curve : curve);
         vehicles[now_vehicle].steering_accumulator = steering_work;
     }
-    lambo_vehicle_observe(2, authored, settings);
+    if (is_first_tick()) lambo_vehicle_observe(2, authored, settings);
+    return (settings & 256u) != 0;
 }
 
 /* Recovered USA linked-object update. Calls retain their original ordering.
@@ -122,16 +136,20 @@ static void take_buttons(s16 port, s16 mask) {
     pressed_buttons(port) &= ~mask;
 }
 
-/* The camera settles behind the car's back and shows the final notice, while
- * the computer drives on. */
-static void update_finished_player(void) {
+static void turn_finish_camera(void) {
     if (camera_heading[now_channel] != 180) {
-        camera_heading[now_channel] += 4;
+        camera_heading[now_channel] += tick_share(4);
         if (camera_heading[now_channel] > 180) camera_heading[now_channel] = 180;
     }
     if ((s32)camera_distance[now_channel] < 100) camera_distance[now_channel] = 500;
-    if ((s32)camera_distance[now_channel] < finish_camera_distance[player_count]) camera_distance[now_channel] += 25;
-    if (finish_camera_distance[player_count] < (s32)camera_distance[now_channel]) camera_distance[now_channel] -= 25;
+    if ((s32)camera_distance[now_channel] < finish_camera_distance[player_count]) camera_distance[now_channel] += tick_share(25);
+    if (finish_camera_distance[player_count] < (s32)camera_distance[now_channel]) camera_distance[now_channel] -= tick_share(25);
+}
+
+/* The camera settles behind the car's back and shows the final notice, while
+ * the computer drives on. */
+static void update_finished_player(void) {
+    turn_finish_camera();
     notice[now_channel] = this_racer->place != 1 ? NOTICE_FINISH : NOTICE_WINNER;
     notice_ticks[now_channel] = NOTICE_UPDATES;
     drive_computer_car();
@@ -214,17 +232,17 @@ static void throttle_from_wheel(void) {
     else if (scratch > PEDAL_TRAVEL) scratch = PEDAL_TRAVEL;
     scratch = (s16)(s32)((f64)(f32)scratch * 1.5625);       /* to percent */
     scratch -= this_car->throttle_demand;
-    if (scratch > THROTTLE_STEP) scratch = THROTTLE_STEP;
-    else if (scratch < -THROTTLE_STEP) scratch = -THROTTLE_STEP;
+    if (scratch > tick_share(THROTTLE_STEP)) scratch = tick_share(THROTTLE_STEP);
+    else if (scratch < -tick_share(THROTTLE_STEP)) scratch = -tick_share(THROTTLE_STEP);
     this_car->throttle_demand += scratch;
 }
 
 static void throttle_from_buttons(void) {
     if (selected_pad->buttons & BUTTONS_THROTTLE) {
-        this_car->throttle_demand += THROTTLE_STEP;
+        this_car->throttle_demand += tick_share(THROTTLE_STEP);
         if (this_racer->pace_whole < this_car->throttle_demand) this_car->throttle_demand = this_racer->pace_whole;
     } else {
-        this_car->throttle_demand -= THROTTLE_STEP;
+        this_car->throttle_demand -= tick_share(THROTTLE_STEP);
         if (this_car->throttle_demand < 0) this_car->throttle_demand = 0;
     }
 }
@@ -272,21 +290,21 @@ static void pull_hand_brake(s16 port) {
 static void brake(s16 port, u32 sample) {
     if (control_scheme(port) == SCHEME_WHEEL) {
         if (selected_pad->stick_y < -PEDAL_REST) {
-            show_pressed_brake_part();
+            hold_brake();
             scratch = -PEDAL_REST - selected_pad->stick_y;
             if (scratch > PEDAL_TRAVEL) scratch = PEDAL_TRAVEL;
             work = (f32)((f64)(f32)scratch * 0.015625);     /* to a share */
             this_car->brake_demand = (f32)(s16)(s32)((f64)work * 16.0);
         } else if (this_racer->status == RACER_TIMED_OUT) {
-            show_pressed_brake_part();
+            hold_brake();
             this_car->brake_demand = FULL_BRAKE;
         } else {
             brake_with_pedal(sample);
         }
     } else if ((selected_pad->buttons & BUTTON_B) || this_racer->status == RACER_TIMED_OUT) {
         if (!(this_car->brake_latch & BRAKE_LATCH_COUNT)) this_car->brake_demand = 1.0f;
-        show_pressed_brake_part();
-        this_car->brake_demand = (f32)((f64)this_car->brake_demand + 1.0);
+        hold_brake();
+        this_car->brake_demand = (f32)((f64)this_car->brake_demand + tick_share_f64(1.0));
         if ((f64)this_car->brake_demand > 16.0) this_car->brake_demand = FULL_BRAKE;
     } else {
         brake_with_pedal(sample);
@@ -323,7 +341,7 @@ static void semi_analog_positive(s16 port) {
         if (semi_steering[port] < 0) {
             semi_steering[port] = semi_start[race_difficulty];
         } else if (semi_steering[port] >= this_car->steering_accumulator) {
-            semi_steering[port] += semi_step[race_difficulty];
+            semi_steering[port] += tick_share(semi_step[race_difficulty]);
             if (semi_most[race_difficulty] < semi_steering[port]) semi_steering[port] = semi_most[race_difficulty];
             steering_work = semi_steering[port];
         } else {
@@ -333,7 +351,7 @@ static void semi_analog_positive(s16 port) {
         steering_work = 0;
         semi_steering[port] = 0;
     } else if (semi_start[race_difficulty] < semi_steering[port]) {
-        semi_steering[port] -= semi_step[race_difficulty] * 2;
+        semi_steering[port] -= tick_share((s16)(semi_step[race_difficulty] * 2));
         steering_work = semi_steering[port];
     } else {
         steering_work = (s16)(s32)(semi_share[race_difficulty] * (f32)steering_work);
@@ -350,7 +368,7 @@ static void semi_analog_negative(s16 port) {
             semi_steering[port] = -semi_start[race_difficulty];
             steering_work = semi_steering[port];
         } else if (this_car->steering_accumulator >= semi_steering[port]) {
-            semi_steering[port] -= semi_step[race_difficulty];
+            semi_steering[port] -= tick_share(semi_step[race_difficulty]);
             if (semi_steering[port] < -semi_most[race_difficulty]) semi_steering[port] = -semi_most[race_difficulty];
             steering_work = semi_steering[port];
         } else {
@@ -360,7 +378,7 @@ static void semi_analog_negative(s16 port) {
         steering_work = 0;
         semi_steering[port] = 0;
     } else if (semi_steering[port] < -semi_start[race_difficulty]) {
-        semi_steering[port] += semi_step[race_difficulty] * 2;
+        semi_steering[port] += tick_share((s16)(semi_step[race_difficulty] * 2));
         steering_work = semi_steering[port];
     } else {
         steering_work = (s16)(s32)(semi_share[race_difficulty] * (f32)steering_work);
@@ -368,7 +386,8 @@ static void semi_analog_negative(s16 port) {
     }
 }
 
-static void steer_with_stick(s16 port) {
+static s16 steer_with_stick(s16 port) {
+    s16 target;
     if (pit_stops_enabled != 0) {
         third_index = this_car->category;
         work = (f32)((f64)(this_car->tire_grip[1] + this_car->tire_grip[0]) * 0.5);
@@ -385,13 +404,15 @@ static void steer_with_stick(s16 port) {
         semi_analog_negative(port);
     }
     steering_work = (s16)(s32)((f32)steering_work * work);
+    target = steering_work;
     /* No faster than the steering can follow. */
     scratch = steering_work - this_car->steering_accumulator;
-    if (steering_rate[race_difficulty] < scratch)
-        steering_work = steering_rate[race_difficulty] + this_car->steering_accumulator;
-    if (scratch < -steering_rate[race_difficulty])
-        steering_work = this_car->steering_accumulator - steering_rate[race_difficulty];
+    if (tick_share(steering_rate[race_difficulty]) < scratch)
+        steering_work = tick_share(steering_rate[race_difficulty]) + this_car->steering_accumulator;
+    if (scratch < -tick_share(steering_rate[race_difficulty]))
+        steering_work = this_car->steering_accumulator - tick_share(steering_rate[race_difficulty]);
     this_car->steering_accumulator = steering_work;
+    return target;
 }
 
 #define WHEEL_REST 7
@@ -410,8 +431,7 @@ static void steer_with_wheel(void) {
 }
 
 /* Less steering at speed, by the part of the speed along the front wheels. */
-static void soften_steering(void) {
-    if (this_car->speed <= 60) return;
+static f32 steering_share(void) {
     local_x = this_car->facing_x;
     local_z = this_car->facing_z;
     angle = (f32)((f64)this_car->steering_demand * DEGREES_TO_RADIANS);
@@ -424,17 +444,42 @@ static void soften_steering(void) {
     work = (delta_x * tangent_x) + (delta_z * tangent_z);
     if (work < 0.0f) work = -work;
     scratch = (s16)(s32)((f64)work * SPEED_STEP);
-    steering_work = (s16)(s32)(steering_share_by_speed[scratch] * (f32)steering_work);
+    return steering_share_by_speed[scratch];
 }
 
-static void drive_player_car(s16 port) {
+static void soften_steering(void) {
+    if (this_car->speed <= 60) return;
+    steering_work = (s16)(s32)(steering_share() * (f32)steering_work);
+}
+
+#ifndef LAMBO_GUEST_VANILLA
+/* A tick's part of the steering is often less than a whole degree, and the original's
+ * whole degrees would lose it. So the wheels of a ticking car turn by parts of a degree,
+ * as fast as the original's, to the whole degree that the original would hold. */
+static void turn_by_parts(s16 stick_angle, s32 at_once) {
+    TickingCar *const car = &ticking[now_vehicle];
+    f32 at = car->wheel_angle;
+    f32 target = (f32)steering_work;
+    if (at - (f32)this_car->steering_demand >= 1.0f || (f32)this_car->steering_demand - at >= 1.0f)
+        at = (f32)this_car->steering_demand;        /* something else has turned the wheels */
+    if (!at_once) {
+        const f32 share = this_car->speed > 60 ? steering_share() : 1.0f;
+        const f32 step = tick_share_f32((f32)steering_rate[race_difficulty]) * share;
+        target = (f32)(s32)(share * (f32)stick_angle);
+        if (at + step < target) target = at + step;
+        else if (target < at - step) target = at - step;
+    }
+    car->wheel_turn = target - at;
+    car->wheel_angle = target;
+    steering_work = (s16)(s32)target;
+}
+#endif
+
+static void press_throttle(s16 port) {
     s16 throttle_before = 0;
     s32 throttle_captured = 0;
-    if (control_scheme(port) == SCHEME_WHEEL) choose_view(port, BUTTON_C_DOWN, BUTTON_C_UP);
-    else choose_view(port, PAD_DOWN, PAD_UP);
-    camera_heading[now_channel] = 0;
     if (race_mode == MODE_ARCADE && arcade_time == 0) {
-        run_out_of_time();
+        if (is_first_tick()) run_out_of_time();
     } else if (control_scheme(port) == SCHEME_WHEEL) {
         throttle_from_wheel();
     } else {
@@ -443,22 +488,50 @@ static void drive_player_car(s16 port) {
         throttle_from_buttons();
     }
     apply_throttle(throttle_before, throttle_captured);
-    if (this_car->manual_gearbox != 0) shift_gears(port);
+}
+
+static void press_brake(s16 port) {
     pull_hand_brake(port);
     const u32 brake_sample = lambo_vehicle_input(port, 1);
     brake(port, brake_sample);
-    if (brake_sample & INPUT_PROBE) lambo_vehicle_observe(1, 0, brake_sample);
-    press_clutch(port);
+    if ((brake_sample & INPUT_PROBE) && is_first_tick()) lambo_vehicle_observe(1, 0, brake_sample);
+}
+
+static void turn_steering_wheel(s16 port) {
     steering_work = steering_raw(stick_across(selected_pad->stick_x));
-    if (control_scheme(port) != SCHEME_WHEEL) steer_with_stick(port);
-    else steer_with_wheel();
+    s16 stick_angle = 0;
+    s32 at_once = 0;
+    if (control_scheme(port) != SCHEME_WHEEL) {
+        stick_angle = steer_with_stick(port);
+    } else {
+        steer_with_wheel();
+        at_once = 1;
+    }
     soften_steering();
-    steering_direct();
+    at_once |= steering_direct();
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_shift != 0) turn_by_parts(stick_angle, at_once);
+#else
+    (void)stick_angle;
+    (void)at_once;
+#endif
     this_car->steering_demand = steering_work;
+}
+
+static void drive_player_car(s16 port) {
+    if (control_scheme(port) == SCHEME_WHEEL) choose_view(port, BUTTON_C_DOWN, BUTTON_C_UP);
+    else choose_view(port, PAD_DOWN, PAD_UP);
+    camera_heading[now_channel] = 0;
+    press_throttle(port);
+    if (this_car->manual_gearbox != 0) shift_gears(port);
+    press_brake(port);
+    press_clutch(port);
+    turn_steering_wheel(port);
     update_waypoint_progress();
+    steer_every_tick();
     update_engine();
     /* Read-only feedback after the human physics update. */
-    lambo_vehicle_observe(3, 0, 0);
+    if (is_last_tick()) lambo_vehicle_observe(3, 0, 0);
 }
 
 /* The player's pit box, in third_index, and the way a car stands in it. On a
@@ -769,3 +842,28 @@ void update_vehicles(s16 first_vehicle) {
         else if (channel == CHANNEL_SCENERY) update_moving_scenery();
     }
 }
+
+#ifndef LAMBO_GUEST_VANILLA
+/* A later tick of an update: the cars that the first one moved go on. */
+void continue_vehicles(s16 first_vehicle) {
+    now_vehicle = first_vehicle;
+    default_rows = shadow_shape;
+    for (; now_vehicle != NO_OBJECT; now_vehicle = this_car->previous_object) {
+        const s16 channel = this_car->channel;
+        if (ticking[now_vehicle].moves == CAR_RESTS) continue;
+        now_channel = channel <= PLAYERS_MOST ? channel : (s16)(channel - PLAYERS_MOST);
+        if (ticking[now_vehicle].moves == CAR_IS_STEERED) {
+            selected_pad = &controller_pads[now_channel - 1];
+            press_throttle(now_channel - 1);
+            press_brake(now_channel - 1);
+            turn_steering_wheel(now_channel - 1);
+            continue_engine();
+            if (is_last_tick()) lambo_vehicle_observe(3, 0, 0);
+            continue;
+        }
+        if (channel <= PLAYERS_MOST && race_mode != MODE_DEMO && this_racer->status == RACER_FINISHED)
+            turn_finish_camera();
+        continue_engine();
+    }
+}
+#endif

@@ -1,5 +1,6 @@
 #include "game_flow.h"
 #include "message_queues.h"
+#include "native_ticks.h"
 #include "rom_ranges.h"
 #include "pak_state.h"
 
@@ -281,6 +282,12 @@ static s32 on_retrace(void) {
         start_reading_controllers(PAD_MESSAGES);
         ++pad_requests;
     }
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_number != 0 || wanted_tick_shift() != 0) {
+        take_retrace();
+        return 0;
+    }
+#endif
     if (tasks_in_flight >= (last_frame_retraces >= 2 ? 2 : 1)) return 0;
     frame_retraces(task_index ^ 1) = 1;
     return 1;
@@ -312,16 +319,28 @@ static void advance_countdown(void) {
     if (countdown < 0) countdown = 0;
 }
 
-static void on_task_done(void) {
+static void advance_clocks(void) {
     u32 port;
-    last_frame_retraces = frame_retraces(task_index);
-    --tasks_in_flight;
     if (pause_menu != 0) return;
     advance_countdown();
     for (port = 0; port != 4; ++port) {
         if (race_phase >= PHASE_RACING) advance_clock(&lap_clock[port]);
         if (racers[port + 1].pit_view != 0 && racers[port + 1].pit_view < 3) advance_clock(&pit_clocks[port]);
     }
+}
+
+static void on_task_done(void) {
+    last_frame_retraces = frame_retraces(task_index);
+    --tasks_in_flight;
+#ifndef LAMBO_GUEST_VANILLA
+    /* An update with ticks has several pictures, and moves the clocks itself. */
+    if (tick_pictures > 0) {
+        --tick_pictures;
+        last_frame_retraces = NATIVE_RETRACES;
+        return;
+    }
+#endif
+    advance_clocks();
 }
 
 /* The RESET button: stop the motors and blank the picture. */
@@ -379,13 +398,32 @@ static __attribute__((noinline)) s32 receive_message(void) {
     return 0;
 }
 
-static __attribute__((noinline)) void receive_pads(void) {
-    if (osRecvMesg_recomp(PAD_MESSAGES, 0, 0) == NOTHING_RECEIVED) return;
+static __attribute__((noinline)) void receive_pads(s32 block) {
+    if (osRecvMesg_recomp(PAD_MESSAGES, 0, block) == NOTHING_RECEIVED) return;
     unpack_controller_replies((u32)controller_pads);
     lambo_pads_read();
     update_buttons();
     pad_requests = 0;
 }
+
+#ifndef LAMBO_GUEST_VANILLA
+/* A tick uses the controls of its own moment, not those of the last retrace. */
+static __attribute__((noinline)) s32 prepare_tick(void) {
+    const s32 tick = next_tick();
+    if (tick == NO_TICK || connected_ports == 0) return tick;
+    if (pad_requests == 0) {
+        start_reading_controllers(PAD_MESSAGES);
+        ++pad_requests;
+    }
+    receive_pads(1);
+    return tick;
+}
+
+static __attribute__((noinline)) void finish_update(void) {
+    continue_update();
+    if (tick_number == 0) advance_clocks();
+}
+#endif
 
 static __attribute__((noinline)) void boot(void) {
     start_system();
@@ -404,7 +442,13 @@ void BootLoadInitialAssets(void) {
     boot();
     for (;;) {
         if (receive_message()) run_game_state();
-        receive_pads();
+        receive_pads(0);
+#ifndef LAMBO_GUEST_VANILLA
+        switch (prepare_tick()) {
+        case TICK_OPENS_UPDATE: run_game_state(); break;
+        case TICK_CONTINUES: finish_update(); break;
+        }
+#endif
         lambo_main_loop_wait();
     }
 }

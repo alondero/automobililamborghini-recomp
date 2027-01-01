@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "native_ticks.h"
 #include "pit_state.h"
 
 /* Recovered USA pit crew animation, draw_pit_figure, runtime 0x80070E10..
@@ -118,18 +119,20 @@ void draw_pit_figure(Matrix *matrices, Matrix *pose, Matrix *saved, const Joint 
                    const u32 *meshes, const Turn *turns, Actor *actor, s32 player_argument) {
     const u32 player = (u8)player_argument;
     s32 length = keys[actor->frame + 1].time - keys[actor->frame].time;
-    if (keys[actor->frame].flags & KEY_ABORT) pit_restart[player] = 1;
-    if (pit_restart[player] != 0) {
-        /* The step below then reaches the last key frame and starts over. */
-        actor->frame = (u16)(actor->last - 1);
-        actor->tick = (u16)length;
-        pit_steps_done[player] = 0;
-        pit_signals[player] = 0;
-        pit_finished[player] = 0;
+    if (is_last_tick()) {
+        if (keys[actor->frame].flags & KEY_ABORT) pit_restart[player] = 1;
+        if (pit_restart[player] != 0) {
+            /* The step below then reaches the last key frame and starts over. */
+            actor->frame = (u16)(actor->last - 1);
+            actor->tick = (u16)length;
+            pit_steps_done[player] = 0;
+            pit_signals[player] = 0;
+            pit_finished[player] = 0;
+        }
+        ++actor->tick;
+        if ((game_paused != 0 || pit_held[player] != 0) && actor->tick != length + 1) --actor->tick;
+        if (length < actor->tick) length = next_key(pose, saved, keys, turns, actor, player);
     }
-    ++actor->tick;
-    if ((game_paused != 0 || pit_held[player] != 0) && actor->tick != length + 1) --actor->tick;
-    if (length < actor->tick) length = next_key(pose, saved, keys, turns, actor, player);
 
     turns += actor->frame * actor->joints;
     const Key *const key = &keys[actor->frame];

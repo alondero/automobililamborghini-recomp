@@ -893,7 +893,7 @@ int main(int argc, char** argv) {
         general.set_option_value("slip_rumble", true);
         general.set_option_value("menu_stick_sensitivity", 180.0);
         require(general.save_config(), "controller options did not save");
-        for (const char* key : {"automatic_pit_stops", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "camera_dynamic_fov", "camera_chase_dynamics", "camera_shake_strength", "camera_extra_views", "rear_view_mirror"})
+        for (const char* key : {"automatic_pit_stops", "native_tick_rate", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "camera_dynamic_fov", "camera_chase_dynamics", "camera_shake_strength", "camera_extra_views", "rear_view_mirror"})
             require(enhancements.has_option(key), "missing enhancement");
         // One Track detail choice replaces the master switch and six circuit rows.
         // The fixture's circuit list matches no level, so it shows as Custom and
@@ -1004,6 +1004,9 @@ int main(int argc, char** argv) {
         enhancements.set_option_value("arcade_time_bonus", uint32_t(lambo::config::ArcadeTimeBonus::Easy));
         require(lambo::config::arcade_time_bonus() == lambo::config::ArcadeTimeBonus::Easy &&
                 lambo::config::arcade_checkpoint_bonus() == 4, "Arcade time bonus live update");
+        require(lambo::config::native_tick_rate() == 30, "the game rate is not original by default");
+        enhancements.set_option_value("native_tick_rate", enum_value(enhancements, "native_tick_rate", "60 Hz"));
+        require(lambo::config::native_tick_rate() == 60, "the game rate applies live");
         require(lambo::config::physics_rate() == 30 && !lambo::config::glancing_walls() &&
                 lambo::config::handling() == lambo::config::Handling::Original, "physics is not original by default");
         enhancements.set_option_value("physics_rate", uint32_t(60));
@@ -1048,7 +1051,7 @@ int main(int argc, char** argv) {
         require(saved.at("future_option") == "preserve me", "unknown settings lost");
         require(saved.at("automatic_pit_stops") == true, "pit assistance persistence");
         require(saved.at("arcade_time_bonus") == "easy", "Arcade time bonus persistence");
-        require(saved.at("physics_rate") == 60 && saved.at("handling") == "grip" &&
+        require(saved.at("native_tick_rate") == 60 && saved.at("physics_rate") == 60 && saved.at("handling") == "grip" &&
                 saved.at("glancing_walls") == true, "physics persistence");
         require(saved.at("camera_dynamic_fov") == 12.0 && saved.at("camera_chase_dynamics") == true &&
                 saved.at("camera_shake_strength") == .5 && saved.at("camera_extra_views") == true, "camera movement persistence");

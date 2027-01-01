@@ -20,7 +20,8 @@ back with the ones it was recorded with.
 `func_8002622C` runs the engine, then the tires (`func_8001EC1C`), then movement
 (`func_800170C4`), once for each car in an update. At 60 or 120 Hz
 [`guest/engine_update.c`](../guest/engine_update.c) repeats the last two 2 or 4
-times. The game update itself stays at 30 Hz.
+times. The game update itself stays at 30 Hz, unless the [game rate](native-tick-rate.md) says
+otherwise.
 
 Not everything in those two functions gains from shorter steps. Whatever reacts to
 the road or to the last whole update stays at one an update, exactly as in the
@@ -294,17 +295,11 @@ Known differences at 60 and 120 Hz:
 - Near the limit of the tires a small difference decides when a slide starts.
   Lap times change. Do not compare them with times set at 30 Hz.
 
-## What blocks a game update of 60 Hz
+## More than the physics
 
-- Cars update one after another, and the contact between cars runs after all of
-  them. Cars can still pass into each other for up to one update.
-- Race clocks, countdowns, the start lights and pit stops count updates.
-- Throttle and steering ramps, gear shift delays and AI decisions are steps per
-  update with no time in them.
-- The camera, HUD, smoke, engine sound and rumble also assume 30 updates.
-
-Each needs its own audit. Interpolated rendering already gives smooth motion; see
-[interpolation](interpolation.md).
+This setting leaves the rest of the game at 30 updates a second: controls, the contact
+between cars, and pictures. The [game rate](native-tick-rate.md) raises those too, and uses at
+least the same number of physics steps.
 
 ## Handling options
 

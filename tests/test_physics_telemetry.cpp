@@ -17,11 +17,12 @@
 #include <thread>
 #include <vector>
 
-static int rate = 30;
+static int rate = 30, tick_rate = 30;
 static lambo::config::Handling handling = lambo::config::Handling::Original;
 static bool walls;
 namespace lambo::config {
 int physics_rate() { return rate; }
+int native_tick_rate() { return tick_rate; }
 Handling handling() { return ::handling; }
 bool glancing_walls() { return walls; }
 }
@@ -52,6 +53,8 @@ int main() {
     for (int kind = 0; kind < 4; ++kind) assert(option(kind) == 0);
     rate = 60; assert(option(PHYSICS_STEP_SHIFT) == 1);
     rate = 120; assert(option(PHYSICS_STEP_SHIFT) == 2);
+    tick_rate = 60; assert(option(PHYSICS_TICK_SHIFT) == 1);
+    tick_rate = 120; assert(option(PHYSICS_TICK_SHIFT) == 2);
     handling = Handling::Grip; assert(option(PHYSICS_GRIP) == 15);
     handling = Handling::Loose; assert(option(PHYSICS_GRIP) == -15);
     walls = true; assert(option(PHYSICS_GLANCING_WALLS) == 1);
@@ -75,10 +78,19 @@ int main() {
     half(car + 0xca, 700); real(car + 0xd8, 0.9f); half(car + 0xec, -3072); half(car + 0xf0, 4096);
     assert(!lambo::physics::telemetry(2));
 
+    const auto moving = [](int index) { half(0x80098398u, index); };
+    moving(9);
     call(lambo_physics_wheel, 1, bits(0.25f), bits(0.0f));
     call(lambo_physics_wheel, 3, bits(0.5f), bits(2.0f));
     call(lambo_physics_wheel, 4, bits(9.0f), bits(9.0f));       // ignored
     call(lambo_physics_wall, 2, bits(-20.0f), bits(-30.0f));
+    moving(10);                             // another car's turn between two ticks of this one
+    call(lambo_physics_wheel, 1, bits(0.75f), bits(0.0f));
+    call(lambo_physics_wall, 1, bits(-90.0f), bits(1.0f));
+    call(lambo_physics_publish, 10);
+    moving(-1);
+    call(lambo_physics_wheel, 1, bits(0.95f), bits(0.0f));
+    moving(9);
     call(lambo_physics_wall, 1, bits(-5.0f), bits(60.0f));      // a softer later step
     const std::vector<uint8_t> before = memory;
     call(lambo_physics_publish, 9);

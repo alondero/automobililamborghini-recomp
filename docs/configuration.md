@@ -116,6 +116,7 @@ The port adds these keys:
 | wdc_scenery_brightness | 0.8 | How bright the scenery is on imported World Driver Championship tracks, from 0 to 1. 0 looks like that game. 1 looks like that game with its gamma option on. Cars and the HUD do not change. |
 | race_cars | 6 | Total cars (2-16) in single-player races. Takes effect at the next race or championship; time trials, demos and multiplayer keep their original sizes. |
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
+| native_tick_rate | 30 | How often the game moves each second: 30, 60 or 120. 30 is the original game. Higher rates answer the controls sooner. Races keep their length. Needs a faster computer. See [game rate](native-tick-rate.md). |
 | physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Higher rates move the tires in finer steps. Experimental: lap times stay about the same, but slides can differ. See [physics rate](physics-rate.md). |
 | handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
 | glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
@@ -339,6 +340,7 @@ most useful ones are:
 | `LAMBO_STEERING_ATTACK` | Override smoothing attack rate (1..80). |
 | `LAMBO_STEERING_RELEASE` | Override smoothing centering rate (1..80). |
 | `LAMBO_PHYSICS_RATE` | Override the physics rate for this run: 30, 60 or 120. |
+| `LAMBO_NATIVE_TICK_RATE` | Override the game rate for this run: 30, 60 or 120. |
 | `LAMBO_ENGINE_AUDIO` | Overrides `engine_sound` for one launch: `1` is Detailed and `0` is Original. See [engine audio](engine-audio.md). |
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
 | `LAMBO_FEEDBACK_TRACE` | Set to `1` to log the [force feedback](force-feedback.md) of player one. Needs `--verbose`. |

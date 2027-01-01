@@ -10,6 +10,7 @@
 #include "lambo_config.h"
 #include "lambo_guest_calls.h"
 #include "lambo_log.h"
+#include "lambo_native_ticks.h"
 #include "lambo_mod_gameplay.h"
 #include "lambo_physics.h"
 #include "lambo_scene_effects.h"
@@ -366,7 +367,8 @@ extern "C" void lambo_vfx_frame(std::uint8_t* rdram) {
     const bool now = enabled(rdram);
     if (!now && active_race) lambo_vfx_restart();
     active_race = now;
-    touches.clear();
+    // The walls that earlier ticks of this update touched still count.
+    if (!lambo::ticks::is_open(rdram)) touches.clear();
 }
 
 extern "C" void lambo_vfx_view(std::uint8_t* rdram) {
@@ -380,7 +382,8 @@ extern "C" void lambo_vfx_view(std::uint8_t* rdram) {
         return;
     }
     if (view == 0) update(rdram);
-    draw(rdram, effects, 0, view, players);
+    const float share = lambo::ticks::share();
+    draw(rdram, effects, share < 1 ? share : 0, view, players);
 }
 
 // Whether the game draws its own smoke and tire marks. Answer in v0.

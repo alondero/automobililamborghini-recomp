@@ -13,6 +13,8 @@
 HOST_EVENT(void lambo_mod_boot(void))
 HOST_EVENT(void lambo_pads_read(void))
 HOST_EVENT(void lambo_main_loop_wait(void))
+/* 1 tells of a retrace. 0 asks whether half the time to the next one has passed. */
+HOST_ANSWER(s32 lambo_half_retrace(s32 is_retrace), 0)
 
 /* One game update. */
 HOST_ANSWER(s32 lambo_frame_begin(void), FRAME_RUN)     /* enum frame_order */

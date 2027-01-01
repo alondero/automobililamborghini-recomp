@@ -258,6 +258,7 @@ def load_scenario(path: Path) -> dict[str, Any]:
                          "LAMBO_UI_ACCEPTANCE", "LAMBO_LAUNCHER",
                          "LAMBO_ENGINE_AUDIO", "LAMBO_ENGINE_AUDIO_TRACE", "LAMBO_AUDIO_DUMP", "LAMBO_QUICK_RESTART_AT", "LAMBO_WDC_COURSE",
                          "LAMBO_WEATHER_TIME", "LAMBO_CAMERA_ORBIT", "LAMBO_CAMERA_VIEW", "LAMBO_PHYSICS_RATE",
+                         "LAMBO_NATIVE_TICK_RATE",
                          "LAMBO_CAM_TRACE", "LAMBO_CAR_TRACE", "LAMBO_AUTOPILOT"}:
         raise ScenarioError("unsupported scenario developer variable")
     if any(type(value) is not str for value in developer.values()):

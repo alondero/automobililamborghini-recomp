@@ -127,6 +127,7 @@ commands, or play a sound.
 | `lambo_mod_boot` | `0x8F0000BC` | nothing |
 | `lambo_pads_read` | `0x8F0000C0` | nothing |
 | `lambo_main_loop_wait` | `0x8F0000C4` | nothing |
+| `lambo_half_retrace` | `0x8F0001BC` | `0` |
 | `lambo_frame_begin` | `0x8F0000B0` | `FRAME_RUN` |
 | `lambo_launch_option` | `0x8F000134` | `LAUNCH_KEEP` |
 | `lambo_frame_run` | `0x8F000138` | nothing |

@@ -185,6 +185,22 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
             func_8005AC84 func_80037780 func_80037BC0 --service func_80014390 --service func_8005A7B0)
         add_test(NAME lambo_physics_rate COMMAND lambo_physics_rate_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
+        add_executable(lambo_native_tick_rate_tests tests/test_native_tick_rate.cpp)
+        target_include_directories(lambo_native_tick_rate_tests PRIVATE src "${N64MR}/N64Recomp/include")
+        lambo_test_guest_functions(lambo_native_tick_rate_tests func_80019D20 open_update close_tick continue_vehicles
+            take_retrace next_tick raise_cars lower_cars func_8002622C func_8001EC1C func_800170C4 func_8005AC84 func_80037780 func_80037BC0
+            func_800657CC
+            func_80060DE4 func_80064EEC func_80064F64 func_80064FA8 func_800651BC func_800652D0 func_80065344
+            func_80065408 func_8006550C func_800655FC func_80065678 func_8005ED04 func_8005FF48 func_8005FF9C
+            func_8006002C func_80062CFC func_80062E9C func_800632C8 func_800636F4 func_80063810 func_80063950
+            func_80063AE8 func_80064294 func_800644A0 func_8005EBF4 func_8005EEA0 func_8005F12C func_8005F524
+            func_80062854 func_80062B04 func_80062C34 func_80063A60 func_80063D58 func_8005E660 func_8005E86C
+            func_8005F81C func_8005F874 func_8005F8D0 func_8005FABC func_8005FB34 func_80060464 func_80064980
+            func_80065710 func_80063DF8 func_80063F3C func_8006406C func_80064104 func_80064150 func_80064184
+            func_8006424C
+            --service func_80014390 --service func_8005A7B0)
+        add_test(NAME lambo_native_tick_rate COMMAND lambo_native_tick_rate_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
         add_executable(lambo_ai_pace_modes_tests tests/test_ai_pace_modes.cpp src/lambo_rivals.cpp src/lambo_log.cpp)
         target_include_directories(lambo_ai_pace_modes_tests PRIVATE src "${N64MR}/N64Recomp/include"
             "${N64MR}/ultramodern/include" "${N64MR}/thirdparty")
@@ -229,7 +245,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini 
     lambo_race_core_parity(func_80054FFC minimap)
     lambo_race_core_parity(func_80059C2C finish_banner)
     lambo_race_core_parity(func_800028D0 game_states)
-    lambo_race_core_parity(BootLoadInitialAssets boot_loader)
+    lambo_race_core_parity(BootLoadInitialAssets boot_loader SERVICES continue_update)
     lambo_race_core_parity("func_80066F84;func_800670BC;func_800671F8;func_800673A0;func_80066EB4" sound_effects)
     lambo_race_core_parity("func_8003E998;func_8003EA34;func_80044E2C" circuit_menu)
     lambo_race_core_parity(func_80068390 unpack)
@@ -425,7 +441,8 @@ func_80086530;func_80086850;func_80086860;func_800868A0;func_80086930;func_80086
     # The harness stands in for the three callees that are guest source too.
     lambo_test_guest_functions(lambo_game_flow_parity_tests func_800030F8
         --service func_80019D20 --service func_8000A6C0 --service func_80050860
-        --service func_80032450 --service boot_pad_apply_calibration --service func_80009158)
+        --service func_80032450 --service boot_pad_apply_calibration --service func_80009158 --service run_race_tick
+        --service func_80014390)
     add_test(NAME lambo_game_flow_parity COMMAND lambo_game_flow_parity_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/Automobili Lamborghini (USA).z64")
     set(MENU_REFERENCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/menu-reference")

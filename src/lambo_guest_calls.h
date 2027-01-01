@@ -225,6 +225,7 @@ void func_8003E998(uint8_t*, recomp_context*);
 void func_8003EA34(uint8_t*, recomp_context*);
 void lambo_pads_read(uint8_t*, recomp_context*);
 void lambo_main_loop_wait(uint8_t*, recomp_context*);
+void lambo_half_retrace(uint8_t*, recomp_context*);
 void lambo_is_countdown_frozen(uint8_t*, recomp_context*);
 void lambo_is_race_clock_frozen(uint8_t*, recomp_context*);
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*);

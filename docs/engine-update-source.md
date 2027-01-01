@@ -36,6 +36,8 @@ The original behavior needs no host call. The function asks the port for the
 often, and publishes the [telemetry](physics-telemetry.md). Its 105 hooks were all references to relocated
 race tables.
 
+- At a higher [game rate](native-tick-rate.md) the first tick runs the engine, gears and fuel,
+  and each tick moves the car by its share of the physics steps.
 - [Engine audio](engine-audio.md) recognises the player's engine update by its
   arguments: voice 62 plus the player, pitch and volume flags, volume 18000 and
   pan `0xFF`. The parity test compares those arguments.

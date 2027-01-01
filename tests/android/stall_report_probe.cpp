@@ -36,8 +36,10 @@ bool wait_until_waiter_blocked(int tid, std::chrono::milliseconds timeout) {
         const auto stat = lambo::stall::parse_stat(read_first_line(stat_path));
         if (stat && stat->state == 'S') {
             const std::string wchan = read_first_line(wchan_path);
-            // Non-dumpable processes may hide wchan as empty or "0"; when visible, confirm futex.
-            if (wchan.empty() || wchan == "0" || wchan.find("futex") != std::string::npos) {
+            // Non-dumpable processes may hide wchan as empty or "0". A priority-inheritance
+            // futex waits in the kernel's rt_mutex code, which some kernels name instead.
+            if (wchan.empty() || wchan == "0" || wchan.find("futex") != std::string::npos
+                || wchan.find("rt_mutex") != std::string::npos) {
                 return true;
             }
         }
@@ -111,7 +113,8 @@ int main(int argc, char** argv) {
     }
     const int tid = waiter_tid.load(std::memory_order_acquire);
     if (tid == 0 || !wait_until_waiter_blocked(tid, std::chrono::seconds(2))) {
-        std::fprintf(stderr, "timed out waiting for PI Waiter (tid %d) to block on futex\n", tid);
+        std::fprintf(stderr, "timed out waiting for PI Waiter (tid %d) to block on futex; it waits in '%s'\n", tid,
+            read_first_line("/proc/self/task/" + std::to_string(tid) + "/wchan").c_str());
         std::fflush(stderr);
         _exit(1);
     }

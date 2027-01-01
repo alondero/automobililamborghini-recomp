@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "2ec128bfae3c96d3f4442387345f58b607df086634219b0a25afd1ae57249377",
+  "input_sha256": "c71032baa2204b6743e353ff50a17364beb9bc2d61efdc48aa4f65978b7bdba5",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -679,6 +679,7 @@
     {
       "usa": "0x80098398",
       "uses": {
+        "src/lambo_physics.cpp": 1,
         "src/lambo_vehicle.h": 1
       },
       "status": "candidate",
@@ -1359,6 +1360,7 @@
         "src/lambo_hud_widescreen.c": 1,
         "src/lambo_interpolation.cpp": 1,
         "src/lambo_mirror.cpp": 1,
+        "src/lambo_native_ticks.cpp": 1,
         "src/lambo_rain_runtime.cpp": 1,
         "src/lambo_replay_viewer_runtime.cpp": 1,
         "src/lambo_rt_shadows.cpp": 1,
@@ -3440,6 +3442,22 @@
       "usa": "0x809015D8",
       "uses": {
         "src/lambo_replay_viewer_runtime.cpp": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x809015DC",
+      "uses": {
+        "src/lambo_native_ticks.h": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x809015E0",
+      "uses": {
+        "src/lambo_native_ticks.h": 1
       },
       "status": "unresolved",
       "candidates": []

@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "native_ticks.h"
 
 /* Recovered USA waving cloth, draw_waving_cloth, runtime 0x80044FDC..0x80047AD8
  * (ROM 0x45BDC..0x486D8): the flag behind the menus and the cloth objects of
@@ -227,7 +228,7 @@ void draw_waving_cloth(u32 texture, u32 palette, s32 knots_across, s32 knots_dow
     const s32 width = (s16)width_argument;
     (void)height;
     if (cloth_waves != 0) {
-        move_waves();
+        if (is_last_tick()) move_waves();
         place_knots(&cloth);
         light_knots(&cloth);
         build_vertices(&cloth);

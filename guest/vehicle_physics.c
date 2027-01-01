@@ -1,4 +1,5 @@
 #include "vehicle_physics.h"
+#include "native_ticks.h"
 
 /* Recovered USA vehicle physics body, runtime 0x8001E01C..0x80024AC0 (ROM
  * 0x1EC1C..0x256C0). update_engine calls it on the game thread with one
@@ -710,19 +711,30 @@ static void fly_rear_wheel(s16 car, Vehicle *vehicle) {
  * the part of the update that is still to come: 1/8, 0 with two steps and 3/16, 1/8,
  * 1/16, 0 with four. That gives a correction of any length nearly the cost that it has
  * in the original. The first wheel part still has the angle of
- * the update before, because turn_wheels() in engine_update.c runs after the steps. */
+ * the update before, because turn_wheels() in engine_update.c runs after the steps. A
+ * player steers at every tick of an update (native_ticks.h), and a change then belongs to
+ * the steps of its tick. */
 #define STEERING_HELD_BACK 0.25
-static f64 steering_for_step(const Vehicle *vehicle) {
+static f64 steering_for_step(s16 car, const Vehicle *vehicle) {
     const f64 demand = (f64)vehicle->steering_demand;
     f64 change;
     if (physics_step_shift == 0) return demand;
     change = demand - (f64)(90 - parts[vehicle->first_part].steer_angle);
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_shift != 0 && ticking[car].moves == CAR_IS_STEERED) {
+        const s32 steps = 1 << (physics_step_shift - tick_shift);
+        const f64 held_back = (f64)(physics_steps_left & (steps - 1)) / (f64)steps * STEERING_HELD_BACK;
+        return (f64)ticking[car].wheel_angle - (f64)ticking[car].wheel_turn * held_back;
+    }
+#else
+    (void)car;
+#endif
     return demand - for_step_f64(change * (f64)physics_steps_left) * STEERING_HELD_BACK;
 }
 
 static void update_front_wheels(s16 car, Vehicle *vehicle) {
     face_forward(car);
-    work_c = (f32)(steering_for_step(vehicle) * FRONT_RADIANS);
+    work_c = (f32)(steering_for_step(car, vehicle) * FRONT_RADIANS);
     work_sin = sine_of(work_c);
     work_cos = cosine_of(work_c);
     rolling_x = local_x * work_cos - local_z * work_sin;

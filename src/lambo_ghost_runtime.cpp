@@ -16,6 +16,7 @@
 #include "lambo_config.h"
 #include "lambo_guest_calls.h"
 #include "lambo_log.h"
+#include "lambo_native_ticks.h"
 #include "lambo_race_field.h"
 #include "lambo_race_snapshot.h"
 #include "lambo_vehicle.h"
@@ -217,7 +218,7 @@ void finish(std::uint8_t* rdram, int ticks) {
 
 // For the picture being built, which may come before its update is over.
 double seconds_of_lap(std::uint8_t* rdram) {
-    return finished ? 0.0 : double(updates(rdram)) / kUpdatesPerSecond;
+    return finished ? 0.0 : std::max(0.0, updates(rdram) - 1.0 + ticks::share()) / kUpdatesPerSecond;
 }
 
 // Puts the ghost's object where it is now, in the right car; its opacity, or 0.

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import check_field_championship
 import check_race_field
 import run_game_scenario as runner
+import verify_native_ticks
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,12 +40,13 @@ def backend_evidence(artifact):
     return 'no window-backend diagnostic; see scenario headless setting'
 
 
-def run(executable, build, *, headless=False):
+def run(executable, build, *, headless=False, native_ticks=False):
     artifact = runner.create_artifacts(ROOT / 'artifacts/runtime-acceptance', 'suite')
     report = {'outcome': 'failed', 'executable': str(executable), 'headless': headless,
               'executable_sha256': hashlib.sha256(executable.read_bytes()).hexdigest(),
               'os': platform.platform(),
-              'not_run': ['launcher-quit', 'repeated-reset'] if headless else [],
+              'not_run': ([] if native_ticks else ['native-60-six-circuits'])
+              + (['launcher-quit', 'repeated-reset'] if headless else []),
               'build': build_evidence(build),
               'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
               'rom_sha256': hashlib.sha256((ROOT / 'Automobili Lamborghini (USA).z64').read_bytes()).hexdigest(),
@@ -66,6 +68,10 @@ def run(executable, build, *, headless=False):
                         player_place=place, exe=str(executable)))
                     report['cases'].append({'name': f'championship-place-{place}', 'artifacts': str(championship),
                                             'headless': headless, 'backend_log': backend_evidence(championship)})
+        if native_ticks:
+            if problems := verify_native_ticks.check_all(executable, [60]):
+                raise RuntimeError('races at 60 updates a second: ' + '; '.join(problems))
+            report['cases'].append({'name': 'native-60-six-circuits', 'headless': True})
         if not headless:
             for name in ('launcher-quit', 'repeated-reset'):
                 if runner.main([str(ROOT / f'scenarios/{name}.json'), '--exe', str(executable),
@@ -87,9 +93,11 @@ def main():
     parser.add_argument('--exe', help='Path to the freshly built game executable')
     parser.add_argument('--build-dir', type=Path, default=ROOT / 'build')
     parser.add_argument('--headless', action='store_true', help='Run ROM-backed checks without the rendered Quit/reset checks')
+    parser.add_argument('--native-ticks', action='store_true', help='Also race on all six circuits at 60 game updates a second')
     args = parser.parse_args()
     try:
-        run(runner.find_executable(args.exe, ROOT), args.build_dir, headless=args.headless)
+        run(runner.find_executable(args.exe, ROOT), args.build_dir, headless=args.headless,
+            native_ticks=args.native_ticks)
     except (AssertionError, OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         print(f'FAIL: {error}', file=sys.stderr)
         return 1

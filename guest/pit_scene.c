@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "native_ticks.h"
 #include "pit_state.h"
 
 /* Recovered USA pit scene: places the scene, reads the pads and draws every
@@ -225,7 +226,7 @@ void draw_pit_station_4(s32 frame, s32 player);
 __attribute__((noinline, section(".recomp_patch")))
 void draw_pit_stop_frame(s32 frame, s32 player_argument) {
     const u32 player = (u8)player_argument;
-    if (pause_menu == 0) {
+    if (pause_menu == 0 && is_last_tick()) {
         const Pad *const pad = &controller_pads[player];
         handle_pit_stop(pad->stick_x, pad->stick_y, pad->buttons, previous_buttons(player), (s32)player);
         previous_buttons(player) = pad->buttons;
@@ -240,7 +241,7 @@ void draw_pit_stop_frame(s32 frame, s32 player_argument) {
     draw_pit_station_4(frame, (s32)player);
     draw_pit_station_2(frame, (s32)player);
     draw_pit_station_1(frame, (s32)player);
-    pit_restart[player] = 0;
+    if (is_last_tick()) pit_restart[player] = 0;
 }
 
 /* The RSP's matrix: 16.16 numbers, all upper halves first. */
