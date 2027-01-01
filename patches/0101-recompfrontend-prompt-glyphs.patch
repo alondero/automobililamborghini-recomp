@@ -33,10 +33,10 @@ index f5ed6c0..0cd9293 100644
          static InputField keyboard(SDL_Scancode key) {
 diff --git a/recompinput/include/recompinput/prompt.h b/recompinput/include/recompinput/prompt.h
 new file mode 100644
-index 0000000..6069beb
+index 0000000..0a4e2d2
 --- /dev/null
 +++ b/recompinput/include/recompinput/prompt.h
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,75 @@
 +#pragma once
 +
 +#include <cstdint>
@@ -94,6 +94,10 @@ index 0000000..6069beb
 +// mouse. The active device chooses which fixed input is shown.
 +Prompt for_fixed(int player_index, SDL_Scancode keyboard_key, SDL_GameControllerButton controller_button);
 +Prompt for_mouse(int button);
++// Fixed menu navigation that the frontend always reads as direction keys:
++// arrow keys on a keyboard and the D-pad on a controller, regardless of
++// Controls bindings.
++Prompt for_navigation(int player_index);
 +// Existing to_string behavior with an explicit pad glyph set.
 +std::string to_string(const InputField& field, PadGlyphSet set);
 +// Clears the last-device state after a controller connects, disconnects or is
@@ -386,10 +390,10 @@ index 8c99775..e0efa70 100644
      int profiles::get_input_profile_for_player(int player_index, InputDevice device) {
 diff --git a/recompinput/src/prompt.cpp b/recompinput/src/prompt.cpp
 new file mode 100644
-index 0000000..3d6a0d0
+index 0000000..a651cc5
 --- /dev/null
 +++ b/recompinput/src/prompt.cpp
-@@ -0,0 +1,590 @@
+@@ -0,0 +1,597 @@
 +#include "recompinput/prompt.h"
 +
 +#include <algorithm>
@@ -411,7 +415,11 @@ index 0000000..3d6a0d0
 +std::mutex prompt_mutex;
 +ButtonIconStyle current_style = ButtonIconStyle::Automatic;
 +std::uint32_t current_revision = 1;
-+std::array<InputDevice, max_num_players_supported> last_devices{};
++std::array<InputDevice, max_num_players_supported> last_devices = [] {
++    std::array<InputDevice, max_num_players_supported> devices{};
++    devices.fill(InputDevice::COUNT);
++    return devices;
++}();
 +ControllerTypeLookup controller_type_lookup;
 +
 +PromptGlyph glyph(std::string glyph_text, std::string text) {
@@ -433,9 +441,7 @@ index 0000000..3d6a0d0
 +bool keyboard_available_for(int player_index) {
 +    if (player_index < 0 || !players::get_player_is_assigned(player_index)) return false;
 +    if (players::is_single_player_mode() && player_index == 0) return true;
-+    const auto& player = players::get_player(player_index);
-+    if (player.keyboard_enabled) return true;
-+    return profiles::get_input_profile_for_player(player_index, InputDevice::Keyboard) >= 0;
++    return players::get_player(player_index).keyboard_enabled;
 +}
 +
 +bool controller_available_for(int player_index) {
@@ -919,6 +925,12 @@ index 0000000..3d6a0d0
 +    return single(mouse_button(button));
 +}
 +
++Prompt for_navigation(int player_index) {
++    if (active_device_for_player(player_index) == InputDevice::Keyboard)
++        return single(glyph(PF_KEYBOARD_ARROWS, "Arrow keys"));
++    return single(glyph(PF_DPAD, "D-pad"));
++}
++
 +std::string to_string(const InputField& field, PadGlyphSet set) {
 +    if (field.input_type == InputType::None) return "";
 +    const Prompt prompt = for_field(field, set);
@@ -936,7 +948,6 @@ index 0000000..3d6a0d0
 +    if (event.type == SDL_KEYDOWN) {
 +        if (event.key.repeat) return;
 +        std::lock_guard lock(prompt_mutex);
-+        const SDL_Scancode key = event.key.keysym.scancode;
 +        for (int player = 0; player < int(players::get_number_of_assigned_players()); ++player) {
 +            if (keyboard_available_for(player) &&
 +                last_devices[std::size_t(player)] != InputDevice::Keyboard) {

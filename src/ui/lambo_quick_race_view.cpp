@@ -78,13 +78,17 @@ struct QuickRaceView::Impl : Rml::EventListener {
     void ProcessEvent(Rml::Event& event) override {
         if (event == Rml::EventId::Keydown) {
             using namespace Rml::Input;
+            // RecompFrontend translates the player's Apply and Back bindings
+            // (keyboard and controller) to these canonical action keys before
+            // RmlUi sees them. Up/Down/Left/Right come from arrow keys and the
+            // controller D-pad or left stick.
             switch (event.GetParameter<int>("key_identifier", 0)) {
             case KI_UP: move(-1); break;
             case KI_DOWN: move(1); break;
             case KI_LEFT: if (cursor >= kRows) other_button(); else change(-1); break;
             case KI_RIGHT: if (cursor >= kRows) other_button(); else change(1); break;
             case KI_RETURN: case KI_NUMPADENTER: accept(); break;
-            case KI_F: action = QuickRaceAction::Start; break;      // the frontend's Apply button
+            case KI_F: action = QuickRaceAction::Start; break;      // the frontend's Apply action
             case KI_ESCAPE: case KI_F15: action = QuickRaceAction::Back; break;
             default: return;
             }

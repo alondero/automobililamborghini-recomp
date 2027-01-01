@@ -99,6 +99,8 @@ void seed_port_keyboard_defaults(int profile) {
     profiles::set_input_binding(profile, GameInput::X_AXIS_POS, 1, InputField::keyboard(SDL_SCANCODE_D));
     profiles::set_input_binding(profile, GameInput::Y_AXIS_POS, 1, InputField::keyboard(SDL_SCANCODE_W));
     profiles::set_input_binding(profile, GameInput::Y_AXIS_NEG, 1, InputField::keyboard(SDL_SCANCODE_S));
+    profiles::set_input_binding(profile, GameInput::APPLY_MENU, 0, InputField::keyboard(SDL_SCANCODE_F));
+    profiles::set_input_binding(profile, GameInput::BACK_MENU, 0, InputField::keyboard(SDL_SCANCODE_F2));
 }
 
 int add_controller_profile(SDL_GameController* controller) {
@@ -132,6 +134,10 @@ void check_keyboard_and_grouping() {
     require(same(c, PF_KEYBOARD_IJKL, "IJKL"), "four C directions on IJKL did not group");
     auto stick = lambo::ui::prompt_for_group(0, {GameInput::X_AXIS_NEG, GameInput::X_AXIS_POS, GameInput::Y_AXIS_POS, GameInput::Y_AXIS_NEG});
     require(same(stick, PF_KEYBOARD_ARROWS, "Arrow keys"), "four stick directions on arrow keys did not group");
+    auto quick = lambo::ui::quick_race_prompts(0);
+    require(same(quick.choose, PF_KEYBOARD_ARROWS, "Arrow keys"), "quick race choose did not show keyboard navigation");
+    require(same(quick.start, PF_KEYBOARD_F, "F"), "quick race start did not follow Apply");
+    require(same(quick.back, PF_KEYBOARD_F2, "F2"), "quick race back did not follow Back");
     auto fixed = lambo::ui::prompt_for_fixed(0, SDL_SCANCODE_V, SDL_CONTROLLER_BUTTON_BACK);
     require(same(fixed, PF_KEYBOARD_V, "V"), "fixed camera key is not V");
     auto mouse = lambo::ui::prompt_for_mouse(SDL_BUTTON_LEFT);
@@ -143,6 +149,12 @@ void check_keyboard_and_grouping() {
     profiles::set_input_binding(profile, GameInput::Z, 0, InputField::keyboard(SDL_SCANCODE_T));
     require(prompts::revision() != before_remap, "remapping did not signal prompt change");
     require(same(lambo::ui::prompt_for_input(0, GameInput::Z), PF_KEYBOARD_T, "T"), "remapped Z did not follow");
+    profiles::set_input_binding(profile, GameInput::APPLY_MENU, 0, InputField::keyboard(SDL_SCANCODE_G));
+    profiles::set_input_binding(profile, GameInput::BACK_MENU, 0, InputField::keyboard(SDL_SCANCODE_H));
+    auto quick_remapped = lambo::ui::quick_race_prompts(0);
+    require(same(quick_remapped.choose, PF_KEYBOARD_ARROWS, "Arrow keys"), "quick race choose changed on a game remap");
+    require(same(quick_remapped.start, PF_KEYBOARD_G, "G"), "quick race start did not follow an Apply remap");
+    require(same(quick_remapped.back, PF_KEYBOARD_H, "H"), "quick race back did not follow a Back remap");
     // Two bindings: the first one for the active device is shown.
     profiles::set_input_binding(profile, GameInput::Z, 0, InputField::controller_digital(SDL_CONTROLLER_BUTTON_A));
     profiles::set_input_binding(profile, GameInput::Z, 1, InputField::keyboard(SDL_SCANCODE_T));
@@ -193,6 +205,19 @@ void check_pads() {
     require(same(x_view, PF_XBOX_VIEW, "View"), "Xbox fixed Select prompt");
     auto x_z = lambo::ui::prompt_for_input(0, GameInput::Z);
     require(same(x_z, PF_XBOX_LEFT_TRIGGER, "LT"), "Xbox Z prompt");
+    auto x_quick = lambo::ui::quick_race_prompts(0);
+    require(same(x_quick.choose, PF_DPAD, "D-pad"), "controller quick race choose did not show the D-pad");
+    require(same(x_quick.start, PF_XBOX_Y, "Y"), "Xbox quick race start did not follow Apply");
+    require(same(x_quick.back, PF_XBOX_X, "X"), "Xbox quick race back did not follow Back");
+
+    // Duplicate axis signs must not look like a four-way stick group.
+    const GameInput c_directions[] = {GameInput::C_UP, GameInput::C_DOWN, GameInput::C_LEFT, GameInput::C_RIGHT};
+    for (const GameInput input : c_directions)
+        profiles::set_input_binding(xbox_profile, input, 0,
+            InputField::controller_analog(SDL_CONTROLLER_AXIS_RIGHTX, true));
+    auto bad_group = lambo::ui::prompt_for_group(0, {GameInput::C_UP, GameInput::C_DOWN, GameInput::C_LEFT, GameInput::C_RIGHT});
+    require(!same(bad_group, PF_ANALOG_R_ANY, "right stick"), "duplicate stick directions grouped as a stick");
+    apply_port_controller_defaults(xbox_profile);
 
     // Hot swap to a PlayStation pad updates every prompt without a reset.
     players::set_player_controller(0, playstation);
@@ -238,7 +263,6 @@ void check_pads() {
 
     // Disconnect falls back to the keyboard, and a shared player follows the
     // last real device without stick drift switching the pictures.
-    profiles::set_input_profile_for_player(0, profiles::get_sp_keyboard_profile_index(), InputDevice::Keyboard);
     detach_virtual(playstation);
     players::set_player_controller(0, nullptr);
     profiles::set_input_profile_for_player(0, profiles::get_sp_keyboard_profile_index(), InputDevice::Keyboard);
@@ -248,11 +272,17 @@ void check_pads() {
     players::set_player_controller(0, xbox);
     profiles::set_input_profile_for_player(0, profiles::get_sp_keyboard_profile_index(), InputDevice::Keyboard);
     auto& player = const_cast<Player&>(players::get_player(0));
-    const bool had_keyboard = player.keyboard_enabled;
-    player.keyboard_enabled = true;
     SDL_Event key{};
     key.type = SDL_KEYDOWN;
     key.key.keysym.scancode = SDL_SCANCODE_E;
+    // A controller-only player with a stale keyboard profile must not flip to
+    // keyboard prompts on a key press.
+    require(!player.keyboard_enabled, "controller player unexpectedly has keyboard enabled");
+    prompts::note_event(key);
+    require(same(lambo::ui::prompt_for_input(0, GameInput::Z), PF_XBOX_LEFT_TRIGGER, "LT"),
+            "controller-only player with a keyboard profile flipped to keyboard prompts");
+    const bool had_keyboard = player.keyboard_enabled;
+    player.keyboard_enabled = true;
     prompts::note_event(key);
     require(same(lambo::ui::prompt_for_input(0, GameInput::Z), PF_KEYBOARD_Q, "Q"),
             "keyboard event did not switch the shared player to keyboard");

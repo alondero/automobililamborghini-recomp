@@ -575,19 +575,24 @@ and drives `process_event` with stub RmlUi types: Back runs cancel only, other
 menu actions do not, and the prompt does not hard-code a physical controller
 button. The prompt itself still needs a live render context, so this is not a
 played confirmation.
-`tests/test_prompt_glyphs.py` checks that every PromptFont character the
-resolver can return exists in `assets/frontend/promptfont/promptfont.ttf`.
+`tests/test_prompt_glyphs.py` reads the resolver's glyph names from
+`patches/0101-recompfrontend-prompt-glyphs.patch` and checks that every
+PromptFont character the resolver can return exists in
+`assets/frontend/promptfont/promptfont.ttf`, so it also passes before the
+dependency patches are applied.
 `lambo_prompts` covers default and remapped profiles, two bindings, unbound
-inputs, grouped C buttons and stick directions, fixed Select and mouse prompts,
-Xbox, PlayStation, Switch and generic glyph sets, hot swap, disconnect, brand
+inputs, grouped C buttons and stick directions, duplicate stick signs, fixed
+Select, mouse and quick-race navigation prompts, Apply/Back remaps, Xbox,
+PlayStation, Switch and generic glyph sets, hot swap, disconnect, brand
 override, vendor detection for Steam Deck and N64, shared keyboard/pad last
-device and stick-drift rejection. `lambo_showroom_layout`,
+device, controller-only keyboard profiles and stick-drift rejection. `lambo_showroom_layout`,
 `lambo_quick_race_layout` and `lambo_race_hud_layout` load PromptFont and lay
 out plain names ("Left Shift", "Not set") and four separate glyphs. Physical
 pads and a played showroom or pit stop remain the manual check.
 `lambo_frontend_settings_tests` covers the binding side: that the pressing
-controller's default and remapped Back both produce the Back menu action. A
-controller playthrough is still the only way to confirm the prompt visually.
+controller's default and remapped Back both produce the Back menu action, and
+that a prompt revision change refreshes the settings descriptions. A controller
+playthrough is still the only way to confirm the prompt visually.
 The same fixture checks the menu-opening query used for hidden settings
 refresh: Escape, both menu bindings, remapping, single-player and multiplayer
 profile resolution, unknown devices, and unrelated gameplay inputs. It also

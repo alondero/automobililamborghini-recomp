@@ -62,15 +62,22 @@ bool all_keyboard_set(const std::vector<recompinput::InputField>& fields,
 }
 
 bool all_stick_axis(const std::vector<recompinput::InputField>& fields, SDL_GameControllerAxis low, SDL_GameControllerAxis high) {
-    bool low_seen = false, high_seen = false;
+    int low_neg = 0, low_pos = 0, high_neg = 0, high_pos = 0;
     for (const auto& field : fields) {
         if (field.input_type != recompinput::InputType::ControllerAnalog) return false;
         const int axis = axis_of(field);
-        if (axis == low) low_seen = true;
-        else if (axis == high) high_seen = true;
-        else return false;
+        const bool positive = field.input_id > 0;
+        if (axis == low) {
+            if (positive) ++low_pos;
+            else ++low_neg;
+        } else if (axis == high) {
+            if (positive) ++high_pos;
+            else ++high_neg;
+        } else {
+            return false;
+        }
     }
-    return low_seen && high_seen;
+    return low_neg > 0 && low_pos > 0 && high_neg > 0 && high_pos > 0;
 }
 
 std::string setting_choice_text(const char* page_id, const char* option_id) {
@@ -162,8 +169,9 @@ ShowroomPrompts showroom_prompts(int player) {
 
 QuickRacePrompts quick_race_prompts(int player) {
     return {
-        .choose = prompt_for_group(player, {recompinput::GameInput::C_UP, recompinput::GameInput::C_DOWN,
-                                            recompinput::GameInput::C_LEFT, recompinput::GameInput::C_RIGHT}),
+        // Quick race always moves with arrow keys or the controller D-pad
+        // (RecompFrontend menu navigation), not the Controls C directions.
+        .choose = convert_prompt(recompinput::prompts::for_navigation(player)),
         .start = prompt_for_input(player, recompinput::GameInput::APPLY_MENU),
         .back = prompt_for_input(player, recompinput::GameInput::BACK_MENU),
     };

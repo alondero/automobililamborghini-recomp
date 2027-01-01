@@ -1,4 +1,8 @@
-"""Every PromptFont glyph the prompt resolver can return exists in the shipped font."""
+"""Every PromptFont glyph the prompt resolver can return exists in the shipped font.
+
+Reads the resolver from its dependency patch so the test also passes on a clean
+checkout where the submodule has not been patched yet.
+"""
 import re
 import unittest
 from pathlib import Path
@@ -7,10 +11,8 @@ from PIL import ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "lib/RecompFrontend/recompinput/include/recompinput/promptfont.h"
-SOURCES = (
-    ROOT / "lib/RecompFrontend/recompinput/src/prompt.cpp",
-    ROOT / "src/ui/lambo_prompts.cpp",
-)
+PATCH = ROOT / "patches/0101-recompfrontend-prompt-glyphs.patch"
+PORT_SOURCE = ROOT / "src/ui/lambo_prompts.cpp"
 FONT = ROOT / "assets/frontend/promptfont/promptfont.ttf"
 
 
@@ -22,12 +24,32 @@ def promptfont_names():
     }
 
 
+def patch_added_text(path, source):
+    """Return the text a patch adds to one source file."""
+    added = []
+    section = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("diff --git "):
+            section = line
+        elif section and section.endswith(" b/" + source):
+            if line.startswith("+") and not line.startswith("+++"):
+                added.append(line[1:])
+    return "\n".join(added)
+
+
+def used_glyph_names():
+    resolver = patch_added_text(PATCH, "recompinput/src/prompt.cpp")
+    if not resolver.strip():
+        raise AssertionError("recompinput/src/prompt.cpp is missing from the prompt patch")
+    used = set(re.findall(r"\bPF_[A-Z0-9_]+\b", resolver))
+    used.update(re.findall(r"\bPF_[A-Z0-9_]+\b", PORT_SOURCE.read_text(encoding="utf-8")))
+    return used
+
+
 class PromptGlyphTests(unittest.TestCase):
     def test_every_used_glyph_is_defined_and_present_in_promptfont(self):
         names = promptfont_names()
-        used = set()
-        for source in SOURCES:
-            used.update(re.findall(r"\bPF_[A-Z0-9_]+\b", source.read_text(encoding="utf-8")))
+        used = used_glyph_names()
         missing_definitions = sorted(name for name in used if name not in names)
         self.assertEqual(missing_definitions, [], "prompt source uses undefined PromptFont names")
         font = ImageFont.truetype(str(FONT), 32)

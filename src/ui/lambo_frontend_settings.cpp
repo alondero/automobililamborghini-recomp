@@ -248,16 +248,20 @@ bool option_pending_edit(const Config& page, const std::string& id) {
 bool refresh_frontend_settings(bool force) {
     namespace port = lambo::config;
     static uint64_t refreshed_revision = 0;
+    static uint32_t refreshed_prompt_revision = 0;
     static bool had_pending_edit = false;
     const uint64_t revision = lambo::settings::revision();
+    const uint32_t prompt_revision = recompinput::prompts::revision();
     auto& graphics = recompui::config::get_graphics_config();
     auto& general = recompui::config::get_general_config();
     const bool pending_edit = graphics.is_dirty() || general.is_dirty();
-    if (!force && revision == refreshed_revision && !pending_edit && !had_pending_edit) return false;
+    if (!force && revision == refreshed_revision && prompt_revision == refreshed_prompt_revision &&
+        !pending_edit && !had_pending_edit) return false;
     // Check again after an edit ends even when no setter ran (Discard), since
     // an external update may have been held back while the page was dirty.
     had_pending_edit = pending_edit;
     refreshed_revision = revision;
+    refreshed_prompt_revision = prompt_revision;
     if (!graphics.is_dirty()) seed_graphics();
     auto& enhancements = recompui::config::get_config("enhancements");
     auto& cheats = recompui::config::get_config("cheats");
