@@ -32,6 +32,7 @@ namespace {
 constexpr std::uint32_t kPlayerCount = 0x800CE6A4, kPhase = 0x800CE6B0, kArcadeTime = 0x800CE76E, kLapCount = 0x800CE78C;
 constexpr std::uint32_t kCircuit = 0x800CE794, kReversed = 0x800CE7A8, kPitStops = 0x800CE7B0, kSplitLayout = 0x800CE7BC;
 constexpr std::uint32_t kStartTicks = 0x800CE7C4, kShowMph = 0x800CE802, kPauseMenu = 0x800CE808, kPauseCursor = 0x800CE810;
+constexpr std::size_t kReplayEntry = 5, kPhotoEntry = 7; // the game has seven entries, and the photo mode comes with the replay
 constexpr std::uint32_t kPauseEntries = 0x801797D0, kFadeLevel = 0x800A2D08, kRetraces = 0x8008C188;
 constexpr std::uint32_t kNotice = 0x800986AE, kTurnSign = 0x800986CE, kTurnSignTicks = 0x800986DE;
 constexpr std::uint32_t kPitSign = 0x800986EE, kPitSignTicks = 0x800986FE, kNoticeBlocked = 0x800987E8;
@@ -254,7 +255,8 @@ Snapshot read_snapshot(std::uint8_t* rdram) {
     out.pause.open = guest.half(kPauseMenu) == 1;
     out.viewing = guest.half(kPauseMenu) == 2 || guest.half(kPauseMenu) == 4; // also the replay
     out.pause.cursor = std::clamp(guest.half(kPauseCursor), 0, int(out.pause.entry.size()) - 1);
-    for (std::size_t i = 0; i < out.pause.entry.size(); ++i) out.pause.entry[i] = guest.half(kPauseEntries + std::uint32_t(i) * 2) != 0;
+    for (std::size_t i = 0; i < kPhotoEntry; ++i) out.pause.entry[i] = guest.half(kPauseEntries + std::uint32_t(i) * 2) != 0;
+    out.pause.entry[kPhotoEntry] = out.pause.entry[kReplayEntry];
     for (int channel = 1; channel <= out.field; ++channel) {
         read_car(guest, channel, out.cars[std::size_t(channel - 1)]);
         out.cars_present += out.cars[std::size_t(channel - 1)].present;

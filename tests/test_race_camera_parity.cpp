@@ -303,9 +303,30 @@ static int check_view(const std::vector<uint8_t>& base) {
     return 0;
 }
 
+// The host's camera can stand exactly above the car that it looks at. retail_course.h
+// answers every question with 0, which puts both at the same place.
+static int check_watched_from_above(const std::vector<uint8_t>& base) {
+    constexpr int kWatch = 4;
+    for (unsigned index = 0; index < 50; ++index) {
+        auto memory = base;
+        Random random{911u + index * 37u};
+        configure(memory.data(), random, 2);
+        half(memory.data(), 0x800ce808, kWatch);
+        run(func_80032450, memory, {}, kNoResult);
+        uint8_t* rdram = memory.data();
+        const uint32_t channel = static_cast<uint32_t>(get_half(rdram, 0x800ce6aa));
+        for (unsigned page = 6; page <= 11; ++page)
+            if (!std::isfinite(get_float(rdram, 0x80900000u + page * 0x100 + channel * 4))) {
+                std::cerr << "the watched car has no camera from above, table " << page << '\n';
+                return 1;
+            }
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
-    if (check_orbit(base) || check_view(base)) return 1;
+    if (check_orbit(base) || check_view(base) || check_watched_from_above(base)) return 1;
     return compare("race camera", func_80032450, func_80032450_reference, base, 12000, configure,
                    {// A halfword distance is never negative as a word.
                     0x800326d8u, 0x800327b0u, 0x80033d30u, 0x80033dacu, 0x80033e2cu, 0x80033ea8u,

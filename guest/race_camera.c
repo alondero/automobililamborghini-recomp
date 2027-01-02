@@ -618,9 +618,16 @@ static void run_watch_camera(const Vehicle *vehicle, Racer *racer) {
     camera_target_z[c] = lambo_watch(WATCH_TARGET_Z);
     sine = camera_target_x[c] - camera_x[c];
     cosine = camera_target_z[c] - camera_z[c];
-    work = 1.0f / square_root(length_squared(sine, cosine));
-    sine = sine * work;
-    cosine = cosine * work;
+    work = length_squared(sine, cosine);
+    if (work > 0.0f) {
+        work = 1.0f / square_root(work);
+        sine = sine * work;
+        cosine = cosine * work;
+    } else {
+        /* Right above the car there is no such direction. */
+        sine = vehicle->facing_x;
+        cosine = vehicle->facing_z;
+    }
     racer->last_sector = (s16)track_sector(viewport_vehicle, racer->sector, camera_x[c], camera_z[c]);
     push_from_wall(racer, CHASE_SIDE_CLEARANCE);
     push_from_wall(racer, -CHASE_SIDE_CLEARANCE);

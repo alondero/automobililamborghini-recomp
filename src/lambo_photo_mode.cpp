@@ -4,12 +4,12 @@
 #include <atomic>
 #include <ctime>
 #include <fstream>
-#include <future>
 #include <mutex>
 #include <system_error>
 #include <utility>
 
 #include "lambo_config.h"
+#include "lambo_file_writer.h"
 #include "lambo_log.h"
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -20,7 +20,7 @@ namespace {
 std::atomic<bool> asked{false};
 std::mutex mutex;
 std::string result;
-std::future<void> writing;
+FileWriter writer;
 std::atomic<float> strength{0}, focus{5};
 
 void tell(std::string text) {
@@ -57,12 +57,12 @@ std::string news() {
 void deliver(std::vector<std::uint8_t> rgba, int width, int height) {
     asked = false;
     if (width < 1 || height < 1 || rgba.size() != std::size_t(width) * std::size_t(height) * 4) return tell("The picture could not be taken.");
-    finish();
-    writing = std::async(std::launch::async, [rgba = std::move(rgba), width, height]() mutable {
+    writer.start([rgba = std::move(rgba), width, height]() mutable {
         // The console's picture can end a line before the window does, which leaves that line black.
-        const auto last = rgba.end() - std::ptrdiff_t(width) * 4;
-        for (std::size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 0;
-        if (height > 1 && std::all_of(last, rgba.end(), [](std::uint8_t value) { return value == 0; })) std::copy(last - std::ptrdiff_t(width) * 4, last, last);
+        const std::size_t line = std::size_t(width) * 4, last = rgba.size() - line;
+        bool black = height > 1;
+        for (std::size_t i = last; black && i < rgba.size(); ++i) black = i % 4 == 3 || rgba[i] == 0;
+        if (black) std::copy_n(rgba.begin() + std::ptrdiff_t(last - line), line, rgba.begin() + std::ptrdiff_t(last));
         for (std::size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
         std::error_code error;
         std::filesystem::create_directories(folder(), error);
@@ -80,7 +80,7 @@ void deliver(std::vector<std::uint8_t> rgba, int width, int height) {
         tell("Saved " + name);
     });
 }
-void finish() { if (writing.valid()) writing.get(); }
+void finish() { writer.finish(); }
 
 void set_blur(Blur blur) { strength = blur.strength; focus = blur.focus; }
 Blur blur() { return {strength.load(), focus.load()}; }

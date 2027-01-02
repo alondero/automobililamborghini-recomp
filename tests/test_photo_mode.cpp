@@ -1,10 +1,15 @@
 // The files of the photo mode: their names, their pixels and what a failure says.
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
+#include "lambo_file_writer.h"
 #include "lambo_photo_mode.h"
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -63,6 +68,17 @@ int main() {
     photo::deliver(pixels, 3, 2);
     photo::finish();
     check(photo::news().starts_with("The picture could not be saved"), "a full or closed disk says so");
+
+    // The ghosts page, the game and the end of the program can wait for one file together.
+    FileWriter writer;
+    std::atomic<int> written{0}, early{0};
+    for (int i = 0; i < 20; ++i) {
+        writer.start([&] { std::this_thread::sleep_for(std::chrono::milliseconds(2)); ++written; });
+        std::array<std::thread, 4> waiting;
+        for (std::thread& thread : waiting) thread = std::thread([&, i] { writer.finish(); early += written <= i; });
+        for (std::thread& thread : waiting) thread.join();
+    }
+    check(written == 20 && early == 0, "everyone who waits sees the whole file");
 
     photo::set_blur({0.5f, 12});
     check(photo::blur().strength == 0.5f && photo::blur().focus == 12, "the blur for the renderer");

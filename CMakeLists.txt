@@ -1172,6 +1172,13 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_include_directories(lambo_replay_viewer_tests PRIVATE src include "${N64MR}/N64Recomp/include"
         "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
     add_test(NAME lambo_replay_viewer COMMAND lambo_replay_viewer_tests)
+    add_executable(lambo_replay_viewer_runtime_tests tests/test_replay_runtime.cpp src/lambo_replay_viewer_runtime.cpp
+        src/lambo_replay_viewer.cpp src/lambo_pose.cpp src/lambo_vfx.cpp src/lambo_rain.cpp src/lambo_photo_mode.cpp src/lambo_engine_audio.cpp
+        src/lambo_log.cpp)
+    target_include_directories(lambo_replay_viewer_runtime_tests PRIVATE src include lib/rt64/include lib/rt64/src/contrib
+        "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include" "${N64MR}/thirdparty"
+        "${N64MR}/thirdparty/concurrentqueue")
+    add_test(NAME lambo_replay_viewer_runtime COMMAND lambo_replay_viewer_runtime_tests)
     add_executable(lambo_photo_mode_tests tests/test_photo_mode.cpp src/lambo_photo_mode.cpp src/lambo_log.cpp)
     target_include_directories(lambo_photo_mode_tests PRIVATE src include "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib"
         "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include" "${N64MR}/thirdparty")

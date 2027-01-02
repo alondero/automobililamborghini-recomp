@@ -78,10 +78,12 @@
 #include "lambo_log.h"
 #include "lambo_pak_io.h"
 #include "lambo_pak_storage.h"
+#include "lambo_photo_mode.h"
 #include "lambo_input_gate.h"
 #include "lambo_analog_throttle.h"
 #include "lambo_analog_brake.h"
 #include "lambo_driving_assists.h"
+#include "lambo_ghost.h"
 #include "lambo_harness_report.h"
 #include "lambo_quick_restart.h"
 #include "lambo_replay_runtime.h"
@@ -164,6 +166,12 @@ extern "C" void lambo_rt_flush_lap_summary_at_exit();
 // bypasses the atexit handler in lambo_savestate_io.cpp.
 extern "C" void lambo_savestate_shutdown(void);
 
+// The same for the last lap's ghost and the last picture of the photo mode.
+static void finish_writing_files() {
+    lambo::ghost::finish_saving();
+    lambo::photo::finish();
+}
+
 // Print the one-line boot summary the runtime guard (tests/pivot/test_boot_smoke.py) parses,
 // then terminate the process immediately. We _Exit instead of returning through
 // recomp::start()'s teardown on purpose: that teardown joins the helper threads and munmaps
@@ -182,6 +190,7 @@ extern "C" void lambo_savestate_shutdown(void);
     lambo::harness::write_result(outcome);
     (void)lambo_pak_storage_flush();
     lambo_savestate_shutdown();
+    finish_writing_files();
     lambo_log_shutdown();
     std::fflush(nullptr);
     std::_Exit(outcome.exit_code);
@@ -197,6 +206,7 @@ extern "C" void lambo_savestate_shutdown(void);
     lambo::harness::write_result(outcome);
     (void)lambo_pak_storage_flush();
     lambo_savestate_shutdown();
+    finish_writing_files();
     lambo_log_shutdown();
     std::fflush(nullptr);
     std::_Exit(outcome.exit_code);
@@ -221,6 +231,7 @@ extern "C" void lambo_savestate_shutdown(void);
     lambo::harness::write_result(outcome);
     (void)lambo_pak_storage_flush();
     lambo_savestate_shutdown();
+    finish_writing_files();
     lambo_log_shutdown();
     std::fflush(nullptr);
     if (outcome.exit_code == 0) std::_Exit(0);

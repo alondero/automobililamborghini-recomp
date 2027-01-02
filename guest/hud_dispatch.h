@@ -17,7 +17,8 @@
 enum {
     PAUSE_CONTINUE, PAUSE_RESTART, PAUSE_RETIRE, PAUSE_VIEW_ENTRY, PAUSE_SPLIT, PAUSE_UNUSED, PAUSE_LEAVE,
     PAUSE_ENTRIES,
-    /* The port's two entries: one has the place that the original leaves empty, the other a new one. */
+    /* The port's two entries: one has the place that the original leaves empty, the other a
+     * new one, which has no halfword in pause_entry_shown. */
     PAUSE_REPLAY = PAUSE_UNUSED, PAUSE_PHOTO = PAUSE_ENTRIES,
     PAUSE_PLACES
 };

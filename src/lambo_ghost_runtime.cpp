@@ -6,7 +6,6 @@
 #include <array>
 #include <bit>
 #include <cmath>
-#include <future>
 #include <unordered_map>
 #include <utility>
 
@@ -14,6 +13,7 @@
 #include "lambo_car_card.h"
 #include "lambo_cheats.h"
 #include "lambo_config.h"
+#include "lambo_file_writer.h"
 #include "lambo_guest_calls.h"
 #include "lambo_log.h"
 #include "lambo_native_ticks.h"
@@ -123,7 +123,7 @@ bool recording = false, before_line = false;
 int finished = 0;               // the time of the lap that ended in this update
 bool may_show = false;          // in this race
 
-std::future<void> saving;
+FileWriter writer;
 
 std::uint32_t place_at(int number) { return kArea + std::uint32_t(number) * kPlace; }
 bool whole(std::uint8_t* rdram, int number) {
@@ -207,8 +207,7 @@ void finish(std::uint8_t* rdram, int ticks) {
     // A personal best is the ghost of the next lap. One that the player chose stays.
     const bool keeps = setting() == Chosen && rival;
     if (!keeps && (!rival || ticks < rival->header.ticks)) rival = lap;
-    finish_saving();
-    saving = std::async(std::launch::async, [done = std::move(lap)] {
+    writer.start([done = std::move(lap)] {
         std::filesystem::path path;
         if (const std::string problem = store(folder(), done, path); !problem.empty()) LAMBO_LOG_WARN("ghost", "%s\n", problem.c_str());
         else if (!path.empty()) LAMBO_LOG_INFO("ghost", "saved %s\n", path.filename().string().c_str());
@@ -249,7 +248,7 @@ int move(std::uint8_t* rdram, int object) {
 } // namespace
 
 std::filesystem::path folder() { return config::app_config_dir() / "ghosts"; }
-void finish_saving() { if (saving.valid()) saving.get(); }
+void finish_saving() { writer.finish(); }
 
 } // namespace lambo::ghost
 

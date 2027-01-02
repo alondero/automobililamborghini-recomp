@@ -33,6 +33,16 @@ def check_quit_path() -> None:
     require("lambo::ui::shutdown" not in exit_body,
             "the window-close path must not destroy UI state while RT64 may render it")
 
+    # std::_Exit() runs no destructors, so a ghost or a picture that is still being
+    # written would be lost.
+    for function in ("application_exit_success()", "boot_summary_and_exit()", "harness_summary_and_exit("):
+        body = strip_non_code(function_body(source, f"static void {function}"))
+        require(body.index("finish_writing_files();") < body.index("std::_Exit("),
+                f"{function} must wait for the files that are being written")
+    writes = function_body(source, "static void finish_writing_files()")
+    require("lambo::ghost::finish_saving();" in writes and "lambo::photo::finish();" in writes,
+            "ghosts and pictures are written on threads of their own")
+
     pump = function_body(source, "void update_frontend()")
     require("dispatch_sdl_event(event)" in pump,
             "the frame pump must dispatch every collected SDL event")

@@ -537,6 +537,11 @@ static s16 pause_entry_at(s16 place) {
     return place;
 }
 
+/* The photo mode is offered with the replay. */
+static s32 is_pause_entry_shown(s16 entry) {
+    return pause_entry_shown[entry == PAUSE_PHOTO ? PAUSE_REPLAY : entry] != 0;
+}
+
 /* Moves the pause menu cursor to the next entry that is shown. */
 static void hud_menu_cursor(u32 mask, s32 step) {
     s16 cursor;
@@ -549,7 +554,7 @@ static void hud_menu_cursor(u32 mask, s32 step) {
         if (cursor < 0) cursor = PAUSE_PLACES - 1;
         else if (cursor == PAUSE_PLACES) cursor = 0;
         pause_cursor = pause_entry_at(cursor);
-    } while (pause_entry_shown[(s16)pause_cursor] == 0);
+    } while (!is_pause_entry_shown((s16)pause_cursor));
 }
 
 static u32 pause_entry_label(s16 entry) {
@@ -588,7 +593,6 @@ static void hud_menu(void) {
         pause_entry_shown[PAUSE_SPLIT] = 0;
     }
     pause_entry_shown[PAUSE_REPLAY] = lambo_watch(WATCH_OFFERED) != 0.0f;
-    pause_entry_shown[PAUSE_PHOTO] = pause_entry_shown[PAUSE_REPLAY];
     counter = (s16)(counter + 2 * pause_entry_shown[PAUSE_REPLAY]);
     hud_menu_cursor(PAD_UP, -1);
     hud_menu_cursor(PAD_DOWN, 1);
@@ -605,7 +609,7 @@ static void hud_menu(void) {
     part_index = 0;
     do {
         const s16 entry = pause_entry_at(part_index);
-        if (pause_entry_shown[entry] != 0) {
+        if (is_pause_entry_shown(entry)) {
             const u32 label = pause_entry_label(entry);
             if ((s16)pause_cursor == entry) {
                 u8 *source = (u8 *)label;

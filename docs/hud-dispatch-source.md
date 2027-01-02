@@ -94,7 +94,9 @@ Persistent outputs:
 - Message slots `0x800986B0[4]` and their timers `0x800986C0[4]`, the timers
   `0x800986E0[4]`, `0x80098700` and `0x800987E8[4]`.
 - Sequence state `0x80098718`, `0x80098728` and the float `0x800CE790`.
-- Menu cursor `0x800CE810` and the seven enable halfwords at `0x801797D0`.
+- Menu cursor `0x800CE810` and the seven enable halfwords at `0x801797D0`. The port's replay
+  has the one that the original leaves empty. Its photo mode has none and is offered with
+  the replay.
 - Button halfwords `0x800A3A00[]` (bits cleared) and `0x800A39F8[]` (the same
   bits set).
 - Opening sequence: counter `0x800CE7C4`, state `0x800CE6B0`, vehicle halfword

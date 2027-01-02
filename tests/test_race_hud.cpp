@@ -381,6 +381,12 @@ void snapshot() {
     for (int i = 0; i < 30; ++i) race::publish(g.rdram);
     require(near(race::latest().clock, 1, 0.001) && race::latest().pause.open, "a pause must stop the clock");
     require(race::latest().course == first.course, "the course must be kept while the race runs");
+    // The game has seven entries. The port's eighth, the photo mode, comes with the replay.
+    g.half(0x801797d0 + 7 * 2, 1);
+    require(!race::read_snapshot(g.rdram).pause.entry[7], "what follows the game's entries is no entry");
+    g.half(0x801797d0 + 5 * 2, 1);
+    g.half(0x801797d0 + 7 * 2, 0);
+    require(race::read_snapshot(g.rdram).pause.entry[5] && race::read_snapshot(g.rdram).pause.entry[7], "the photo mode is offered with the replay");
     g.half(0x800ce6ac, 4);
     race::publish(g.rdram);
     require(!race::latest().valid, "a menu has no race");

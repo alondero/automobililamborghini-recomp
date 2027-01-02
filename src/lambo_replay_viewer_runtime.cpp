@@ -61,6 +61,8 @@ int saved_for = 0;              // updates that the last message stays
 int flash_for = 0;
 std::string saved;
 std::array<engine_audio::Control, engine_audio::voice_count> engines;
+vfx::Effects shown;             // the tape's own, stepped up to this update
+std::int64_t shown_at = -1;
 
 std::atomic<bool> open_now{false};
 std::mutex status_mutex;
@@ -192,6 +194,8 @@ bool open(std::uint8_t* rdram, Mode mode) {
     opened_from = half(rdram, kPauseMenu);
     viewer.open(mode, tape, own_car(rdram), read_input(rdram).held);
     if (viewer.mode() == Mode::Off) return false;
+    shown.reset();              // the tape can be of another race, or cut by a saved state
+    shown_at = -1;
     keep_engines();
     saved.clear();
     LAMBO_LOG_INFO("watch", "opened %s at %.2f of %zu updates, %zu cars\n", mode == Mode::Photo ? "photo mode" : "replay", viewer.time(), tape.size(), tape.entries().size());
@@ -306,9 +310,6 @@ int camera_sector(std::uint8_t* rdram) {
     (void)rdram;
     return sector;
 }
-
-vfx::Effects shown;
-std::int64_t shown_at = -1;
 } // namespace
 
 bool enabled() { return config::choice(config::Choice::RaceReplay) == 1; }
