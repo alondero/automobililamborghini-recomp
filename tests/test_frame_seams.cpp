@@ -24,6 +24,7 @@ void lambo_replay_dispatch_begin(uint8_t*) { calls.push_back("replay begin"); }
 void lambo_replay_dispatch_end(uint8_t*) { calls.push_back("replay end"); }
 void lambo_replay_input_tick(uint8_t*) { calls.push_back("replay input"); }
 void lambo_driving_assists_tick(uint8_t*) { calls.push_back("assists"); }
+void lambo_autopilot_tick(uint8_t*) { calls.push_back("autopilot"); }
 void lambo_car_trace_tick(uint8_t*, recomp_context*) { calls.push_back("car trace"); }
 void lambo_camera_sequence_probe(uint8_t*) { calls.push_back("camera probe"); }
 void lambo_camera_control_tick(uint8_t*) { calls.push_back("camera control"); }
@@ -34,6 +35,11 @@ void lambo_car_card_draw(uint8_t*) { calls.push_back("car card"); }
 void lambo_main_loop_idle(uint8_t*) { calls.push_back("idle"); }
 }
 namespace lambo::race { void publish(uint8_t*) { calls.push_back("race snapshot"); } }
+namespace lambo::paint_shop { void tick(uint8_t*) { calls.push_back("paint shop"); } }
+namespace lambo::course { void tick(uint8_t*) { calls.push_back("course"); } }
+void lambo_records_tick(uint8_t*) { calls.push_back("records"); }
+void lambo_viewer_tick(uint8_t*) { calls.push_back("viewer"); }
+void lambo_ghost_tick(uint8_t*) { calls.push_back("ghost"); }
 namespace lambo::restart {
 bool tick(uint8_t*) { calls.push_back("restart"); return restart_result; }
 void drop() { calls.push_back("restart dropped"); }
@@ -74,7 +80,7 @@ int main() {
     ctx.r4 = static_cast<gpr>(LAUNCH_LAPS);
     require(run(lambo_launch_option) == -LAUNCH_LAPS, "an option crosses in a0 and its value in v0");
     require(run(lambo_frame_run) == 55 &&
-            calls == Calls{"save state", "replay begin", "car trace", "camera probe", "camera control", "physics", "race snapshot", "restart watch", "settings steps", "mod frame", "weather", "sound", "showroom", "achievements"},
+            calls == Calls{"save state", "replay begin", "car trace", "camera probe", "camera control", "physics", "paint shop", "course", "race snapshot", "records", "restart watch", "settings steps", "mod frame", "weather", "sound", "showroom", "achievements"},
             "an update that runs calls every service in order");
 
     calls.clear();
@@ -82,7 +88,7 @@ int main() {
     lambo_frame_end(rdram, &ctx);
     lambo_pads_read(rdram, &ctx);
     lambo_main_loop_wait(rdram, &ctx);
-    require(calls == Calls{"car card", "replay end", "assists", "replay input", "idle"},
+    require(calls == Calls{"car card", "viewer", "ghost", "replay end", "assists", "autopilot", "replay input", "idle"},
             "assists see the controllers before a replay records or replaces them");
     std::cout << "PASS frame seams\n";
 }

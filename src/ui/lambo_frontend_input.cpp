@@ -1,5 +1,6 @@
 #include "lambo_frontend_input.h"
 #include "lambo_feedback.h"
+#include "lambo_prompts.h"
 #include "lambo_camera_control.h"
 #include "lambo_showroom.h"
 #include "lambo_config.h"
@@ -7,6 +8,7 @@
 #include "lambo_input_gate.h"
 #include "lambo_log.h"
 #include "lambo_paths.h"
+#include "lambo_replay_viewer.h"
 #include "lambo_steering.h"
 #include "recompinput/profiles.h"
 #include "recompinput/input_binding.h"
@@ -449,6 +451,14 @@ void sample_frontend_driving_assists() {
     lambo::driving::publish(demand);
 }
 
+std::uint16_t sample_viewer_keys() {
+    if (!lambo::viewer::on_screen() || lambo::input_gate::guest_input_suppressed() || !window_focused) return 0;
+    const Uint8* down = SDL_GetKeyboardState(nullptr);
+    std::uint16_t out = 0;
+    for (const ViewerKey& key : kViewerKeys) if (down[key.key]) out |= key.button;
+    return out;
+}
+
 bool sample_frontend_camera(int player) {
     if (lambo::showroom::active() && player == lambo::showroom::choosing_player()) {
         lambo::camera::Stick stick;
@@ -460,7 +470,8 @@ bool sample_frontend_camera(int player) {
         lambo::camera::publish_stick(player, {});
         return usable;
     }
-    if (!lambo::camera::stick_active(player) || lambo::input_gate::guest_input_suppressed() ||
+    // The stick presses the C buttons here, which move the photo mode's camera.
+    if (lambo::viewer::on_screen() || !lambo::camera::stick_active(player) || lambo::input_gate::guest_input_suppressed() ||
         !lambo::camera::settings().stick || !players::get_player_is_assigned(player) ||
         !players::get_player(player).controller) {
         lambo::camera::publish_stick(player, {});

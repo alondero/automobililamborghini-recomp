@@ -34,6 +34,15 @@ The table of gaps by rank and the table of pace limits by grid place have nine
 entries. A [larger field](race-fields.md) reuses the last one. That rule used to
 be three generated hooks.
 
+## Port features in this function
+
+With **Driver pace** on Fair or Rivals ([computer drivers](rivals.md)) a computer car gets a
+pace of its own, from its channel, the level and the skill setting. It never exceeds 100, the
+pace of a player's car. The Rivals pace adds at most 4 for the gap to the best player. The
+help for rookies is off. The function also puts a car that made no way for 240 updates back
+on the road. Its five tables are in [race fields](race-fields.md). The host answers through
+`lambo_rival_option()`. On Original none of this runs, and the parity test covers the rest.
+
 ## Original behavior kept on purpose
 
 The loop that slows computer cars stops one channel short, so the last car is

@@ -11,7 +11,7 @@ namespace lambo::ui {
 // Menu rows on the Paddock-split launcher: a brand rail carries
 // identity and system state, numbered rows carry the actions. The row model and action policy
 // compile without the RmlUi stack so host tests cover the native buttons.
-enum class PaddockTarget { Play, QuickRace, Settings, Mods, Controls, Quit };
+enum class PaddockTarget { Play, QuickRace, Championship, PaintShop, Ghosts, Settings, Mods, Controls, Quit };
 
 struct PaddockRow {
     const char* number;
@@ -22,14 +22,17 @@ struct PaddockRow {
 
 // Ordered row model for the Paddock menu. Kept inline in the header so the
 // host test and the native builder share one table that cannot drift.
-inline constexpr std::array<PaddockRow, 6> paddock_rows() {
+inline constexpr std::array<PaddockRow, 9> paddock_rows() {
     return {{
         {"01", "Start Engine", "Jump straight into the game", PaddockTarget::Play},
         {"02", "Quick race", "Choose a circuit, a car and the weather, and drive", PaddockTarget::QuickRace},
-        {"03", "Settings", "Tune graphics and driving", PaddockTarget::Settings},
-        {"04", "Mods & texture packs", "Install, enable and order mods and texture packs", PaddockTarget::Mods},
-        {"05", "Controls & players", "Remap inputs and assign up to four players", PaddockTarget::Controls},
-        {"06", "Quit", "Exit the game", PaddockTarget::Quit},
+        {"03", "Championship", "Put your own season together, on any circuit", PaddockTarget::Championship},
+        {"04", "Paint shop", "Give each car a colour, a finish and wheels of your own", PaddockTarget::PaintShop},
+        {"05", "Ghosts", "Race your best laps, and trade them with friends", PaddockTarget::Ghosts},
+        {"06", "Settings", "Tune graphics and driving", PaddockTarget::Settings},
+        {"07", "Mods & texture packs", "Install, enable and order mods and texture packs", PaddockTarget::Mods},
+        {"08", "Controls & players", "Remap inputs and assign up to four players", PaddockTarget::Controls},
+        {"09", "Quit", "Exit the game", PaddockTarget::Quit},
     }};
 }
 
@@ -43,6 +46,9 @@ struct LauncherActions {
     std::function<bool()> request_play;
     std::function<void()> hide_launcher;
     std::function<void()> open_quick_race;
+    std::function<void()> open_championship;
+    std::function<void()> open_paint_shop;
+    std::function<void()> open_ghosts;
     std::function<void(LauncherSettingsPage)> open_settings;
     std::function<void()> request_quit;
 };
@@ -54,6 +60,15 @@ inline void activate_launcher(PaddockTarget target, const LauncherActions& actio
         break;
     case PaddockTarget::QuickRace:
         actions.open_quick_race();
+        break;
+    case PaddockTarget::Championship:
+        actions.open_championship();
+        break;
+    case PaddockTarget::PaintShop:
+        actions.open_paint_shop();
+        break;
+    case PaddockTarget::Ghosts:
+        actions.open_ghosts();
         break;
     case PaddockTarget::Settings:
         actions.open_settings(LauncherSettingsPage::Current);

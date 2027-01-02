@@ -20,6 +20,8 @@
 
 extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
 
+static bool replay_offered = false;
+extern "C" void lambo_watch(uint8_t*, recomp_context* ctx) { ctx->f0.fl = replay_offered ? 1.0f : 0.0f; }
 extern "C" void func_80050860(uint8_t*, recomp_context*);
 extern "C" void func_80050860_reference(uint8_t*, recomp_context*);
 
@@ -530,6 +532,43 @@ bool native_style_keeps_the_race(const std::vector<uint8_t>& base) {
     lambo::config::hud_style_setting = 0;
     return dropped != 0;
 }
+
+// The port's two entries are in the menu, and the game's seven enable halfwords stay the
+// only ones: what follows them is not the port's.
+bool port_entries_stay_inside(const std::vector<uint8_t>& base) {
+    constexpr uint32_t kShown = 0x801797d0, kAfter = kShown + 7 * 2;
+    constexpr int kPhotoMode = 7;
+    for (int mode = 0; mode < 4; ++mode) {
+        Fixture f{};
+        f.seed = 70000u + static_cast<uint64_t>(mode);
+        f.mode = mode;
+        f.players = 1;
+        f.field = 6;
+        f.paused = 1;
+        f.start_phase = 2;
+        std::vector<uint8_t> memory = base;
+        configure(memory, f);
+        uint8_t* const rdram = memory.data();
+        half(rdram, kAfter) = 0x1234;
+        half(rdram, 0x800ce810) = 5;            // on the replay, and down to the photo mode
+        half(rdram, 0x800a39da) = 0;
+        half(rdram, 0x800a3a00) = 0x0400;
+        recomp_context ctx = fresh_context();
+        ctx.f_odd = &ctx.f0.u32h;
+        replay_offered = true;
+        calls.clear();
+        matrices_used = 0;
+        func_80050860(rdram, &ctx);
+        replay_offered = false;
+        const int cursor = half(rdram, 0x800ce810), after = half(rdram, kAfter);
+        if (half(rdram, kShown + 5 * 2) != 1 || cursor != kPhotoMode || after != 0x1234) {
+            std::cerr << "the port's pause entries: mode " << mode << ", cursor " << cursor << ", after the game's entries "
+                      << std::hex << after << std::dec << '\n';
+            return false;
+        }
+    }
+    return true;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -655,6 +694,7 @@ int main(int argc, char** argv) {
 
 #ifndef LAMBO_GUEST_VANILLA
     if (!native_style_keeps_the_race(h.base)) return 1;
+    if (!port_entries_stay_inside(h.base)) return 1;
 #endif
 
     // Every emitter, every presentation request and both strip states must

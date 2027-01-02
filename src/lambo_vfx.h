@@ -106,7 +106,7 @@ constexpr Limits limits(int players) {
     const std::size_t share = players <= 1 ? 1 : players == 2 ? 2 : 4;
     return {kPuffs / share, kSparks / share, 384 / share};
 }
-struct View { Point eye; float forward_x = 0, forward_z = 1; float light = 1; };
+struct View { Point eye; float forward_x = 0, forward_z = 1; float light = 1; float ahead = 0; }; // ahead: share of an update
 
 // Each call replaces the mesh. Nothing behind the viewer or too far away is included.
 void puff_mesh(const Effects& effects, const View& view, std::size_t limit, Mesh& mesh); // far to near

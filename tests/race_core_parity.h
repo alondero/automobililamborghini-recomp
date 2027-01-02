@@ -176,7 +176,8 @@ inline void pattern_tables(uint8_t* rdram) {
 // for each update. compare() finds them: after each group of cases every other
 // page must still equal the base image in both buffers.
 struct Range { size_t low, high; };
-constexpr Range kChecked[] = {{0, 0x7fe000}, {0x7ff020, 0x924000}};
+// The words at 0x809015C8 belong to the port's ghost car and tape, which the oracle does not have.
+constexpr Range kChecked[] = {{0, 0x7fe000}, {0x7ff020, 0x9015c8}, {0x9015dc, 0x924000}};
 constexpr size_t kPage = 0x1000;
 constexpr unsigned kGroup = 64;
 

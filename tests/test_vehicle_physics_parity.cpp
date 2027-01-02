@@ -376,6 +376,8 @@ static void run(void (*body)(uint8_t*, recomp_context*), std::vector<uint8_t>& m
     body(memory.data(), &ctx);
 }
 
+extern "C" void lambo_rival_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+
 int main(int argc, char** argv) {
     const char* path = argc > 1 ? argv[1] : "Automobili Lamborghini (USA).z64";
     std::FILE* file = std::fopen(path, "rb");

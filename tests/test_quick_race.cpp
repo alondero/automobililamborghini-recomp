@@ -17,8 +17,8 @@
 using namespace lambo::quick_race;
 
 namespace {
-bool all_cars = false, all_reverse = false;
-int weather = 0, race_cars = 6;
+bool all_cars = false;
+int weather = 0, mirrored = 0, race_cars = 6;
 std::vector<std::string> courses;
 std::vector<int> launched;
 int launched_course = -1, launches = 0;
@@ -28,15 +28,17 @@ void check(bool condition, const std::string& message) {
 }
 constexpr const char* kWeather[]{"Dry", "Sunset", "Night", "Wet", "Wet night", "Dynamic"};
 }
-namespace lambo::cheats { bool enabled(Cheat cheat) { return cheat == Cheat::ExtraVehicles ? all_cars : cheat == Cheat::ReverseTracks && all_reverse; } }
+namespace lambo::cheats { bool enabled(Cheat cheat) { return cheat == Cheat::ExtraVehicles && all_cars; } }
 namespace lambo::config {
-int choice(Choice) { return weather; }
-void set_choice(Choice, int value) { weather = value; }
+int choice(Choice which) { return which == Choice::Mirrored ? mirrored : weather; }
+void set_choice(Choice which, int value) { (which == Choice::Mirrored ? mirrored : weather) = value; }
 std::span<const char* const> choice_names(Choice) { return kWeather; }
 int race_cars() { return ::race_cars; }
 void set_race_cars(int count) { ::race_cars = count; }
 bool car_select_info() { return false; }
 }
+int rounds = 0;
+namespace lambo::championship { void race_launched(bool round) { rounds += round; } }
 namespace lambo::wdc { std::vector<std::string> course_titles() { return courses; } }
 extern "C" void lambo_warp_race(const int* options, int course) {
     launched.assign(options, options + LAUNCH_OPTION_COUNT);
@@ -92,7 +94,7 @@ int main() {
     setup.step(Row::Paint, -1, now);
     setup.step(Row::Gearbox, 1, now);
     request = setup.request();
-    check(request.launch == std::array<int, LAUNCH_OPTION_COUNT>{1, 4, 4, 23, 2, 1, 1, 1} && request.weather == 3 && request.cars == 11, "each choice reaches the request");
+    check(request.launch == std::array<int, LAUNCH_OPTION_COUNT>{1, 4, 4, 23, 2, 1, 1, 1} && request.weather == 3 && request.cars == 11 && !request.mirrored, "each choice reaches the request");
     check(setup.category() == 7 && setup.level() == 1, "the car card shows the chosen car");
 
     // The other kinds of race leave out what they do not use.
@@ -114,7 +116,9 @@ int main() {
     now = limits();
     setup.step(Row::Circuit, 1, now);   // from 5 to 6
     setup.step(Row::Circuit, 1, now);
-    check(setup.value(Row::Circuit, now) == "ZURICH A" && setup.value(Row::Direction, now) == "NORMAL" && !setup.enabled(Row::Direction, now), "an imported circuit runs one way");
+    check(setup.value(Row::Circuit, now) == "ZURICH A" && setup.value(Row::Direction, now) == "NORMAL", "an imported circuit runs one way");
+    setup.step(Row::Direction, 1, now);
+    check(setup.value(Row::Direction, now) == "MIRRORED" && setup.request().mirrored && setup.request().launch[LAUNCH_REVERSED] == 0, "but it can be mirrored");
     setup.step(Row::Circuit, 1, now);
     request = setup.request();
     check(request.course == 2 && request.launch[LAUNCH_CIRCUIT] == 0 && request.launch[LAUNCH_REVERSED] == 0, "an imported circuit takes the place of circuit 1");
@@ -125,14 +129,18 @@ int main() {
 
     // A request waits for the game, and starts once.
     start(request);
-    check(weather == request.weather && race_cars == request.cars, "the weather and the number of cars are the player's settings");
+    check(weather == request.weather && mirrored == 1 && race_cars == request.cars, "the weather and the number of cars are the player's settings");
     for (int state : {0, 1, 2, 7}) frame(state, 0xff);
     check(launches == 0, "the race waits while the game starts or loads");
     frame(4, 0xff);
     check(launches == 1 && launched_course == 2 && std::equal(launched.begin(), launched.end(), request.launch.begin()), "the race starts with every choice");
     frame(4, 0xff);
-    check(launches == 1, "a race starts once");
+    check(launches == 1 && rounds == 0, "a race starts once");
     check(take_notice().empty(), "nothing was locked");
+    start(request);
+    frame(10, 0xff);
+    check(launches == 2, "a race also starts from the results and the menus after them");
+    launches = 1;
 
     // What is locked: guest/menu_setup.c.
     check(limits().known && limits().progress == 0xff, "the page knows what has been won");
@@ -147,22 +155,22 @@ int main() {
     request.launch[LAUNCH_REVERSED] = 1;
     start(request);
     frame(4, 0);
-    check(launched[LAUNCH_MODEL] == 2 && launched[LAUNCH_REVERSED] == 0, "a locked choice gives way when the race starts");
+    check(launched[LAUNCH_MODEL] == 2 && launched[LAUNCH_REVERSED] == 1, "a locked choice gives way when the race starts");
     const std::string notice = take_notice();
-    check(notice == "The FERRARI TESTAROSSA is still locked. You drive the LAMBORGHINI DIABLO. Reverse circuits are still locked.", notice);
+    check(notice == "The FERRARI TESTAROSSA is still locked. You drive the LAMBORGHINI DIABLO.", notice);
     check(take_notice().empty(), "the player is told once");
-    all_cars = all_reverse = true;
+    all_cars = true;
     start(request);
     frame(4, 0);
-    check(launched[LAUNCH_MODEL] == 23 && launched[LAUNCH_REVERSED] == 1 && take_notice().empty(), "the cheats open everything");
-    all_cars = all_reverse = false;
+    check(launched[LAUNCH_MODEL] == 23 && launched[LAUNCH_REVERSED] == 1 && take_notice().empty(), "the cheat opens everything");
+    all_cars = false;
 
     // Once the save is known, the page itself offers only what is open.
     now = limits();
     std::set<std::string> offered;
     for (int i = 0; i < 8; ++i) { offered.insert(fresh.value(Row::Car, now)); fresh.step(Row::Car, 1, now); }
     check(offered == std::set<std::string>{"LAMBORGHINI DIABLO", "LAMBORGHINI COUNTACH"}, "locked cars are passed over");
-    check(!fresh.enabled(Row::Direction, now), "reverse is locked");
+    check(fresh.enabled(Row::Direction, now), "both directions are open to all");
     setup.step(Row::Car, -1, now);
     setup.settle(now);
     check(car_open(setup.category(), 0, false), "a locked car gives way when the page opens");

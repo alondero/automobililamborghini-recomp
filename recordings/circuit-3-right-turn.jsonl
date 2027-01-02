@@ -1,0 +1,6 @@
+{"type": "header", "format": "lambo-input-trace", "version": 1, "clock": "game-dispatch", "ports": 1}
+{"type": "run", "frames": 125, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": true, "throttle": 0, "brake_analog": true, "brake": 0}
+{"type": "run", "frames": 170, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": true, "throttle": 65535, "brake_analog": true, "brake": 0}
+{"type": "run", "frames": 45, "buttons": 0, "stick_x": 40, "stick_y": 0, "throttle_analog": true, "throttle": 58982, "brake_analog": true, "brake": 0}
+{"type": "run", "frames": 160, "buttons": 0, "stick_x": 0, "stick_y": 0, "throttle_analog": true, "throttle": 39321, "brake_analog": true, "brake": 0}
+{"type": "end", "frames": 500}

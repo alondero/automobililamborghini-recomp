@@ -159,6 +159,13 @@ constexpr int physics_rate_index(int hertz) {
 int physics_rate();
 void set_physics_rate(int hertz);
 
+// How often a race reads the controls and moves the cars, each second
+// (docs/native-tick-rate.md). Applied live from the next game update. graphics.json key
+// "native_tick_rate": the numbers of physics_rate, default 30, overridable by
+// LAMBO_NATIVE_TICK_RATE. The car physics is never slower than this.
+int native_tick_rate();
+void set_native_tick_rate(int hertz);
+
 // Opt-in car tuning, for human players only and applied live. graphics.json keys
 // "handling" ("original", "grip" or "loose", default "original") and "glancing_walls"
 // (default false).
@@ -361,6 +368,13 @@ enum class Choice {
     QuickRestart, // "quick_restart" (docs/quick-restart.md)
     Showroom, // "showroom" (docs/showroom.md)
     RearViewMirror, // "rear_view_mirror" (docs/rear-view-mirror.md)
+    AiPaceMode, // "ai_pace_mode"; enum rival_pace_mode of guest/rival_options.h
+    Slipstream, // "slipstream" (docs/rivals.md)
+    GridOrder, // "grid_order"; GridOrder of lambo_rivals.h
+    ReverseCircuits, // "reverse_circuits"; 1 opens them all (docs/race-modes.md)
+    Mirrored, // "mirrored"; the whole race as in a mirror (docs/race-modes.md)
+    TimeTrialGhost, // "time_trial_ghost" (docs/ghosts-and-replay.md)
+    RaceReplay, // "race_replay"; the replay and the photo mode (docs/ghosts-and-replay.md)
     Weather, // "weather"; Choice of lambo_weather.h
     RainStyle, // "rain_style"
     WeatherRound1, // "weather_round_1" to "weather_round_12"; RoundChoice of lambo_weather.h
@@ -370,6 +384,17 @@ enum class Choice {
 std::span<const char* const> choice_names(Choice setting);
 int choice(Choice setting); // An index in choice_names.
 void set_choice(Choice setting, int value);
+
+// Whole numbers with limits, stored under their own names. The default is the original game.
+// Changes apply live.
+enum class Number {
+    AiSkill, // "ai_skill": percent, 50 to 120, default 100 (docs/rivals.md)
+    Count
+};
+struct NumberRange { const char* key; int normal, least, most; };
+const NumberRange& number_range(Number which);
+int number(Number which);
+void set_number(Number which, int value);
 
 // Volumes from 0 to 1, stored as "main_volume" and so on; 1 is the default. They scale what the
 // game's own volume settings leave. Changes apply live.

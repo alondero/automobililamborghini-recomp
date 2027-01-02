@@ -78,8 +78,21 @@ PresetChange showroom(int modern) {
     return later(kEnhancements, "Car select", modern ? "Modern" : "Original", [modern] { port::set_choice(port::Choice::Showroom, modern); });
 }
 
+PresetChange car_details(bool on) {
+    return later(kEnhancements, "Car details on car select", on ? "On" : "Off", [on] { port::set_car_select_info(on); });
+}
+
 PresetChange quick_restart(int on) {
     return later(kEnhancements, "Quick restart", on ? "On" : "Off", [on] { port::set_choice(port::Choice::QuickRestart, on); });
+}
+
+PresetChange ghost_car(int value) {
+    return later(kEnhancements, "Ghost car", port::choice_names(port::Choice::TimeTrialGhost)[size_t(value)],
+                 [value] { port::set_choice(port::Choice::TimeTrialGhost, value); });
+}
+
+PresetChange replay(int on) {
+    return later(kEnhancements, "Replay and photo mode", on ? "On" : "Off", [on] { port::set_choice(port::Choice::RaceReplay, on); });
 }
 
 PresetChange race_display(int value) {
@@ -135,7 +148,7 @@ Changes authentic() {
     add(all, camera(0, false, 0));
     all.push_back(later(kEnhancements, "Hood and bumper views", "Off", [] { port::set_camera_extra_views(false); }));
     all.push_back(later(kEnhancements, "Rear-view mirror", "Off", [] { port::set_choice(port::Choice::RearViewMirror, 0); }));
-    all.push_back(later(kEnhancements, "Car details on car select", "Off", [] { port::set_car_select_info(false); }));
+    all.push_back(car_details(false));
     all.push_back(later(kEnhancements, "Tyre condition display", "Off", [] { port::set_tire_display(false); }));
     all.push_back(race_display(0));
     all.push_back(later(kEnhancements, "Hide blue HUD bar", "Off", [] { port::set_remove_blue_hud_bar(false); }));
@@ -143,6 +156,8 @@ Changes authentic() {
     add(all, surroundings(0));
     all.push_back(showroom(0));
     all.push_back(quick_restart(0));
+    all.push_back(ghost_car(0));
+    all.push_back(replay(0));
     all.push_back(shadows(false));
     return all;
 }
@@ -186,7 +201,10 @@ Changes modern(bool ultra) {
     all.push_back(later(kEnhancements, "Engine sound", "Detailed (after a restart)", [] { port::set_choice(port::Choice::EngineSound, 0); }));
     add(all, surroundings(1));
     all.push_back(showroom(1));
+    all.push_back(car_details(true));
     all.push_back(quick_restart(1));
+    all.push_back(ghost_car(1));
+    all.push_back(replay(1));
     all.push_back(race_display(1));
     // Off where the graphics card cannot run them, so no message appears later.
     all.push_back(shadows(ultra && !lambo::rt::shadow_feedback_using_unvalidated_backend() && !lambo::rt::shadow_feedback_capability_missing()));

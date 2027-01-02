@@ -64,6 +64,8 @@
     "tunnel_echo": "Off",
     "exhaust_pops": "Off",
     "showroom": "Original",
+    "time_trial_ghost": "Off",
+    "race_replay": "Off",
     "quick_restart": "Off"
   }
 }

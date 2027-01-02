@@ -539,6 +539,11 @@ bool course_installed(uint8_t* rdram) {
         word(rdram, baseline[5].address) == 0x00525464;
 }
 
+std::string installed_title(uint8_t* rdram) {
+    if (!catalog || !selection || !course_installed(rdram)) return {};
+    return course_titles()[std::size_t(selection - 1)];
+}
+
 uint32_t active_sky(uint8_t* rdram) { return course_installed(rdram) ? sky_list : 0; }
 
 void billboard_viewport(uint8_t* rdram, bool begin) {

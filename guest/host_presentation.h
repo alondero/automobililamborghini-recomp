@@ -4,6 +4,8 @@
 #include "host_seam.h"
 #include "flow_seam.h"
 #include "hud_anchor.h"
+#include "ghost_request.h"
+#include "watch_request.h"
 
 /* Requests around what the game draws and plays. The host may append commands
  * at display_list_cursor. Requests cross in a0 as numbers that never change
@@ -29,6 +31,13 @@ HOST_EVENT(void lambo_scene_spray(u32 object))
 
 /* A corner of a car, by its channel, touched a wall at this place. */
 HOST_EVENT(void lambo_wall_touch(s32 channel, f32 x, f32 z))
+
+/* The car to drive against in a time trial. One enum ghost_request, and for GHOST_POSE the
+ * object to move. */
+HOST_ANSWER(s32 lambo_ghost(s32 request, s32 object), -1)
+
+/* The replay and the photo mode: one enum watch_request. */
+HOST_ANSWER(f32 lambo_watch(s32 request), 0.0f)
 
 /* Menu overlays. */
 HOST_EVENT(void lambo_car_card(void))

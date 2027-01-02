@@ -50,6 +50,7 @@ void set_race_cars(int) {}
 bool car_select_info() { return false; }
 }
 namespace lambo::cheats { enum class Cheat; bool enabled(Cheat) { return false; } }
+namespace lambo::championship { void race_launched(bool) {} }
 namespace lambo::wdc { std::vector<std::string> course_titles() { return {}; } }
 extern "C" void lambo_warp_race(const int*, int) {}
 

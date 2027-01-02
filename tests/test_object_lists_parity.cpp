@@ -1,5 +1,6 @@
 // USA object, part and matrix-block pool parity against generated ROM oracles.
 #include "race_seam_stubs.h"
+#include "retail_course.h"
 using namespace parity;
 
 PARITY_BODY(func_80011710);

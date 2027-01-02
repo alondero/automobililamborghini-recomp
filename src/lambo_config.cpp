@@ -72,6 +72,7 @@ std::atomic_bool g_show_launcher{false};
 std::atomic_bool g_skip_copyright_screen{false};
 std::atomic_int g_race_cars{6};
 std::atomic_int g_physics_rate{30};
+std::atomic_int g_native_tick_rate{30};
 std::atomic<lambo::config::Handling> g_handling{lambo::config::Handling::Original};
 std::atomic_bool g_glancing_walls{false};
 std::atomic<lambo::config::ArcadeTimeBonus> g_arcade_time_bonus{lambo::config::ArcadeTimeBonus::Hard};
@@ -136,6 +137,10 @@ constexpr const char* kHudStyleNames[] = {"Original", "Modern", "Minimal", "Hidd
 constexpr const char* kWeatherNames[] = {"Original", "Sunset", "Night", "Wet", "Wet night", "Changing"};
 constexpr const char* kWeatherRoundNames[] = {"Same", "Original", "Sunset", "Night", "Wet", "Wet night", "Changing"};
 constexpr const char* kRainStyleNames[] = {"Modern", "Retro", "Off"};
+constexpr const char* kPaceModeNames[] = {"Original", "Fair", "Rivals"};
+constexpr const char* kGridOrderNames[] = {"Original", "Random", "Reverse"};
+constexpr const char* kReverseNames[] = {"Win them", "Always open"};
+constexpr const char* kGhostNames[] = {"Off", "Best lap", "Chosen"};
 constexpr const char* kOwnMusicNames[] = {"On", "Off"};
 constexpr const char* kBloomNames[] = {"Off", "Low", "Medium", "High"};
 struct NamedChoice {
@@ -158,6 +163,13 @@ constexpr NamedChoice kChoices[] = {
     {"quick_restart", kSwitchNames},
     {"showroom", kShowroomNames},
     {"rear_view_mirror", kSwitchNames},
+    {"ai_pace_mode", kPaceModeNames},
+    {"slipstream", kSwitchNames},
+    {"grid_order", kGridOrderNames},
+    {"reverse_circuits", kReverseNames},
+    {"mirrored", kSwitchNames},
+    {"time_trial_ghost", kGhostNames},
+    {"race_replay", kSwitchNames},
     {"weather", kWeatherNames},
     {"rain_style", kRainStyleNames},
     {"weather_round_1", kWeatherRoundNames},
@@ -185,6 +197,17 @@ int parse_choice(const NamedChoice& choice, const std::string& name) {
 
 std::atomic<double> g_post_motion_blur{0.0};
 std::atomic_bool g_post_vignette{false};
+
+// In the order of enum Number.
+constexpr lambo::config::NumberRange kNumbers[] = {
+    {"ai_skill", 100, 50, 120},
+};
+static_assert(std::size(kNumbers) == std::size_t(lambo::config::Number::Count));
+// Each holds the distance from its normal value, so that zero is the default.
+std::array<std::atomic<int>, std::size(kNumbers)> g_numbers{};
+void store_number(std::size_t i, int value) {
+    g_numbers[i].store(std::clamp(value, kNumbers[i].least, kNumbers[i].most) - kNumbers[i].normal);
+}
 
 // Volumes, in the order of enum Volume.
 constexpr const char* kVolumes[] = {"main_volume", "music_volume", "engine_volume", "environment_volume"};
@@ -273,7 +296,7 @@ int snap_hdr_peak(int nits) {
 struct EnvironmentOverrides {
     std::optional<bool> fog_match, sky_match, no_lod, rt_shadows, hdr, camera_chase_dynamics, camera_extra_views;
     std::optional<double> fog_scale, draw_distance, camera_distance,
-                          camera_height, camera_fov, menu_stick, physics_rate, camera_dynamic_fov, camera_shake_strength;
+                          camera_height, camera_fov, menu_stick, physics_rate, native_tick_rate, camera_dynamic_fov, camera_shake_strength;
 } g_environment;
 
 std::optional<bool> environment_bool(const char* name) {
@@ -302,6 +325,7 @@ void capture_environment_overrides() {
         .camera_fov = environment_number("LAMBO_CAMERA_FOV_ADD"),
         .menu_stick = environment_number("LAMBO_MENU_STICK_SENSITIVITY"),
         .physics_rate = environment_number("LAMBO_PHYSICS_RATE"),
+        .native_tick_rate = environment_number("LAMBO_NATIVE_TICK_RATE"),
         .camera_dynamic_fov = environment_number("LAMBO_CAMERA_DYNAMIC_FOV"),
         .camera_shake_strength = environment_number("LAMBO_CAMERA_SHAKE_STRENGTH")
     };
@@ -378,6 +402,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"no_lod", g_no_lod.load()},
         {"race_cars", g_race_cars.load()},
         {"physics_rate", g_physics_rate.load()},
+        {"native_tick_rate", g_native_tick_rate.load()},
         {"handling", handling_name(g_handling.load())},
         {"glancing_walls", g_glancing_walls.load()},
         {"arcade_time_bonus", arcade_time_bonus_name(g_arcade_time_bonus.load())},
@@ -418,6 +443,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"rain_droplets", g_rain_droplets.load()},
     });
     for (std::size_t i = 0; i < std::size(kVolumes); ++i) result[kVolumes[i]] = g_volumes[i].load();
+    for (std::size_t i = 0; i < std::size(kNumbers); ++i) result[kNumbers[i].key] = lambo::config::number(lambo::config::Number(i));
     for (std::size_t i = 0; i < std::size(kChoices); ++i) result[kChoices[i].key] = kChoices[i].names[g_choices[i].load()];
     return result;
 }
@@ -448,6 +474,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     bool no_lod = g_no_lod.load();
     int race_cars = 6;
     int physics_rate = 30;
+    int native_tick_rate = 30;
     std::string handling = kHandlingNames[0];
     bool glancing_walls = false;
     std::string arcade_time_bonus = kArcadeTimeBonusNames[0];
@@ -483,6 +510,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "no_lod", no_lod);
     from_or_default(j, "race_cars", race_cars);
     from_or_default(j, "physics_rate", physics_rate);
+    from_or_default(j, "native_tick_rate", native_tick_rate);
     from_or_default(j, "handling", handling);
     from_or_default(j, "glancing_walls", glancing_walls);
     from_or_default(j, "arcade_time_bonus", arcade_time_bonus);
@@ -525,6 +553,11 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     from_or_default(j, "post_vignette", post_vignette);
     g_post_motion_blur.store(clamp_or_zero(post_motion_blur, 1.0));
     g_post_vignette.store(post_vignette);
+    for (std::size_t i = 0; i < std::size(kNumbers); ++i) {
+        int value = kNumbers[i].normal;
+        from_or_default(j, kNumbers[i].key, value);
+        store_number(i, value);
+    }
     for (std::size_t i = 0; i < std::size(kVolumes); ++i) {
         double share = 1.0;
         from_or_default(j, kVolumes[i], share);
@@ -541,6 +574,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_no_lod.store(no_lod);
     g_race_cars.store(std::clamp(race_cars, 2, 16));
     g_physics_rate.store(snap_physics_rate(physics_rate));
+    g_native_tick_rate.store(snap_physics_rate(native_tick_rate));
     g_handling.store(parse_handling(handling));
     g_glancing_walls.store(glancing_walls);
     g_arcade_time_bonus.store(parse_arcade_time_bonus(arcade_time_bonus));
@@ -962,6 +996,18 @@ void set_physics_rate(int hertz) {
     save_graphics_updates({{"physics_rate", hertz}});
 }
 
+int native_tick_rate() {
+    if (g_environment.native_tick_rate) return snap_physics_rate(int(*g_environment.native_tick_rate));
+    return g_native_tick_rate.load();
+}
+
+void set_native_tick_rate(int hertz) {
+    hertz = snap_physics_rate(hertz);
+    g_native_tick_rate.store(hertz);
+    lambo::settings::changed();
+    save_graphics_updates({{"native_tick_rate", hertz}});
+}
+
 Handling handling() { return g_handling.load(); }
 
 void set_handling(Handling value) {
@@ -1179,6 +1225,20 @@ void set_hdr_peak_brightness(int nits) {
     g_hdr_peak_brightness.store(snap_hdr_peak(nits));
     lambo::settings::changed();
     save_graphics_updates({{"hdr_peak_brightness", g_hdr_peak_brightness.load()}});
+}
+
+const NumberRange& number_range(Number which) {
+    return kNumbers[std::size_t(which)];
+}
+
+int number(Number which) {
+    return number_range(which).normal + g_numbers[std::size_t(which)].load();
+}
+
+void set_number(Number which, int value) {
+    store_number(std::size_t(which), value);
+    lambo::settings::changed();
+    save_graphics_updates({{number_range(which).key, number(which)}});
 }
 
 double volume(Volume which) {

@@ -131,6 +131,10 @@ void publish(size_t voice, unsigned flags, Control c) {
         if (c.profile != unknown_profile) t.profile = c.profile;
     }
 }
+Control current(size_t voice) {
+    std::lock_guard lock(control_mutex);
+    return voice < voice_count ? targets[voice] : Control{};
+}
 void start(size_t voice, Control c, float delay_seconds) {
     if (voice >= voice_count) return;
     std::lock_guard lock(control_mutex);

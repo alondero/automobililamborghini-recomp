@@ -157,6 +157,17 @@ Prompt prompt_for_mouse(int button) {
     return convert_prompt(recompinput::prompts::for_mouse(button));
 }
 
+Prompt prompt_for_viewer_keys(std::uint16_t buttons) {
+    const bool keyboard = recompinput::prompts::active_device_for_player(0) == recompinput::InputDevice::Keyboard;
+    Prompt out;
+    for (const ViewerKey& key : kViewerKeys) {
+        if (!(key.button & buttons)) continue;
+        const Prompt one = keyboard ? prompt_for_fixed(0, key.key, SDL_CONTROLLER_BUTTON_INVALID) : prompt_for_input(0, key.input);
+        out.parts.insert(out.parts.end(), one.parts.begin(), one.parts.end());
+    }
+    return out;
+}
+
 ShowroomPrompts showroom_prompts(int player) {
     return {
         .look = prompt_for_group(player, {recompinput::GameInput::C_UP, recompinput::GameInput::C_DOWN,

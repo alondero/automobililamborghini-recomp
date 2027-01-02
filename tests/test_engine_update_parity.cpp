@@ -105,6 +105,8 @@ static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned 
     return {};
 }
 
+extern "C" void lambo_rival_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
     return compare("engine update", func_8002622C, func_8002622C_reference, base, 6400, configure, {});

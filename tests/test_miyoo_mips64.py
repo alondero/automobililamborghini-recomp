@@ -27,7 +27,7 @@ def expected(a, b):
 
 class Mips64Tests(unittest.TestCase):
     def test_helpers_match_integer_arithmetic(self):
-        compiler = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+        compiler = shutil.which("gcc") or shutil.which("clang") or shutil.which("cc")
         if not compiler:
             self.skipTest("no C compiler")
         edge = [0, 1, 2, 7, 31, 32, 33, 63, 64, 0xFFFFFFFF, 1 << 32, (1 << 63) - 1, 1 << 63, MASK, MASK - 6]

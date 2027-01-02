@@ -77,6 +77,16 @@ requests to the host.
 | `0x80007048`, `0x8000709C` | `lambo_race_grid_slot` |
 | `0x80007CF4`, `0x80007D4C` | camera distance behind the car, X and Z |
 
+Further calls let the player choose more of a race. With the settings off, each one answers
+what the original does.
+
+| Call | What it decides |
+|---|---|
+| `lambo_race_grid_place` | The [grid order](rivals.md): which entrant starts where |
+| `lambo_car_paint` | The textures of a [painted car](paint-shop.md) |
+| `lambo_lap_record` | The time to beat on a [course](race-modes.md) that the save has no record of |
+| `add_ghost_car()` | The [ghost](ghosts-and-replay.md), in the scene but outside the field |
+
 ## Verification
 
 ~~~text

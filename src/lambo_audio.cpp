@@ -31,6 +31,7 @@
 //    production is complete.
 
 #include "lambo_audio.h"
+#include "lambo_course.h"
 #include "lambo_sound.h"
 
 #include "lambo_log.h"
@@ -358,6 +359,9 @@ void submit(const int16_t* pcm, size_t sample_count) {
     }
 
     lambo::sound::add_to_game(swapped.data(), sample_count / 2, desired_rate, generation);
+    // In a mirrored race a car on the left of the screen has to be heard there.
+    if (lambo::course::mirrored.load(std::memory_order_relaxed))
+        for (size_t i = 0; i + 1 < sample_count; i += 2) std::swap(swapped[i], swapped[i + 1]);
 
     if (headless) {
         lambo::sound::finish(swapped.data(), sample_count / 2, desired_rate);

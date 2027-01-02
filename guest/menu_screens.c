@@ -265,7 +265,8 @@ static void championship_screen(void) {
 
 /* Shows the model in row on the two scene objects of the menu. */
 static void show_car(void) {
-    vehicles[static_tail].model = car_models[row].menu_texture;
+    const u32 painted = lambo_car_paint(viewport - 1, row, CAR_PAINT_MENU);
+    vehicles[static_tail].model = painted != 0 ? painted : car_models[row].menu_texture;
     part_index = (s16)vehicles[vehicles[moving_tail].previous_object].first_part;
     parts[part_index].flags = 0;
     parts[part_index].mesh = car_models[row].menu_shadow;
@@ -286,8 +287,10 @@ static void begin_model(s32 bottom) {
 void show_chosen_car(void) {
     row = model_of_player[viewport];
     show_car();
+    const ModelPart *const painted = (const ModelPart *)lambo_car_paint(viewport - 1, row, CAR_PAINT_BODY);
+    const ModelPart *const body = painted != 0 ? painted : car_models[row].body;
     for (counter = 0; counter < WHEELS; ++counter) {
-        const ModelPart *source = &car_models[row].body[counter];
+        const ModelPart *source = &body[counter];
         Part *part = &parts[part_index];
         part->mesh = source->mesh;
         part->unknown_0e = source->unknown_08;

@@ -75,7 +75,9 @@ static void draw_scaled(u32 left, u32 top, u32 right, u32 bottom, u32 texture_st
 /* The arrow stands above y and leans a tenth of its size away from the curve. */
 __attribute__((noinline, section(".recomp_patch")))
 void draw_curve_arrow(s32 kind_argument, s32 x_argument, s32 y_argument, f32 scale) {
-    const s16 kind = (s16)kind_argument;
+    const s16 seen = (s16)kind_argument;
+    const s16 kind = !lambo_is_mirrored() ? seen
+        : (s16)(seen < FIRST_LEFT_CURVE ? seen + FIRST_LEFT_CURVE : seen - FIRST_LEFT_CURVE);
     const f32 size = (f32)((f64)scale * (ARROW_PIXELS * 4.0));      /* quarter pixels */
     const f32 lean = (f32)((f64)scale * 16.0);
     set_sign_mode(0xb0b0b0aau);
@@ -112,7 +114,7 @@ void draw_curve_arrow(s32 kind_argument, s32 x_argument, s32 y_argument, f32 sca
 /* `spread` is the distance of the sign from x, to the left for side 0. */
 __attribute__((noinline, section(".recomp_patch")))
 void draw_pit_lane_sign(s32 side_argument, s32 x_argument, s32 spread_argument, s32 y_argument, f32 scale) {
-    const s16 side = (s16)side_argument, spread = (s16)spread_argument;
+    const s16 side = (s16)(lambo_is_mirrored() ? side_argument ^ 1 : side_argument), spread = (s16)spread_argument;
     const f32 size = (f32)((f64)scale * (SIGN_PIXELS * 4.0));
     const s32 middle = (s16)x_argument + (side == 0 ? -spread : spread);
     const s16 x = (s16)((middle - SIGN_PIXELS / 2) << 2);

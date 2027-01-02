@@ -1,5 +1,6 @@
 // USA lap counter and road sign parity against the generated ROM oracles.
 #include "race_core_parity.h"
+#include "retail_course.h"
 using namespace parity;
 
 PARITY_BODY(func_80058464);
@@ -48,6 +49,32 @@ static std::vector<uint32_t> pit_sign(uint8_t* rdram, Random& random, unsigned) 
     return {narrow(random, random.between(0, 1)), position(random), position(random), position(random), size(random)};
 }
 
+// In a mirrored race each sign is the one of the other side, where that one stands.
+static int check_mirrored(const std::vector<uint8_t>& base) {
+    const auto drawn = [&](Body body, std::vector<uint32_t> arguments, bool mirrored) {
+        std::vector<uint8_t> memory = base;
+        Random random{77};
+        sign(memory.data(), random);
+        course_mirrored = mirrored;
+        run(body, memory, arguments, kNoResult);
+        course_mirrored = 0;
+        return memory;
+    };
+    for (uint32_t kind = 0; kind < 6; ++kind)
+        if (drawn(func_80058C48, {kind, 160, 100, bits(0.75f)}, true) != drawn(func_80058C48, {(kind + 3) % 6, 160, 100, bits(0.75f)}, false) ||
+            drawn(func_80058C48, {kind, 160, 100, bits(0.75f)}, true) == drawn(func_80058C48, {kind, 160, 100, bits(0.75f)}, false)) {
+            std::cerr << "mirrored curve arrow " << kind << '\n';
+            return 1;
+        }
+    for (uint32_t side = 0; side < 2; ++side)
+        if (drawn(func_80059564, {side, 160, 40, 100, bits(0.75f)}, true) != drawn(func_80059564, {1 - side, 160, 40, 100, bits(0.75f)}, false)) {
+            std::cerr << "mirrored pit sign " << side << '\n';
+            return 1;
+        }
+    std::cout << "mirrored signs passed\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
     // A corner is a halfword plus at most a few hundred quarter pixels, so its
@@ -59,5 +86,6 @@ int main(int argc, char** argv) {
                0x8005857c, 0x800585b0, 0x800585b1, 0x80058624, 0x80058658, 0x80058659,
                0x800587a0, 0x800587d4, 0x800587d5, 0x8005885c, 0x80058890, 0x80058891}) |
            COMPARE_BODY(func_80059564, base, 4000, pit_sign, {
-               0x80058e78, 0x80058eac, 0x80058ead, 0x80058f20, 0x80058f54, 0x80058f55});
+               0x80058e78, 0x80058eac, 0x80058ead, 0x80058f20, 0x80058f54, 0x80058f55}) |
+           check_mirrored(base);
 }

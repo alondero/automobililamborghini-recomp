@@ -91,7 +91,8 @@ class ReplacementWiringTests(unittest.TestCase):
         declared = set(re.findall(r"^void (func_[0-9A-F]{8})\(", header, re.M)) | set(service_names().values()) & called
         self.assertEqual(declared, set(CALL_EDGES))
         self.assertEqual(set(re.findall(r"\b(lambo_\w+)\(", source)),
-                         {"lambo_hud_anchor", "lambo_hud_blue_bar_removed", "lambo_hud_style", "lambo_quick_restart"})
+                         {"lambo_hud_anchor", "lambo_hud_blue_bar_removed", "lambo_hud_style", "lambo_quick_restart",
+                          "lambo_watch"})
         # The one port-owned emitter, which asks its own setting before it draws.
         self.assertEqual(source.count("draw_tire_display();"), 1)
         self.assertIn("!lambo_get_tire_display()) return;", text("guest/tire_display.c"))

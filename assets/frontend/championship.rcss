@@ -1,0 +1,36 @@
+/* The championship page: the quick race page with more rows, the list of rounds and the
+ * standings. src/ui/lambo_championship_view.cpp */
+.championship .heading { width: 17em; white-space: nowrap; }
+.championship .rows, .championship .table { right: 26.4em; top: 7.4em; height: 29.6em; }
+.championship .table { position: absolute; left: 3.2em; }
+.championship .row { height: 2.64em; }
+.championship .row .key { line-height: 2.5em; }
+.championship .row .value { height: 2.5em; line-height: 2.5em; }
+.championship .row .less, .championship .row .more { height: 1.95em; line-height: 1.95em; }
+.championship .row.of-round .key { left: 2.2em; width: 7.8em; }
+.standings .rows, .championship .table { display: none; }
+.standings .table { display: block; }
+
+.line { position: relative; height: 1.74em; line-height: 1.66em; border-bottom: 0.08em #2b3038; }
+.line.titles { color: #9aa3ad; }
+.line.player { background-color: #ffcc00; color: #0b0c0e; }
+.line div { position: absolute; top: 0; text-align: right; white-space: nowrap; }
+.line .place-of { left: 0; width: 1.8em; }
+.line .driver { left: 2.6em; right: 12.2em; text-align: left; overflow: hidden; }
+.line .wins { right: 9em; width: 3.2em; }
+.line .gained { right: 4.9em; width: 4em; }
+.line .points { right: 0.3em; width: 4.5em; }
+
+.rounds { position: absolute; right: 3.2em; top: 7.4em; width: 21.6em; height: 29.6em; padding: 0.4em 0.9em; background-color: #15181d; border-right: 0.35em #ffcc00; }
+.round { position: relative; height: 2.38em; border-bottom: 0.08em #2b3038; }
+.round div { position: absolute; white-space: nowrap; }
+.round .count { left: 0; top: 0.35em; width: 1.5em; line-height: 1.6em; text-align: right; color: #9aa3ad; }
+.round .course { left: 2.5em; right: 0; top: 0.1em; font-size: 0.9em; line-height: 1.25em; height: 1.25em; overflow: hidden; }
+.round .rules { left: 3.06em; right: 0; top: 1.62em; font-size: 0.75em; line-height: 1.3em; height: 1.3em; color: #9aa3ad; }
+.round.now .course { color: #ffcc00; }
+
+.championship .button.begin, .championship .button.next { left: 3.2em; width: 20em; border-color: #ffcc00; }
+.championship .button.leave { left: 24.4em; width: 9em; }
+.championship .button.new { left: 24.4em; width: 18em; }
+.championship .button.close { left: 43.6em; width: 9em; }
+.championship .button.gone { display: none; }

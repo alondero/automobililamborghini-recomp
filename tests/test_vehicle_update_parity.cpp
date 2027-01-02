@@ -16,6 +16,7 @@
 #include "vehicle_reference/lambo_analog_throttle.h"
 #include "vehicle_reference/lambo_steering.h"
 #include "lambo_log.h"
+#include "retail_course.h"
 
 extern "C" void func_80019D20(uint8_t*, recomp_context*);
 extern "C" void func_80019D20_reference(uint8_t*, recomp_context*);
@@ -105,9 +106,14 @@ static bool compare(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b
     }
     return true;
 }
+static void flip_stick(std::vector<uint8_t>& memory, unsigned pad) {
+    uint8_t* rdram=memory.data(); const uint32_t a=0x800A39E2+pad*6; byte(rdram,a,-MEM_B(0,addr(a)));
+}
 static recomp_context context(int first) {
     recomp_context c{}; c.r29=addr(0x807ff000); c.r4=(gpr)(int32_t)first; return c;
 }
+extern "C" void lambo_rival_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+
 int main(int argc, char** argv) {
     const char* path=argc>1?argv[1]:"Automobili Lamborghini (USA).z64";
     std::ifstream stream(path,std::ios::binary);
@@ -198,6 +204,21 @@ int main(int argc, char** argv) {
             }
             ++count;
         }
+        // In a mirrored race the stick to the left does what the stick to the right does.
+        for(unsigned p=0;p<4;++p) flip_stick(initial,p);
+        for(unsigned p=0;p<4;++p) samples[p][0]=0;
+        auto plain=initial, mirrored=initial;
+        for(unsigned p=0;p<4;++p) flip_stick(mirrored,p);
+        const auto queries=shape_queries;
+        for(int tick=0;tick<3;++tick) {
+            calls.clear(); auto c=context(first); c.f_odd=&c.f0.u32h; func_80019D20(plain.data(),&c);
+            const auto expected=calls;
+            calls.clear(); c=context(first); c.f_odd=&c.f0.u32h; course_mirrored=1; func_80019D20(mirrored.data(),&c); course_mirrored=0;
+            if(calls!=expected) { std::cerr << "mirrored steering calls, case " << count << '\n'; return 1; }
+        }
+        shape_queries=queries;
+        for(unsigned p=0;p<4;++p) flip_stick(mirrored,p);
+        if(!compare(plain,mirrored,count)) { std::cerr << "mirrored steering, channel " << channel << '\n'; return 1; }
     }
 #ifndef LAMBO_GUEST_VANILLA
     if (slip_observations == 0) { std::cerr << "slip observer not exercised\n"; return 1; }

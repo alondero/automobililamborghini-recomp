@@ -116,9 +116,18 @@ The port adds these keys:
 | wdc_scenery_brightness | 0.8 | How bright the scenery is on imported World Driver Championship tracks, from 0 to 1. 0 looks like that game. 1 looks like that game with its gamma option on. Cars and the HUD do not change. |
 | race_cars | 6 | Total cars (2-16) in single-player races. Takes effect at the next race or championship; time trials, demos and multiplayer keep their original sizes. |
 | automatic_pit_stops | false | Automatically operate the refuelling and tyre-change stick controls during a pit stop. |
+| native_tick_rate | 30 | How often the game moves each second: 30, 60 or 120. 30 is the original game. Higher rates answer the controls sooner. Races keep their length. Needs a faster computer. See [game rate](native-tick-rate.md). |
 | physics_rate | 30 | How often cars move each second: 30, 60 or 120. 30 is the original game. Higher rates move the tires in finer steps. Experimental: lap times stay about the same, but slides can differ. See [physics rate](physics-rate.md). |
 | handling | original | Your car's grip: `original`, `grip` (15% more) or `loose` (15% less). |
 | glancing_walls | false | Your car loses less speed along walls. Softer walls in Enhancements. |
+| ai_pace_mode | "Original" | How the computer cars race you: "Original", "Fair" or "Rivals". See [computer drivers](rivals.md). |
+| ai_skill | 100 | How good the Fair and Rivals drivers are, 50 to 120 percent. |
+| slipstream | "Off" | "On" gives every car less wind close behind another one. |
+| grid_order | "Original" | The order on the starting grid: "Original", "Random" or "Reverse". |
+| reverse_circuits | "Win them" | "Win them" opens the reverse circuits as the game does. "Always open" opens them at once. See [race modes](race-modes.md). |
+| mirrored | "Off" | "On" races on a mirror image of every course. See [race modes](race-modes.md). |
+| time_trial_ghost | "Off" | The car to race against in Time Trial: "Off", "Best lap" or "Chosen". See [ghosts and replay](ghosts-and-replay.md). |
+| race_replay | "Off" | "On" adds Watch replay and Photo mode to the pause menu, and a replay after the finish. See [ghosts and replay](ghosts-and-replay.md). |
 | arcade_time_bonus | hard | Extra seconds at each Arcade checkpoint: `hard` (0, the original game), `moderate` (+2) or `easy` (+4). Shown as Original, +2 sec and +4 sec on the Arcade setup screen and in Enhancements. |
 | hud_style | Original | What you see during a race: `Original`, `Modern`, `Minimal` or `Hidden`. Race display in Enhancements; applies immediately. See [race display](modern-hud.md). |
 | remove_blue_hud_bar | false | Hide the decorative blue race HUD strip. Toggle Hide blue HUD bar in Enhancements; applies immediately. |
@@ -311,6 +320,8 @@ most useful ones are:
 | `LAMBO_WARP_REVERSE` | Set a controlled race's direction: 0 forward, 1 reverse. |
 | `LAMBO_RACE_CARS` | Override the next eligible race's total field size (2..16). |
 | `LAMBO_RA_HOST` | Use another RetroAchievements server, such as the [test server](achievements.md#test-without-an-account). |
+| `LAMBO_AUTOPILOT` | `1` drives player one's car along the road, for races of a test that need no recording. |
+| `LAMBO_CHAMPIONSHIP` | Start the season in this file, in the form of `championship.json`. See [race modes](race-modes.md). |
 | `LAMBO_QUICK_RESTART_AT` | Restart the race after these numbers of updates, such as `60,200`. Needs `quick_restart`. |
 | `LAMBO_WEATHER_TIME` | Fix the time of day of dynamic weather for a capture. See [weather](weather.md). |
 | `LAMBO_AUDIO_DUMP` | Record the mixed sound of a headless run to this WAV file. It holds sound from the game: do not publish it. |
@@ -329,6 +340,7 @@ most useful ones are:
 | `LAMBO_STEERING_ATTACK` | Override smoothing attack rate (1..80). |
 | `LAMBO_STEERING_RELEASE` | Override smoothing centering rate (1..80). |
 | `LAMBO_PHYSICS_RATE` | Override the physics rate for this run: 30, 60 or 120. |
+| `LAMBO_NATIVE_TICK_RATE` | Override the game rate for this run: 30, 60 or 120. |
 | `LAMBO_ENGINE_AUDIO` | Overrides `engine_sound` for one launch: `1` is Detailed and `0` is Original. See [engine audio](engine-audio.md). |
 | `LAMBO_ENGINE_AUDIO_TRACE` | Log engine start/update controls when debug logging is enabled. |
 | `LAMBO_FEEDBACK_TRACE` | Set to `1` to log the [force feedback](force-feedback.md) of player one. Needs `--verbose`. |

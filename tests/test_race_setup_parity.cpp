@@ -1,5 +1,6 @@
 // USA race setup parity against its generated ROM oracle.
 #include "race_seam_stubs.h"
+#include "retail_course.h"
 using namespace parity;
 
 extern "C" void boot_pad_apply_calibration(uint8_t*, recomp_context*);
@@ -173,12 +174,31 @@ static bool arcade_carryover_bonus(const std::vector<uint8_t>& base) {
     return false;
 }
 
+// The port keeps the lap record of a mirrored race, and knows the course once it is loaded.
+static bool kept_record(const std::vector<uint8_t>& base) {
+    auto memory = base;
+    uint8_t* rdram = memory.data();
+    Random random{0x6d2b79f5u};
+    configure(rdram, random, 2);
+    course_loaded_record = 3 * 3600 + 25 * 60 + 45;
+    run(boot_pad_apply_calibration, memory, {}, kNoResult);
+    course_loaded_record = course_record = -1;
+    return get_half(rdram, 0x8009883a) == 3 && get_half(rdram, 0x8009883c) == 25 && get_half(rdram, 0x8009883e) == 45 &&
+           get_word(rdram, 0x80098844) == 3 * 3600 + 25 * 60 + 45;
+}
+
+extern "C" void lambo_race_grid_place(uint8_t*, recomp_context* ctx) { ctx->r2 = ctx->r4; }
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
     if (compare("race setup", boot_pad_apply_calibration, boot_pad_apply_calibration_reference, base, 3000,
                 configure, {})) return 1;
     if (!arcade_carryover_bonus(base)) {
         std::cerr << "Arcade later-round carryover did not add the checkpoint bonus\n";
+        return 1;
+    }
+    if (!kept_record(base)) {
+        std::cerr << "the port's lap record is not the time to beat\n";
         return 1;
     }
     return 0;

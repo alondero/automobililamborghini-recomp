@@ -45,7 +45,8 @@ Notice notice_text(int number) {
     }
 }
 // In the order of the pause menu's entries in guest/hud_dispatch.h.
-constexpr std::array<const char*, 7> kPauseWords{"CONTINUE", "RESTART RACE", "RETIRE", "VIEW CARS", "CHANGE SPLIT", "", "QUIT RACE"};
+constexpr std::array<const char*, 8> kPauseWords{"CONTINUE", "RESTART RACE", "RETIRE", "VIEW CARS", "CHANGE SPLIT", "WATCH REPLAY", "QUIT RACE", "PHOTO MODE"};
+constexpr std::array<std::size_t, 8> kPauseOrder{0, 1, 2, 3, 4, 5, 7, 6}; // as they are seen
 
 const char* ordinal(int place) {
     if (place % 100 >= 11 && place % 100 <= 13) return "TH";
@@ -100,8 +101,10 @@ struct Sign {
     bool operator==(const Sign&) const = default;
 };
 Sign sign_of(const race::Snapshot& snapshot, const race::Player& player) {
-    if (player.pit_sign > 0 && snapshot.pit_stops) return {Sign::PitLane, player.pit_sign - 1};
-    if (player.turn_sign > 0) return {Sign::Curve, player.turn_sign - 1};
+    // Left and right, and three curves of each: the mirror changes the two halves.
+    const auto seen = [&](int picture, int half) { return snapshot.mirrored ? (picture + half) % (half * 2) : picture; };
+    if (player.pit_sign > 0 && snapshot.pit_stops) return {Sign::PitLane, seen(player.pit_sign - 1, 1)};
+    if (player.turn_sign > 0) return {Sign::Curve, seen(player.turn_sign - 1, 3)};
     return {};
 }
 
@@ -118,6 +121,7 @@ struct Pane {
     // What the canvases draw.
     race::Snapshot* snapshot = nullptr;
     const Dots* dots = nullptr;
+    const Dot* ghost = nullptr;
     float rpm = 0, throttle = 0, brake = 0;
     int thousands = 0, lamps = -1;
     Sign sign;
@@ -174,7 +178,9 @@ struct Pane {
         }
     }
 
-    MapFit fit(const Painter& p) const { return MapFit(*snapshot->course, p.size.x, p.size.y, p.em * 0.9f); }
+    MapFit fit(const Painter& p) const { return MapFit(*snapshot->course, p.size.x, p.size.y, p.em * 0.9f, snapshot->mirrored); }
+    // Left and right of the map and the radar.
+    float across() const { return snapshot->mirrored ? -1.0f : 1.0f; }
 
     void draw_course(Painter& p) const {
         if (!snapshot->course) return;
@@ -194,8 +200,8 @@ struct Pane {
         p.line(line, p.em * 0.34f, kWhite.fade(0.92f), true);
         const auto& course = *snapshot->course;
         const auto at = place(course.finish.x, course.finish.z);
-        const Vector2f across(course.finish_along.z, -course.finish_along.x); // on the screen, x and z both turn around
-        const Vector2f ends[2] = {Vector2f(at.x, at.z) - across * p.em * 0.55f, Vector2f(at.x, at.z) + across * p.em * 0.55f};
+        const Vector2f road(course.finish_along.z * across(), -course.finish_along.x); // on the screen, x and z both turn around
+        const Vector2f ends[2] = {Vector2f(at.x, at.z) - road * p.em * 0.55f, Vector2f(at.x, at.z) + road * p.em * 0.55f};
         p.line(ends, p.em * 0.26f, kRed);
     }
 
@@ -205,7 +211,7 @@ struct Pane {
         const auto spot = [&](int car, float radius, const Ink& ink, bool arrow) {
             const Dot& dot = (*dots)[std::size_t(car)];
             const auto at = place(dot.x, dot.z);
-            const Vector2f center(at.x, at.z), ahead = Vector2f(-dot.fx, -dot.fz), side(-ahead.y, ahead.x);
+            const Vector2f center(at.x, at.z), ahead = Vector2f(-dot.fx * across(), -dot.fz), side(-ahead.y, ahead.x);
             if (!arrow) {
                 p.disc(center, radius + p.em * 0.12f, kDark);
                 p.disc(center, radius, ink);
@@ -217,6 +223,11 @@ struct Pane {
             p.convex(shape(radius + p.em * 0.2f), kDark);
             p.convex(shape(radius), ink);
         };
+        if (snapshot->ghost.present) {
+            const auto at = place(ghost->x, ghost->z);
+            p.disc({at.x, at.z}, p.em * 0.44f, kDark.fade(0.6f));
+            p.disc({at.x, at.z}, p.em * 0.34f, Ink{0.62f, 0.86f, 1.0f}); // paler than any car
+        }
         const auto order = race_order(*snapshot);
         for (auto it = order.rbegin(); it != order.rend(); ++it) {
             const race::Car& car = snapshot->cars[std::size_t(*it)];
@@ -336,8 +347,9 @@ struct RaceHudView::Impl {
     GapTracker gaps;
     race::Snapshot snapshot;
     Dots dots;
+    Dot ghost;
     std::array<Pane, race::kPlayers> panes;
-    std::array<Rml::Element*, 7> pause_entries{};
+    std::array<Rml::Element*, 8> pause_entries{};
     Rml::Element *pause = nullptr, *shade = nullptr;
     std::uint64_t seen_update = 0;
     int race = 0;
@@ -353,7 +365,7 @@ struct RaceHudView::Impl {
         for (std::size_t i = 0; i < panes.size(); ++i) build(panes[i], int(i));
         pause = doc->QuerySelector(".pause");
         shade = doc->QuerySelector(".shade");
-        for (std::size_t i = 0; i < pause_entries.size(); ++i) {
+        for (const std::size_t i : kPauseOrder) {
             auto entry = doc->CreateElement("div");
             entry->SetClass("pause-entry", true);
             entry->SetInnerRML(std::string("<div class=\"words\">") + kPauseWords[i] + "</div>");
@@ -365,6 +377,7 @@ struct RaceHudView::Impl {
         pane.player = index;
         pane.snapshot = &snapshot;
         pane.dots = &dots;
+        pane.ghost = &ghost;
         Rml::Element* tower = pane.find("tower");
         for (int i = 0; i < kRows; ++i) {
             auto made = document->CreateElement("div");
@@ -451,6 +464,11 @@ struct RaceHudView::Impl {
             dot.fx += (car.forward_x - dot.fx) * part;
             dot.fz += (car.forward_z - dot.fz) * part;
         }
+        const race::GhostCar& car = snapshot.ghost;
+        const float part = ghost.seen && car.present && std::hypot(car.x - ghost.x, car.z - ghost.z) < 60 ? share : 1.0f;
+        ghost.seen = car.present;
+        ghost.x += (car.x - ghost.x) * part;
+        ghost.z += (car.z - ghost.z) * part;
     }
 
     void order_list(Pane& pane, int focus, int rows) {
@@ -510,7 +528,9 @@ struct RaceHudView::Impl {
             const bool lap_over = player.lap_shown && car.lap >= 2;
             writer.text(pane.find("time-label"), lap_over ? "LAP " + std::to_string(car.lap - 1) : "LAP TIME");
             writer.text(pane.find("lap-time"), !started ? "0:00.00" : format_time(lap_over ? player.last_ticks : player.lap_ticks));
-            const auto delta = lap_over ? pane.delta.last_lap_delta() : pane.delta.delta();
+            // Against the ghost when one drives: then the number is what the player sees on the road.
+            const bool against_ghost = snapshot.ghost.ticks > 0;
+            const auto delta = lap_over ? pane.delta.last_lap_delta() : against_ghost ? snapshot.ghost.gap : pane.delta.delta();
             Rml::Element* chip = pane.find("delta");
             writer.show(chip, delta.has_value());
             if (delta) {

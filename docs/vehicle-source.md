@@ -55,6 +55,10 @@ read one sample per update. Throttle retains the ten-unit ramp and A/Z fallback.
 steering retains the scheme-2 exclusion and the centered-stick special case,
 including a configured deadzone of zero.
 
+At a higher [game rate](native-tick-rate.md) a player's throttle, brake and steering are read
+at every tick, and each ramp takes its share of a step. The shares add up to the original's
+step.
+
 `lambo_vehicle_observe(kind, authored, snapshot)` records diagnostics for kinds
 0..2. Kind 3 publishes optional [slide feedback](slip-rumble.md) after the human
 branch returns from the [engine update](engine-update-source.md) `func_8002622C`; it does not modify the CPU context.

@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "name": "mirror-and-championship",
+  "headless": true,
+  "max_vis": 19000,
+  "timeout_seconds": 420,
+  "graphics": {
+    "weather": "Original",
+    "mirrored": "Off"
+  },
+  "championship": {
+    "version": 1,
+    "cars": 2,
+    "level": 0,
+    "car": 0,
+    "paint": 0,
+    "manual": false,
+    "rounds": [
+      {
+        "track": "circuit-1",
+        "reversed": false,
+        "mirrored": false,
+        "laps": 1,
+        "weather": "Dry"
+      },
+      {
+        "track": "circuit-2",
+        "reversed": true,
+        "mirrored": false,
+        "laps": 1,
+        "weather": "Dry"
+      },
+      {
+        "track": "circuit-1",
+        "reversed": false,
+        "mirrored": true,
+        "laps": 1,
+        "weather": "Dry"
+      }
+    ],
+    "results": []
+  },
+  "developer_env": {
+    "LAMBO_AUTOPILOT": "1"
+  },
+  "expect": {
+    "max_state_at_least": 10,
+    "min_swaps": 60,
+    "log_contains": [
+      "round=1 of 3 course=circuit-1 ",
+      "round=2 of 3 course=circuit-2/reverse ",
+      "round=3 of 3 course=circuit-1/mirror "
+    ]
+  }
+}

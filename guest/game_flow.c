@@ -1,5 +1,7 @@
 #include "game_flow.h"
 #include "mirror_view.h"
+#include "ghost_car.h"
+#include "native_ticks.h"
 
 /* Recovered USA race frame state machine, runtime 0x800024F8..0x80005418
  * (ROM 0x30F8..0x6018). The top-level dispatcher calls it once per frame in
@@ -113,15 +115,19 @@ static void update_nearest_engine(void) {
     }
 }
 
+static void start_vehicles(void) {
+    nearest_distance = NEAREST_RESET;
+    nearest_racer = -1;
+    update_vehicles(static_tail);
+    update_vehicles(moving_tail);
+}
+
 static void update_race(void) {
     if (pause_menu != 0 || race_phase == PHASE_LEAVING) {
         update_car_shadows();
         return;
     }
-    nearest_distance = NEAREST_RESET;
-    nearest_racer = -1;
-    update_vehicles(static_tail);
-    update_vehicles(moving_tail);
+    start_vehicles();
     update_rumble();
     update_nearest_engine();
     resolve_car_contacts();
@@ -272,6 +278,12 @@ static void run_pause_menu(void) {
         break;
     case 4: /* two-player split direction */
         split_layout ^= 1;
+        break;
+    case 5: /* the port's replay */
+        lambo_watch(WATCH_REPLAY);  /* starts with the next frame */
+        break;
+    case 7: /* the port's photo mode */
+        lambo_watch(WATCH_PHOTO);
         break;
     case 6: /* leave the race */
         race_phase = PHASE_LEAVING;
@@ -565,11 +577,13 @@ static void draw_player_view(void) {
     draw_scene(static_tail);
     if (racers[viewport].pit_view != 0) {
         draw_pit_view();
-    } else if (player_count < 3) {
+    } else if (player_count < 3 && pause_menu != PAUSE_WATCH) {
         draw_skid_marks();
     }
     draw_scene(moving_tail);
-    if (player_count < 3) {
+    draw_ghost_car();
+    /* Smoke and marks are of now, and a replay shows another time. */
+    if (player_count < 3 && pause_menu != PAUSE_WATCH) {
         draw_smoke(0);
         draw_smoke(viewport);
     }
@@ -612,14 +626,14 @@ static void draw_spectator_view(void) {
     draw_smoke(viewport);
 }
 
-__attribute__((section(".recomp_patch")))
-void run_race_frame(void) {
-    begin_task();
-    update_race();
+static void finish_race_update(void) {
     update_skid_marks();
     if (race_phase == PHASE_RACING && pause_menu == 0) rank_racers();
     run_pause_state();
     run_race_phase();
+}
+
+static void draw_race(s32 is_watched) {
     build_projections();
     emit_environment();
     drawn_count = 0;
@@ -627,6 +641,70 @@ void run_race_frame(void) {
     else draw_spectator_view();
     if (player_count < 2 && race_circuit != 4) draw_lens_flare();
     lambo_flow_seam(FLOW_SEAM_CAMERA_OVERLAY);
-    draw_mirror();
+    if (!is_watched) draw_mirror();
+    lambo_flow_seam(FLOW_SEAM_VIEWS_END);
     draw_race_hud();
+}
+
+#ifndef LAMBO_GUEST_VANILLA
+void finish_picture(void);      /* guest/game_states.c */
+
+static void draw_tick(void) {
+    raise_cars();
+    update_car_shadows();
+    draw_race(0);
+    ++tick_pictures;
+    finish_picture();
+    ticks_undrawn = 0;
+    lower_cars();
+}
+
+/* One tick, in the order of update_race() and run_race_frame(). */
+void run_race_tick(void) {
+    ++ticks_undrawn;
+    /* The cars' shadows go into the matrices of the next picture. */
+    if (is_last_tick()) begin_task();
+    if (is_first_tick()) {
+        start_vehicles();
+    } else {
+        continue_vehicles(static_tail);
+        continue_vehicles(moving_tail);
+    }
+    if (is_last_tick()) {
+        update_rumble();
+        update_nearest_engine();
+    }
+    resolve_car_contacts();
+    if (is_last_tick()) {
+        update_puff_lists();
+        update_pace_control();
+        finish_race_update();
+        draw_tick();
+    } else if (has_picture() && tasks_in_flight < TICK_SLOTS) {
+        begin_task();
+        draw_tick();
+    }
+    close_tick();
+}
+#endif
+
+__attribute__((section(".recomp_patch")))
+void run_race_frame(void) {
+    /* The host has put every car where it was. Only the picture is made. */
+    const s32 is_watched = lambo_watch(WATCH_FRAME) != 0.0f;
+#ifndef LAMBO_GUEST_VANILLA
+    open_update();
+    if (tick_shift != 0) {
+        run_race_tick();
+        return;
+    }
+#endif
+    begin_task();
+    if (is_watched) {
+        update_car_shadows();
+    } else {
+        update_race();
+        finish_race_update();
+    }
+    draw_race(is_watched);
 }

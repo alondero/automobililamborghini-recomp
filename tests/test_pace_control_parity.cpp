@@ -52,6 +52,15 @@ static std::vector<uint32_t> configure(uint8_t* rdram, Random& random, unsigned 
     return {};
 }
 
+extern "C" {
+void lambo_rival_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+// Only drivers with a pace of their own are put back on the road.
+static void not_for_the_original() { std::cerr << "FAIL: an original driver is put back on the road\n"; std::_Exit(1); }
+void func_80014100(uint8_t*, recomp_context*) { not_for_the_original(); }
+void func_80014390(uint8_t*, recomp_context*) { not_for_the_original(); }
+void func_80075720(uint8_t*, recomp_context*) { not_for_the_original(); }
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
     return compare("pace control", func_80009158, func_80009158_reference, base, 6000, configure,

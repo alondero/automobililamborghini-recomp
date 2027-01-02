@@ -5,6 +5,8 @@
 #include "camera_orbit.h"
 #include "hud_style.h"
 #include "physics_options.h"
+#include "car_paint.h"
+#include "rival_options.h"
 #include "showroom.h"
 
 /* Player settings, cheats and imported content. The host answers from its own
@@ -20,11 +22,25 @@ HOST_ANSWER(u32 lambo_ai_maneuver_cap_query(void), 100)
  * mistakes last. The weather changes both. */
 HOST_ANSWER(f32 lambo_ai_turn_speed(f32 authored), authored)
 HOST_ANSWER(s32 lambo_ai_mistake_ticks(s32 authored), authored)
+/* One enum rival_option for this race. */
+HOST_ANSWER(s32 lambo_rival_option(s32 option), 0)
 HOST_ANSWER(s32 lambo_get_automatic_pit_stops(void), 0)
 /* One enum physics_option for this update. */
 HOST_ANSWER(s32 lambo_physics_option(s32 option), 0)
 /* Extra seconds added at each Arcade checkpoint: 0 on Hard, 2 on Moderate, 4 on Easy. */
 HOST_ANSWER(s32 lambo_arcade_checkpoint_bonus(void), 0)
+
+/* 1 while the whole race is drawn as in a mirror, and steering has to follow. */
+HOST_ANSWER(s32 lambo_is_mirrored(void), 0)
+/* The lap to beat in 60ths of a second, when the save has no room for this course. The
+ * host then keeps the record. Negative for the game's own records. */
+HOST_ANSWER(s32 lambo_lap_record(void), -1)
+/* A player, from 0, has driven a lap of this many 60ths of a second. 0 when it is no match
+ * for the lap to beat, because the race began at another game or physics rate. */
+HOST_ANSWER(s32 lambo_lap_done(s32 player, s32 lap_ticks), 1)
+
+/* The copy of a car with paint of a player's own, from 0: one enum car_paint_part. */
+HOST_ANSWER(u32 lambo_car_paint(s32 player, s32 model, s32 part), 0)
 
 /* Cheats. */
 HOST_ANSWER(s32 lambo_get_extra_vehicles(void), 0)
@@ -47,8 +63,9 @@ HOST_EVENT(void lambo_option_step(s32 option, s32 direction))
  * without questions, and the Rumble Pak insertion notice is skipped. */
 HOST_ANSWER(s32 lambo_is_pak_automatic(void), 0)
 
-/* The start grid. */
-HOST_ANSWER(s32 lambo_race_grid_slot(s32 entrant, s32 authored), authored)
+/* The start grid. Entrant 0 is player 1, and place 0 the back of the grid. */
+HOST_ANSWER(s32 lambo_race_grid_place(s32 entrant), entrant)
+HOST_ANSWER(s32 lambo_race_grid_slot(s32 place, s32 authored), authored)
 
 /* Cameras, in degrees and world units. */
 /* `view` is 1 to 4, or 0 for a projection that several views share. */

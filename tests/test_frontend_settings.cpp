@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <cstdlib>
 #include "lambo_config.h"
+#include "viewer_off.h"
 #include "lambo_driving_assists.h"
 #include "lambo_input_gate.h"
 #include "lambo_settings_revision.h"
@@ -892,7 +893,7 @@ int main(int argc, char** argv) {
         general.set_option_value("slip_rumble", true);
         general.set_option_value("menu_stick_sensitivity", 180.0);
         require(general.save_config(), "controller options did not save");
-        for (const char* key : {"automatic_pit_stops", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "camera_dynamic_fov", "camera_chase_dynamics", "camera_shake_strength", "camera_extra_views", "rear_view_mirror"})
+        for (const char* key : {"automatic_pit_stops", "native_tick_rate", "physics_rate", "handling", "glancing_walls", "fog_match", "sky_match", "track_detail", "draw_distance", "fog_scale", "camera_distance", "camera_height", "camera_fov", "camera_dynamic_fov", "camera_chase_dynamics", "camera_shake_strength", "camera_extra_views", "rear_view_mirror"})
             require(enhancements.has_option(key), "missing enhancement");
         // One Track detail choice replaces the master switch and six circuit rows.
         // The fixture's circuit list matches no level, so it shows as Custom and
@@ -1003,6 +1004,9 @@ int main(int argc, char** argv) {
         enhancements.set_option_value("arcade_time_bonus", uint32_t(lambo::config::ArcadeTimeBonus::Easy));
         require(lambo::config::arcade_time_bonus() == lambo::config::ArcadeTimeBonus::Easy &&
                 lambo::config::arcade_checkpoint_bonus() == 4, "Arcade time bonus live update");
+        require(lambo::config::native_tick_rate() == 30, "the game rate is not original by default");
+        enhancements.set_option_value("native_tick_rate", enum_value(enhancements, "native_tick_rate", "60 Hz"));
+        require(lambo::config::native_tick_rate() == 60, "the game rate applies live");
         require(lambo::config::physics_rate() == 30 && !lambo::config::glancing_walls() &&
                 lambo::config::handling() == lambo::config::Handling::Original, "physics is not original by default");
         enhancements.set_option_value("physics_rate", uint32_t(60));
@@ -1021,6 +1025,19 @@ int main(int argc, char** argv) {
         require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 0, "the mirror is off by default");
         enhancements.set_option_value("rear_view_mirror", enum_value(enhancements, "rear_view_mirror", "On"));
         require(lambo::config::choice(lambo::config::Choice::RearViewMirror) == 1, "the mirror applies live");
+        require(lambo::config::choice(lambo::config::Choice::TimeTrialGhost) == 0, "no ghost by default");
+        enhancements.set_option_value("time_trial_ghost", enum_value(enhancements, "time_trial_ghost", "Best lap"));
+        require(lambo::config::choice(lambo::config::Choice::TimeTrialGhost) == 1, "the ghost applies live");
+        require(lambo::config::choice(lambo::config::Choice::RaceReplay) == 0, "no replay by default");
+        enhancements.set_option_value("race_replay", enum_value(enhancements, "race_replay", "On"));
+        require(lambo::config::choice(lambo::config::Choice::RaceReplay) == 1, "the replay applies live");
+        enhancements.set_option_value("ai_pace_mode", enum_value(enhancements, "ai_pace_mode", "Fair"));
+        enhancements.set_option_value("ai_skill", 115.0);
+        enhancements.set_option_value("slipstream", enum_value(enhancements, "slipstream", "On"));
+        enhancements.set_option_value("grid_order", enum_value(enhancements, "grid_order", "Reverse"));
+        require(lambo::config::choice(lambo::config::Choice::AiPaceMode) == 1 && lambo::config::number(lambo::config::Number::AiSkill) == 115 &&
+                lambo::config::choice(lambo::config::Choice::Slipstream) == 1 && lambo::config::choice(lambo::config::Choice::GridOrder) == 2,
+                "rivals apply live");
         require(lambo::config::camera_dynamic_fov() == 12 && lambo::config::camera_chase_dynamics() &&
                 lambo::config::camera_shake_strength() == .5 && lambo::config::camera_extra_views(),
                 "camera movement applies live");
@@ -1034,11 +1051,13 @@ int main(int argc, char** argv) {
         require(saved.at("future_option") == "preserve me", "unknown settings lost");
         require(saved.at("automatic_pit_stops") == true, "pit assistance persistence");
         require(saved.at("arcade_time_bonus") == "easy", "Arcade time bonus persistence");
-        require(saved.at("physics_rate") == 60 && saved.at("handling") == "grip" &&
+        require(saved.at("native_tick_rate") == 60 && saved.at("physics_rate") == 60 && saved.at("handling") == "grip" &&
                 saved.at("glancing_walls") == true, "physics persistence");
         require(saved.at("camera_dynamic_fov") == 12.0 && saved.at("camera_chase_dynamics") == true &&
                 saved.at("camera_shake_strength") == .5 && saved.at("camera_extra_views") == true, "camera movement persistence");
         require(saved.at("rear_view_mirror") == "On", "mirror persistence");
+        require(saved.at("ai_pace_mode") == "Fair" && saved.at("ai_skill") == 115 && saved.at("slipstream") == "On" &&
+                saved.at("grid_order") == "Reverse", "rivals persistence");
         require(saved.at("remove_blue_hud_bar") == true, "blue HUD bar removal persistence");
         require(saved.at("car_select_info") == true, "car select info persistence");
         require(saved.at("tire_display") == true, "tire display persistence");

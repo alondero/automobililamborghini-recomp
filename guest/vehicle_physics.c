@@ -1,4 +1,5 @@
 #include "vehicle_physics.h"
+#include "native_ticks.h"
 
 /* Recovered USA vehicle physics body, runtime 0x8001E01C..0x80024AC0 (ROM
  * 0x1EC1C..0x256C0). update_engine calls it on the game thread with one
@@ -116,6 +117,33 @@ static void update_suspension(Vehicle *vehicle) {
 
 /* Remove the part of the velocity along the ground normal and apply a small
  * drag to the rest. integrate_velocity adds the normal part back. */
+/* The slipstream: less drag for a car behind another one, docs/rivals.md. World units
+ * are centimeters. */
+#define TOW_SPEED 150               /* km/h */
+#define TOW_LENGTH 2500.0f
+#define TOW_HALF_WIDTH 200.0f
+#define TOW_SHARE 0.6f              /* of the drag, right behind the other car */
+
+static f32 drag_share(const Vehicle *vehicle) {
+    f32 nearest = TOW_LENGTH;
+    if (vehicle->speed <= TOW_SPEED || lambo_rival_option(RIVAL_SLIPSTREAM) == 0) return 1.0f;
+    const f32 pace = square_root(vehicle->velocity_x * vehicle->velocity_x + vehicle->velocity_z * vehicle->velocity_z);
+    if (pace <= 0.0f) return 1.0f;
+    for (s32 channel = 1; channel <= field_size; ++channel) {
+        const Vehicle *const other = &vehicles[vehicle_of_channel[channel]];
+        const f32 x = other->position_x - vehicle->position_x;
+        const f32 z = other->position_z - vehicle->position_z;
+        const f32 ahead = (x * vehicle->velocity_x + z * vehicle->velocity_z) / pace;
+        const f32 aside = (x * vehicle->velocity_z - z * vehicle->velocity_x) / pace;
+        if (other == vehicle || ahead <= 0.0f || ahead >= nearest) continue;
+        if (aside < -TOW_HALF_WIDTH || aside > TOW_HALF_WIDTH) continue;
+        /* A car that comes the other way, or stands still, pulls no air along. */
+        if (other->velocity_x * vehicle->velocity_x + other->velocity_z * vehicle->velocity_z <= 0.5f * pace * pace) continue;
+        nearest = ahead;
+    }
+    return 1.0f - TOW_SHARE * (1.0f - nearest / TOW_LENGTH);
+}
+
 static void split_velocity(Vehicle *vehicle) {
     normal_x = -vehicle->ground_normal_neg_x;
     normal_y = vehicle->ground_normal_y;
@@ -134,9 +162,10 @@ static void split_velocity(Vehicle *vehicle) {
     /* The threshold is on what a car at rest gains before this test comes again, and a
      * step gains less. A whole threshold holds a car still on a light throttle. */
     if (REST_SPEED_SQUARED <= per_update_f64(per_update_f64((f64)work))) {
-        plane_x = (f32)((f64)plane_x - (f64)plane_x * for_step_f64(DRAG_X));
-        plane_y = (f32)((f64)plane_y - (f64)plane_y * for_step_f64(DRAG_Y));
-        plane_z = (f32)((f64)plane_z - (f64)plane_z * for_step_f64(DRAG_Z));
+        const f64 share = (f64)drag_share(vehicle);
+        plane_x = (f32)((f64)plane_x - (f64)plane_x * for_step_f64(DRAG_X * share));
+        plane_y = (f32)((f64)plane_y - (f64)plane_y * for_step_f64(DRAG_Y * share));
+        plane_z = (f32)((f64)plane_z - (f64)plane_z * for_step_f64(DRAG_Z * share));
     } else {
         plane_z = 0.0f;
         plane_y = 0.0f;
@@ -683,19 +712,30 @@ static void fly_rear_wheel(s16 car, Vehicle *vehicle) {
  * the part of the update that is still to come: 1/8, 0 with two steps and 3/16, 1/8,
  * 1/16, 0 with four. That gives a correction of any length nearly the cost that it has
  * in the original. The first wheel part still has the angle of
- * the update before, because turn_wheels() in engine_update.c runs after the steps. */
+ * the update before, because turn_wheels() in engine_update.c runs after the steps. A
+ * player steers at every tick of an update (native_ticks.h), and a change then belongs to
+ * the steps of its tick. */
 #define STEERING_HELD_BACK 0.25
-static f64 steering_for_step(const Vehicle *vehicle) {
+static f64 steering_for_step(s16 car, const Vehicle *vehicle) {
     const f64 demand = (f64)vehicle->steering_demand;
     f64 change;
     if (physics_step_shift == 0) return demand;
     change = demand - (f64)(90 - parts[vehicle->first_part].steer_angle);
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_shift != 0 && ticking[car].moves == CAR_IS_STEERED) {
+        const s32 steps = 1 << (physics_step_shift - tick_shift);
+        const f64 held_back = (f64)(physics_steps_left & (steps - 1)) / (f64)steps * STEERING_HELD_BACK;
+        return (f64)ticking[car].wheel_angle - (f64)ticking[car].wheel_turn * held_back;
+    }
+#else
+    (void)car;
+#endif
     return demand - for_step_f64(change * (f64)physics_steps_left) * STEERING_HELD_BACK;
 }
 
 static void update_front_wheels(s16 car, Vehicle *vehicle) {
     face_forward(car);
-    work_c = (f32)(steering_for_step(vehicle) * FRONT_RADIANS);
+    work_c = (f32)(steering_for_step(car, vehicle) * FRONT_RADIANS);
     work_sin = sine_of(work_c);
     work_cos = cosine_of(work_c);
     rolling_x = local_x * work_cos - local_z * work_sin;

@@ -186,9 +186,9 @@ selector for prepared course-cache testing; normal players still browse with
 the circuit arrows.
 
 `developer_env` may also set `LAMBO_CAMERA_ORBIT` and `LAMBO_CAMERA_VIEW`, which fix
-the race camera for a capture, and `LAMBO_PHYSICS_RATE`; see
+the race camera for a capture, `LAMBO_PHYSICS_RATE` and `LAMBO_NATIVE_TICK_RATE`; see
 [configuration](configuration.md). A recording only repeats its drive at the physics
-rate it was made with.
+rate it was made with, and at a game rate of 30.
 
 Choose either `warp` or `state_load` as the bootstrap for a scenario. Combining
 them is rejected because the save-state hook runs after the warp hook and would
@@ -245,6 +245,12 @@ Scenario replay defaults to requiring EOF even when `exit_on_end` is false. Set
 runner still requires that at least one trace frame reached a game update.
 
 ## Changing settings during a run
+
+`championship` starts a season in place of a `warp`, in the form of the player's
+`championship.json` ([race modes](race-modes.md)). `garage` is the paint of the cars, in the
+form of `garage.json` ([paint shop](paint-shop.md)). `ghosts` lists `.ghost` files for the
+run's own folder ([ghosts and replay](ghosts-and-replay.md)). With
+`"developer_env": {"LAMBO_AUTOPILOT": "1"}` the port drives player one's car.
 
 `settings_steps` changes player settings at fixed updates of the race, pause included.
 A step with `"state"` counts the updates of that game state instead of the race, such as 6

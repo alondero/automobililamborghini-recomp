@@ -1,5 +1,6 @@
 #include "game_flow.h"
 #include "message_queues.h"
+#include "native_ticks.h"
 
 /* Recovered USA task scheduler, runtime 0x80073780..0x800740BC. One thread
  * shares the RSP and the RDP between the game's graphics tasks and the audio
@@ -108,9 +109,14 @@ s32 start_rdp_list(u32 list, u64 size);          /* starts the RDP */
 #define TAKE_REGISTER(variable, name) register variable __asm__(name)
 
 /* A graphics task may start only when no finished frame waits for its retrace,
- * because the task may draw into the buffer that is still on the screen. */
+ * because the task may draw into the buffer that is still on the screen. That makes two
+ * retraces for each picture. The port's renderer keeps the shown picture itself, so the
+ * pictures of the ticks need not wait. */
 SCHEDULER Task *graphics_task_may_start(Task *task) {
     if (!task) return 0;
+#ifndef LAMBO_GUEST_VANILLA
+    if (tick_pictures > 0) return task;
+#endif
     const u32 shown = shown_frame_buffer();
     return shown == next_frame_buffer() ? task : 0;
 }

@@ -160,7 +160,7 @@ void build_paddock_launcher(recompui::LauncherMenu* menu, const LauncherActions&
         // Button clamps its own height to one line; rows carry a title plus a
         // description, so lift the clamp instead of overflowing the next row.
         entry->set_height_auto();
-        entry->set_min_height(120.0f);
+        entry->set_min_height(100.0f);
         entry->set_flex_shrink(0.0f);
         entry->set_width(100.0f, Unit::Percent);
         entry->set_display(Display::Flex);
@@ -168,8 +168,8 @@ void build_paddock_launcher(recompui::LauncherMenu* menu, const LauncherActions&
         entry->set_align_items(AlignItems::Center);
         entry->set_justify_content(JustifyContent::FlexStart);
         entry->set_gap(14.0f);
-        entry->set_padding_top(20.0f);
-        entry->set_padding_bottom(20.0f);
+        entry->set_padding_top(14.0f);
+        entry->set_padding_bottom(14.0f);
         entry->set_padding_left(16.0f);
         entry->set_padding_right(16.0f);
         entry->set_border_radius(0.0f);

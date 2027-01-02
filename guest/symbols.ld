@@ -159,3 +159,16 @@ lambo_music_refresh = 0x8F00018C;
 lambo_quick_restart = 0x8F000190;
 lambo_showroom = 0x8F000194;
 lambo_mirror_shown = 0x8F000198;
+/* Computer drivers and the grid; docs/rivals.md. */
+lambo_rival_option = 0x8F00019C;
+lambo_race_grid_place = 0x8F0001A0;
+/* Mirrored races and the records of every course; docs/race-modes.md. */
+lambo_is_mirrored = 0x8F0001A4;
+lambo_lap_record = 0x8F0001A8;
+lambo_lap_done = 0x8F0001AC;
+lambo_car_paint = 0x8F0001B0;
+/* The car to drive against; docs/ghosts-and-replay.md. */
+lambo_ghost = 0x8F0001B4;
+lambo_watch = 0x8F0001B8;
+/* Ticks between two retraces; docs/native-tick-rate.md. */
+lambo_half_retrace = 0x8F0001BC;

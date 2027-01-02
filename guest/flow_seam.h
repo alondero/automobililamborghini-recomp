@@ -16,7 +16,8 @@ enum flow_seam {
     FLOW_SEAM_RACE_RESTART = 7,
     FLOW_SEAM_MIRROR_BEGIN = 8,
     FLOW_SEAM_MIRROR_END = 9,
-    FLOW_SEAM_COUNT = 10
+    FLOW_SEAM_VIEWS_END = 10,
+    FLOW_SEAM_COUNT = 11
 };
 
 #endif

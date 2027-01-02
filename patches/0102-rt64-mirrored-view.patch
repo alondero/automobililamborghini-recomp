@@ -1,0 +1,111 @@
+diff --git a/include/rt64_extended_gbi.h b/include/rt64_extended_gbi.h
+--- a/include/rt64_extended_gbi.h
++++ b/include/rt64_extended_gbi.h
+@@ -81,7 +81,8 @@
+ #define G_EX_SETTEXCOORDWRAPPOINT_V1    0x000032
+ #define G_EX_SETRECTASPECT_V1           0x000033
+ #define G_EX_SETSCISSORASPECT_V1        0x000034
+-#define G_EX_MAX                        0x000035
++#define G_EX_SETMIRRORVIEW_V1           0x000035
++#define G_EX_MAX                        0x000036
+ 
+ #define G_EX_ORIGIN_NONE            0x800
+ #define G_EX_ORIGIN_LEFT            0x0
+@@ -610,4 +611,13 @@ typedef union {
+         PARAM(aspect, 2, 0) \
+     )
+ 
++// While on, every projection matrix that is loaded shows its picture reflected left to right,
++// with the winding of its triangles kept. It stays on until it is turned off. Rectangles,
++// viewports and scissors are not reflected. A mirrored inset inside it is reflected twice.
++#define gEXSetMirrorView(cmd, isOn) \
++    G_EX_COMMAND1(cmd, \
++        PARAM(RT64_EXTENDED_OPCODE, 8, 24) | PARAM(G_EX_SETMIRRORVIEW_V1, 24, 0), \
++        PARAM(isOn, 1, 0) \
++    )
++
+ #endif // RT64_EXTENDED_GBI
+diff --git a/src/gbi/rt64_gbi_extended.cpp b/src/gbi/rt64_gbi_extended.cpp
+--- a/src/gbi/rt64_gbi_extended.cpp
++++ b/src/gbi/rt64_gbi_extended.cpp
+@@ -352,6 +352,10 @@ namespace RT64 {
+             state->rdp->setScissorAspect(aspect);
+         }
+ 
++        void setMirrorViewV1(State *state, DisplayList **dl) {
++            state->rsp->setMirrorView((*dl)->p1(0, 1) != 0);
++        }
++
+         void noOpHook(State *state, DisplayList **dl) {
+             uint32_t magicNumber = (*dl)->p0(0, 24);
+             if (magicNumber == RT64_HOOK_MAGIC_NUMBER) {
+@@ -461,6 +465,7 @@ namespace RT64 {
+             Map[G_EX_SETTEXCOORDWRAPPOINT_V1] = &setTexcoordWrapPointV1;
+             Map[G_EX_SETRECTASPECT_V1] = &setRectAspectV1;
+             Map[G_EX_SETSCISSORASPECT_V1] = &setScissorAspectV1;
++            Map[G_EX_SETMIRRORVIEW_V1] = &setMirrorViewV1;
+             MapInitialized = true;
+         }
+     }
+diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
+--- a/src/hle/rt64_rsp.cpp
++++ b/src/hle/rt64_rsp.cpp
+@@ -161,6 +161,18 @@ namespace RT64 {
+                 }
+             }
+ 
++            // A matrix that is multiplied onto a reflected projection keeps the reflection.
++            if (extended.mirrorView && (params & loadMask)) {
++                const hlslpp::float4x4 across(
++                    -1.0f, 0.0f, 0.0f, 0.0f,
++                    0.0f, 1.0f, 0.0f, 0.0f,
++                    0.0f, 0.0f, 1.0f, 0.0f,
++                    0.0f, 0.0f, 0.0f, 1.0f
++                );
++                viewProjMatrix = hlslpp::mul(viewProjMatrix, across);
++                projMatrix = hlslpp::mul(projMatrix, across);
++            }
++
+             projectionMatrixSegmentedAddress = address;
+             projectionMatrixPhysicalAddress = fromSegmentedMasked(address);
+             projectionMatrixChanged = true;
+@@ -1106,7 +1118,7 @@ namespace RT64 {
+ 
+         // Swap the indices around if front face culling is enabled. A mirrored projection turns every
+         // triangle around, so there it is the other way.
+-        const bool mirrored = extended.viewProjMatrixIdStack[extended.viewProjMatrixIdStackSize - 1].mirroredInset;
++        const bool mirrored = extended.viewProjMatrixIdStack[extended.viewProjMatrixIdStackSize - 1].mirroredInset != extended.mirrorView;
+         if (((geometryMode & cullBothMask) == cullFrontMask) != mirrored) {
+             uint8_t swap = c;
+             c = a;
+@@ -1321,6 +1333,11 @@ namespace RT64 {
+         extended.baseSegmentAddresses = {};
+         extended.vertexSegmentEnabled = {};
+         extended.forceBranch = false;
++        extended.mirrorView = false;
++    }
++
++    void RSP::setMirrorView(bool isOn) {
++        extended.mirrorView = isOn;
+     }
+ 
+     void RSP::setGBI(GBI *gbi) {
+diff --git a/src/hle/rt64_rsp.h b/src/hle/rt64_rsp.h
+--- a/src/hle/rt64_rsp.h
++++ b/src/hle/rt64_rsp.h
+@@ -213,6 +213,7 @@ namespace RT64 {
+             bool modelMatrixIdStackChanged;
+             int curModelMatrixIdGroupIndex;
+             std::array<TransformGroup, RSP_MATRIX_ID_STACK_SIZE> viewProjMatrixIdStack;
++            bool mirrorView;
+             int viewProjMatrixIdStackSize;
+             bool viewProjMatrixIdStackChanged;
+             int curViewProjMatrixIdGroupIndex;
+@@ -298,6 +299,7 @@ namespace RT64 {
+         void endVertexTestZ();
+         void matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, float projectionFovScale, bool mirroredInset, bool idIsAddress, bool editGroup);
+         void popMatrixId(uint8_t count, bool proj);
++        void setMirrorView(bool isOn);
+         void forceBranch(bool force);
+         void extendRDRAM(bool isExtended);
+         void clearExtended();

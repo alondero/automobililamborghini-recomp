@@ -11,6 +11,7 @@ inline int asked_view = -1; // the view the host asks for; -1 for the guest's ow
 inline bool steady = false; // plain answers, for a check without the oracle
 }
 
+void lambo_viewer_race_setup() {}
 extern "C" {
 unsigned int lambo_camera_scale_bits(unsigned int authored, uint8_t* rdram) {
     parity::record("camera distance", rdram, {authored});

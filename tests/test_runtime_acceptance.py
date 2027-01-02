@@ -28,7 +28,8 @@ class RuntimeAcceptanceTests(unittest.TestCase):
                               ('subprocess.run', None),
                               ('check_race_field.run', None),
                               ('check_field_championship.run', None),
-                              ('runner.main', None)]:
+                              ('runner.main', None),
+                              ('verify_native_ticks.check_all', None)]:
             mock = patch.object(acceptance, target, value) if '.' not in target else patch(
                 'run_runtime_acceptance.' + target)
             result = mock.start()
@@ -40,6 +41,7 @@ class RuntimeAcceptanceTests(unittest.TestCase):
         self.check_race_field_run.side_effect = lambda args: self.root / f'field-{args.cars}'
         self.check_field_championship_run.return_value = self.root / 'championship'
         self.runner_main.return_value = 0
+        self.verify_native_ticks_check_all.return_value = []
 
     def run_suite(self, **kwargs):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -56,8 +58,19 @@ class RuntimeAcceptanceTests(unittest.TestCase):
         self.assertEqual([args.player_place for args in results], [10, 16])
         self.assertTrue(all(args.state == self.root / 'field-16/race.lstate' for args in results))
         self.runner_main.assert_not_called()
-        self.assertEqual(self.report()['not_run'], ['launcher-quit', 'repeated-reset'])
+        self.assertEqual(self.report()['not_run'],
+                         ['native-60-six-circuits', 'launcher-quit', 'repeated-reset'])
         self.assertEqual(self.report()['outcome'], 'passed')
+
+    def test_native_races_run_when_asked_and_a_failed_one_fails_the_suite(self):
+        self.run_suite(headless=True, native_ticks=True)
+        self.verify_native_ticks_check_all.assert_called_once_with(self.exe, [60])
+        self.assertIn('native-60-six-circuits', [case['name'] for case in self.report()['cases']])
+        self.assertNotIn('native-60-six-circuits', self.report()['not_run'])
+        self.verify_native_ticks_check_all.return_value = ['circuit 4: no finish']
+        with self.assertRaisesRegex(RuntimeError, 'circuit 4: no finish'):
+            self.run_suite(headless=True, native_ticks=True)
+        self.assertEqual(self.report()['outcome'], 'failed')
 
     def test_missing_native_fixture_leaves_failed_report(self):
         self.subprocess_run.side_effect = subprocess.CalledProcessError(8, ['ctest'])

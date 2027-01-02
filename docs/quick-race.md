@@ -13,7 +13,7 @@ One page sets up a whole race. Open it in one of two ways:
 | --- | --- |
 | Race | Single race, time trial or championship |
 | Circuit | The six circuits, and the [World Driver Championship](wdc-tracks.md) circuits when they are on |
-| Direction | Normal or reverse |
+| Direction | Normal, reverse, [mirrored](race-modes.md), or reverse and mirrored. An imported course has its direction in its name. |
 | Laps | 1 to 30 |
 | Weather | As in [weather and time of day](weather.md) |
 | Cars | 2 to 16 |
@@ -34,8 +34,10 @@ shows **Not set**. See
 
 - Weather and cars are the same settings as on the Enhancements page. The page changes them
   when you start the race.
-- A championship uses the circuits, laps and directions that are set up in the game.
-- Cars and reverse circuits that you have not won stay locked. The launcher does not know
+- A championship uses the circuits, laps and directions that are set up in the game. For one
+  of your own, see [your own championship](race-modes.md#your-own-championship).
+- Cars and reverse circuits that you have not won stay locked. The Reverse circuits setting
+  opens the circuits at once. The launcher does not know
   yet what you have won. If something is still locked when the race starts, the game takes
   the Diablo or the normal direction and tells you.
 - The page is for one player. For more players, use the game's own menus.

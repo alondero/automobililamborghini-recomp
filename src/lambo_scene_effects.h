@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "lambo_car_paint.h"
+#include "lambo_paint_shop.h"
 
 // What the renderer's scene effects need to know about a race picture. The game
 // thread fills it when a graphics task is complete; the task's display list and its
@@ -18,6 +19,7 @@ struct Frame {
     bool showroom = false;              // or the showroom
     float showroom_light = 0;           // 0 while it is dark, 1 when it is lit
     std::shared_ptr<const lambo::paint::Scene> paint; // reflections on cars; null when off
+    std::array<lambo::paint_shop::Shine, lambo::paint::kObjects> shine{}; // and how each object shines in them
 };
 
 // Matrix groups of draws that emit light have this bit (lambo_interpolation.cpp).

@@ -1,0 +1,22 @@
+<rml>
+<head>
+    <title>Paint shop</title>
+    <link type="text/rcss" href="quick_race.rcss"/>
+    <link type="text/rcss" href="paint_shop.rcss"/>
+</head>
+<body class="quick-race paint-shop">
+    <div class="stand">
+        <div class="heading">PAINT SHOP</div>
+        <div class="rows"/>
+        <div class="sample">
+            <div class="sheet"/>
+            <div class="sheet-foot"/>
+            <div class="about own">Your car wears this from the next race. To see it now, open the paint shop on the game's own car screen.</div>
+            <div class="about stock">This car has the game's own paint.</div>
+            <div class="about needs">Finishes show only with Car reflections on, in the Graphics settings.</div>
+        </div>
+        <div class="button back place" data-place="8">BACK</div>
+        <div class="hints"/>
+    </div>
+</body>
+</rml>

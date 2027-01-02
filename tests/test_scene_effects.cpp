@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "lambo_physics.h"
+#include "viewer_off.h"
 #include "lambo_scene_effects.h"
 #include "lambo_showroom.h"
 #include "recomp.h"
@@ -21,6 +22,10 @@ namespace lambo::showroom {
 bool draws(std::uint8_t*) { return in_showroom; }
 float shown() { return 0.5f; }
 std::shared_ptr<const lambo::paint::Scene> reflections() { return std::make_shared<lambo::paint::Scene>(); }
+}
+// Object 3 is a car with paint of its player's own.
+lambo::paint_shop::Shine lambo::paint_shop::shine(std::uint8_t*, int object) {
+    return object == 3 ? Shine{{0.5f, 0.25f, 0}, 0.4f} : Shine{};
 }
 static int captures = 0;
 std::shared_ptr<const lambo::paint::Scene> lambo::paint::capture(std::uint8_t*) {
@@ -69,6 +74,7 @@ int main() {
         frame = take(kRoots[update & 1]);
         require(frame.race && frame.blur[0] >= before && frame.blur[0] - before <= 0.3f, "the blur rises without a jump");
     }
+    require(frame.shine[3].flakes[0] == 0.5f && frame.shine[3].gloss == 0.4f && frame.shine[4].gloss == 1.0f, "a finish stays with its car");
     require(frame.blur[0] == 1.0f && frame.blur[1] == 0.0f && frame.blur[2] == 0.0f, "each view has its own car's blur");
     require(!take(kRoots[0]).race, "a frame is used once");
 

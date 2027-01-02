@@ -123,7 +123,7 @@ if(BUILD_TESTING)
     target_include_directories(lambo_weather_core_tests PRIVATE src)
     add_test(NAME lambo_weather_core COMMAND lambo_weather_core_tests)
     add_executable(lambo_weather_runtime_tests tests/test_weather_runtime.cpp src/lambo_weather.cpp
-        src/lambo_weather_runtime.cpp src/lambo_mod_gameplay.cpp src/lambo_log.cpp)
+        src/lambo_weather_runtime.cpp src/lambo_rivals.cpp src/lambo_mod_gameplay.cpp src/lambo_log.cpp)
     target_include_directories(lambo_weather_runtime_tests PRIVATE src
         ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
@@ -318,8 +318,8 @@ if(BUILD_TESTING)
 
         add_executable(lambo_cheat_tests tests/test_cheats.cpp
             src/lambo_cheats.cpp src/lambo_cheats_runtime.cpp)
-        target_include_directories(lambo_cheat_tests PRIVATE src RecompiledFuncs
-            ${N64MR}/N64Recomp/include)
+        target_include_directories(lambo_cheat_tests PRIVATE src include RecompiledFuncs
+            ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
         add_test(NAME lambo_cheats COMMAND lambo_cheat_tests)
 
     endif()
@@ -373,6 +373,25 @@ if(BUILD_TESTING)
     target_include_directories(lambo_quick_race_tests PRIVATE src include ${N64MR}/N64Recomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_quick_race COMMAND lambo_quick_race_tests)
+    add_executable(lambo_records_and_championship_tests tests/test_records_and_championship.cpp
+        src/lambo_records.cpp src/lambo_records_runtime.cpp src/lambo_course_key.cpp src/lambo_championship.cpp
+        src/lambo_championship_runtime.cpp src/lambo_car_card.cpp src/lambo_file.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_records_and_championship_tests PRIVATE src include ${N64MR}/N64Recomp/include
+        ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_records_and_championship COMMAND lambo_records_and_championship_tests)
+    add_executable(lambo_course_rates_tests tests/test_course_rates.cpp src/lambo_course.cpp src/lambo_course_key.cpp
+        src/lambo_log.cpp)
+    target_include_directories(lambo_course_rates_tests PRIVATE src include ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/include
+        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_course_rates COMMAND lambo_course_rates_tests)
+    add_executable(lambo_paint_shop_tests tests/test_paint_shop.cpp src/lambo_paint_shop.cpp src/lambo_paint_shop_runtime.cpp
+        src/lambo_car_card.cpp src/lambo_records.cpp src/lambo_course_key.cpp src/lambo_file.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_paint_shop_tests PRIVATE src include ${N64MR}/N64Recomp/include
+        ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_paint_shop COMMAND lambo_paint_shop_tests)
+    add_executable(lambo_autopilot_tests tests/test_autopilot.cpp src/lambo_autopilot.cpp)
+    target_include_directories(lambo_autopilot_tests PRIVATE src include ${N64MR}/N64Recomp/include)
+    add_test(NAME lambo_autopilot COMMAND lambo_autopilot_tests)
     add_executable(lambo_race_seam_tests tests/test_race_seams.cpp src/lambo_race_seams.cpp)
     target_include_directories(lambo_race_seam_tests PRIVATE src ${N64MR}/N64Recomp/include)
     add_test(NAME lambo_race_seams COMMAND lambo_race_seam_tests)
@@ -1146,6 +1165,30 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_include_directories(lambo_wdc_setup_tests PRIVATE src "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
     target_link_libraries(lambo_wdc_setup_tests PRIVATE miniz)
     add_test(NAME lambo_wdc_setup COMMAND lambo_wdc_setup_tests "${CMAKE_CURRENT_BINARY_DIR}/wdc-test-profile")
+
+    add_executable(lambo_ghost_replay_tests tests/test_ghost_replay.cpp src/lambo_ghost.cpp src/lambo_pose.cpp
+        src/lambo_course_key.cpp src/lambo_records.cpp src/lambo_file.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_ghost_replay_tests PRIVATE src include "${N64MR}/thirdparty" "${N64MR}/N64Recomp/include"
+        "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
+    target_link_libraries(lambo_ghost_replay_tests PRIVATE miniz)
+    add_test(NAME lambo_ghost_replay COMMAND lambo_ghost_replay_tests)
+
+    add_executable(lambo_replay_viewer_tests tests/test_replay_viewer.cpp src/lambo_replay_viewer.cpp src/lambo_pose.cpp)
+    target_include_directories(lambo_replay_viewer_tests PRIVATE src include "${N64MR}/N64Recomp/include"
+        "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include")
+    add_test(NAME lambo_replay_viewer COMMAND lambo_replay_viewer_tests)
+    add_executable(lambo_replay_viewer_runtime_tests tests/test_replay_runtime.cpp src/lambo_replay_viewer_runtime.cpp
+        src/lambo_replay_viewer.cpp src/lambo_pose.cpp src/lambo_vfx.cpp src/lambo_rain.cpp src/lambo_photo_mode.cpp src/lambo_engine_audio.cpp
+        src/lambo_log.cpp)
+    target_include_directories(lambo_replay_viewer_runtime_tests PRIVATE src include lib/rt64/include lib/rt64/src/contrib
+        "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include" "${N64MR}/thirdparty"
+        "${N64MR}/thirdparty/concurrentqueue")
+    add_test(NAME lambo_replay_viewer_runtime COMMAND lambo_replay_viewer_runtime_tests)
+    add_executable(lambo_photo_mode_tests tests/test_photo_mode.cpp src/lambo_photo_mode.cpp src/lambo_log.cpp)
+    target_include_directories(lambo_photo_mode_tests PRIVATE src include "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib"
+        "${N64MR}/N64Recomp/include" "${N64MR}/librecomp/include" "${N64MR}/ultramodern/include" "${N64MR}/thirdparty")
+    add_test(NAME lambo_photo_mode COMMAND lambo_photo_mode_tests)
+
     add_test(NAME lambo_wdc_player_interop COMMAND "${LAMBO_PYTHON_EXECUTABLE}"
         -m tests.wdc_player_interop $<TARGET_FILE:lambo_wdc_setup_tests>)
     set_tests_properties(lambo_wdc_player_interop PROPERTIES
@@ -1230,6 +1273,12 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_quick_restart.cpp
         src/lambo_showroom.cpp
         src/lambo_quick_race.cpp
+        src/lambo_course_key.cpp
+        src/lambo_course.cpp            # which course a race is on, and mirrored races
+        src/lambo_records.cpp
+        src/lambo_records_runtime.cpp   # best laps and races of every course
+        src/lambo_championship.cpp
+        src/lambo_championship_runtime.cpp
         src/lambo_audio_override.cpp # audio status getter override
         src/lambo_config.cpp   # persistent graphics.json -> GraphicsConfig
         src/lambo_player_name.cpp # remember player one's confirmed name for later name-entry screens
@@ -1246,10 +1295,15 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_vfx_runtime.cpp
         src/lambo_night.cpp
     src/lambo_weather.cpp         # what each weather and time of day does to the light
+    src/lambo_rivals.cpp # the player's choices for the computer drivers and the grid
     src/lambo_weather_runtime.cpp # the weather of the running race
     src/lambo_sky_art.cpp         # the circuit's sky and its evening
         src/lambo_scene_effects.cpp
         src/lambo_car_paint.cpp # what reflects, and the light around the cars
+        src/lambo_pose.cpp src/lambo_ghost.cpp src/lambo_ghost_runtime.cpp # laps to drive against
+        src/lambo_paint_shop.cpp # paint of the player's own
+        src/lambo_paint_shop_runtime.cpp
+        src/lambo_autopilot.cpp
         src/lambo_settings_steps.cpp
         src/lambo_input_gate.cpp # controller capture/neutral-release barrier
         src/lambo_window_resize.cpp # live window-size applies from the settings menu
@@ -1286,6 +1340,17 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/ui/lambo_showroom_overlay.cpp
         src/ui/lambo_quick_race_view.cpp
         src/ui/lambo_quick_race_page.cpp
+        src/ui/lambo_championship_view.cpp
+        src/ui/lambo_championship_page.cpp
+        src/ui/lambo_paint_shop_view.cpp
+        src/ui/lambo_paint_shop_page.cpp
+        src/lambo_replay_viewer.cpp
+        src/lambo_replay_viewer_runtime.cpp
+        src/lambo_photo_mode.cpp
+        src/ui/lambo_replay_view.cpp
+        src/ui/lambo_replay_overlay.cpp
+        src/ui/lambo_ghosts_view.cpp
+        src/ui/lambo_ghosts_page.cpp
         src/ui/lambo_texture_pack_ui.cpp
         src/ui/lambo_frontend_settings.cpp
         src/ui/lambo_name_keyboard.cpp
@@ -1307,6 +1372,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/lambo_pak_storage.cpp
         src/lambo_hud_widescreen.c  # extended-GBI alignment around race HUD elements
         src/lambo_hud.cpp          # host seams of the guest 2D dispatcher
+        src/lambo_native_ticks.cpp # 60 and 120 game updates a second
         src/lambo_game_flow.cpp    # host seams of the guest race frame state machine
         src/lambo_menu_seams.cpp   # host seams of the guest task submit and player names
     src/lambo_race_seams.cpp   # host seams of the guest race setup and race cameras
@@ -1550,6 +1616,41 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/quick_race.rml"
             "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
+        add_executable(lambo_championship_layout_tests tests/test_championship_layout.cpp src/ui/lambo_championship_view.cpp
+            src/lambo_championship.cpp src/lambo_course_key.cpp src/lambo_car_card.cpp)
+        target_include_directories(lambo_championship_layout_tests PRIVATE src src/ui include ${N64MR}/N64Recomp/include
+            ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_championship_layout_tests PRIVATE RmlUi::Core)
+        add_test(NAME lambo_championship_layout COMMAND lambo_championship_layout_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/championship.rml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
+        add_executable(lambo_replay_layout_tests tests/test_replay_layout.cpp src/ui/lambo_replay_view.cpp src/ui/lambo_canvas.cpp)
+        target_include_directories(lambo_replay_layout_tests PRIVATE src src/ui ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include
+            ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_replay_layout_tests PRIVATE RmlUi::Core)
+        add_test(NAME lambo_replay_layout COMMAND lambo_replay_layout_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/replay.rml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
+        add_executable(lambo_ghosts_layout_tests tests/test_ghosts_layout.cpp src/ui/lambo_ghosts_view.cpp src/lambo_ghost.cpp
+            src/lambo_pose.cpp src/lambo_course_key.cpp src/lambo_records.cpp src/lambo_file.cpp src/lambo_log.cpp)
+        target_include_directories(lambo_ghosts_layout_tests PRIVATE src src/ui include ${N64MR}/N64Recomp/include
+            ${N64MR}/librecomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_ghosts_layout_tests PRIVATE RmlUi::Core miniz)
+        add_test(NAME lambo_ghosts_layout COMMAND lambo_ghosts_layout_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/ghosts.rml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
+        add_executable(lambo_paint_shop_layout_tests tests/test_paint_shop_layout.cpp src/ui/lambo_paint_shop_view.cpp
+            src/lambo_paint_shop.cpp src/lambo_car_card.cpp)
+        target_include_directories(lambo_paint_shop_layout_tests PRIVATE src src/ui include ${N64MR}/N64Recomp/include
+            ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+        target_link_libraries(lambo_paint_shop_layout_tests PRIVATE RmlUi::Core)
+        add_test(NAME lambo_paint_shop_layout COMMAND lambo_paint_shop_layout_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/paint_shop.rml"
+            "${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend/promptfont/promptfont.ttf")
         target_include_directories(lambo_race_hud_layout_tests PRIVATE src src/ui ${N64MR}/N64Recomp/include
             ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
         target_link_libraries(lambo_race_hud_layout_tests PRIVATE RmlUi::Core)
@@ -1684,7 +1785,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         # dbghelp.dll. MinGW64 ships the import lib (libdbghelp.a) so an explicit
         # target_link_libraries entry is enough; we don't ship the DLL â€” the
         # system one is fine.
-        target_link_libraries(lamborghini_modern PRIVATE dbghelp shell32)
+        target_link_libraries(lamborghini_modern PRIVATE dbghelp shell32 winmm)
         # Self-contained exe dir: RT64 dlopen()s dxcompiler/dxil at runtime and SDL2 is
         # a dynamic dep; MinGW's own runtime is linked statically so the exe runs
         # outside an MSYS/MinGW shell.

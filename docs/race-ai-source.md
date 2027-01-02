@@ -96,6 +96,15 @@ mistake and `lambo_ai_turn_speed()` the speed for a bend, both from the game's o
 and each returns the value to use. They return the same value on a dry road. See
 [weather and time of day](weather.md).
 
+With a driver pace of their own ([computer drivers](rivals.md)), the cars also choose a free
+side to pass on, wait behind a car that leaves no room, steer into a slide and turn the wheel
+twice as fast. `lambo_rival_option()` tells. On Original they drive as in the ROM.
+
+The search for a car ahead ended in the ROM by setting its counter to 100. Its limit grows
+with speed, so a car at thousands of km/h, such as one that lands from far above, could go
+on past that. The source ends the search when it finds a car. Below such speeds both are the
+same.
+
 No host input sampling, package loading, file I/O, renderer policy, or mutable
 host gameplay state is owned by this function. All throttle, brake, steering,
 waypoint, counter, event-timer, and service-call ordering changes happen in

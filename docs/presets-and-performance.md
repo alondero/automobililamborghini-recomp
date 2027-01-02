@@ -28,10 +28,13 @@ writes normal settings, and you can change each of them later.
 | Hood and bumper views, fog | Original | kept | kept | kept |
 | Rear-view mirror | Off | kept | kept | kept |
 | Race display | Original | kept | Modern | Modern |
-| Car details, tyre display, blue HUD bar | Original | kept | kept | kept |
+| Car details on car select | Off | kept | On | On |
+| Tyre display, blue HUD bar | Original | kept | kept | kept |
 | Engine sound (after a restart) | Original | kept | Detailed | Detailed |
 | Tyres and wind, tunnel echo, exhaust pops | Off | kept | On | On |
 | Car select | Original | kept | Modern | Modern |
+| Ghost car | Off | kept | Best lap | Best lap |
+| Replay and photo mode | Off | kept | On | On |
 | Quick restart | Off | kept | On | On |
 | Ray-traced shadows | Off | Off | Off | On with DirectX 12 and ray tracing |
 

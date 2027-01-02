@@ -192,20 +192,27 @@ int sign_of(std::int32_t value) {
     return value < 0 ? -1 : 1;
 }
 
+// The part of a change per update that belongs to one of its ticks; see tick_share() of
+// guest/native_ticks.h. Bits 18 and 19 of a query are log2 of the ticks, 20 and 21 the tick.
+std::int32_t share_of(std::int32_t change, std::uint32_t packed) {
+    const int shift = packed >> 18 & 3, tick = packed >> 20 & 3;
+    return (change * (tick + 1) >> shift) - (change * tick >> shift);
+}
+
 std::int32_t advance_smoothing(std::int32_t output, std::int32_t target,
-                               const Settings& settings) {
+                               const Settings& settings, std::uint32_t packed) {
     if (output == target) return output;
     const bool opposite = output != 0 && target != 0 && sign_of(output) != sign_of(target);
     if (opposite) {
         // A reversal first pays the release cost back to center. It does not
         // spend part of the same update winding into the opposite corner.
         const std::int32_t magnitude = std::abs(output);
-        const std::int32_t step = std::min(magnitude, settings.smoothing_release);
+        const std::int32_t step = std::min(magnitude, share_of(settings.smoothing_release, packed));
         return output - sign_of(output) * step;
     }
     const bool releasing = target == 0 ||
         (output != 0 && sign_of(output) == sign_of(target) && std::abs(target) < std::abs(output));
-    const std::int32_t rate = releasing ? settings.smoothing_release : settings.smoothing_attack;
+    const std::int32_t rate = share_of(releasing ? settings.smoothing_release : settings.smoothing_attack, packed);
     const std::int32_t delta = target - output;
     return output + std::clamp(delta, -rate, rate);
 }
@@ -221,7 +228,7 @@ std::int32_t transform_guest_query(std::uint32_t packed, const Settings& setting
     }
     if ((packed & 0x20000u) != 0) {
         const std::int32_t advanced = advance_smoothing(
-            g_smoothed_input.load(std::memory_order_relaxed), target, settings);
+            g_smoothed_input.load(std::memory_order_relaxed), target, settings, packed);
         g_smoothed_input.store(advanced, std::memory_order_relaxed);
     }
     return g_smoothed_input.load(std::memory_order_relaxed);

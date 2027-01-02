@@ -1,0 +1,61 @@
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -1690,9 +1690,10 @@
+         cb.resolutionY = resolution.y;
+         cb.environmentLight = material.environmentLight;
+         cb.surface = material.surface | ((surfaceDraw.geometryMode & G_FOG) ? 0x100 : 0);
+-        cb.axisX = material.axis[0];
+-        cb.axisY = material.axis[1];
+-        cb.axisZ = material.axis[2];
++        const std::array<float, 3> &extra = (material.surface == SURFACE_REFLECTION_PAINT) ? material.flakes : material.axis;
++        cb.axisX = extra[0];
++        cb.axisY = extra[1];
++        cb.axisZ = extra[2];
+         if (material.surface == SURFACE_REFLECTION_RIM) {
+             // The tire is what lies farthest from the axis.
+             float farthest = 0.0f;
+diff --git a/src/render/rt64_surface_reflection_pass.h b/src/render/rt64_surface_reflection_pass.h
+--- a/src/render/rt64_surface_reflection_pass.h
++++ b/src/render/rt64_surface_reflection_pass.h
+@@ -37,6 +37,8 @@
+         float sunLight = 1.0f;
+         // Rims only: the axis of the wheel, a unit vector in model space.
+         std::array<float, 3> axis{};
++        // Paint only: how much light of each color metal flakes mirror, 0 to 1.
++        std::array<float, 3> flakes{};
+     };
+ 
+     // Travels with the display list, like ScenePostSettings.
+diff --git a/src/shaders/SurfaceReflectionPS.hlsl b/src/shaders/SurfaceReflectionPS.hlsl
+--- a/src/shaders/SurfaceReflectionPS.hlsl
++++ b/src/shaders/SurfaceReflectionPS.hlsl
+@@ -57,9 +57,13 @@
+     const float3 halfway = Direction(sun + view, normal);
+     const float highlight = reflectHighlight(saturate(dot(normal, halfway)), dot(normal, sun), normalView, reflectRoughness(surface)) *
+         reflectFresnel(reflectF0(surface), dot(view, halfway));
+-    const float3 mirrored = Environment(reflect(-view, normal)) * (gConstants.environmentLight * fresnel);
++    // Metal flakes below the clear coat mirror in their own color, and spread the sun over a wide part of the panel.
++    const float3 flakes = (surface == SURFACE_REFLECTION_PAINT) ? float3(gConstants.axisX, gConstants.axisY, gConstants.axisZ) * saturate(share) : float3(0.0f, 0.0f, 0.0f);
++    const float glitter = reflectHighlight(saturate(dot(normal, halfway)), dot(normal, sun), normalView, 0.55f);
++    const float3 mirrored = Environment(reflect(-view, normal)) * gConstants.environmentLight * (fresnel + flakes * (1.0f - fresnel));
+     const float3 light = mirrored +
+-        min(highlight * gConstants.sunLight, 1.0f) * share * float3(1.0f, 0.96f, 0.88f);
++        min(highlight * gConstants.sunLight, 1.0f) * share * float3(1.0f, 0.96f, 0.88f) +
++        flakes * (glitter * gConstants.sunLight);
+     // Glass shows little of what the game painted on it: windows are dark, and clear only by what they mirror.
+     // Paint and rims give up only as much as the mirrored light replaces. Hiding more would draw a black line around the
+     // car, where its edges mirror the dark road.
+diff --git a/src/shared/rt64_surface_reflection.h b/src/shared/rt64_surface_reflection.h
+--- a/src/shared/rt64_surface_reflection.h
++++ b/src/shared/rt64_surface_reflection.h
+@@ -44,7 +44,8 @@
+         float environmentLight;
+         // SURFACE_REFLECTION_ in the low byte. Bit 8: the vertex alpha is the share of fog.
+         uint surface;
+-        // Rims only: the model space axis of the wheel and one divided by its radius.
++        // Rims: the model space axis of the wheel and one divided by its radius.
++        // Paint: the color that metal flakes in it mirror, and nothing.
+         float axisX, axisY, axisZ;
+         float inverseRadius;
+     };

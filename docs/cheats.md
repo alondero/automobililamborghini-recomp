@@ -5,14 +5,14 @@ USA ROM. Interactive play and Android device behavior need separate verification
 
 Open settings and select **Cheats**. All names and descriptions are in English.
 Changes apply without an Apply button. Cheats start off on each application
-launch and are not stored in a settings file.
+launch and are not stored in a settings file. Reverse circuits are a setting of the game now:
+see [race modes](race-modes.md).
 
 | Toggle | Effect | When disabled |
 | --- | --- | --- |
 | Extra vehicles | The next left/right vehicle selection can reach every model, including locked models. Works for every player. | Normal selection restrictions resume. An already selected vehicle remains selected. Earned unlocks are unchanged. |
 | Infinite time | Stops the remaining countdown from decreasing at its next tick. It cannot revive an expired race. | Countdown resumes from the remaining time. |
 | Freeze lap timers | Stops both time-trial/race and current-lap clocks for all players at their next tick. | Clocks resume. Existing cheated times are not undone. |
-| Unlock reverse tracks | Enables the reverse option when entering a race setup menu. Leave and re-enter the setup screen after toggling. | Normal restrictions resume on the next menu entry. Earned unlocks and a race already in progress are unchanged. |
 
 Normal game saves can retain results achieved with cheats. Turning a cheat off
 does not undo a race result. Toggling while the game is paused takes effect when
@@ -73,12 +73,15 @@ A source replacement of the timer update remains future work.
 
 ### Reverse-track access
 
+The Reverse circuits setting, which is kept in `graphics.json`, answers this check. It was a
+cheat before.
+
 The setup initializer at runtime `0x8003C184` (symbol `func_8003CD84`)
 loads progress, masks it with `0x2`, and writes zero (available) or minus one
 (unavailable) to the direction item's signed halfword. The four item fields
 are `0x801EA702`, `0x801EA642`, `0x801EA842`, and `0x801EB062`, respectively.
 These writes occur on the game thread when entering the setup screen. The
-cheat only answers whether the tracks are open; it does not write the item
+setting only answers whether the tracks are open; it does not write the item
 or progress itself. Re-entering the screen refreshes availability after either
 toggle. Turning it off does not cancel an existing reverse race.
 
@@ -152,20 +155,9 @@ frames consumed. This scenario ran with cheats off and checks baseline gameplay,
 not interactive toggling. Dependencies were reused from an existing patched
 checkout for the manual CMake build; the full build.ps1 setup was not rerun.
 
-Reverse-track validation on Windows with MinGW GCC 15.2 (2026-10-18):
-regenerated the USA output and rebuilt the changed game objects, generated
-menu code, and frontend-settings test sources. Linked the game and settings
-test with unaffected objects and dependencies from an existing CMake build;
-the full build.ps1 setup was not rerun. Both focused test executables passed.
-`python tools/check_docs.py`, `python -m unittest discover tests` (176 tests,
-nine skipped), and `git diff --check` passed. Running
-`python tools/run_game_scenario.py scenarios/harness-smoke.json` against the
-rebuilt executable passed with 601 swaps and all 600 replay frames consumed.
-The smoke scenario checks gameplay with cheats off, not reverse selection.
-
 Interactive follow-up: toggle each option mid-race or while in vehicle selection;
 check pause/resume, a lap boundary, race completion and returning to menus.
 The tests do not establish record validity or visually verify the menu.
-For reverse access, enable the cheat, re-enter each setup screen, select
-REVERSE, and start a race. Disable and re-enter to check the saved restriction
+For reverse access, set Reverse circuits to Always open, re-enter each setup screen, select
+REVERSE, and start a race. Set it back and re-enter to check the saved restriction
 returns. Interactive reverse selection and Android behavior remain unverified.

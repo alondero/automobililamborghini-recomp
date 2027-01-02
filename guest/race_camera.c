@@ -1,5 +1,6 @@
 #include "race_world.h"
 #include "camera_mount.h"
+#include "native_ticks.h"
 
 /* Recovered USA race cameras, runtime 0x80031850..0x80035C54 (ROM
  * 0x32450..0x36854). The frame builder calls it on the game thread once for
@@ -47,6 +48,7 @@ _Static_assert(sizeof(DemoShot) == 0x14, "DemoShot stride");
 #define CHASE_SIDE_CLEARANCE 190.0f
 #define COCKPIT_SIGHT 1000.0f
 #define ORBIT_REACH_MIN 100.0f
+#define WATCH_GROUND_CLEARANCE 25.0f
 #define COCKPIT_DISTANCE 101    /* shorter chase distances use the cockpit */
 
 /* Constants stay at their ROM addresses, one for each use. */
@@ -286,6 +288,10 @@ static void run_pit_camera(const Vehicle *vehicle, Racer *racer) {
     look_with_lean();
 }
 
+static s16 settle_step(void) {
+    return (s16)(20 * picture_quarters());
+}
+
 /* Move the chase distance toward the view's setting, 80 units an update. */
 static void settle_distance(const Racer *racer) {
     if (racer->status == RACER_RUNNING && pause_menu == 0)
@@ -298,10 +304,10 @@ static void settle_distance(const Racer *racer) {
     if (shown_distance != wanted_distance && pause_menu == 0 && race_phase != PHASE_INTRO &&
         racer->status != RACER_FINISHED) {
         if (wanted_distance < shown_distance) {
-            shown_distance -= 80;
+            shown_distance -= settle_step();
             if (shown_distance < wanted_distance) shown_distance = wanted_distance;
         } else {
-            shown_distance += 80;
+            shown_distance += settle_step();
             if (wanted_distance < shown_distance) shown_distance = wanted_distance;
         }
         camera_distance[now_channel] = (u16)shown_distance;
@@ -357,6 +363,17 @@ static f32 tilted_reach(f32 pitch, f32 zoom, f32 *rise) {
     return behind * (1.0f + zoom);
 }
 
+/* The part of the way to the car's course that the camera turns for this picture. The
+ * parts of one update leave what the original's one step leaves: 1 - (1 - 0.15)^part. */
+static f64 course_gain(void) {
+    switch (picture_quarters()) {
+    case 1: return 0.0398131;
+    case 2: return 0.0780456;
+    case 3: return 0.1147513;
+    default: return COURSE_GAIN;
+    }
+}
+
 /* Turn the camera toward the car's course, at most four degrees behind. */
 static void follow_course(const Vehicle *vehicle) {
     const s16 c = now_channel;
@@ -368,7 +385,7 @@ static void follow_course(const Vehicle *vehicle) {
     work = 1.0f / square_root(length_squared(delta_x, delta_z));
     delta_x = delta_x * work;
     delta_z = delta_z * work;
-    sine = (f32)((f64)(wall_x * delta_z - wall_z * delta_x) * COURSE_GAIN);
+    sine = (f32)((f64)(wall_x * delta_z - wall_z * delta_x) * course_gain());
     if (COURSE_DEAD_NEGATIVE < (f64)sine && (f64)sine < COURSE_DEAD_POSITIVE) {
         cosine = 1.0f;
         sine = 0.0f;
@@ -582,12 +599,69 @@ static void run_cockpit_camera(const Vehicle *vehicle, Racer *racer) {
     find_sky_pitch();
 }
 
+/* The replay's and the photo mode's camera, placed by the host and held inside the walls
+ * and above the ground like the chase camera. */
+static void run_watch_camera(const Vehicle *vehicle, Racer *racer) {
+    const s16 c = now_channel, own_sector = racer->sector;
+
+    /* The ground query starts at the racer's sector. */
+    racer->sector = (s16)(s32)lambo_watch(WATCH_SECTOR);
+    if (lambo_watch(WATCH_HOOD) != 0.0f) {
+        run_cockpit_camera(vehicle, racer);
+        racer->sector = own_sector;
+        return;
+    }
+    camera_x[c] = lambo_watch(WATCH_EYE_X);
+    camera_z[c] = lambo_watch(WATCH_EYE_Z);
+    camera_target_x[c] = lambo_watch(WATCH_TARGET_X);
+    camera_target_y[c] = lambo_watch(WATCH_TARGET_Y);
+    camera_target_z[c] = lambo_watch(WATCH_TARGET_Z);
+    sine = camera_target_x[c] - camera_x[c];
+    cosine = camera_target_z[c] - camera_z[c];
+    work = length_squared(sine, cosine);
+    if (work > 0.0f) {
+        work = 1.0f / square_root(work);
+        sine = sine * work;
+        cosine = cosine * work;
+    } else {
+        /* Right above the car there is no such direction. */
+        sine = vehicle->facing_x;
+        cosine = vehicle->facing_z;
+    }
+    racer->last_sector = (s16)track_sector(viewport_vehicle, racer->sector, camera_x[c], camera_z[c]);
+    push_from_wall(racer, CHASE_SIDE_CLEARANCE);
+    push_from_wall(racer, -CHASE_SIDE_CLEARANCE);
+
+    local_x = camera_x[c];
+    local_z = camera_z[c];
+    find_ground_height();
+    camera_segments[c] = ((Sector *)ground_sector)->segment;
+    camera_y[c] = lambo_watch(WATCH_EYE_Y);
+    if (lambo_watch(WATCH_ABOVE_GROUND) != 0.0f) camera_y[c] = camera_y[c] + local_y;
+    else if (camera_y[c] < local_y + WATCH_GROUND_CLEARANCE) camera_y[c] = local_y + WATCH_GROUND_CLEARANCE;
+    camera_ceiling[c] = (s16)(s32)camera_y[c];
+
+    local_x = camera_target_x[c] = scaled(camera_target_x[c], SCALE(CHASE_SCALES, 0));
+    local_y = camera_target_y[c] = scaled(camera_target_y[c], SCALE(CHASE_SCALES, 1));
+    local_z = camera_target_z[c] = scaled(camera_target_z[c], SCALE(CHASE_SCALES, 2));
+    scale_eye(CHASE_SCALES);
+    find_forward();
+    find_sky_pitch();
+    sky_roll = lambo_watch(WATCH_ROLL);
+    angle = (f32)((f64)sky_roll * F64_AT(CHASE_ROLL_RADIANS));
+    delta_y = cosine_of(angle);
+    look_with_lean();
+    racer->sector = own_sector;
+}
+
 __attribute__((section(".recomp_patch")))
 void update_race_camera(void) {
     const Vehicle *vehicle = &vehicles[viewport_vehicle];
     Racer *racer = &racers[now_channel];
 
-    if (race_phase == PHASE_INTRO) {
+    if (pause_menu == PAUSE_WATCH) {
+        run_watch_camera(vehicle, racer);
+    } else if (race_phase == PHASE_INTRO) {
         run_intro_camera(vehicle, racer);
     } else if (racer->pit_view != 0) {
         run_pit_camera(vehicle, racer);

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,7 +66,7 @@ struct Player {
 struct PauseMenu {
     bool open = false;
     int cursor = 0;
-    std::array<bool, 7> entry{}; // in the order of the enum in guest/hud_dispatch.h
+    std::array<bool, 8> entry{}; // in the order of the enum in guest/hud_dispatch.h
 };
 
 struct CoursePoint { float x = 0, z = 0; }; // metres
@@ -77,6 +78,15 @@ struct Course {
     CoursePoint low, high;                      // bounds
 };
 
+// The car of an earlier lap in a time trial. docs/ghosts-and-replay.md
+struct GhostCar {
+    bool present = false;
+    float x = 0, z = 0;             // metres
+    std::optional<double> gap;      // seconds that the player is behind it; negative in front
+    int ticks = 0;                  // its lap time
+    std::string driver;
+};
+
 struct Snapshot {
     bool valid = false;         // a race runs, and it is not the demo's
     std::uint64_t update = 0;   // counts the snapshots of the process
@@ -84,7 +94,7 @@ struct Snapshot {
     int race = 0;               // counts the races of the process
     int mode = SingleRace, phase = Racing;
     int players = 1, field = 0, laps = 0, circuit = 0;
-    bool reversed = false, side_by_side = false, pit_stops = false, mph = false, imported_course = false;
+    bool reversed = false, mirrored = false, side_by_side = false, pit_stops = false, mph = false, imported_course = false;
     int arcade_seconds = 0;
     int record_ticks = kNoTime; // the lap record of the circuit
     int start_ticks = 0;        // 100 THREE, 150 TWO, 200 ONE, 250 GO
@@ -94,6 +104,7 @@ struct Snapshot {
     int cars_present = 0;
     std::array<Car, kCars> cars{};
     std::array<Player, kPlayers> player{};
+    GhostCar ghost;
     std::shared_ptr<const Course> course;
 };
 
@@ -101,6 +112,7 @@ Snapshot read_snapshot(std::uint8_t* rdram);    // game thread; clock, race and 
 std::shared_ptr<Course> read_course(std::uint8_t* rdram);
 
 void publish(std::uint8_t* rdram);              // game thread, once per update
+void show_ghost(const GhostCar& ghost);         // game thread; stays until the next call
 Snapshot latest();                              // any thread
 
 } // namespace lambo::race

@@ -9,6 +9,7 @@
 #include "json/json.hpp"
 #include "lambo_player_name.h"
 #include "recomp.h"
+#include "retail_course.h"
 
 extern "C" void func_8002A228(uint8_t*, recomp_context*);
 extern "C" void func_800401F0(uint8_t*, recomp_context*);

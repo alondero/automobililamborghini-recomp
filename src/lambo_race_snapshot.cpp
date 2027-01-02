@@ -1,5 +1,7 @@
 #include "lambo_race_snapshot.h"
 
+#include "lambo_course.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -30,6 +32,7 @@ namespace {
 constexpr std::uint32_t kPlayerCount = 0x800CE6A4, kPhase = 0x800CE6B0, kArcadeTime = 0x800CE76E, kLapCount = 0x800CE78C;
 constexpr std::uint32_t kCircuit = 0x800CE794, kReversed = 0x800CE7A8, kPitStops = 0x800CE7B0, kSplitLayout = 0x800CE7BC;
 constexpr std::uint32_t kStartTicks = 0x800CE7C4, kShowMph = 0x800CE802, kPauseMenu = 0x800CE808, kPauseCursor = 0x800CE810;
+constexpr std::size_t kReplayEntry = 5, kPhotoEntry = 7; // the game has seven entries, and the photo mode comes with the replay
 constexpr std::uint32_t kPauseEntries = 0x801797D0, kFadeLevel = 0x800A2D08, kRetraces = 0x8008C188;
 constexpr std::uint32_t kNotice = 0x800986AE, kTurnSign = 0x800986CE, kTurnSignTicks = 0x800986DE;
 constexpr std::uint32_t kPitSign = 0x800986EE, kPitSignTicks = 0x800986FE, kNoticeBlocked = 0x800987E8;
@@ -241,6 +244,7 @@ Snapshot read_snapshot(std::uint8_t* rdram) {
     out.laps = guest.half(kLapCount);
     out.circuit = guest.half(kCircuit);
     out.reversed = guest.half(kReversed) != 0;
+    out.mirrored = lambo::course::mirrored.load(std::memory_order_relaxed);
     out.side_by_side = out.players == 2 && guest.half(kSplitLayout) != 0;
     out.pit_stops = guest.half(kPitStops) != 0;
     out.mph = guest.half(kShowMph) != 0;
@@ -249,9 +253,10 @@ Snapshot read_snapshot(std::uint8_t* rdram) {
     out.start_ticks = guest.half(kStartTicks);
     out.brightness = std::clamp(guest.half(kFadeLevel) / 255.0f, 0.0f, 1.0f);
     out.pause.open = guest.half(kPauseMenu) == 1;
-    out.viewing = guest.half(kPauseMenu) == 2;
+    out.viewing = guest.half(kPauseMenu) == 2 || guest.half(kPauseMenu) == 4; // also the replay
     out.pause.cursor = std::clamp(guest.half(kPauseCursor), 0, int(out.pause.entry.size()) - 1);
-    for (std::size_t i = 0; i < out.pause.entry.size(); ++i) out.pause.entry[i] = guest.half(kPauseEntries + std::uint32_t(i) * 2) != 0;
+    for (std::size_t i = 0; i < kPhotoEntry; ++i) out.pause.entry[i] = guest.half(kPauseEntries + std::uint32_t(i) * 2) != 0;
+    out.pause.entry[kPhotoEntry] = out.pause.entry[kReplayEntry];
     for (int channel = 1; channel <= out.field; ++channel) {
         read_car(guest, channel, out.cars[std::size_t(channel - 1)]);
         out.cars_present += out.cars[std::size_t(channel - 1)].present;
@@ -288,7 +293,13 @@ void publish(std::uint8_t* rdram) {
     next.race = store.races;
     next.update = ++store.updates;
     std::lock_guard lock(store.mutex);
+    if (next.valid) next.ghost = std::move(store.snapshot.ghost);
     store.snapshot = std::move(next);
+}
+
+void show_ghost(const GhostCar& ghost) {
+    std::lock_guard lock(store.mutex);
+    store.snapshot.ghost = ghost;
 }
 
 Snapshot latest() {

@@ -43,6 +43,7 @@
 #include "lambo_rt_shadow_feedback.h"
 #include "lambo_night.h"
 #include "lambo_scene_effects.h"
+#include "lambo_photo_mode.h"
 #include "lambo_showroom.h"
 #include "lambo_rt_evidence.h"
 #include "lambo_rt_production.h"
@@ -263,11 +264,23 @@ void warn_about_gpu_driver(RT64::Application* app, ultramodern::renderer::Graphi
     }
 }
 
+struct Photographer final : RT64::PictureTaker {
+    bool pictureWanted() noexcept override { return lambo::photo::wanted(); }
+    void pictureTaken(const uint8_t* rgba, uint32_t width, uint32_t height) noexcept override {
+        try {
+            lambo::photo::deliver(rgba ? std::vector<uint8_t>(rgba, rgba + size_t(width) * height * 4) : std::vector<uint8_t>{}, int(width), int(height));
+        } catch (const std::exception& error) {
+            LAMBO_LOG_WARN("photo", "no picture: %s\n", error.what());
+        }
+    }
+} photographer;
+
 class RT64Context final : public ultramodern::renderer::RendererContext {
 public:
     RT64Context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle, bool debug) {
         if (evidence.enabled()) RT64::SetRenderEvidenceObserver(&evidence);
         RT64::SetSunShadowProvider(&shadows);
+        RT64::SetPictureTaker(&photographer);
         static unsigned char dummy_rom_header[0x40];
 
         // Wire the RT64 application core to the pivot runtime's state.
@@ -535,7 +548,7 @@ public:
             }
         }
         app->state->scenePost = scene_post(frame);
-        app->state->surfaceReflection = car_reflections(frame.paint);
+        app->state->surfaceReflection = car_reflections(frame);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
         app->state->scenePost = {};
         app->state->surfaceReflection = {};
@@ -603,12 +616,20 @@ public:
         settings.vignette = port::post_vignette() ? kVignette : 0.0f;
         const float blur = float(port::post_motion_blur()) * kFullBlur;
         for (size_t view = 0; view < settings.motionBlur.size(); ++view) settings.motionBlur[view] = frame.blur[view] * blur;
+        if (const lambo::photo::Blur photo = lambo::photo::blur(); frame.race && photo.strength > 0) {
+            settings.depthBlur = photo.strength * 0.03f;
+            settings.focus = photo.focus;
+            // The race camera's planes in metres: build_projections in guest/game_flow.c.
+            settings.nearPlane = 1.0f;
+            settings.farPlane = 550.0f;
+        }
         settings.emissiveMask = lambo::scene::kEmissiveGroupMask;
         settings.emissiveValue = lambo::scene::kEmissiveGroup;
         return settings;
     }
 
-    RT64::SurfaceReflectionSettings car_reflections(const std::shared_ptr<const lambo::paint::Scene>& scene) {
+    RT64::SurfaceReflectionSettings car_reflections(const lambo::scene::Frame& frame) {
+        const std::shared_ptr<const lambo::paint::Scene>& scene = frame.paint;
         static constexpr float kStrength[] = {0.0f, 0.6f, 1.4f}; // Off, Subtle, Modern
         RT64::SurfaceReflectionSettings settings;
         if (scene == nullptr) return settings;
@@ -623,7 +644,7 @@ public:
         settings.strength = kStrength[lambo::config::choice(lambo::config::Choice::CarReflections)];
         settings.sunDirection = scene->sun;
         settings.environment = sky_picture;
-        settings.classify = [scene](const RT64::SurfaceDraw& draw) {
+        settings.classify = [scene, shine = frame.shine](const RT64::SurfaceDraw& draw) {
             RT64::SurfaceMaterial material;
             material.surface = uint32_t(lambo::paint::classify({draw.matrixId, draw.matrixOrder, draw.faceCount,
                 draw.otherL, draw.combineL, draw.combineH, draw.geometryMode}));
@@ -631,6 +652,11 @@ public:
             if (object >= scene->outdoors.size()) return material;
             material.environmentLight = scene->outdoors[object];
             material.sunLight = scene->sun_light * scene->outdoors[object];
+            if (material.surface == SURFACE_REFLECTION_PAINT) {
+                material.environmentLight *= shine[object].gloss;
+                material.sunLight *= shine[object].gloss;
+                material.flakes = shine[object].flakes;
+            }
             material.axis = {0.0f, 0.0f, 1.0f}; // wheels turn around Z in their own space
             return material;
         };
@@ -674,6 +700,8 @@ public:
         }
         RT64::SetRenderEvidenceObserver(nullptr);
         RT64::SetSunShadowProvider(nullptr);
+        RT64::SetPictureTaker(nullptr);
+        lambo::photo::finish();
         shadows.invalidate();
     }
 

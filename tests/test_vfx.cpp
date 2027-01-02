@@ -7,6 +7,7 @@
 #include <set>
 
 #include "lambo_config.h"
+#include "viewer_off.h"
 #include "lambo_guest_calls.h"
 #include "lambo_log.h"
 #include "lambo_mod_gameplay.h"

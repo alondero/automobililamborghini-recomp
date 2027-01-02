@@ -1,5 +1,6 @@
 #pragma once
 #include "controls/lambo_controls.h"
+#include <cstdint>
 #include <mutex>
 union SDL_Event;
 namespace lambo::ui {
@@ -14,6 +15,8 @@ void configure_frontend_input_defaults();
 // Publishes this player's right stick to the camera. True while the camera owns
 // the stick, so the caller must hide it from the N64 button bindings.
 bool sample_frontend_camera(int player);
+// The D-pad of the replay and the photo mode on a keyboard, where nothing is bound to it.
+std::uint16_t sample_viewer_keys();
 // Takes the view button (Select, or V on a keyboard) during a race. True when the
 // event is used up and must not reach the settings menu.
 bool handle_camera_event(const SDL_Event& event);

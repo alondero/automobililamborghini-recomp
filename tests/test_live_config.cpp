@@ -147,15 +147,21 @@ int main() {
         lambo::config::set_physics_rate(asked);
         expect(lambo::config::physics_rate() == kept, "physics rate is not 30, 60 or 120");
     }
+    expect(lambo::config::native_tick_rate() == 30, "the game rate defaults to the original");
+    for (const auto& [asked, kept] : {std::pair{120, 120}, {61, 60}, {-5, 30}, {60, 60}}) {
+        lambo::config::set_native_tick_rate(asked);
+        expect(lambo::config::native_tick_rate() == kept, "game rate is not 30, 60 or 120");
+    }
     lambo::config::set_handling(Handling::Loose);
     lambo::config::set_glancing_walls(true);
     lambo::config::flush_pending_graphics_updates();
-    expect(read_json(path).at("physics_rate") == 120 && read_json(path).at("handling") == "loose" &&
+    expect(read_json(path).at("physics_rate") == 120 && read_json(path).at("native_tick_rate") == 60 && read_json(path).at("handling") == "loose" &&
            read_json(path).at("glancing_walls") == true, "physics settings persist");
     lambo::config::load_and_apply_graphics();
-    expect(lambo::config::physics_rate() == 120 && lambo::config::handling() == Handling::Loose &&
+    expect(lambo::config::physics_rate() == 120 && lambo::config::native_tick_rate() == 60 && lambo::config::handling() == Handling::Loose &&
            lambo::config::glancing_walls(), "physics settings reload");
     lambo::config::set_physics_rate(30);
+    lambo::config::set_native_tick_rate(30);
     lambo::config::set_handling(Handling::Original);
     lambo::config::set_glancing_walls(false);
 
@@ -315,6 +321,7 @@ int main() {
         const std::string first = lambo::config::choice_names(Choice(i))[0];
         const char* own = Choice(i) == Choice::EngineSound ? "Detailed" : Choice(i) == Choice::RainStyle ? "Modern"
             : Choice(i) == Choice::CustomMusic ? "On"
+            : Choice(i) == Choice::ReverseCircuits ? "Win them"
             : Choice(i) >= Choice::WeatherRound1 && Choice(i) <= Choice::WeatherRound12 ? "Same" : nullptr;
         expect(own ? first == own : first == "Off" || first == "Original", "the default of a choice");
     }
@@ -337,6 +344,22 @@ int main() {
     expect(read_json(path).at("weather_round_12") == "Night" && read_json(path).at("rain_amount") == 1.0, "a round and a clamped rain amount persist");
     lambo::config::set_choice(lambo::config::weather_round(11), 0);
     lambo::config::set_rain_amount(0.7);
+
+    // The computer drivers and the grid are the original game's by default.
+    using lambo::config::Number;
+    expect(lambo::config::choice(Choice::AiPaceMode) == 0 && lambo::config::choice(Choice::Slipstream) == 0 &&
+               lambo::config::choice(Choice::GridOrder) == 0 && lambo::config::number(Number::AiSkill) == 100, "original rivals by default");
+    lambo::config::set_choice(Choice::AiPaceMode, 2);
+    lambo::config::set_choice(Choice::GridOrder, 1);
+    lambo::config::set_number(Number::AiSkill, 500);
+    lambo::config::flush_pending_graphics_updates();
+    expect(read_json(path).at("ai_pace_mode") == "Rivals" && read_json(path).at("grid_order") == "Random" && read_json(path).at("ai_skill") == 120,
+           "rivals persist, with a skill inside its limits");
+    lambo::config::merge_settings(R"({"ai_skill":10})");
+    expect(lambo::config::number(Number::AiSkill) == 50, "a skill from a file is limited too");
+    lambo::config::set_choice(Choice::AiPaceMode, 0);
+    lambo::config::set_choice(Choice::GridOrder, 0);
+    lambo::config::set_number(Number::AiSkill, 100);
 
     // Volumes are full by default, bounded and saved by name.
     using lambo::config::Volume;
@@ -701,6 +724,7 @@ int main() {
     CHECK_BOOL(glancing_walls);
     CHECK_SET(arcade_time_bonus, port::arcade_time_bonus() == port::ArcadeTimeBonus::Hard ?
         port::ArcadeTimeBonus::Moderate : port::ArcadeTimeBonus::Hard);
+    CHECK_SET(native_tick_rate, port::native_tick_rate() == 30 ? 60 : 30);
     CHECK_SET(physics_rate, port::physics_rate() == 30 ? 60 : 30);
     CHECK_SET(handling, port::handling() == port::Handling::Grip ? port::Handling::Loose : port::Handling::Grip);
     CHECK_SET(race_cars, port::race_cars() == 6 ? 8 : 6);
@@ -716,6 +740,7 @@ int main() {
     CHECK_SET(rain_amount, port::rain_amount() == 1 ? 0.5 : 1);
     check_revision([] { port::set_choice(port::Choice::Bloom, port::choice(port::Choice::Bloom) ? 0 : 1); });
     check_revision([] { port::set_volume(port::Volume::Main, port::volume(port::Volume::Main) == 1 ? 0.5 : 1); });
+    check_revision([] { port::set_number(port::Number::AiSkill, port::number(port::Number::AiSkill) == 100 ? 60 : 100); });
     CHECK_SET(wdc_scenery_brightness, port::wdc_scenery_brightness() == 0 ? 1 : 0);
     CHECK_SET(camera_distance_scale, port::camera_distance_scale() == 1 ? 2 : 1);
     CHECK_SET(camera_height_scale, port::camera_height_scale() == 1 ? 2 : 1);

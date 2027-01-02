@@ -19,9 +19,15 @@
 #include "recomp.h"
 #include "guest_patch_data.inc"
 #include "../guest/flow_seam.h"
+#include "retail_course.h"
 
 extern "C" void lambo_quick_restart(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }     // as the original
 
+// The ticks of guest/native_ticks.c are off, as in the original; test_native_tick_rate.cpp turns them on.
+extern "C" void lambo_physics_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+extern "C" void run_race_tick(uint8_t*, recomp_context*) { std::cerr << "a tick in the original game\n"; std::exit(1); }
+extern "C" void func_80014390(uint8_t*, recomp_context*) { std::cerr << "a tick looks for the ground in the original game\n"; std::exit(1); }
+namespace lambo::ticks { void picture(uint8_t*) {} }
 extern "C" void func_800030F8(uint8_t*, recomp_context*);
 extern "C" void func_800030F8_reference(uint8_t*, recomp_context*);
 extern "C" void lambo_flow_seam(uint8_t*, recomp_context*);
@@ -178,6 +184,7 @@ void lambo_rt_probe_task_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_TASK_BEGI
 void lambo_rain_frame(uint8_t* rdram) { recomp_context none{}; service(42, 0, rdram, &none); }
 // The host's own effects write nothing to the frame that is built here.
 void lambo_vfx_frame(uint8_t*) {}
+extern "C++" void lambo_viewer_task_begin(uint8_t*) {}
 void lambo_vfx_view(uint8_t*) {}
 void lambo_vfx_restart(void) {}
 void lambo_ws_split_wide_begin(uint8_t* rdram) { seam(rdram, FLOW_SEAM_SPLIT_WIDE_BEGIN); }
@@ -989,11 +996,11 @@ int main(int argc, char** argv) {
     }
 
     // Every phase, mode, player count and pause state, including values the
-    // body ignores, with each transition state.
+    // body ignores, with each transition state. 4 is the port's replay (PAUSE_WATCH), which the oracle does not have.
     for (int phase = 0; phase <= 6; ++phase) {
         for (int mode = 0; mode <= 4; ++mode) {
             for (int players = 0; players <= 5; ++players) {
-                for (int pause = 0; pause <= 4; ++pause) {
+                for (int pause : {0, 1, 2, 3, 5}) {
                     for (int fade = 0; fade < 3; ++fade) {
                         Fixture f;
                         f.seed = seed++;

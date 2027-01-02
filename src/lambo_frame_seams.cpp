@@ -1,9 +1,12 @@
 // Host side of the guest calls made by guest/game_states.c, once per game update,
 // and by guest/boot_loader.c, once per message loop turn. All run on the game
 // thread. Order and failure behavior: docs/game-states-source.md.
+#include "lambo_course.h"
 #include "lambo_driving_assists_runtime.h"
 #include "lambo_guest_calls.h"
+#include "lambo_autopilot.h"
 #include "lambo_main_loop_idle.h"
+#include "lambo_paint_shop.h"
 #include "lambo_quick_race.h"
 #include "lambo_quick_restart.h"
 #include "lambo_race_snapshot.h"
@@ -15,6 +18,9 @@
 #include "../guest/launch_request.h"
 
 void lambo_achievements_game_tick(uint8_t* rdram);
+void lambo_records_tick(uint8_t* rdram);
+void lambo_ghost_tick(uint8_t* rdram);
+void lambo_viewer_tick(uint8_t* rdram);
 
 extern "C" {
 int lambo_warp_option(int option);
@@ -58,7 +64,10 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
     lambo_camera_sequence_probe(rdram);
     lambo_camera_control_tick(rdram);
     lambo_physics_frame(rdram);
+    lambo::paint_shop::tick(rdram);
+    lambo::course::tick(rdram);
     lambo::race::publish(rdram);
+    lambo_records_tick(rdram);
     lambo::restart::observe(rdram);
     lambo_settings_steps_tick(rdram);
     lambo_mod_frame(rdram, &host);
@@ -70,11 +79,17 @@ extern "C" void lambo_frame_run(uint8_t* rdram, recomp_context* ctx) {
 
 extern "C" void lambo_car_card(uint8_t* rdram, recomp_context*) { lambo_car_card_draw(rdram); }
 
-extern "C" void lambo_frame_end(uint8_t* rdram, recomp_context*) { lambo_replay_dispatch_end(rdram); }
+extern "C" void lambo_frame_end(uint8_t* rdram, recomp_context*) {
+    // First, because it gives the race its own records back.
+    lambo_viewer_tick(rdram);
+    lambo_ghost_tick(rdram);
+    lambo_replay_dispatch_end(rdram);
+}
 
 // The controllers have been read and the guest has not used the result yet.
 extern "C" void lambo_pads_read(uint8_t* rdram, recomp_context*) {
     lambo_driving_assists_tick(rdram);
+    lambo_autopilot_tick(rdram);
     lambo_replay_input_tick(rdram);
 }
 

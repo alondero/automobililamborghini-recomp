@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "name": "mirrored-race",
+  "headless": false,
+  "warp": "3:3:0:1",
+  "max_vis": 3000,
+  "input": {
+    "replay": "../recordings/circuit-3-right-turn.jsonl",
+    "start_state": 8,
+    "start_delay": 0,
+    "exit_on_end": true
+  },
+  "graphics": {
+    "ar_option": "Expand",
+    "hr_option": "Clamp16x9",
+    "msaa_option": "MSAA2X",
+    "hud_style": "Modern",
+    "mirrored": "On",
+    "weather": "Dry",
+    "rear_view_mirror": "On"
+  },
+  "settings_steps": [
+    {
+      "frame": 115,
+      "set": {},
+      "hold_ms": 1500
+    },
+    {
+      "frame": 245,
+      "set": {},
+      "hold_ms": 1500
+    },
+    {
+      "frame": 355,
+      "set": {},
+      "hold_ms": 1500
+    },
+    {
+      "frame": 425,
+      "set": {},
+      "hold_ms": 1500
+    }
+  ],
+  "expect": {
+    "max_state_at_least": 8,
+    "min_swaps": 60,
+    "replay_complete": true,
+    "log_contains": [
+      "race on circuit-3/mirror"
+    ]
+  }
+}

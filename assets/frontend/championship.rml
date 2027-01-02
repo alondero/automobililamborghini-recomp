@@ -1,0 +1,21 @@
+<rml>
+<head>
+    <title>Championship</title>
+    <link type="text/rcss" href="quick_race.rcss"/>
+    <link type="text/rcss" href="championship.rcss"/>
+</head>
+<body class="quick-race championship">
+    <div class="stand">
+        <div class="heading">CHAMPIONSHIP</div>
+        <div class="rows"/>
+        <div class="table"/>
+        <div class="rounds"/>
+        <div class="button begin place" data-place="11">START CHAMPIONSHIP</div>
+        <div class="button leave place" data-place="12">BACK</div>
+        <div class="button next place" data-place="13">NEXT RACE</div>
+        <div class="button new place" data-place="14">NEW CHAMPIONSHIP</div>
+        <div class="button close place" data-place="15">BACK</div>
+        <div class="hints"/>
+    </div>
+</body>
+</rml>

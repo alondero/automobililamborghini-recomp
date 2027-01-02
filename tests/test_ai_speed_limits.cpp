@@ -8,8 +8,10 @@
 #include <cstring>
 #include <vector>
 #include "guest_patch_data.inc"
+#include "retail_course.h"
 
 extern "C" void func_80009158(uint8_t*, recomp_context*);
+extern "C" void lambo_rival_option(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 
 // Exercise the guest speed controller (guest/pace_control.c), including its actual table loads.
 // Synthetic race: a human leader is well ahead of the AI. The high base pace

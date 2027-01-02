@@ -33,6 +33,7 @@ void make_scale_matrix(u32 matrix, f32 x, f32 y, f32 z);    /* scale */
 
 typedef struct {
     f32 x, y, turn_sine, turn_cosine, zoom;
+    f32 across;                                 /* -1 as in a mirror */
 } Map;
 
 static void select_outline(void) {
@@ -52,7 +53,7 @@ static void draw_outline(const Map *map, f32 left, f32 top, u32 color) {
     add_matrix(PUSH_LOAD_MATRIX);
     make_turn_matrix(matrix_at(matrix_index), angle, 0.0f, 0.0f, 1.0f);
     add_matrix(MULTIPLY_MATRIX);
-    make_scale_matrix(matrix_at(matrix_index), map->zoom, map->zoom, 1.0f);
+    make_scale_matrix(matrix_at(matrix_index), map->zoom * map->across, map->zoom, 1.0f);
     add_matrix(MULTIPLY_MATRIX);
     pipe_sync();
     draw_command(SET_PRIMITIVE_COLOR, color);
@@ -108,7 +109,7 @@ static void draw_racer(const Map *map, f64 course_scale) {
     from_waypoint = racers[counter + 1].waypoint;
     near_x = (f32)((f64)waypoints[from_waypoint].x * (MAP_SCALE_X * course_scale) * (f64)map->zoom);
     near_y = (f32)((f64)waypoints[from_waypoint].z * (MAP_SCALE_Z * course_scale) * (f64)map->zoom);
-    square_x = (s16)(s32)(map->x - (near_x * map->turn_cosine - near_y * map->turn_sine));
+    square_x = (s16)(s32)(map->x - (near_x * map->turn_cosine - near_y * map->turn_sine) * map->across);
     square_y = (s16)(s32)(map->y - (near_y * map->turn_cosine + near_x * map->turn_sine));
     pipe_sync();
     draw_command(SET_COMBINE | 0x11ffff, FLAT_COLOR);
@@ -124,8 +125,9 @@ static void draw_racer(const Map *map, f64 course_scale) {
 
 __attribute__((section(".recomp_patch")))
 void draw_minimap(f32 x, f32 y, f32 turn_sine, f32 turn_cosine, f32 zoom, s32 shadow) {
-    const Map map = {x, y, turn_sine, turn_cosine, zoom};
+    const Map map = {x, y, turn_sine, turn_cosine, zoom, lambo_is_mirrored() ? -1.0f : 1.0f};
     angle = direction_degrees(-turn_cosine, turn_sine);
+    if (map.across < 0.0f) angle = (f32)-angle;
     select_outline();
     if ((s16)shadow != 0) draw_outline(&map, -158.0f, 119.0f, SHADOW_COLOR);
     draw_outline(&map, -160.0f, 120.0f, OUTLINE_COLOR);

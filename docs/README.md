@@ -47,6 +47,10 @@ Developers need evidence, ownership, and exact boundaries.
 - [Showroom](showroom.md) covers the car select screen with a camera you can turn.
 - [Rear-view mirror](rear-view-mirror.md) covers the mirror of the in-car views, what it
   shows and its limits.
+- [Computer drivers](rivals.md) covers fair and close rivals, their skill, the slipstream and the starting grid.
+- [Race modes](race-modes.md) covers reverse and mirrored courses, records and championships of your own.
+- [Paint shop](paint-shop.md) covers your own colours, finishes and wheels.
+- [Ghosts, replay and photo mode](ghosts-and-replay.md) covers laps to race against, watching a race again and taking pictures.
 - [Quick race](quick-race.md) covers the page that sets up a race in one place.
 - [Quick restart](quick-restart.md) covers RESTART, RACE AGAIN and the key.
 - [Your own music](music.md) covers file names, formats and loops.
@@ -114,6 +118,7 @@ status line before relying on a historical measurement.
 | [Engine audio](engine-audio.md) | Procedural engine replacement, guest voice controls, tuning and tests. |
 | [Vehicle update source](vehicle-source.md) | Complete race updater, guest input ownership and verification limits. |
 | [Vehicle physics source](vehicle-physics-source.md) | Complete USA vehicle physics replacement, layouts, kept original behavior and parity fixtures. |
+| [Game rate](native-tick-rate.md) | Opt-in 60 and 120 game updates a second, and how one update is spread over them |
 | [Physics rate and handling](physics-rate.md) | Opt-in 60 and 120 Hz physics and tuning: the audit, measurements and blockers. |
 | [Physics telemetry](physics-telemetry.md) | Read-only slip, load, engine and wall samples for host code and mods. |
 | [Race/AI control source](race-ai-source.md) | Complete USA race/AI body replacement, layouts, cap seam and parity fixtures. |

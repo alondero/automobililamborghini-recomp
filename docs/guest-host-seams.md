@@ -39,6 +39,11 @@ guest memory.
 | `lambo_ai_maneuver_cap_query` | `0x8F000014` | 100 |
 | `lambo_ai_turn_speed` | `0x8F000180` | `authored` |
 | `lambo_ai_mistake_ticks` | `0x8F000184` | `authored` |
+| `lambo_rival_option` | `0x8F00019C` | `0` |
+| `lambo_is_mirrored` | `0x8F0001A4` | `0` |
+| `lambo_lap_record` | `0x8F0001A8` | `-1` |
+| `lambo_lap_done` | `0x8F0001AC` | `1` |
+| `lambo_car_paint` | `0x8F0001B0` | `0` |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
 | `lambo_physics_option` | `0x8F000140` | `0` |
 | `lambo_arcade_checkpoint_bonus` | `0x8F000170` | `0` |
@@ -54,6 +59,7 @@ guest memory.
 | `lambo_option_value` | `0x8F000064` | `0` |
 | `lambo_option_available` | `0x8F000068` | `0` |
 | `lambo_option_step` | `0x8F00006C` | nothing |
+| `lambo_race_grid_place` | `0x8F0001A0` | `entrant` |
 | `lambo_race_grid_slot` | `0x8F00007C` | `authored` |
 | `lambo_flow_view_fov` | `0x8F000164` | `authored` |
 | `lambo_race_camera_distance` | `0x8F000074` | `authored` |
@@ -99,6 +105,8 @@ commands, or play a sound.
 | `lambo_scene_road` | `0x8F000030` | nothing |
 | `lambo_scene_spray` | `0x8F00004C` | nothing |
 | `lambo_wall_touch` | `0x8F00016C` | nothing |
+| `lambo_ghost` | `0x8F0001B4` | `-1` |
+| `lambo_watch` | `0x8F0001B8` | `0.0` |
 | `lambo_car_card` | `0x8F0000B4` | nothing |
 | `lambo_wdc_draw_name` | `0x8F0000F0` | nothing |
 | `lambo_music` | `0x8F000188` | `volume` |
@@ -119,6 +127,7 @@ commands, or play a sound.
 | `lambo_mod_boot` | `0x8F0000BC` | nothing |
 | `lambo_pads_read` | `0x8F0000C0` | nothing |
 | `lambo_main_loop_wait` | `0x8F0000C4` | nothing |
+| `lambo_half_retrace` | `0x8F0001BC` | `0` |
 | `lambo_frame_begin` | `0x8F0000B0` | `FRAME_RUN` |
 | `lambo_launch_option` | `0x8F000134` | `LAUNCH_KEEP` |
 | `lambo_frame_run` | `0x8F000138` | nothing |

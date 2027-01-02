@@ -1,5 +1,6 @@
 // USA minimap parity against its generated ROM oracle.
 #include "emitter_stubs.h"
+#include "retail_course.h"
 using namespace parity;
 
 PARITY_BODY(func_80054FFC);
@@ -48,7 +49,59 @@ static std::vector<uint32_t> frame(uint8_t* rdram, Random& random, unsigned) {
     return {bits(0.0f), bits(0.0f), bits(std::sin(turn)), bits(std::cos(turn)), bits(random.range(0.3f, 1.2f)), shadow};
 }
 
+// In a mirrored race the outline turns the other way and every square is as far from the
+// middle on the other side.
+static int check_mirrored(const std::vector<uint8_t>& base) {
+    struct Drawn { std::vector<Call> calls; std::vector<int> squares; };
+    unsigned squares = 0;
+    for (unsigned i = 0; i < 300; ++i) {
+        float middle = 0;
+        const auto draw = [&](bool mirrored) {
+            std::vector<uint8_t> memory = base;
+            Random random{0x55aa1u + i * 131u};
+            const auto arguments = frame(memory.data(), random, i);
+            middle = float_arguments[0];
+            course_mirrored = mirrored;
+            run(func_80054FFC, memory, arguments, kNoResult);
+            course_mirrored = 0;
+            Drawn result{calls, {}};
+            const uint32_t end = static_cast<uint32_t>(get_word(memory.data(), 0x800a39cc));
+            for (uint32_t a = 0x80400000u; a < end; a += 8) {
+                const uint32_t command = static_cast<uint32_t>(get_word(memory.data(), a));
+                const uint32_t corner = static_cast<uint32_t>(get_word(memory.data(), a + 4));
+                // A racer's square is the rectangle of texture tile 0; the other one is its number.
+                if (command >> 24 == 0xe4 && (corner >> 24) == 0) result.squares.push_back(int(corner >> 14 & 0x3ff));
+            }
+            return result;
+        };
+        const Drawn plain = draw(false), mirror = draw(true);
+        if (plain.squares.size() != mirror.squares.size() || plain.calls.size() != mirror.calls.size()) return 1;
+        for (size_t k = 0; k < plain.calls.size(); ++k) {
+            const auto& a = plain.calls[k];
+            const auto& b = mirror.calls[k];
+            const size_t turned = a.service == "rotate" || a.service == "scale" ? 1 : 99;
+            for (size_t n = 0; n < a.arguments.size(); ++n)
+                if (b.arguments[n] != (n == turned && (a.arguments[n] & 0x7fffffffu) ? a.arguments[n] ^ 0x80000000u : a.arguments[n])) {
+                    std::cerr << "mirrored map, " << a.service << " argument " << n << '\n';
+                    return 1;
+                }
+        }
+        for (size_t k = 0; k < plain.squares.size(); ++k) {
+            const int left = plain.squares[k], right = mirror.squares[k];
+            if (left < 2 || right < 2 || left > 500 || right > 500) continue; // off the picture: the corner wraps
+            ++squares;
+            if (std::abs(static_cast<float>(left + right) - 2 * middle) > 2) {
+                std::cerr << "mirrored square at " << right << " for " << left << " around " << middle << '\n';
+                return 1;
+            }
+        }
+    }
+    if (squares < 300) { std::cerr << "only " << squares << " squares\n"; return 1; }
+    std::cout << "mirrored map passed: " << squares << " squares\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
-    return COMPARE_BODY(func_80054FFC, base, 4000, frame, {});
+    return COMPARE_BODY(func_80054FFC, base, 4000, frame, {}) | check_mirrored(base);
 }

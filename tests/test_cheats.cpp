@@ -1,4 +1,5 @@
 #include "lambo_cheats.h"
+#include "lambo_config.h"
 #include "lambo_race_field.h"
 #include "recomp.h"
 #include <cstdlib>
@@ -16,6 +17,10 @@ extern "C" void lambo_name_seed(uint8_t*, recomp_context*) {}
 extern "C" void answer_automatic_prompt(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 extern "C" void func_8003F40C(uint8_t*, recomp_context*);
 extern "C" void func_8003F56C(uint8_t*, recomp_context*);
+
+// The player's choice to open the reverse circuits. Not a cheat, but the same kind of gate.
+static bool reverse_open = false;
+namespace lambo::config { int choice(Choice which) { return which == Choice::ReverseCircuits && reverse_open; } }
 
 static void require(bool condition, const char* message) {
     if (!condition) { std::cerr << message << '\n'; std::exit(1); }
@@ -58,7 +63,7 @@ int main() {
     MEM_H(0x985C0, base) = 1;
     MEM_H(0x985C8, base) = 1;
     MEM_H(0xA4170, base) = 0x1234; // Sentinel saved progress.
-    set_enabled(Cheat::ReverseTracks, true); // Must not unlock the car sharing progress bit 0x2.
+    reverse_open = true; // Must not unlock the car sharing progress bit 0x2.
     for (int player = 1; player <= 4; ++player) {
         MEM_H(0xCE6A6, base) = player;
         const int cursor = 0xCE7E8 + (player - 1) * 2;
@@ -84,11 +89,11 @@ int main() {
         require(MEM_H(0x985C0 + category * 2, base) == (category == 0 || category == 4),
                 "availability table was modified");
     require(MEM_H(0xA4170, base) == 0x1234, "saved progress was modified");
-    set_enabled(Cheat::ReverseTracks, false);
+    reverse_open = false;
 
     // Four setup paths in func_8003CD84 gate a menu item's signed halfword
     // at descriptor+0x02: zero enables it, -1 disables it. Saved progress bit
-    // 0x2 controls them normally. The cheat must only change those decisions.
+    // 0x2 controls them normally. The setting must only change those decisions.
     struct ReverseMenu {
         int screen;
         int gate;
@@ -110,25 +115,25 @@ int main() {
                     MEM_H(menu.gate, base) = 123;
                     MEM_H(0x98562, base) = menu.screen;
                     const auto before = memory;
-                    set_enabled(Cheat::ReverseTracks, unlock);
+                    reverse_open = unlock;
                     func_8003CD84(rdram, &ctx);
                     require(MEM_H(menu.gate, base) == (unlock || (progress & 2) ? 0 : -1),
-                            "reverse menu gate ignored cheat or earned unlock");
-                    require(MEM_HU(0xA4170, base) == progress, "reverse cheat modified saved progress");
-                    require(MEM_H(0xCE7B0, base) == 1, "reverse cheat modified an active race");
+                            "reverse menu gate ignored the setting or an earned unlock");
+                    require(MEM_HU(0xA4170, base) == progress, "the open reverse circuits modified saved progress");
+                    require(MEM_H(0xCE7B0, base) == 1, "the open reverse circuits modified an active race");
                     if (menu.screen == 12)
                         require(MEM_H(0xCE6C0, base) == (players >= 3 ? 0 : 5),
-                                "reverse cheat changed multiplayer circuit limits");
-                    // Enabling the cheat must produce precisely the RAM writes
+                                "the open reverse circuits changed multiplayer circuit limits");
+                    // Opening them must produce precisely the RAM writes
                     // of the earned-unlock path, without changing progression.
                     if (unlock) {
                         const auto cheated = memory;
                         memory = before;
                         MEM_H(0xA4170, base) = progress | 2;
-                        set_enabled(Cheat::ReverseTracks, false);
+                        reverse_open = false;
                         func_8003CD84(rdram, &ctx);
                         MEM_H(0xA4170, base) = progress;
-                        require(memory == cheated, "reverse cheat changed unrelated menu state");
+                        require(memory == cheated, "the open reverse circuits changed unrelated menu state");
                     }
                 }
             }

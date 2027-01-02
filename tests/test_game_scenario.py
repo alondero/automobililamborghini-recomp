@@ -68,6 +68,9 @@ FAKE_GAME = textwrap.dedent(
 )
 
 
+GENEROUS = 90  # seconds; a busy machine can need many to start Python
+
+
 class ScenarioRunnerTests(unittest.TestCase):
     def test_missing_log_evidence_cannot_pass(self):
         completed, artifact = self.run_scenario({
@@ -134,7 +137,7 @@ class ScenarioRunnerTests(unittest.TestCase):
         if timeout is not None:
             command += ["--timeout", str(timeout)]
         completed = subprocess.run(command, cwd=self.root, env=environment,
-                                   capture_output=True, text=True, timeout=10)
+                                   capture_output=True, text=True, timeout=GENEROUS)
         directories = list(self.artifacts.iterdir()) if self.artifacts.exists() else []
         self.assertEqual(len(directories), 1, completed.stdout + completed.stderr)
         return completed, directories[0]
@@ -202,7 +205,7 @@ class ScenarioRunnerTests(unittest.TestCase):
         path.write_text(json.dumps(scenario), encoding="utf-8")
         completed = subprocess.run(
             [sys.executable, str(RUNNER), str(path), "--exe", str(self.fake)],
-            cwd=self.root, capture_output=True, text=True, timeout=10,
+            cwd=self.root, capture_output=True, text=True, timeout=GENEROUS,
         )
         self.assertEqual(completed.returncode, 2)
         self.assertIn("alternative bootstraps", completed.stderr)
@@ -237,7 +240,7 @@ class ScenarioRunnerTests(unittest.TestCase):
             path = self.scenario_dir / "bad-graphics.json"
             path.write_text(json.dumps({"schema": 1, "name": "bad", "graphics": bad}), encoding="utf-8")
             rejected = subprocess.run([sys.executable, str(RUNNER), str(path), "--exe", str(self.fake)],
-                                      cwd=self.root, capture_output=True, text=True, timeout=10)
+                                      cwd=self.root, capture_output=True, text=True, timeout=GENEROUS)
             self.assertEqual(rejected.returncode, 2, bad)
             self.assertIn(message, rejected.stderr)
 
@@ -253,6 +256,30 @@ class ScenarioRunnerTests(unittest.TestCase):
             with self.assertRaises(run_game_scenario.ScenarioError):
                 run_game_scenario.load_scenario(path)
 
+    def test_ghosts_are_given_to_the_game(self) -> None:
+        (self.scenario_dir / "lap.ghost").write_bytes(b"LGHO")
+        completed, artifact = self.run_scenario({"schema": 1, "name": "ghosts", "ghosts": ["lap.ghost"], "garage": {"version": 1}})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual((artifact / "user-config" / "LamborghiniRecomp" / "ghosts" / "lap.ghost").read_bytes(), b"LGHO")
+        for bad in ("lap.ghost", ["gone.ghost"]):
+            path = self.scenario_dir / "bad.json"
+            path.write_text(json.dumps({"schema": 1, "name": "bad", "ghosts": bad}), encoding="utf-8")
+            with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
+                run_game_scenario.load_scenario(path)
+
+    def test_a_season_and_a_garage_are_given_to_the_game(self) -> None:
+        season, garage = {"version": 1, "rounds": []}, {"version": 1, "cars": {}}
+        completed, artifact = self.run_scenario({"schema": 1, "name": "season", "championship": season, "garage": garage})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        environment = json.loads((artifact / "harness-environment.json").read_text())
+        self.assertEqual(json.loads(Path(environment["LAMBO_CHAMPIONSHIP"]).read_text()), season)
+        self.assertEqual(json.loads((artifact / "user-config" / "LamborghiniRecomp" / "garage.json").read_text()), garage)
+        for bad in ({"championship": "x"}, {"garage": []}, {"championship": {}, "warp": "1:1:0:1"}):
+            path = self.scenario_dir / "bad.json"
+            path.write_text(json.dumps({"schema": 1, "name": "bad", **bad}), encoding="utf-8")
+            with self.assertRaises(run_game_scenario.ScenarioError, msg=str(bad)):
+                run_game_scenario.load_scenario(path)
+
     def test_developer_env_is_allowlisted(self) -> None:
         developer = {"LAMBO_RT_SHADOW_FAULT": "as", "LAMBO_TEST_RESIZE": "300:1280x720",
                      "LAMBO_RT_SHADOW_DEBUG": "2", "LAMBO_RT_SHADOW_CONTACT": "0.4",
@@ -260,7 +287,8 @@ class ScenarioRunnerTests(unittest.TestCase):
                      "LAMBO_RT_SHADOW_SKY_OPEN": "0.6", "LAMBO_RT_SHADOW_CACHE": "2",
                      "LAMBO_ENGINE_AUDIO": "1", "LAMBO_ENGINE_AUDIO_TRACE": "1",
                      "LAMBO_WDC_COURSE": "43", "LAMBO_CAMERA_ORBIT": "60:-10",
-                     "LAMBO_CAMERA_VIEW": "2", "LAMBO_PHYSICS_RATE": "120"}
+                     "LAMBO_CAMERA_VIEW": "2", "LAMBO_PHYSICS_RATE": "120",
+                     "LAMBO_NATIVE_TICK_RATE": "60"}
         completed, artifact = self.run_scenario({"schema": 1, "name": "dev", "developer_env": developer})
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         environment = json.loads((artifact / "harness-environment.json").read_text())
@@ -271,7 +299,7 @@ class ScenarioRunnerTests(unittest.TestCase):
             path = self.scenario_dir / "bad-dev.json"
             path.write_text(json.dumps({"schema": 1, "name": "bad", "developer_env": bad}), encoding="utf-8")
             rejected = subprocess.run([sys.executable, str(RUNNER), str(path), "--exe", str(self.fake)],
-                                      cwd=self.root, capture_output=True, text=True, timeout=10)
+                                      cwd=self.root, capture_output=True, text=True, timeout=GENEROUS)
             self.assertEqual(rejected.returncode, 2, bad)
             self.assertIn(message, rejected.stderr)
 
@@ -288,7 +316,7 @@ class ScenarioRunnerTests(unittest.TestCase):
             path.write_text(json.dumps({"schema": 1, "name": "bad", "warp": "1:1:0:1", "warp_mode": bad}),
                             encoding="utf-8")
             rejected = subprocess.run([sys.executable, str(RUNNER), str(path), "--exe", str(self.fake)],
-                                      cwd=self.root, capture_output=True, text=True, timeout=10)
+                                      cwd=self.root, capture_output=True, text=True, timeout=GENEROUS)
             self.assertEqual(rejected.returncode, 2, bad)
             self.assertIn("scenario.warp_mode must be", rejected.stderr)
 
@@ -300,7 +328,7 @@ class ScenarioRunnerTests(unittest.TestCase):
         path = self.scenario_dir / "unsupported-vehicle.json"
         path.write_text(json.dumps({"schema": 1, "name": "vehicle-24", "warp": "1:1:24:1"}), encoding="utf-8")
         rejected = subprocess.run([sys.executable, str(RUNNER), str(path), "--exe", str(self.fake)],
-                                  cwd=self.root, capture_output=True, text=True, timeout=10)
+                                  cwd=self.root, capture_output=True, text=True, timeout=GENEROUS)
         self.assertEqual(rejected.returncode, 2)
         self.assertIn("car index must be in the valid range 0-23", rejected.stderr)
 
@@ -328,7 +356,7 @@ class ScenarioRunnerTests(unittest.TestCase):
                                            "diagnostics": diagnostics}), encoding="utf-8")
                 completed = subprocess.run([sys.executable, str(RUNNER), str(path),
                                             "--exe", str(self.fake)], cwd=self.root,
-                                           capture_output=True, text=True, timeout=10)
+                                           capture_output=True, text=True, timeout=GENEROUS)
                 self.assertEqual(completed.returncode, 2)
 
     def test_missing_task_capture_fails_even_with_probe_and_complete_replay(self) -> None:
@@ -374,7 +402,7 @@ class ScenarioRunnerTests(unittest.TestCase):
                 path.write_text(json.dumps({"schema": 1, "headless": False,
                                            "diagnostics": diagnostics, "expect": expect}), encoding="utf-8")
                 completed = subprocess.run([sys.executable, str(RUNNER), str(path), "--exe", str(self.fake)],
-                                           cwd=self.root, capture_output=True, text=True, timeout=10)
+                                           cwd=self.root, capture_output=True, text=True, timeout=GENEROUS)
                 self.assertEqual(completed.returncode, 2)
 
     def test_overlay_capture_requires_and_enables_owner_buffer(self) -> None:

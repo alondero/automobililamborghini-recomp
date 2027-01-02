@@ -32,6 +32,10 @@ outcome of both bodies is reached. The method and its limits are in
 A second frame may be started while one is still being drawn, but only when the last
 frame took two retraces or more.
 
+In a race at a higher [game rate](native-tick-rate.md), the thread also runs the ticks of an
+update between two retraces, each with a controller read of its own. The clocks then step
+at the end of an update, because there is more than one frame in it.
+
 `func_800028D0` reads the state word at `0x800CE6AC`. The
 [race frame source](game-flow-source.md#place-in-the-top-level-dispatcher) describes
 states 7 and 8.

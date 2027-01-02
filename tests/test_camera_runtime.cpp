@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "lambo_camera_projection.h"
+#include "viewer_off.h"
 #include "lambo_log.h"
 
 extern "C" unsigned int lambo_camera_scale_bits(unsigned int, uint8_t*);

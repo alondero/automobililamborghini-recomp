@@ -1,6 +1,7 @@
 // USA sky parity against its generated ROM oracle.
 #include "emitter_stubs.h"
 #include "race_seam_stubs.h"
+#include "retail_course.h"
 using namespace parity;
 
 PARITY_BODY(func_800102D8);

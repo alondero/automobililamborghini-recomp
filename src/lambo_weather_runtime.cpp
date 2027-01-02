@@ -12,6 +12,7 @@
 #include "lambo_guest_calls.h"
 #include "lambo_log.h"
 #include "lambo_race_snapshot.h"
+#include "lambo_rivals.h"
 #include "lambo_track.h"
 #include "lambo_weather.h"
 #include "recomp.h"
@@ -105,15 +106,17 @@ void tick(std::uint8_t* rdram) {
 } // namespace lambo::weather
 
 // The speed above which a computer car brakes for a turn: the table's value in f12, the one
-// to use in f0. The table is the game's or a mod's, and the port's own weather goes first.
+// to use in f0. The table is the game's or a mod's, and the port's own weather goes first. Skill comes last.
 extern "C" void lambo_ai_turn_speed(uint8_t* rdram, recomp_context* ctx) {
     const auto now = lambo::weather::now(rdram);
-    ctx->f0.fl = now.chosen ? lambo::weather::ai_turn_speed(ctx->f12.fl, now.state) : ctx->f12.fl;
+    const float speed = now.chosen ? lambo::weather::ai_turn_speed(ctx->f12.fl, now.state) : ctx->f12.fl;
+    ctx->f0.fl = lambo::rivals::turn_speed(speed, lambo::rivals::skill(rdram));
 }
 
 // How long a computer driver's mistake lasts: the table's value in a0, the one to use in v0.
 extern "C" void lambo_ai_mistake_ticks(uint8_t* rdram, recomp_context* ctx) {
     const auto now = lambo::weather::now(rdram);
     const auto authored = static_cast<int32_t>(ctx->r4);
-    ctx->r2 = static_cast<gpr>(static_cast<int32_t>(now.chosen ? lambo::weather::ai_mistake_ticks(authored, now.state) : authored));
+    const int ticks = now.chosen ? lambo::weather::ai_mistake_ticks(authored, now.state) : authored;
+    ctx->r2 = static_cast<gpr>(static_cast<int32_t>(lambo::rivals::mistake_ticks(ticks, lambo::rivals::skill(rdram))));
 }

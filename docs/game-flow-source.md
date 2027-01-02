@@ -87,6 +87,11 @@ Other storage keeps its address as its name in
 
 The frame is always built, including on the frame that stores a new state.
 
+At a higher [game rate](native-tick-rate.md) `run_race_tick()` runs these steps in parts: step
+2 is spread over the ticks of an update, steps 3 and 4 run in the last one, and the rest
+makes a picture of any tick. In a [replay](ghosts-and-replay.md) the host places every car, so
+only the steps from 5 on run.
+
 ### Race phase, s16 `0x800CE6B0`
 
 | Phase | Behavior here |
@@ -198,6 +203,7 @@ it to existing natives. An unknown value is ignored.
 | `PANEL_BEGIN` | `0x800051D4` | Stretch the 3P map-panel background. |
 | `PANEL_END` | `0x80005208` | End that stretch. Sent after every played frame; the host ignores an unmatched end. |
 | `MIRROR_BEGIN`, `MIRROR_END` | none | Around the view of the [rear-view mirror](rear-view-mirror.md). Sent by `guest/mirror_view.c`, only while the mirror shows. |
+| `VIEWS_END` | none | After the last view of the race and before the 2D layer. Ends the picture of a [mirrored course](race-modes.md). |
 
 ### `lambo_flow_view_fov(degrees, view)`, `0x8F000164`
 

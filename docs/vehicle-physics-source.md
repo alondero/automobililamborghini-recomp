@@ -114,6 +114,9 @@ generation inputs.
 - [Rumble](rumble-triggers.md): a bump stop raises the player's intensity to 50
   and adds 5 to the hold word. A hard slide stores 28 and 20 when the intensity
   is below 32. The race frame forwards the words.
+- [Slipstream](rivals.md): `drag_share()` takes up to 60% off the drag of a fast car that is
+  less than 25 m behind another one. Off, the share is 1 and the result is the original's.
+- [Game rate](native-tick-rate.md): a player's car has its steering angle from each tick.
 - Tire wear follows the pit-stop setting and stops at a difficulty-dependent
   share of the new value: 0.75 for Novice and 0.45 for Expert.
 

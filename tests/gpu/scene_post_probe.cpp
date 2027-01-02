@@ -6,7 +6,7 @@
 #include "render/rt64_scene_post_pass.h"
 
 // The scene, in pixels of a 256x144 view. A square is behind the other when its depth is larger.
-static const RenderRect kLamp(60, 60, 68, 68), kWhite(180, 60, 188, 68), kWall(100, 20, 130, 40);
+static const RenderRect kLamp(60, 60, 68, 68), kWhite(180, 60, 188, 68), kWall(100, 20, 130, 40), kNear(100, 20, 115, 40);
 
 struct Probe {
     VulkanDevice &device;
@@ -28,6 +28,7 @@ struct Probe {
         const RenderFormat format = RenderFormat::R8G8B8A8_UNORM;
         auto color = device.createTexture(RenderTextureDesc::ColorTarget(width, height, format, multisampling));
         auto depth = device.createTexture(RenderTextureDesc::DepthTarget(width, height, RenderFormat::D32_FLOAT, multisampling));
+        auto depthView = depth->createTextureView(RenderTextureViewDesc::Texture2D(RenderFormat::D32_FLOAT));
         const RenderTexture *attachment = color.get();
         auto writable = device.createFramebuffer(RenderFramebufferDesc(&attachment, 1, depth.get()));
         RenderFramebufferDesc readDesc(&attachment, 1, depth.get());
@@ -41,7 +42,9 @@ struct Probe {
         list->setFramebuffer(writable.get());
         list->setViewports(RenderViewport(0, 0, float(width), float(height)));
         list->setScissors(RenderRect(0, 0, int32_t(width), int32_t(height)));
-        list->clearDepth();
+        // Everything is 50 away, and the left part of the wall is 5 away.
+        list->clearDepth(true, 1.0f - 1.0f / 50.0f);
+        list->clearDepth(true, 1.0f - 1.0f / 5.0f, &kNear, 1);
         list->clearColor(0, RenderColor(0.05f, 0.05f, 0.05f, 0.5f));
         list->clearColor(0, RenderColor(0.7f, 0.05f, 0.05f, 1.0f), &kLamp, 1);
         list->clearColor(0, RenderColor(0.6f, 0.6f, 0.6f, 1.0f), &kWhite, 1);
@@ -52,6 +55,7 @@ struct Probe {
             ScenePostPass::Target target;
             target.color = color.get();
             target.depth = depth.get();
+            target.depthView = depthView.get();
             target.framebuffer = readable.get();
             target.colorFormat = format;
             target.depthFormat = RenderFormat::D32_FLOAT;
@@ -165,6 +169,22 @@ static void run(VulkanDevice &device) {
                 for (int c = 0; c < 3; c++) CHECK(std::abs(moved.at(x, y, c) - original.at(x, y, c)) <= 1);
         // A view does not touch the picture of its neighbor.
         for (int y = 0; y < int(h); y++) for (int x = 0; x < 90; x++) CHECK(moved.light(x, y) == original.light(x, y));
+
+        // Depth blur softens what is far from the focus. What is near it keeps its edge, and lets nothing in from behind.
+        ScenePostSettings lens;
+        lens.active = true;
+        lens.depthBlur = 0.05f;
+        lens.nearPlane = 1.0f;
+        lens.farPlane = 1e6f;
+        for (float focus : {5.0f, 50.0f}) {
+            lens.focus = focus;
+            const Image shot = probe.frame(lens, samples, w, h, true, whole);
+            const int nearEdge = std::abs(shot.at(99, 30, 2) - shot.at(100, 30, 2)), farEdge = std::abs(shot.at(129, 30, 2) - shot.at(130, 30, 2));
+            const int edge = std::abs(original.at(129, 30, 2) - original.at(130, 30, 2));
+            printf("samples=%u focus %.0f edges %d and %d of %d\n", samples, focus, nearEdge, farEdge, edge);
+            CHECK(focus == 5.0f ? (nearEdge > edge * 3 / 4 && farEdge < edge / 3) : (nearEdge < edge * 3 / 4 && farEdge > edge * 3 / 4));
+            CHECK(shot.at(20, int(h) - 10, 0) == original.at(20, int(h) - 10, 0));
+        }
 
         // Darker corners, same middle.
         ScenePostSettings corners;

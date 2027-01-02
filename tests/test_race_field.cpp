@@ -36,6 +36,10 @@ extern "C" void func_80037F5C(uint8_t*, recomp_context* ctx) { ctx->f0.fl = 0; }
 extern "C" void func_800751E4(uint8_t*, recomp_context*) {}
 extern "C" void func_80075278(uint8_t*, recomp_context*) {}
 extern "C" void func_80076024(uint8_t*, recomp_context*) {}
+// For drivers that go back to the road, which the original ones of this test never do.
+extern "C" void func_80014100(uint8_t*, recomp_context*) { std::abort(); }
+extern "C" void func_80014390(uint8_t*, recomp_context*) { std::abort(); }
+extern "C" void func_80075720(uint8_t*, recomp_context*) { std::abort(); }
 // Results initialization redraw/asset setup has no effect on points or ranking.
 extern "C" void func_80011710(uint8_t*, recomp_context*) {}
 extern "C" void func_80013328(uint8_t*, recomp_context*) {}
