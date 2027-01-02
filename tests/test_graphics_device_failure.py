@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.patched_source import PLUME, ROOT, method, patched_file
+from tests.patched_source import PLUME, ROOT, method, patched_file, patched_plume_vulkan
 
 FRONTEND = ROOT / "lib/RecompFrontend"
 
@@ -36,8 +36,20 @@ class GraphicsDeviceFailureTests(unittest.TestCase):
             code = [method(header, "inline void reportRenderFailure(")]
             code += [method(source, name) for name in (
                 "static const char *deviceRemovedReasonName(", "static void reportFailure(",
-                "void *D3D12Buffer::map(", "void D3D12CommandQueue::waitForCommandFence(")]
+                "void *D3D12Buffer::map(", "void D3D12CommandQueue::executeCommandLists(",
+                "void D3D12CommandQueue::waitForCommandFence(")]
             self.run_fixture(tree, "d3d12_device_failure.cpp", "// PRODUCTION_FAILURES", "\n".join(code))
+
+    @unittest.skipUnless((PLUME / ".git").exists(), "Plume submodule not initialized")
+    def test_lost_vulkan_device_reaches_the_host(self):
+        with tempfile.TemporaryDirectory(prefix="lambo-device-failure-") as temporary:
+            tree = Path(temporary)
+            header = patched_file(PLUME, "plume_render_interface.h", tree)
+            source = patched_plume_vulkan(tree)
+            code = [method(header, "inline void reportRenderFailure("), method(source, "static void reportQueueFailure(")]
+            self.run_fixture(tree, "vulkan_device_failure.cpp", "// PRODUCTION_FAILURES", "\n".join(code))
+            for call in ("vkQueueSubmit", "vkWaitForFences"):
+                self.assertIn(f'reportQueueFailure("{call}", res);', source)
 
     @unittest.skipUnless((FRONTEND / ".git").exists(), "RecompFrontend submodule not initialized")
     def test_released_interface_texture_outlives_the_recorded_frame(self):

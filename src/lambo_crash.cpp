@@ -630,7 +630,8 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
                                win32_exception_name(code), (unsigned long)code,
                                ep->ExceptionRecord->ExceptionAddress);
     // The address that could not be used separates a null pointer from a stale one.
-    if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2) {
+    if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2 &&
+        length > 0 && static_cast<std::size_t>(length) < sizeof(reason)) {
         const ULONG_PTR access = ep->ExceptionRecord->ExceptionInformation[0];
         std::snprintf(reason + length, sizeof(reason) - length, ", %s address 0x%llX",
                       access == 0 ? "reading" : access == 1 ? "writing" : "executing",

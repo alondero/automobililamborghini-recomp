@@ -197,7 +197,9 @@ static void finish_writing_files() {
 }
 
 // The notice, if there is one, is shown to the player once everything is saved. The frame pump
-// cannot show it: this thread may hold the frontend mutex, which the pump waits for.
+// cannot show it: this thread may hold the frontend mutex, which the pump waits for. SDL shows a
+// box from any thread on Windows, X11, Wayland and Android. On macOS it waits for the main
+// thread, which could be that pump, so the log is all there is.
 [[noreturn]] static void harness_summary_and_exit(const char* reason, int exit_code, const char* notice = nullptr) {
     claim_immediate_exit();
     lambo_rt_flush_lap_summary_at_exit();
@@ -211,7 +213,9 @@ static void finish_writing_files() {
     finish_writing_files();
     lambo_log_shutdown();
     std::fflush(nullptr);
+#if !defined(__APPLE__)
     if (notice != nullptr) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Lamborghini Recomp - graphics error", notice, nullptr);
+#endif
     std::_Exit(outcome.exit_code);
 }
 

@@ -93,6 +93,7 @@ int main(int argc, char** argv) {
     // must still produce the crash banner and exit(1), and the report must name
     // the address that could not be used.
     const auto folder = std::filesystem::temp_directory_path() / ("lambo-crash-" + std::to_string(_getpid()));
+    std::filesystem::remove_all(folder);
     _putenv_s("LAMBO_LOG_DIR", folder.string().c_str());
     rc = run_child(argv[0], "fatal-av");
     std::fprintf(stderr, "[driver] fatal-av child exit=%d (want 1)\n", rc);

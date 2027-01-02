@@ -289,8 +289,9 @@ void watch_for_graphics_failure(const plume::RenderDevice& device, ultramodern::
     const auto& description = device.getDescription();
     char driver[32];
     lambo_gpu_format_driver_version(description.driverVersion, driver, sizeof driver);
-    graphics_device = description.name + ", driver " + driver +
-        (api == ultramodern::renderer::GraphicsApi::D3D12 ? ", D3D12" : ", Vulkan");
+    const char* const name = api == ultramodern::renderer::GraphicsApi::D3D12 ? "D3D12"
+                           : api == ultramodern::renderer::GraphicsApi::Metal ? "Metal" : "Vulkan";
+    graphics_device = description.name + ", driver " + driver + ", " + name;
     plume::renderFailureHandler = note_graphics_failure;
 }
 
