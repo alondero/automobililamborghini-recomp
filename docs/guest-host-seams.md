@@ -42,7 +42,7 @@ guest memory.
 | `lambo_rival_option` | `0x8F00019C` | `0` |
 | `lambo_is_mirrored` | `0x8F0001A4` | `0` |
 | `lambo_lap_record` | `0x8F0001A8` | `-1` |
-| `lambo_lap_done` | `0x8F0001AC` | nothing |
+| `lambo_lap_done` | `0x8F0001AC` | `1` |
 | `lambo_car_paint` | `0x8F0001B0` | `0` |
 | `lambo_get_automatic_pit_stops` | `0x8F000000` | `0` |
 | `lambo_physics_option` | `0x8F000140` | `0` |

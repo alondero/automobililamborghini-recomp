@@ -25,7 +25,8 @@ friend, or import a friend's file.
 Your laps are saved in the `ghosts` folder next to your settings, whatever you choose. The
 fastest 20 laps of each course stay. A course has its own laps for reverse, for mirrored
 and for each [game rate](native-tick-rate.md) and physics rate: "60/120 Hz" is a game rate
-of 60 with a physics rate of 120, and "60 Hz" has 60 for both. Laps with frozen timers or infinite time are not saved.
+of 60 with a physics rate of 120, and "60 Hz" has 60 for both. Laps with frozen timers or infinite time
+are not saved, and neither is a lap during which you change one of the two rates.
 
 ### Replay
 

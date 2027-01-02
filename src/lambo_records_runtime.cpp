@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <utility>
 
 #include "lambo_car_card.h"
@@ -18,7 +19,7 @@
 #include "lambo_race_snapshot.h"
 #include "lambo_vehicle.h"
 
-void lambo_ghost_lap_done(int player, int ticks);
+void lambo_ghost_lap_done(int player, int ticks, const std::optional<lambo::course::Key>& course);
 void lambo_championship_race_begun();
 void lambo_championship_race_left(const lambo::race::Snapshot& race, const lambo::course::Key& key, bool over);
 
@@ -108,13 +109,21 @@ extern "C" void lambo_lap_record(std::uint8_t* rdram, recomp_context* ctx) {
 
 extern "C" void lambo_lap_done(std::uint8_t* rdram, recomp_context* ctx) {
     const int player = static_cast<std::int32_t>(ctx->r4), ticks = static_cast<std::int32_t>(ctx->r5);
-    if (player < 0 || player >= race::kPlayers || cheated()) return;
-    lambo_ghost_lap_done(player, ticks);
-    const course::Key key = course::now(rdram);
+    ctx->r2 = 1;
+    if (player < 0 || player >= race::kPlayers) return;
+    const std::optional<course::Key> key = course::of_lap(rdram, player);
+    course::lap_over(rdram, player);
+    ctx->r2 = key == course::now(rdram);
+    if (cheated()) return;
+    lambo_ghost_lap_done(player, ticks, key);
+    if (!key) {
+        LAMBO_LOG_INFO("records", "lap player=%d ticks=%d does not count: the rate changed\n", player + 1, ticks);
+        return;
+    }
     const race::Snapshot race = race::read_snapshot(rdram);
     std::lock_guard lock(mutex);
-    const int place = open().add_lap(key, entry_of(race, player, ticks));
-    LAMBO_LOG_INFO("records", "lap player=%d course=%s ticks=%d place=%d\n", player + 1, course::text(key).c_str(), ticks, place + 1);
+    const int place = open().add_lap(*key, entry_of(race, player, ticks));
+    LAMBO_LOG_INFO("records", "lap player=%d course=%s ticks=%d place=%d\n", player + 1, course::text(*key).c_str(), ticks, place + 1);
     if (place >= 0) save();
 }
 
@@ -138,14 +147,15 @@ static void store_races(const race::Snapshot& race, const course::Key& key) {
 void lambo_records_tick(std::uint8_t* rdram) {
     static race::Snapshot before;
     static course::Key key;
+    static std::optional<course::Key> key_of_times;
     const race::Snapshot now = race::latest();
     if (before.valid && (!now.valid || now.race != before.race)) {
         const bool over = before.phase == race::Finished || before.phase == race::TimeOut;
-        if (over) store_races(before, key);
+        if (over && key_of_times) store_races(before, *key_of_times);
         lambo_championship_race_left(before, key, over);
     }
     if (now.valid && (!before.valid || now.race != before.race)) lambo_championship_race_begun();
-    if (now.valid) key = course::now(rdram);
+    if (now.valid) key = course::now(rdram), key_of_times = course::of_race(rdram);
     const int state = MEM_H(0, static_cast<gpr>(static_cast<std::int32_t>(LAMBO_GUEST_GAME_STATE_ADDR)));
     static bool had_menus = false;
     const bool menus = in_menus(rdram, state);

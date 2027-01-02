@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "input_sha256": "c71032baa2204b6743e353ff50a17364beb9bc2d61efdc48aa4f65978b7bdba5",
+  "input_sha256": "c0765941a0647170b3c05dc1f33181b492b073299ccc2d2d9f42ed763ecf3a5f",
   "rom_sha1": {
     "usa": "78b36b48040426478011caef5e11884af2e80375",
     "japan": "98009e4948faf885864e52e1268700a0144c1b2e"
@@ -1898,6 +1898,7 @@
       "uses": {
         "src/lambo_camera.cpp": 2,
         "src/lambo_camera_control.cpp": 1,
+        "src/lambo_course.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_ghost_runtime.cpp": 1,
         "src/lambo_quick_restart.cpp": 1,
@@ -2314,6 +2315,7 @@
       "usa": "0x800CE808",
       "uses": {
         "src/lambo_camera_control.cpp": 1,
+        "src/lambo_course.cpp": 1,
         "src/lambo_driving_assists_runtime.cpp": 1,
         "src/lambo_ghost_runtime.cpp": 1,
         "src/lambo_quick_restart.cpp": 1,
@@ -3458,6 +3460,14 @@
       "usa": "0x809015E0",
       "uses": {
         "src/lambo_native_ticks.h": 1
+      },
+      "status": "unresolved",
+      "candidates": []
+    },
+    {
+      "usa": "0x809015F8",
+      "uses": {
+        "src/lambo_course.cpp": 1
       },
       "status": "unresolved",
       "candidates": []

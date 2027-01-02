@@ -83,7 +83,8 @@ words are in [race fields](race-fields.md).
 ## Records, ghosts and recordings
 
 A rate other than 30 belongs to the course of a record or a ghost, as the physics rate does.
-The game's own records are those of 30 Hz.
+The game's own records are those of 30 Hz. A lap or a race with more than one rate has no record
+and no ghost; see [Race modes](race-modes.md#records).
 
 A recording of the controllers, a ghost and a replay hold one frame for each whole update. So
 a recording made at 60 or 120 Hz does not repeat the race to the bit.

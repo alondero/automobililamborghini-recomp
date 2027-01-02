@@ -35,8 +35,9 @@ HOST_ANSWER(s32 lambo_is_mirrored(void), 0)
 /* The lap to beat in 60ths of a second, when the save has no room for this course. The
  * host then keeps the record. Negative for the game's own records. */
 HOST_ANSWER(s32 lambo_lap_record(void), -1)
-/* A player, from 0, has driven a lap of this many 60ths of a second. */
-HOST_EVENT(void lambo_lap_done(s32 player, s32 lap_ticks))
+/* A player, from 0, has driven a lap of this many 60ths of a second. 0 when it is no match
+ * for the lap to beat, because the race began at another game or physics rate. */
+HOST_ANSWER(s32 lambo_lap_done(s32 player, s32 lap_ticks), 1)
 
 /* The copy of a car with paint of a player's own, from 0: one enum car_paint_part. */
 HOST_ANSWER(u32 lambo_car_paint(s32 player, s32 model, s32 part), 0)

@@ -68,7 +68,9 @@ After them are five values of the [ghost and the replay](ghosts-and-replay.md): 
 The seven words at `0x809015DC..0x809015F4` say where a game update is at a higher
 [game rate](native-tick-rate.md), the table at `0x80901600..0x80901F00` keeps 0x24 bytes for
 each vehicle record between its ticks, and the one at `0x80914400..0x80914C00` 0x20 bytes
-while a picture is made. Between updates they are zero or unused. The temporary track/grid copy lives at `0x80903000`.
+while a picture is made. Between updates they are zero or unused. The bytes
+`0x809015F8..0x809015FD` are sets of rates: those that the race began with, those of each
+player's lap, and those of the race. The temporary track/grid copy lives at `0x80903000`.
 The extension ends at `0x80924000`, below the mod heap at `0x81000000` and above
 the runtime PI handles at `0x80800000`.
 

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <compare>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace lambo::course {
@@ -22,7 +23,12 @@ bool track_exists(const std::string& track); // whether it can be a Key::track a
 // A lap record of the game itself has room for these courses only.
 bool has_own_slot(const Key& key);
 
-Key now(std::uint8_t* rdram);               // the loaded race; game thread
+// Game thread. The loaded race, with the rates that it began with. The player can change
+// them on the way, so a lap and a race have their own key, or none when they had several.
+Key now(std::uint8_t* rdram);
+std::optional<Key> of_lap(std::uint8_t* rdram, int player); // the lap being driven; player from 0
+std::optional<Key> of_race(std::uint8_t* rdram);
+void lap_over(std::uint8_t* rdram, int player);
 
 // True while a mirrored race is on the screen. Any thread.
 inline std::atomic<bool> mirrored{false};

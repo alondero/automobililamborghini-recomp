@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <numeric>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -20,7 +21,8 @@
 #include "lambo_vehicle.h"
 
 void lambo_records_tick(std::uint8_t* rdram);
-void lambo_ghost_lap_done(int, int) {}
+std::optional<lambo::course::Key> ghost_course;
+void lambo_ghost_lap_done(int, int, const std::optional<lambo::course::Key>& course) { ghost_course = course; }
 
 namespace {
 int failures = 0;
@@ -29,6 +31,8 @@ void check(bool condition, const std::string& message) {
 }
 std::filesystem::path folder;
 lambo::course::Key course_now{"circuit-1", false, false, 30};
+bool one_rate = true;           // in this lap and race
+std::optional<lambo::course::Key> lap_course; // when it is not that of the race
 lambo::race::Snapshot race_now;
 bool freeze = false;
 int weather_now = 2, mirrored_now = 1, cars_now = 7;
@@ -53,7 +57,12 @@ int race_cars() { return cars_now; }
 void set_race_cars(int count) { cars_now = count; }
 }
 namespace lambo::cheats { bool enabled(Cheat cheat) { return cheat == Cheat::FreezeLapTimers && freeze; } }
-namespace lambo::course { Key now(std::uint8_t*) { return course_now; } }
+namespace lambo::course {
+Key now(std::uint8_t*) { return course_now; }
+std::optional<Key> of_lap(std::uint8_t*, int) { return !one_rate ? std::nullopt : lap_course ? lap_course : course_now; }
+std::optional<Key> of_race(std::uint8_t*) { return one_rate ? std::optional(course_now) : std::nullopt; }
+void lap_over(std::uint8_t*, int) {}
+}
 namespace lambo::race {
 Snapshot read_snapshot(std::uint8_t*) { return race_now; }
 Snapshot latest() { return race_now; }
@@ -79,11 +88,12 @@ int record_asked() {
     lambo_lap_record(nullptr, &ctx);
     return int(std::int64_t(ctx.r2));
 }
-void lap(int player, int ticks) {
+bool lap(int player, int ticks) {
     recomp_context ctx{};
     ctx.r4 = gpr(player);
     ctx.r5 = gpr(ticks);
     lambo_lap_done(nullptr, &ctx);
+    return ctx.r2 != 0;
 }
 
 // The imported names of a full catalogue: 58 courses, some of them reverse versions.
@@ -181,6 +191,16 @@ void test_game() {
     course_now = {"circuit-1", false, false, 30};
     lap(0, 2900);
     check(record_asked() == -1 && records::book().laps(course_now).size() == 1, "the book has the game's own circuits too");
+    check(lap(0, 2950), "a lap of the race's own rate can beat the game's record");
+    const auto kept = records::book().laps(course_now);
+    one_rate = false;
+    check(!lap(0, 10) && !ghost_course && records::book().laps(course_now) == kept, "a lap at two rates counts nowhere");
+    one_rate = true;
+    lap_course = course_now;
+    lap_course->physics_rate = lap_course->tick_rate = 120;
+    check(!lap(0, 20) && ghost_course == lap_course && records::book().laps(*lap_course).front().ticks == 20 && records::book().laps(course_now) == kept,
+          "a whole lap at another rate than the race began with has its own record");
+    lap_course.reset();
     freeze = true;
     lap(0, 10);
     freeze = false;
@@ -329,6 +349,7 @@ void test_season() {
     };
     drive({"circuit-1", false, false, 30}, {2, 1, -1, -1}, true, race::Finished);
     check(heard && !take_finished_round(), "the page hears of a round once");
+    const auto races = records::book().races({"circuit-1", false, false, 30}, 3);
     check(season().round() == 1 && season().standings().front().entrant == 1 && season().standings()[1].points == 18, "the first round");
     check(records::book().races({"circuit-1", false, false, 30}, 3).size() == 1, "the race has a record");
 
@@ -339,6 +360,10 @@ void test_season() {
     check(season().round() == 1, "a race on another course does not count");
     drive({"circuit-2", true, false, 30}, {1, 2, 3, 4}, true, race::Finished, false);
     check(season().round() == 1, "a quick race does not count, even on the same course");
+    one_rate = false;
+    drive({"circuit-1", false, false, 30}, {1, 2, 3, 4}, true, race::Finished, false);
+    one_rate = true;
+    check(races.size() == 1 && records::book().races({"circuit-1", false, false, 30}, 3) == races, "a race at two rates has no record");
     // A restart: the first attempt is dropped and the second counts.
     check(start_round() && started.weather == 2 && started.launch[LAUNCH_REVERSED] == 1 && started.launch[LAUNCH_LAPS] == 2, "the race of round two");
     race_launched(true);

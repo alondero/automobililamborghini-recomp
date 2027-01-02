@@ -6,6 +6,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -121,6 +122,7 @@ std::optional<Ghost> rival;     // the one on the road
 Ghost lap;                      // that is being driven
 bool recording = false, before_line = false;
 int finished = 0;               // the time of the lap that ended in this update
+std::optional<course::Key> finished_on; // nothing when that lap counts on no course
 bool may_show = false;          // in this race
 
 FileWriter writer;
@@ -193,9 +195,9 @@ const char* handling_name() {
     return names[std::size_t(config::handling())];
 }
 
-void finish(std::uint8_t* rdram, int ticks) {
+void finish(std::uint8_t* rdram, int ticks, const course::Key& course) {
     const race::Snapshot race = race::read_snapshot(rdram);
-    lap.header.course = course::now(rdram);
+    lap.header.course = course;
     lap.header.model = model_of_player(rdram);
     const auto* stats = car_card::stats_for_category(category_of(rdram, lap.header.model));
     lap.header.car = stats ? stats->name : "";
@@ -284,8 +286,10 @@ extern "C" void lambo_ghost(std::uint8_t* rdram, recomp_context* ctx) {
 }
 
 // During the update that takes the player over the line.
-void lambo_ghost_lap_done(int player, int ticks) {
-    if (player == 0) finished = ticks;
+void lambo_ghost_lap_done(int player, int ticks, const std::optional<course::Key>& course) {
+    if (player != 0) return;
+    finished = ticks;
+    finished_on = course;
 }
 
 // After each update and its picture. The lap's clock runs with the renderer and can be an
@@ -304,7 +308,7 @@ void lambo_ghost_tick(std::uint8_t* rdram) {
     if (recording) lap.samples.push_back(now);
     const double seconds = done ? 0.0 : double(updates(rdram)) / kUpdatesPerSecond;
     if (done) {
-        if (recording && lap.samples.size() > 2) finish(rdram, done);
+        if (recording && finished_on && lap.samples.size() > 2) finish(rdram, done, *finished_on);
         begin(rdram);
         lap.samples.push_back(now);
     }

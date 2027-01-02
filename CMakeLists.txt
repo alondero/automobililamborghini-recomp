@@ -379,6 +379,11 @@ if(BUILD_TESTING)
     target_include_directories(lambo_records_and_championship_tests PRIVATE src include ${N64MR}/N64Recomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     add_test(NAME lambo_records_and_championship COMMAND lambo_records_and_championship_tests)
+    add_executable(lambo_course_rates_tests tests/test_course_rates.cpp src/lambo_course.cpp src/lambo_course_key.cpp
+        src/lambo_log.cpp)
+    target_include_directories(lambo_course_rates_tests PRIVATE src include ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/include
+        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    add_test(NAME lambo_course_rates COMMAND lambo_course_rates_tests)
     add_executable(lambo_paint_shop_tests tests/test_paint_shop.cpp src/lambo_paint_shop.cpp src/lambo_paint_shop_runtime.cpp
         src/lambo_car_card.cpp src/lambo_records.cpp src/lambo_course_key.cpp src/lambo_file.cpp src/lambo_log.cpp)
     target_include_directories(lambo_paint_shop_tests PRIVATE src include ${N64MR}/N64Recomp/include

@@ -55,10 +55,11 @@ static void save_record(s32 player) {
 }
 
 static void time_lap(s32 player) {
+    s32 is_comparable;
     if (!take_time(player)) return;
     if (race_mode != MODE_ARCADE) notice_blocked[player] = LAP_TIME_TICKS;
     scratch_word = ticks(&last_lap[player]);
-    lambo_lap_done(player, scratch_word);
+    is_comparable = lambo_lap_done(player, scratch_word);
 
     if (player_count < 3 && scratch_word < own_best_ticks[now_channel - 1]) {
         own_best_ticks[now_channel - 1] = scratch_word;
@@ -67,7 +68,7 @@ static void time_lap(s32 player) {
             race_mode != MODE_ARCADE)
             show(player, NOTICE_BEST_LAP);
     }
-    if (scratch_word >= best_lap_ticks) return;
+    if (!is_comparable || scratch_word >= best_lap_ticks) return;
     if (vehicles[now_vehicle].channel < FIRST_COMPUTER_CHANNEL && race_mode != MODE_ARCADE) {
         show(player, NOTICE_LAP_RECORD);
         play_sound(SOUND_LAP_RECORD, 0.5f, FULL_PITCH, CENTER_PAN, 0);

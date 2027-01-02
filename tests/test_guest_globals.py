@@ -179,7 +179,8 @@ class GuestGlobalsTests(unittest.TestCase):
         names = {place.split(":")[1]: address for (_, address), places in bindings().items() for place in places}
         read = re.findall(r"^constexpr std::uint32_t \w+ = 0x([0-9A-Fa-f]{8})u; +// (\w+)",
                           text(ROOT / "src/lambo_course.cpp"), re.MULTILINE)
-        self.assertEqual({"race_circuit", "race_reversed", "viewport", "display_list_cursor"}, {name for _, name in read})
+        self.assertEqual({"race_circuit", "race_reversed", "viewport", "display_list_cursor", "race_phase", "pause_menu"},
+                         {name for _, name in read})
         for address, name in read:
             with self.subTest(name=name):
                 self.assertEqual(names[name], int(address, 16))

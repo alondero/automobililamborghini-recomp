@@ -30,7 +30,10 @@ best five races for everything else too. These have records of their own:
 - each circuit and each [imported course](wdc-tracks.md)
 - forwards and reverse
 - normal and mirrored
-- each [physics rate](physics-rate.md)
+- each [physics rate](physics-rate.md) and [game rate](native-tick-rate.md)
+
+If you change a rate during a lap, that lap does not count. Your next lap does. A race with
+two rates has no race record.
 
 Where the game has no record of its own, the display shows the port's best lap as the time
 to beat. The save of the game is never used for those courses. Races with frozen timers or
@@ -82,6 +85,10 @@ leaves the old one or the new one. A file that cannot be read is renamed to
 
 The guest asks `lambo_lap_record()` once the course is loaded. A negative answer means that
 the game's own record counts: a stock circuit, not mirrored, at the original physics rate.
+That answer is for the rates that the race began with. `lambo_lap_done()` says whether a lap
+was driven at those rates from line to line. If not, the guest leaves its record alone. The
+port files a lap under the rates that it was driven at. `src/lambo_course.cpp` keeps them in
+guest memory, so a saved state brings them along.
 
 ### Championships
 

@@ -80,7 +80,37 @@ static int check_port_records(const std::vector<uint8_t>& base) {
     return 0;
 }
 
+// A lap at another rate than the race began with beats nothing: not the lap to beat, which a
+// later lap has to find unchanged, and not the save.
+static int check_lap_at_another_rate(const std::vector<uint8_t>& base) {
+    constexpr uint32_t kBestTicks = 0x80098844u;
+    int beaten = 0;
+    for (unsigned i = 0; i < 400; ++i) {
+        Random random{0x1234567u + i * 977u};
+        const std::vector<uint8_t> start = [&] { auto memory = base; crossing(memory.data(), random, i); return memory; }();
+        Random again{0x1234567u + i * 977u};
+        std::vector<uint8_t> memory = base;
+        const auto arguments = crossing(memory.data(), again, i);
+        if (get_half(memory.data(), 0x800ce6aa) > 4) continue;  // only players drive laps, and the best laps have room for no more
+        std::vector<uint8_t> counted = memory, before = start;
+        run(func_8002A228, counted, arguments, kNoResult);
+        course_lap_counts = 0;
+        run(func_8002A228, memory, arguments, kNoResult);
+        course_lap_counts = 1;
+        beaten += get_word(counted.data(), kBestTicks) != get_word(before.data(), kBestTicks);
+        bool same = get_word(memory.data(), kBestTicks) == get_word(before.data(), kBestTicks);
+        for (uint32_t table : {0x800a4172u, 0x800a4616u})
+            for (uint32_t at = table; at < table + 2 * 0x108; at += 2) same &= get_half(memory.data(), at) == get_half(before.data(), at);
+        if (!same) {
+            std::cerr << "a lap at another rate is the record in case " << i << '\n';
+            return 1;
+        }
+    }
+    if (beaten < 20) { std::cerr << "only " << beaten << " records\n"; return 1; }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const auto base = base_image(read_rom(argc, argv));
-    return COMPARE_BODY(func_8002A228, base, 16000, crossing, {}) | check_port_records(base);
+    return COMPARE_BODY(func_8002A228, base, 16000, crossing, {}) | check_port_records(base) | check_lap_at_another_rate(base);
 }
