@@ -89,6 +89,7 @@
 0077-plume-hdr-swap-chain.patch
 0082-plume-vulkan-mobile-capabilities.patch
 0088-plume-ps5-linked-driver.patch
+0106-plume-device-failure.patch
 
 [lib/RecompFrontend]
 0017-recompfrontend-lamborghini-integration.patch
@@ -114,6 +115,7 @@
 0098-recompfrontend-header-shoulder-navigation.patch
 0099-recompfrontend-controller-text-entry.patch
 0101-recompfrontend-prompt-glyphs.patch
+0107-recompfrontend-texture-lifetime.patch
 
 [lib/RecompFrontend/recompui/lib/RmlUi]
 0075-rmlui-sdl-f16-f17.patch

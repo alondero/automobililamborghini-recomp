@@ -625,10 +625,18 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
     }
     // Raw code + faulting address in the banner: a field report with only a
     // symbolic name ("EXCEPTION_UNKNOWN") is undiagnosable.
-    char reason[128];
-    std::snprintf(reason, sizeof(reason), "%s (code 0x%08lX at %p)",
-                  win32_exception_name(code), (unsigned long)code,
-                  ep->ExceptionRecord->ExceptionAddress);
+    char reason[160];
+    int length = std::snprintf(reason, sizeof(reason), "%s (code 0x%08lX at %p)",
+                               win32_exception_name(code), (unsigned long)code,
+                               ep->ExceptionRecord->ExceptionAddress);
+    // The address that could not be used separates a null pointer from a stale one.
+    if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2 &&
+        length > 0 && static_cast<std::size_t>(length) < sizeof(reason)) {
+        const ULONG_PTR access = ep->ExceptionRecord->ExceptionInformation[0];
+        std::snprintf(reason + length, sizeof(reason) - length, ", %s address 0x%llX",
+                      access == 0 ? "reading" : access == 1 ? "writing" : "executing",
+                      (unsigned long long)ep->ExceptionRecord->ExceptionInformation[1]);
+    }
     final_dump_and_die(reason, vram_guess,
                        (const void* const*)native_pcs, n, "Win32 CaptureStackBackTrace");
     return EXCEPTION_CONTINUE_SEARCH;  // unreachable; final_dump_and_die is [[noreturn]]

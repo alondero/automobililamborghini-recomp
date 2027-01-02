@@ -27,6 +27,10 @@ std::unique_ptr<ultramodern::renderer::RendererContext>
 create_render_context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle,
                       bool developer_mode);
 
+// Called when the graphics device is lost or its memory cannot be used any more. Saves,
+// tells the player and ends the program. Defined in main.cpp. Any thread may call it.
+[[noreturn]] void exit_after_graphics_failure();
+
 } // namespace lambo_rt64
 
 #endif // LAMBO_RT64_H

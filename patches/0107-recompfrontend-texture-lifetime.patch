@@ -1,0 +1,38 @@
+diff --git a/recompui/src/renderer/ui_renderer.cpp b/recompui/src/renderer/ui_renderer.cpp
+index 0ae81d0..4559126 100644
+--- a/recompui/src/renderer/ui_renderer.cpp
++++ b/recompui/src/renderer/ui_renderer.cpp
+@@ -159,6 +159,7 @@ class RmlRenderInterface_RT64_impl : public Rml::RenderInterfaceCompatibility {
+     plume::RenderCommandList* list_ = nullptr;
+     bool scissor_enabled_ = false;
+     std::vector<std::unique_ptr<plume::RenderBuffer>> stale_buffers_{};
++    std::vector<TextureHandle> stale_textures_{};
+     moodycamel::ConcurrentQueue<ImageFromBytes> image_from_bytes_queue;
+     std::unordered_map<std::string, ImageFromBytes> image_from_bytes_map;
+ public:
+@@ -574,7 +575,13 @@ public:
+ 	void ReleaseTexture(Rml::TextureHandle texture) override {
+         if (texture > 1) {
+             // Textures #0 and #1 are reserved and should never be released.
+-            textures_.erase(texture);
++            // RmlUi replaces a font's texture while it draws, when a text needs a new character. Draws that
++            // were already recorded may use the old one, so it persists until the start of next frame.
++            auto it = textures_.find(texture);
++            if (it != textures_.end()) {
++                stale_textures_.emplace_back(std::move(it->second));
++                textures_.erase(it);
++            }
+         }
+     }
+ 
+@@ -617,8 +624,9 @@ public:
+         recalculate_mvp();
+ 
+         // The following code assumes command lists aren't double buffered.
+-        // Clear out any stale buffers from the last command list.
++        // Clear out any stale buffers and textures from the last command list.
+         stale_buffers_.clear();
++        stale_textures_.clear();
+ 
+         // Reset buffers.
+         reset_dynamic_buffer(upload_buffer_);
