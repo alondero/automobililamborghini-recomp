@@ -23,7 +23,11 @@ int main(void) {
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <process.h>
 
 #include "../src/lambo_crash.h"
@@ -86,10 +90,22 @@ int main(int argc, char** argv) {
     if (rc != 0) failures++;
 
     // A genuine access violation at a guest KSEG0 pointer inside recomp code
-    // must still produce the crash banner and exit(1).
+    // must still produce the crash banner and exit(1), and the report must name
+    // the address that could not be used.
+    const auto folder = std::filesystem::temp_directory_path() / ("lambo-crash-" + std::to_string(_getpid()));
+    _putenv_s("LAMBO_LOG_DIR", folder.string().c_str());
     rc = run_child(argv[0], "fatal-av");
     std::fprintf(stderr, "[driver] fatal-av child exit=%d (want 1)\n", rc);
     if (rc != 1) failures++;
+    std::ostringstream report;
+    if (std::filesystem::is_directory(folder / "crashes"))
+        for (const auto& file : std::filesystem::directory_iterator(folder / "crashes"))
+            report << std::ifstream(file.path()).rdbuf();
+    std::filesystem::remove_all(folder);
+    if (report.str().find("writing address 0x80001000") == std::string::npos) {
+        std::fprintf(stderr, "[driver] no faulting address in the report:\n%s\n", report.str().c_str());
+        failures++;
+    }
 
     std::fprintf(stderr, failures ? "FAIL (%d)\n" : "PASS\n", failures);
     return failures ? 1 : 0;

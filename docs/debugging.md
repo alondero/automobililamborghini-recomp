@@ -39,6 +39,19 @@ Logs are stored in the application state directory:
 - portable mode: a logs directory beside the executable
 - LAMBO_LOG_DIR overrides the log directory
 
+A crash report is in the crashes directory beside the logs. For an access
+violation on Windows it names the address that could not be used: one near zero
+is a null pointer.
+
+When the graphics device is lost, or the graphics driver cannot give the game
+memory to write to, the game logs a [gpu] error, saves, shows a message and
+ends with status 2. On D3D12 the error names the removed reason, the graphics
+card and its driver. DEVICE_HUNG, DEVICE_RESET and INVALID_CALL point at
+commands from the game; DEVICE_REMOVED and DRIVER_INTERNAL_ERROR point at the
+driver or the card. Windows Event Viewer may hold a matching Display entry. A
+[gpu] error about Close or a full descriptor heap shortly before it is the
+likely cause.
+
 Do not paste private machine paths, ROM contents, or credentials into a public
 issue. Redact only the path; keep the file name, backend, error text, and
 timing.

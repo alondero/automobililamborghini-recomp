@@ -43,7 +43,15 @@ def check_wiring() -> None:
     # before the frame pump and frontend mutex exist. Keep the uniqueness rule
     # scoped to source that can run once pumping starts.
     startup_picker = function_body(source, "static StartupRomResult pick_startup_rom")
-    pump_time_source = strip_non_code(source).replace(startup_picker, "")
+    # A lost graphics device is reported by the thread that noticed it. That thread
+    # may hold the frontend mutex, so the pump could wait for it forever. The box
+    # opens after this thread claimed the exit and saved, and the process ends next.
+    final_exit = function_body(source, "static void harness_summary_and_exit(")
+    steps = [final_exit.index(step) for step in (
+        "claim_immediate_exit();", "lambo_pak_storage_flush();", "SDL_ShowSimpleMessageBox(", "std::_Exit(")]
+    require(steps == sorted(steps) and "frontend_mutex" not in final_exit,
+            "the last message box must come after the exit is claimed and saves are written")
+    pump_time_source = strip_non_code(source).replace(startup_picker, "").replace(final_exit, "")
     for signature, call in unlocked.items():
         require(call in function_body(source, signature),
                 f"{call} must run in {signature}, outside the frontend mutex")

@@ -1,0 +1,234 @@
+diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
+index cd047ab..900e7c8 100644
+--- a/plume_d3d12.cpp
++++ b/plume_d3d12.cpp
+@@ -72,6 +72,41 @@ namespace plume {
+         return (value + powerOf2Alignment - 1) & ~(powerOf2Alignment - 1);
+     }
+ 
++    static const char *deviceRemovedReasonName(HRESULT reason) {
++        switch (reason) {
++        case DXGI_ERROR_DEVICE_HUNG:
++            return "DEVICE_HUNG: the GPU did not finish commands from this program";
++        case DXGI_ERROR_DEVICE_REMOVED:
++            return "DEVICE_REMOVED: the GPU was removed or its driver was updated";
++        case DXGI_ERROR_DEVICE_RESET:
++            return "DEVICE_RESET: the GPU was reset after a badly formed command";
++        case DXGI_ERROR_DRIVER_INTERNAL_ERROR:
++            return "DRIVER_INTERNAL_ERROR: the driver failed";
++        case DXGI_ERROR_INVALID_CALL:
++            return "INVALID_CALL: this program used the GPU incorrectly";
++        case E_OUTOFMEMORY:
++            return "E_OUTOFMEMORY: out of memory";
++        default:
++            return "unknown reason";
++        }
++    }
++
++    // Reports a failed call. Losing the device is always fatal, and its reason is part of the report.
++    static void reportFailure(ID3D12Device *device, const char *operation, HRESULT res, bool fatal = false) {
++        char message[256];
++        const HRESULT reason = device->GetDeviceRemovedReason();
++        if (FAILED(reason)) {
++            snprintf(message, sizeof(message), "D3D12 device lost: %s returned 0x%08X, removed reason 0x%08X (%s).",
++                operation, uint32_t(res), uint32_t(reason), deviceRemovedReasonName(reason));
++            fatal = true;
++        }
++        else {
++            snprintf(message, sizeof(message), "D3D12 %s failed with error code 0x%08X.", operation, uint32_t(res));
++        }
++
++        reportRenderFailure(message, fatal);
++    }
++
+     static DXGI_FORMAT toDXGI(RenderFormat format) {
+         switch (format) {
+         case RenderFormat::UNKNOWN:
+@@ -939,7 +974,7 @@ namespace plume {
+         if (viewDescriptorCount > 0) {
+             viewAllocation.offset = device->viewHeapAllocator->allocate(viewDescriptorCount);
+             if (viewAllocation.offset == D3D12DescriptorHeapAllocator::INVALID_OFFSET) {
+-                fprintf(stderr, "Allocator was unable to find free space for the set.");
++                reportRenderFailure("D3D12 descriptor heap is full: no free space for the set.", false);
+                 return;
+             }
+ 
+@@ -949,7 +984,7 @@ namespace plume {
+         if (samplerDescriptorCount > 0) {
+             samplerAllocation.offset = device->samplerHeapAllocator->allocate(samplerDescriptorCount);
+             if (samplerAllocation.offset == D3D12DescriptorHeapAllocator::INVALID_OFFSET) {
+-                fprintf(stderr, "Allocator was unable to find free space for the set.");
++                reportRenderFailure("D3D12 descriptor heap is full: no free space for the set.", false);
+                 return;
+             }
+ 
+@@ -1401,6 +1436,10 @@ namespace plume {
+         UINT syncInterval = (vsyncEnabled && !desc.enablePresentWait) ? 1 : 0;
+         UINT flags = (!vsyncEnabled && tearingAllowed) ? DXGI_PRESENT_ALLOW_TEARING : 0;
+         HRESULT res = d3d->Present(syncInterval, flags);
++        if (FAILED(res)) {
++            reportFailure(commandQueue->device->d3d, "Present", res);
++        }
++
+         return SUCCEEDED(res);
+     }
+ 
+@@ -1667,7 +1706,7 @@ namespace plume {
+     void D3D12Framebuffer::createRenderTargetHeap(const D3D12Texture* texture, const D3D12TextureView* textureView) {
+         const uint32_t targetAllocatorOffset = device->colorTargetHeapAllocator->allocate(1);
+         if (targetAllocatorOffset == D3D12DescriptorHeapAllocator::INVALID_OFFSET) {
+-            fprintf(stderr, "Allocator was unable to find free space for the set.");
++            reportRenderFailure("D3D12 descriptor heap is full: no free space for the target.", false);
+             return;
+         }
+ 
+@@ -1782,7 +1821,7 @@ namespace plume {
+     void D3D12Framebuffer::createDepthStencilHeap(const D3D12Texture* texture, const D3D12TextureView* textureView, const bool readOnly) {
+         const uint32_t targetAllocatorOffset = device->depthTargetHeapAllocator->allocate(1);
+         if (targetAllocatorOffset == D3D12DescriptorHeapAllocator::INVALID_OFFSET) {
+-            fprintf(stderr, "Allocator was unable to find free space for the set.");
++            reportRenderFailure("D3D12 descriptor heap is full: no free space for the target.", false);
+             return;
+         }
+ 
+@@ -2011,7 +2050,12 @@ namespace plume {
+         // It's required to reset the sample positions before the command list ends.
+         resetSamplePositions();
+ 
+-        d3d->Close();
++        // Recording mistakes are only reported here. Executing the list after one loses the device.
++        HRESULT res = d3d->Close();
++        if (FAILED(res)) {
++            reportFailure(queue->device->d3d, "Close of a command list", res);
++        }
++
+         open = false;
+         targetFramebuffer = nullptr;
+         targetFramebufferSamplePositionsSet = false;
+@@ -2828,7 +2872,11 @@ namespace plume {
+         
+         if (signalFence != nullptr) {
+             D3D12CommandFence *interfaceFence = static_cast<D3D12CommandFence *>(signalFence);
+-            d3d->Signal(interfaceFence->d3d, interfaceFence->fenceValue);
++            HRESULT res = d3d->Signal(interfaceFence->d3d, interfaceFence->fenceValue);
++            if (FAILED(res)) {
++                reportFailure(device->d3d, "Signal", res);
++            }
++
+             interfaceFence->d3d->SetEventOnCompletion(interfaceFence->fenceValue, interfaceFence->fenceEvent);
+             interfaceFence->fenceValue++;
+         }
+@@ -2839,6 +2887,11 @@ namespace plume {
+ 
+         D3D12CommandFence *interfaceFence = static_cast<D3D12CommandFence *>(fence);
+         WaitForSingleObjectEx(interfaceFence->fenceEvent, INFINITE, FALSE);
++
++        // Losing the device completes every fence with the highest value.
++        if (interfaceFence->d3d->GetCompletedValue() == UINT64_MAX) {
++            reportFailure(device->d3d, "the wait for a command list", DXGI_ERROR_DEVICE_REMOVED);
++        }
+     }
+ 
+     // D3D12Buffer
+@@ -2886,7 +2939,7 @@ namespace plume {
+ 
+         HRESULT res = device->allocator->CreateResource(&allocationDesc, &resourceDesc, resourceStates, nullptr, &allocation, IID_PPV_ARGS(&d3d));
+         if (FAILED(res)) {
+-            fprintf(stderr, "CreateResource failed with error code 0x%lX.\n", res);
++            reportFailure(device->d3d, "CreateResource", res);
+             return;
+         }
+     }
+@@ -2905,8 +2958,14 @@ namespace plume {
+             range.End = readRange->end;
+         }
+ 
++        // The buffer has no resource if its creation failed.
+         void *outputData = nullptr;
+-        d3d->Map(subresource, (readRange != nullptr) ? &range : nullptr, &outputData);
++        HRESULT res = (d3d != nullptr) ? d3d->Map(subresource, (readRange != nullptr) ? &range : nullptr, &outputData) : E_POINTER;
++        if (FAILED(res)) {
++            reportFailure(device->d3d, "Map of a buffer", res, true);
++            return nullptr;
++        }
++
+         return outputData;
+     }
+ 
+@@ -3002,7 +3061,7 @@ namespace plume {
+ 
+         HRESULT res = device->allocator->CreateResource(&allocationDesc, &resourceDesc, resourceStates, (desc.optimizedClearValue != nullptr) ? &optimizedClearValue : nullptr, &allocation, IID_PPV_ARGS(&d3d));
+         if (FAILED(res)) {
+-            fprintf(stderr, "CreateResource failed with error code 0x%lX.\n", res);
++            reportFailure(device->d3d, "CreateResource", res);
+             return;
+         }
+     }
+diff --git a/plume_render_interface.h b/plume_render_interface.h
+index e4ec081..9d69200 100644
+--- a/plume_render_interface.h
++++ b/plume_render_interface.h
+@@ -7,11 +7,27 @@
+ 
+ #pragma once
+ 
++#include <atomic>
+ #include <climits>
++#include <cstdio>
+ 
+ #include "plume_render_interface_types.h"
+ 
+ namespace plume {
++    // Tells the host about a failure that the render interface cannot return to its caller. After a fatal one
++    // (a lost device, or a buffer that cannot be mapped) nothing more can be drawn, and most callers use
++    // mapped pointers without a check: the host should end the program instead of returning. Any thread may call it.
++    using RenderFailureHandler = void (*)(const char *message, bool fatal);
++    inline std::atomic<RenderFailureHandler> renderFailureHandler = nullptr;
++
++    inline void reportRenderFailure(const char *message, bool fatal) {
++        fprintf(stderr, "%s\n", message);
++
++        if (RenderFailureHandler handler = renderFailureHandler.load()) {
++            handler(message, fatal);
++        }
++    }
++
+     // Interfaces.
+ 
+     struct RenderBufferFormattedView {
+diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
+index 8647481..4bd380d 100644
+--- a/plume_vulkan.cpp
++++ b/plume_vulkan.cpp
+@@ -4189,6 +4189,13 @@ namespace plume {
+         return std::make_unique<VulkanSwapChain>(this, desc);
+     }
+ 
++    static void reportQueueFailure(const char *operation, VkResult res) {
++        char message[128];
++        const bool lost = (res == VK_ERROR_DEVICE_LOST);
++        snprintf(message, sizeof(message), "%s%s failed with error code 0x%X.", lost ? "Vulkan device lost: " : "", operation, res);
++        reportRenderFailure(message, lost);
++    }
++
+     void VulkanCommandQueue::executeCommandLists(const RenderCommandList **commandLists, uint32_t commandListCount, RenderCommandSemaphore **waitSemaphores, uint32_t waitSemaphoreCount, RenderCommandSemaphore **signalSemaphores, uint32_t signalSemaphoreCount, RenderCommandFence *signalFence) {
+         assert(commandLists != nullptr);
+         assert(commandListCount > 0);
+@@ -4247,7 +4254,7 @@ namespace plume {
+         }
+ 
+         if (res != VK_SUCCESS) {
+-            fprintf(stderr, "vkQueueSubmit failed with error code 0x%X.\n", res);
++            reportQueueFailure("vkQueueSubmit", res);
+             return;
+         }
+     }
+@@ -4258,7 +4265,7 @@ namespace plume {
+         VulkanCommandFence *interfaceFence = static_cast<VulkanCommandFence *>(fence);
+         VkResult res = vkWaitForFences(device->vk, 1, &interfaceFence->vk, VK_TRUE, UINT64_MAX);
+         if (res != VK_SUCCESS) {
+-            fprintf(stderr, "vkWaitForFences failed with error code 0x%X.\n", res);
++            reportQueueFailure("vkWaitForFences", res);
+             return;
+         }
+ 

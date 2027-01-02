@@ -196,7 +196,9 @@ static void finish_writing_files() {
     std::_Exit(outcome.exit_code);
 }
 
-[[noreturn]] static void harness_summary_and_exit(const char* reason, int exit_code) {
+// The notice, if there is one, is shown to the player once everything is saved. The frame pump
+// cannot show it: this thread may hold the frontend mutex, which the pump waits for.
+[[noreturn]] static void harness_summary_and_exit(const char* reason, int exit_code, const char* notice = nullptr) {
     claim_immediate_exit();
     lambo_rt_flush_lap_summary_at_exit();
     const lambo::harness::Outcome outcome = lambo::harness::finalize_outcome(reason, exit_code);
@@ -209,7 +211,22 @@ static void finish_writing_files() {
     finish_writing_files();
     lambo_log_shutdown();
     std::fflush(nullptr);
+    if (notice != nullptr) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Lamborghini Recomp - graphics error", notice, nullptr);
     std::_Exit(outcome.exit_code);
+}
+
+// Nobody is there to close a message box.
+static bool scripted_run() {
+    return lambo::replay_runtime::status().configured || std::getenv("LAMBO_WARP") != nullptr;
+}
+
+void lambo_rt64::exit_after_graphics_failure() {
+    const char* const log = lambo_log_path();
+    const std::string notice = std::string(
+        "The graphics driver stopped working, so the game has to close. Progress that was already saved is kept.\n\n"
+        "Start the game again. If this happens often, update the graphics driver.") +
+        (log != nullptr && log[0] != '\0' ? std::string("\n\nThe reason is in the log:\n") + log : std::string{});
+    harness_summary_and_exit("graphics_failure", 2, scripted_run() ? nullptr : notice.c_str());
 }
 
 [[noreturn]] static void application_exit_success() {
@@ -250,8 +267,7 @@ static void start_achievements() {
         LAMBO_LOG_INFO("achievements", "off: no HTTP support on this system\n");
         return;
     }
-    if (!test_server && (!lambo_rt64::enabled() || lambo::replay_runtime::status().configured ||
-                         std::getenv("LAMBO_WARP") != nullptr)) return;
+    if (!test_server && (!lambo_rt64::enabled() || scripted_run())) return;
 #if defined(_WIN32)
     constexpr char system[] = "Windows";
 #else

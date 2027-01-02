@@ -275,6 +275,25 @@ struct Photographer final : RT64::PictureTaker {
     }
 } photographer;
 
+// Set before the failure handler, and not changed after that.
+std::string graphics_device;
+
+// The renderer's own messages go to stderr, which a game started from Explorer does not have.
+void note_graphics_failure(const char* message, bool fatal) {
+    static std::atomic<int> reported{0};
+    if (fatal || reported.fetch_add(1) < 16) LAMBO_LOG_ERROR("gpu", "%s [%s]\n", message, graphics_device.c_str());
+    if (fatal) lambo_rt64::exit_after_graphics_failure();
+}
+
+void watch_for_graphics_failure(const plume::RenderDevice& device, ultramodern::renderer::GraphicsApi api) {
+    const auto& description = device.getDescription();
+    char driver[32];
+    lambo_gpu_format_driver_version(description.driverVersion, driver, sizeof driver);
+    graphics_device = description.name + ", driver " + driver +
+        (api == ultramodern::renderer::GraphicsApi::D3D12 ? ", D3D12" : ", Vulkan");
+    plume::renderFailureHandler = note_graphics_failure;
+}
+
 class RT64Context final : public ultramodern::renderer::RendererContext {
 public:
     RT64Context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle, bool debug) {
@@ -401,6 +420,7 @@ public:
         }
 
         LAMBO_LOG_INFO("rt64", "RT64 renderer initialised (api=%d)\n", (int)chosen_api);
+        watch_for_graphics_failure(*app->device, chosen_api);
         const bool unvalidated_backend = chosen_api != ultramodern::renderer::GraphicsApi::D3D12;
         const bool capability_missing = !unvalidated_backend && missing_shadow_device_support(app->device.get());
         lambo::rt::shadow_feedback_note_backend(!unvalidated_backend);
