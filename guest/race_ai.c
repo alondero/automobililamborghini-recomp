@@ -477,7 +477,7 @@ static inline void turn_around(void) {
 /* Which way and how far the car moves to one side of where it points, in degrees. */
 static inline f32 slide_angle(void) {
     const f32 pace = length(CAR->velocity_x, CAR->velocity_z);
-    if (CAR->speed <= 60) return 0.0f;
+    if (CAR->speed <= 60 || pace <= 0.0f) return 0.0f;
     return (CAR->velocity_z * CAR->facing_x - CAR->velocity_x * CAR->facing_z) / pace * 57.3f;
 }
 

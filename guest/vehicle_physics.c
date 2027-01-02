@@ -128,6 +128,7 @@ static f32 drag_share(const Vehicle *vehicle) {
     f32 nearest = TOW_LENGTH;
     if (vehicle->speed <= TOW_SPEED || lambo_rival_option(RIVAL_SLIPSTREAM) == 0) return 1.0f;
     const f32 pace = square_root(vehicle->velocity_x * vehicle->velocity_x + vehicle->velocity_z * vehicle->velocity_z);
+    if (pace <= 0.0f) return 1.0f;
     for (s32 channel = 1; channel <= field_size; ++channel) {
         const Vehicle *const other = &vehicles[vehicle_of_channel[channel]];
         const f32 x = other->position_x - vehicle->position_x;
